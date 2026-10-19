@@ -1,0 +1,52 @@
+Phase 9 mixed PCM fresh-monitor recovery negative control
+Date: 2026-10-19
+Scope: functional checkpoint sensitivity; no physical timing or latency bound.
+Source: crates/pertylizer/src/lowering/mixed/pcm/mod.rs
+Restored source SHA-256: 7327ab9038033136d5890720f12680a03430321d97a48cbeee3f8eeef54ff86c
+
+Reproduction:
+1. Preserve the source bytes and verify the hash above.
+2. In PcmAudio::mix, change only:
+   - if *wet != 0.0 {
+   + if *wet > 0.0 {
+   This suppresses the negative fresh Mono marker while leaving positive old warmup sound.
+3. Run:
+   CARGO_BUILD_JOBS=2 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation -- --exact
+4. Require exit 101 at the fresh audible checkpoint, not a compilation or warmup failure.
+5. Restore the original source bytes in a finally/cleanup path and recheck SHA-256.
+6. Run the same test on the restored source and require success.
+
+Observed negative exit: 101.
+Observed failure: 44100/44100 Mono Output recovery callback 128 sample 0.
+Observed sample bits: 3177774852 != 3185239528.
+The source was restored byte for byte and the recorded hash rechecked.
+The new recovery test then passed in the complete restored-source repository gate:
+306 mixed lowering tests passed, including the final 64-case recovery control.
+Trailing whitespace and the final empty line in the retained output are normalized.
+
+--- captured negative output ---
+Negative control: discard negative wet samples in the actual host mixer.
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 11.15s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-e6e23fbc4e42e327)
+
+running 1 test
+test lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation ... FAILED
+
+failures:
+
+---- lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation stdout ----
+
+thread 'lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation' (2038658) panicked at crates/pertylizer/src/lowering/tests/mixed_pcm_recovery.rs:235:33:
+assertion `left == right` failed: 44100/44100 Mono Output recovery callback 128 sample 0
+  left: 3177774852
+ right: 3185239528
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 840 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p pertylizer --lib`

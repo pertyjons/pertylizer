@@ -321,6 +321,8 @@ shares, release holds and ingress depths retain their provisional status.
 [ADR-0096](decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds the bounded software PCM
 attachment; [ADR-0097](decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md) extends
 its bounded monitor to all sixteen nominal rate pairs. Native input selection and canonical assets remain separate.
+The [PCM recovery controls](reviews/phase-9-mixed-pcm-recovery-review.md) exercise
+fresh monitoring after bounded delivery interruptions; physical recovery latency remains unqualified.
 No physical loopback is connected.
 On 2026-10-12, Linux enumerated an Akai MPK mini Play mk3 as ALSA sequencer
 client 24, port 0 (`09e8:0050`). Enumeration alone supplies no F10 paired

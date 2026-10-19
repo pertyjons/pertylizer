@@ -558,3 +558,6 @@ fn explicit_source_stop_before_session_closure_remains_complete_after_retirement
 
 #[path = "mixed_pcm_rates.rs"]
 mod rates;
+
+#[path = "mixed_pcm_recovery.rs"]
+mod recovery;
