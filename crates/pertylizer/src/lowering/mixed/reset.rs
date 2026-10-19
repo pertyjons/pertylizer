@@ -185,12 +185,9 @@ impl MixedPlayback {
             // At most Q fade frames remain. Finish ownership accounting, discard all
             // samples, and do not promote any audible installation metadata.
             let mut discarded = [0.0; 128];
-            let block = AudioBlockMut::new(
-                &mut discarded,
-                64,
-                synth_engine_v2::quantities::ChannelLayout::Stereo,
-            )
-            .map_err(preparation)?;
+            let layout = self.profile.capabilities().channel_layout();
+            let block = AudioBlockMut::new(&mut discarded[..64 * layout.channels()], 64, layout)
+                .map_err(preparation)?;
             audio.audio.render(block).map_err(preparation)?;
         }
         if let Some(retired) = audio.audio.take_retired() {

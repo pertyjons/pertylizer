@@ -68,8 +68,11 @@ const MIXED_APP_FEATURE_NAME: &str = "v2-mixed-app";
 
 /// The module tree the lowering feature gates.
 ///
-/// Files under this prefix may name the experimental crate; every other file in
-/// the consumer may not. A prefix rather than a file list because the lowerer is
+/// Files under this prefix may name the experimental crate; other files need
+/// a named harness permission. Line-leading literal `#[path]` edges into this
+/// prefix are audited separately. This is an inventory check, not a Rust resolver;
+/// it does not cover `cfg_attr`, alternate token spellings or macro expansion.
+/// A prefix rather than a file list because the lowerer is
 /// a growing module tree, and a list would have to be edited for every file it
 /// gains — which is the kind of edit that gets made without thought.
 const LOWERING_MODULE_PREFIX: &str = "src/lowering/";
@@ -78,7 +81,8 @@ const LOWERING_MODULE_PREFIX: &str = "src/lowering/";
 ///
 /// This is what keeps the exception from widening into a real coupling: the
 /// dependency may exist, but only these named targets and the Linux harness's
-/// named support modules may use it, and none ships.
+/// named support modules may name it, and none ships. The PCM shim has one
+/// separately pinned indirect include into the lowering subtree.
 const MEASUREMENT_HARNESSES: [&str; 19] = [
     "examples/evd_0013_equivalence.rs",
     "examples/evd_0014_cost.rs",
@@ -100,6 +104,110 @@ const MEASUREMENT_HARNESSES: [&str; 19] = [
     "examples/support/v2_input_host/audition.rs",
     "examples/support/v2_input_host/metronome.rs",
 ];
+
+const PCM_SHARED_SHIM: &str = "examples/support/v2_pcm.rs";
+const PCM_SHARED_SOURCE: &str = "src/lowering/pcm.rs";
+
+fn is_pcm_shared_shim(relative: &str, body: &str) -> bool {
+    if relative != PCM_SHARED_SHIM {
+        return false;
+    }
+    let code: Vec<_> = body
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .collect();
+    assert_eq!(
+        code,
+        [
+            r#"#[path = "../../src/lowering/pcm.rs"]"#,
+            "mod shared;",
+            "pub use shared::*;"
+        ],
+        "the one indirect PCM shim must keep its exact target and re-export"
+    );
+    true
+}
+
+fn harness_has_v2_use(relative: &str, body: &str) -> bool {
+    // Check the exact shim even when a comment also mentions the crate name.
+    let shared_shim = is_pcm_shared_shim(relative, body);
+    body.contains("synth_engine_v2") || shared_shim
+}
+
+#[test]
+fn the_shared_shim_pin_rejects_extra_items_even_with_a_direct_name_mention() {
+    let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
+    let valid = read(&consumer.join(PCM_SHARED_SHIM));
+    assert!(harness_has_v2_use(PCM_SHARED_SHIM, &valid));
+    let changed = format!("// synth_engine_v2\n{valid}\npub const UNPERMITTED: bool = true;\n");
+    assert!(std::panic::catch_unwind(|| harness_has_v2_use(PCM_SHARED_SHIM, &changed)).is_err());
+}
+
+fn permits_lowering_path(source: &str, target: &str) -> bool {
+    source.starts_with(LOWERING_MODULE_PREFIX)
+        || (source == PCM_SHARED_SHIM && target == PCM_SHARED_SOURCE)
+}
+
+#[test]
+fn line_leading_lowering_path_attributes_keep_declared_entry_points() {
+    let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
+    let canonical = consumer.canonicalize().expect("consumer exists");
+    let lowering = canonical.join("src/lowering");
+    let mut shared_includes = 0;
+    for source in rust_sources(&consumer) {
+        let relative = source
+            .strip_prefix(&consumer)
+            .expect("consumer source")
+            .to_string_lossy()
+            .replace('\\', "/");
+        for line in read(&source).lines() {
+            let Some(attribute) = line.trim().strip_prefix("#[path") else {
+                continue;
+            };
+            let (_, quoted) = attribute
+                .split_once('"')
+                .expect("literal path opening quote");
+            let (path, _) = quoted.split_once('"').expect("literal path closing quote");
+            let target = source
+                .parent()
+                .expect("source directory")
+                .join(path)
+                .canonicalize()
+                .expect("literal path target exists");
+            if target.starts_with(&lowering) {
+                let target = target
+                    .strip_prefix(&canonical)
+                    .expect("consumer target")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                assert!(
+                    permits_lowering_path(&relative, &target),
+                    "{relative} includes {target} outside the permitted feature or harness boundary"
+                );
+                if relative == PCM_SHARED_SHIM {
+                    shared_includes += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        shared_includes, 1,
+        "the single shared PCM include must actually be checked"
+    );
+    assert!(!permits_lowering_path(
+        "src/audio/backend.rs",
+        PCM_SHARED_SOURCE
+    ));
+    assert!(!permits_lowering_path(
+        "examples/unlisted.rs",
+        PCM_SHARED_SOURCE
+    ));
+    assert!(!permits_lowering_path(
+        PCM_SHARED_SHIM,
+        "src/lowering/mixed/mod.rs"
+    ));
+}
 
 /// Nothing that ships depends on the experimental crate, and the one thing that
 /// may is a measurement harness.
@@ -269,8 +377,11 @@ fn only_the_measurement_consumer_reaches_it_at_all() {
 /// above, so there is no alias to import under — is the only way a file can
 /// reach it directly. It does **not** establish reachability: a harness could
 /// re-export what it imports, and another module could then use it without
-/// naming the crate. Nothing does that today, and closing it properly would
-/// mean resolving the item graph rather than the text.
+/// naming the crate. The PCM shim is one intentional indirect path, pinned
+/// below together with its target and re-export. Line-leading `#[path]` edges into
+/// lowering are checked separately; `cfg_attr`, alternate token spellings,
+/// arbitrary macro expansion and item re-export
+/// reachability would still require resolving the item graph, not this scan.
 #[test]
 fn only_the_measurement_harnesses_reach_the_experimental_crate() {
     let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
@@ -335,9 +446,10 @@ fn only_the_measurement_harnesses_reach_the_experimental_crate() {
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let uses = read(&path).contains("synth_engine_v2");
+        let body = read(&path);
+        let uses = body.contains("synth_engine_v2");
         if MEASUREMENT_HARNESSES.contains(&relative.as_str()) {
-            if uses {
+            if harness_has_v2_use(&relative, &body) {
                 harnesses_found += 1;
             }
         } else if relative.starts_with(LOWERING_MODULE_PREFIX) {

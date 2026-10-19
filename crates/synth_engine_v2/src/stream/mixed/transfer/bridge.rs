@@ -1700,6 +1700,14 @@ const fn bound_of(lane: usize) -> MixedBoundSource {
 }
 
 impl MixedBridgeControl {
+    /// Actual cold control plan; it changes only after collecting the owning sound receipt.
+    pub fn plan(&self) -> &crate::plan::CompiledPlan {
+        &self.transfer.inner.control.plan
+    }
+    /// Current sound epoch. Raw session epoch is retained independently across reset.
+    pub const fn epoch(&self) -> crate::time::StreamEpoch {
+        self.transfer.binding.owner.epoch
+    }
     /// Closed source identities in the bridge's deterministic tie order.
     pub const fn sources(&self) -> MixedTransferSources {
         MixedTransferSources {

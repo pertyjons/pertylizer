@@ -67,3 +67,43 @@ impl MixedRetirement {
         })
     }
 }
+
+/// Closed software session. Retained raw payload survives success and failure alike.
+#[must_use]
+pub struct MixedSessionResult {
+    pub(super) pcm: Option<MixedPcmCapture>,
+    pub(super) recording: MixedRecording,
+    pub(super) observers: Result<crate::lowering::observation::ObservationRetired, String>,
+    pub(super) retirement: Result<MixedRetirement, String>,
+}
+impl MixedSessionResult {
+    pub fn pcm(&self) -> Option<&MixedPcmCapture> {
+        self.pcm.as_ref()
+    }
+    pub(crate) fn poll_pcm(&mut self) {
+        if let Some(pcm) = &mut self.pcm {
+            pcm.poll();
+        }
+    }
+    pub(crate) fn can_dispose(&self) -> bool {
+        self.pcm.as_ref().is_none_or(MixedPcmCapture::can_dispose)
+    }
+    pub fn complete_pcm(
+        &mut self,
+        token: StoppedMixedPcmInput,
+    ) -> Result<(), StoppedMixedPcmInput> {
+        let Some(pcm) = &mut self.pcm else {
+            return Err(token);
+        };
+        pcm.complete(token)
+    }
+    pub const fn recording(&self) -> &MixedRecording {
+        &self.recording
+    }
+    pub fn retirement(&self) -> Result<MixedRetirement, &str> {
+        self.retirement.as_ref().copied().map_err(String::as_str)
+    }
+    pub fn observations(&self) -> Result<&crate::lowering::observation::ObservationRetired, &str> {
+        self.observers.as_ref().map_err(String::as_str)
+    }
+}

@@ -249,12 +249,14 @@ impl LoopCaptureSession {
         let window = CaptureWindow::new(initial.epoch, initial.clock, end)
             .map_err(NoteCaptureError::from)?;
         let context = NoteArmContext {
-            target: input.target,
-            expected_revision: input.expected_revision,
-            interval: input.interval,
+            target: Some(input.target),
+            expected_revision: Some(input.expected_revision),
+            interval: Some(input.interval),
+            session_instrument: None,
+            sample_rate: self.rate,
             mode: input.mode,
             quantization: input.quantization,
-            tempo: input.tempo,
+            tempo: Some(input.tempo),
             window,
             mapping: NoteMapping::Loop(LoopCaptureMapping {
                 initial,

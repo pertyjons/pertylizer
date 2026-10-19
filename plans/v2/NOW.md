@@ -310,9 +310,17 @@ physical round-trip calibration and the complete production producer partition r
 real-producer capacity matrix. Its component probes pass, but the coverage audit does not qualify
 production capacity. Later experimental work adds mixed playback/live ownership and same-stream
 transport, and ADR-0093 adds the two missing executable load consumers.
-Common host admission covering recording and mixed monitoring remains missing,
-along with representative workloads and CPU-cost qualification. All six
+[ADR-0094](decisions/ADR-0094-software-mixed-recording-and-monitoring.md) adds common
+software-note capture and master-tap ownership. The
+[combined application load controls](reviews/phase-9-mixed-application-load-review.md)
+add bounded recording/monitoring, replacement and overload replay.
+[ADR-0095](decisions/ADR-0095-experimental-mono-mixed-application-output.md) adds functional Mono
+output to the software mixed application; isolated compiled admission stays Stereo. Full production host admission,
+native PCM endpoint wiring, representative workloads and CPU-cost qualification remain open. All six
 shares, release holds and ingress depths retain their provisional status.
+[ADR-0096](decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds the bounded software PCM
+attachment; [ADR-0097](decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md) extends
+its bounded monitor to all sixteen nominal rate pairs. Native input selection and canonical assets remain separate.
 No physical loopback is connected.
 On 2026-10-12, Linux enumerated an Akai MPK mini Play mk3 as ALSA sequencer
 client 24, port 0 (`09e8:0050`). Enumeration alone supplies no F10 paired
@@ -431,7 +439,7 @@ The next timing action is the isolated backend instrumentation decision;
 no replacement timing estimator is accepted.
 Physical adapter/reference and loopback controls still need their hardware.
 Complete capacity reselection and representative endurance remain owed before
-production enablement. Other project populations, application
+production enablement. Other project populations, isolated compiled
 mono-device admission and unavailable authored-runtime/internal publishers retain
 their separate gates. Phase 9 remains
 open. The older DRAFT below remains unaccepted as a whole; ADR-0081 owns the bound

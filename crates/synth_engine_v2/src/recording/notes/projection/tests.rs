@@ -124,9 +124,11 @@ fn real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame() {
             )
             .unwrap();
             let context = NoteArmContext::prepare(input).unwrap();
-            let count =
-                ProjectionTable::count(context.interval(), ProjectionTickCount::limit(98).unwrap())
-                    .unwrap();
+            let count = ProjectionTable::count(
+                context.interval().unwrap(),
+                ProjectionTickCount::limit(98).unwrap(),
+            )
+            .unwrap();
             let table = ProjectionTable::prepare(
                 &context,
                 count,
@@ -139,7 +141,7 @@ fn real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame() {
             let oracle: Vec<_> = (3..=100)
                 .map(|tick| {
                     let tick = MusicalTick::new(tick);
-                    (tick, context.tempo().position_of(tick).unwrap())
+                    (tick, context.tempo().unwrap().position_of(tick).unwrap())
                 })
                 .collect();
             for frame in context.window().start().as_u64()..=context.window().end().as_u64() {
@@ -425,7 +427,7 @@ fn lookup_refuses_foreign_session_epoch_and_outside_mapping_and_keeps_retained_c
     let projection = recorder.project_notes(next).unwrap();
     assert_eq!(
         projection.raw().context().expected_revision(),
-        FixtureRevision::new(99)
+        Some(FixtureRevision::new(99))
     );
     assert_eq!(
         projection

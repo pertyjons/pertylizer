@@ -1,0 +1,61 @@
+Phase 9 mixed PCM nominal-rate negative control
+Date: 2026-10-19
+Scope: functional wiring falsifier; no CPU, deadline, quality or physical timing claim.
+Source: crates/pertylizer/src/lowering/mixed/pcm/mod.rs
+Restored source SHA-256: 7327ab9038033136d5890720f12680a03430321d97a48cbeee3f8eeef54ff86c
+
+Reproduction:
+1. Preserve the source bytes and verify the hash above.
+2. Change only the AudioInputConfig assignment in mixed PCM preparation:
+   - input: input_format,
+   + input: format,
+   This wrongly gives the monitor and take the output nominal format.
+3. Run:
+   CARGO_BUILD_JOBS=2 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples -- --exact
+4. Require exit 101 and an audible sample-bit mismatch, not a compile failure.
+5. Restore the original source bytes in a finally/cleanup path and recheck SHA-256.
+6. Run the same command on the restored source and require success.
+
+Observed negative exit: 101.
+Observed failure: 44100/48000 Mono callback 4, sample bits 3187530137 != 3187394982.
+The negative runner restored the source byte for byte; the hash above was rechecked.
+The same exact test passed after restoration (exit 0).
+The complete repository gate had already passed on these original bytes.
+Trailing whitespace in the retained output is normalized.
+
+--- captured negative output ---
+Negative control: replace only transport input format by output format.
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 10.24s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-e6e23fbc4e42e327)
+
+running 1 test
+test lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples ... FAILED
+
+failures:
+
+---- lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples stdout ----
+
+thread 'lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples' (1831316) panicked at crates/pertylizer/src/lowering/tests/mixed_pcm_rates.rs:114:25:
+assertion `left == right` failed: 44100/48000 Mono callback 4
+  left: 3187530137
+ right: 3187394982
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 839 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p pertylizer --lib`
+
+--- captured restored positive output ---
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 10.41s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-e6e23fbc4e42e327)
+
+running 1 test
+test lowering::tests::app::mixed_pcm::rates::all_nominal_pcm_rate_pairs_match_the_monitor_and_preserve_original_samples ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 839 filtered out; finished in 0.85s

@@ -349,9 +349,18 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
     /// Render the active owner through its own endpoint and, from a reset's boundary,
     /// the fading one through none. Every terminal failure silences the caller's complete
     /// block and keeps both owners and both endpoints.
+    #[cfg(test)]
     pub(super) fn render_private(
         &mut self,
+        output: AudioBlockMut<'_>,
+    ) -> Result<(), MixedResetRenderError> {
+        self.render_observed_private(output, None)
+    }
+
+    pub(super) fn render_observed_private(
+        &mut self,
         mut output: AudioBlockMut<'_>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedResetRenderError> {
         if self.fault.is_some() {
             output.silence();
@@ -364,7 +373,7 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
         {
             return Err(MixedResetRenderError::OutputShape);
         }
-        let result = self.render_inner(&mut output);
+        let result = self.render_inner(&mut output, observers);
         #[cfg(feature = "mixed-transfer-rehearsal")]
         self.active.finish_continuation_render(result.is_ok());
         if let Err(error) = result {
@@ -391,6 +400,7 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
     fn render_inner(
         &mut self,
         output: &mut AudioBlockMut<'_>,
+        mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedResetRenderError> {
         let mut offset = 0;
         while offset < output.frames() {
@@ -407,7 +417,11 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
                 return Err(MixedResetRenderError::Scratch);
             };
             self.active
-                .render_with_core(&mut self.active_endpoint, block.reborrow())
+                .render_with_observed_core(
+                    &mut self.active_endpoint,
+                    block.reborrow(),
+                    observers.as_deref_mut(),
+                )
                 .map_err(MixedResetRenderError::Active)?;
             self.fade(&mut block)?;
             offset += frames;

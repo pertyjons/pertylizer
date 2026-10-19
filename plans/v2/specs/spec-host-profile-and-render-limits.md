@@ -1677,3 +1677,66 @@ the contract:
 
 The final independent pass required no contract-clause change. Editorial improvements did not keep the specification
 open, and ADR-0038 acceptance satisfied its remaining lifecycle condition.
+
+## Software mixed capture and monitor supplement
+
+[ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
+adds one cold supplemental admission to the default-off software mixed owner.
+The sound profile, plan/renderer limits, transition custody and provisional
+producer shares remain separately enforced. These are software grants, not a
+selected production profile, CPU model or whole-process heap bound.
+
+| Supplemental resource | Declared bound |
+|---|---|
+| Logical sources and physical keys | Two software keyboards, 16 keys each |
+| Raw tracker and take held reserve | 256 tracked occurrences, 64 held-note reserve |
+| Raw ordinary events and retained takes | 4096 events per take, two take results per owner |
+| Arm window | At most 60 seconds at the prepared sample rate |
+| Recording payload, sidecar and metadata | Eight MiB, checked against actual requested Rust layouts |
+| Observation owner/read payload | Four MiB per owning request or store |
+| Observation transport credits | Two requests, with retained owning returns |
+| Master read destination | One preallocated stereo buffer, at most one admitted callback per read |
+| Supplemental reservation and ceiling | 37 MiB reserved, must fit a 40-MiB ceiling |
+| Mixed result-owner places | At most four active, retiring or retained owners per switch |
+
+The tracker covers both physical-key tables plus the take reserve independently
+of renderer voice capacity. Recording bytes include the preallocated full sound
+outcome sidecar; shared source packets retain only correlation identities.
+The observation portion conservatively covers the active store, both credited
+owners, old/successor configuration and packet-handoff grants, plus the separate
+read buffer. Fixed descriptors and envelope transport receive a checked one-MiB
+grant. Allocator bookkeeping and already admitted sound storage are excluded.
+An unsettled subscription takes the explicit observation-refusal path during
+sound preparation, so subscription mirrors and sound handoff preparation cannot
+expand concurrently. A reset creates no second raw recorder or monitor lane.
+
+A full result registry refuses another arm before publication. Each switch
+reserves a result-owner place before enabling; reading never frees that place.
+Only explicit transfer or disposal of a closed owner releases it. Callback
+allocation/deallocation, silent payload replacement, unbounded owning queues or
+a sound edit parked by optional observation violate this software admission.
+The optional PCM reservation below is separate. Representative workloads, cost evidence, complete production
+partition selection and physical/native qualification remain separate.
+
+### Optional mixed PCM reservation
+
+[ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds a
+separate 16-MiB PCM reservation to owners explicitly prepared with PCM input.
+It covers the original 8192-frame recording ring, the rate-dependent monitor
+ring and resampler extents defined by the
+[host lifecycle](spec-host-io-lifecycle.md#optional-mixed-pcm-host-attachment),
+one original take of at most a nominal input second, input/worker metadata, fixed lifetimes,
+preallocated mixing scratch and transport overhead. Preparation checks the
+actual requested Rust layouts against this reservation. A maximum-rate Stereo
+allocation control additionally checks observed allocations against the charge
+at every selected output rate, including 192/44.1 kHz under
+[ADR-0097](../decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md).
+The existing 37-MiB note/observer reservation and 40-MiB ceiling remain their own
+admission; PCM does not spend their spare margin.
+
+The combined supplemental reservation is at most 53 MiB per PCM-enabled owner,
+separate from admitted sound storage and compiler temporaries. At most four
+switch-owned active/retiring/retained owners may hold it. PCM-only and pending
+source results consume a place. A consumer receiving an explicitly transferred
+whole result assumes its separate memory responsibility; no whole-process bound
+is claimed. This reservation selects no production workload or CPU budget.

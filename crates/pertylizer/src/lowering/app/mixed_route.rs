@@ -18,6 +18,17 @@ impl SoftwareSource {
 }
 
 impl SongSwitch {
+    #[cfg(test)]
+    pub(crate) fn pause_mixed_monitor_reads_for_test(&mut self, paused: bool) {
+        self.mixed
+            .as_mut()
+            .expect("active mixed test owner")
+            .pause_monitor_reads_for_test(paused);
+    }
+    #[cfg(test)]
+    pub(crate) fn mixed_load_pressure(&self) -> Option<crate::lowering::mixed::MixedLoadPressure> {
+        self.mixed.as_ref().map(|mixed| mixed.load_pressure())
+    }
     pub const fn last_mixed_retirement(&self) -> Option<MixedRetirement> {
         self.last_mixed_retirement
     }
@@ -57,7 +68,7 @@ impl SongSwitch {
         project: &crate::project::ProjectFile,
         instrument: synth_core::InstrumentId,
     ) -> bool {
-        if let Err(error) = self.prepare_mixed_install(project, instrument) {
+        if let Err(error) = self.prepare_mixed_install(project, instrument, None) {
             self.notices
                 .push(format!("Mixed playback refused: {error}"));
             return false;
@@ -77,15 +88,72 @@ impl SongSwitch {
             false
         }
     }
+    /// Software host attachment only. Native endpoint selection and joining remain host responsibilities.
+    pub fn enable_mixed_with_pcm(
+        &mut self,
+        project: &crate::project::ProjectFile,
+        instrument: synth_core::InstrumentId,
+        config: MixedPcmConfig,
+    ) -> Result<MixedPcmInput, String> {
+        self.prepare_mixed_install(project, instrument, Some(config))?
+            .ok_or_else(|| "PCM input was not prepared".to_owned())
+    }
+    pub fn mixed_pcm(&self) -> Option<&MixedPcmCapture> {
+        self.mixed.as_ref().and_then(|mixed| mixed.pcm())
+    }
+    pub fn complete_mixed_pcm(
+        &mut self,
+        mut token: StoppedMixedPcmInput,
+    ) -> Result<(), StoppedMixedPcmInput> {
+        if let Some(mixed) = &mut self.mixed {
+            match mixed.complete_pcm(token) {
+                Ok(()) => return Ok(()),
+                Err(returned) => token = returned,
+            }
+        }
+        for (_, mixed) in &mut self.retiring_mixed {
+            match mixed.complete_pcm(token) {
+                Ok(()) => return Ok(()),
+                Err(returned) => token = returned,
+            }
+        }
+        for closed in &mut self.mixed_results {
+            match closed.complete_pcm(token) {
+                Ok(()) => return Ok(()),
+                Err(returned) => token = returned,
+            }
+        }
+        Err(token)
+    }
     fn prepare_mixed_install(
         &mut self,
         project: &crate::project::ProjectFile,
         instrument: synth_core::InstrumentId,
-    ) -> Result<(), String> {
-        if !self.is_released() || self.retiring_mixed.len() == SLOTS {
+        pcm: Option<MixedPcmConfig>,
+    ) -> Result<Option<MixedPcmInput>, String> {
+        if self.processor_retirement() != ProcessorRetirement::Pending {
+            return Err(
+                "the backend destroyed this audio processor; create a fresh switch".to_owned(),
+            );
+        }
+        if !self.is_released() || self.retiring_mixed.len() + self.mixed_results.len() >= SLOTS {
             return Err("wait for the previous audio owner to retire".to_owned());
         }
-        let profile = self.profile()?;
+        let rate = self.rate.ok_or_else(|| {
+            "the output stream's sample rate is unknown or unusable for V2".to_owned()
+        })?;
+        let layout = match self.channels {
+            1 => ChannelLayout::Mono,
+            2 => ChannelLayout::Stereo,
+            channels => {
+                return Err(format!(
+                    "mixed playback needs mono or stereo; the device has {channels} channels"
+                ));
+            }
+        };
+        let profile =
+            HostProfile::harness(rate, FrameCount::new(MAX_CALLBACK_FRAMES as u64), layout)
+                .map_err(|error| error.to_string())?;
         if ![44_100.0, 48_000.0, 96_000.0, 192_000.0]
             .contains(&profile.capabilities().sample_rate().as_f32())
         {
@@ -95,6 +163,10 @@ impl SongSwitch {
         let (mut control, mut audio) =
             super::super::mixed::prepare(project, profile, LiveBinding::software(instrument))
                 .map_err(|error| error.to_string())?;
+        let input = pcm
+            .map(|config| control.attach_pcm(&mut audio, config))
+            .transpose()
+            .map_err(|error| error.to_string())?;
         let plan = audio.plan_id();
         let sequence = self
             .sent
@@ -119,7 +191,7 @@ impl SongSwitch {
         self.mixed = Some(control);
         self.sent = sequence;
         self.occupied = true;
-        Ok(())
+        Ok(input)
     }
     pub fn mixed_instrument(&self) -> Option<synth_core::InstrumentId> {
         self.mixed
@@ -289,5 +361,97 @@ impl SongSwitch {
         if let Err(error) = mixed.play() {
             self.notices.push(error.to_string());
         }
+    }
+}
+
+impl SongSwitch {
+    pub fn mixed_capture_monitor_bytes(
+        &self,
+    ) -> Option<synth_engine_v2::quantities::PreparedBytes> {
+        self.mixed
+            .as_ref()
+            .map(|mixed| mixed.capture_monitor_bytes())
+    }
+    pub fn mixed_recording(&self) -> Option<&MixedRecording> {
+        self.mixed.as_ref().map(|mixed| mixed.recording())
+    }
+    pub fn mixed_start_recording(&mut self) -> bool {
+        if self.processor_retirement() != ProcessorRetirement::Pending {
+            self.close_mixed_after_processor_destruction();
+            self.notices
+                .push("Note capture unavailable after audio processor destruction".to_owned());
+            return false;
+        }
+        let Some(mixed) = &mut self.mixed else {
+            return false;
+        };
+        match mixed.start_recording() {
+            Ok(()) => true,
+            Err(error) => {
+                self.notices.push(format!("Note capture refused: {error}"));
+                false
+            }
+        }
+    }
+    pub fn mixed_stop_recording(&mut self) -> bool {
+        let Some(mixed) = &mut self.mixed else {
+            return false;
+        };
+        match mixed.stop_recording() {
+            Ok(()) => true,
+            Err(error) => {
+                self.notices
+                    .push(format!("Note capture stop refused: {error}"));
+                false
+            }
+        }
+    }
+    pub fn mixed_monitoring_enabled(&self) -> bool {
+        self.mixed
+            .as_ref()
+            .is_some_and(|mixed| mixed.monitoring_enabled())
+    }
+    pub fn mixed_set_monitoring(&mut self, enabled: bool) {
+        if let Some(mixed) = &mut self.mixed {
+            mixed.set_monitoring(enabled);
+        }
+    }
+    pub fn discard_retired_mixed_recordings(&mut self) {
+        // Explicit consumer disposal after raw source closure and callback retirement.
+        for closed in &mut self.mixed_results {
+            closed.poll_pcm();
+        }
+        self.mixed_results.retain(|closed| !closed.can_dispose());
+        if !self.mixed_results.is_empty() {
+            self.notices.push(
+                "PCM results await source quiescence; retained owners were not discarded"
+                    .to_owned(),
+            );
+        }
+    }
+    pub fn mixed_monitor(&self) -> Option<MixedMonitorRead> {
+        let read = self.mixed.as_ref().and_then(|mixed| mixed.monitor())?;
+        // A read cannot borrow another plan's callback-confirmed publication.
+        (Some(read.observation.plan) == self.rendered_plan_id()).then_some(read)
+    }
+    pub fn retired_mixed_recordings(&self) -> &[MixedSessionResult] {
+        &self.mixed_results
+    }
+    /// Move a closed recording owner to its consumer; inspection never releases it.
+    pub fn take_retired_mixed_recording(
+        &mut self,
+        session: synth_engine_v2::recording::notes::CaptureSessionId,
+    ) -> Option<MixedSessionResult> {
+        let index = self
+            .mixed_results
+            .iter()
+            .position(|closed| closed.recording().session() == session)?;
+        self.mixed_results[index].poll_pcm();
+        if !self.mixed_results[index].can_dispose() {
+            self.notices
+                .push("PCM result awaits source quiescence; transfer refused".to_owned());
+            return None;
+        }
+        Some(self.mixed_results.remove(index))
     }
 }

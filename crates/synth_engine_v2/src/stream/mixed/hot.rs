@@ -35,7 +35,7 @@ use crate::{
     looping::LoopPassId,
     publish::ProducerClass,
     quantities::{EventCount, HeldNoteCount, QuantumCount},
-    render::{AudioBlockMut, EventEnvelope, EventPayload, NoteEdge, Renderer, TimedEvent},
+    render::{AudioBlockMut, EventEnvelope, EventPayload, NoteEdge, TimedEvent},
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor, TimeSource},
     transport::LoopInterval,
 };
@@ -1158,7 +1158,16 @@ impl MixedOneShotAudio {
     pub(super) fn render_with_core<Q: MixedAudioQueues>(
         &mut self,
         queues: &mut Q,
+        output: AudioBlockMut<'_>,
+    ) -> Result<(), MixedOneShotRenderError> {
+        self.render_with_observed_core(queues, output, None)
+    }
+
+    pub(super) fn render_with_observed_core<Q: MixedAudioQueues>(
+        &mut self,
+        queues: &mut Q,
         mut output: AudioBlockMut<'_>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedOneShotRenderError> {
         if self.fault.is_some() {
             output.silence();
@@ -1207,12 +1216,12 @@ impl MixedOneShotAudio {
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
         ))]
-        let result = self.render_private_inner(queues, &mut output);
+        let result = self.render_private_inner(queues, &mut output, observers);
         #[cfg(not(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
         )))]
-        let result = self.render_private_inner(&mut output);
+        let result = self.render_private_inner(&mut output, observers);
         if let Err(error) = result {
             self.fault = Some(error);
             match error {
@@ -1253,6 +1262,7 @@ impl MixedOneShotAudio {
         ))]
         queues: &mut impl MixedAudioQueues,
         output: &mut AudioBlockMut<'_>,
+        mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedOneShotRenderError> {
         let renderer = &self.audio.renderer;
         if renderer.plan().id() != self.capsule.plan
@@ -1280,12 +1290,12 @@ impl MixedOneShotAudio {
                 all(test, feature = "simulated-ingress"),
                 feature = "mixed-transfer-rehearsal"
             ))]
-            self.render_private_step(queues, block, carry == 0)?;
+            self.render_private_step(queues, block, carry == 0, observers.as_deref_mut())?;
             #[cfg(not(any(
                 all(test, feature = "simulated-ingress"),
                 feature = "mixed-transfer-rehearsal"
             )))]
-            self.render_private_step(block, carry == 0)?;
+            self.render_private_step(block, carry == 0, observers.as_deref_mut())?;
             offset += frames;
         }
         Ok(())
@@ -1300,6 +1310,7 @@ impl MixedOneShotAudio {
         queues: &mut impl MixedAudioQueues,
         output: AudioBlockMut<'_>,
         opens_quantum: bool,
+        mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedOneShotRenderError> {
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
@@ -1319,7 +1330,12 @@ impl MixedOneShotAudio {
         }
         #[cfg(feature = "mixed-transfer-rehearsal")]
         if opens_quantum {
-            self.service_continuation(clock);
+            self.service_continuation(clock, observers.as_deref_mut());
+        }
+        if let Some(store) = observers.as_deref_mut()
+            && store.plan() != self.audio.renderer.plan().id()
+        {
+            store.end();
         }
         if opens_quantum && !self.adopted && clock == self.timing.effective() {
             let adopted = self.audio.adopt_compiled_boundary(
@@ -1642,17 +1658,22 @@ impl MixedOneShotAudio {
                         .interval;
                     let positions = loop_positions(self.effective_anchor, interval, clock)
                         .ok_or(MixedOneShotRenderError::LoopTimeline)?;
-                    self.audio
-                        .renderer
-                        .render_loop_quantum(output, sealed.events(), &positions)?
+                    self.audio.renderer.render_loop_quantum_observed(
+                        output,
+                        sealed.events(),
+                        &positions,
+                        observers,
+                    )?
                 }
-                _ => self.audio.renderer.render(output, sealed.events())?,
-            },
-            MixedCompiledTransport::Stopped { position, .. } => {
-                self.audio
+                _ => self
+                    .audio
                     .renderer
-                    .render_held(output, sealed.events(), position)?
-            }
+                    .render_observed(output, sealed.events(), observers)?,
+            },
+            MixedCompiledTransport::Stopped { position, .. } => self
+                .audio
+                .renderer
+                .render_held_observed(output, sealed.events(), position, observers)?,
         }
         self.next = next;
         if opens_quantum {

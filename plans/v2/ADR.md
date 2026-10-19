@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0094`.
+Next free identifier: `ADR-0098`.
 
 ## Status vocabulary
 
@@ -144,6 +144,10 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0091 | Authored note reindexing | Accepted | 9 | [ADR](decisions/ADR-0091-authored-note-reindexing.md) | Actual isolated identity table and registry follow stable authored targets across logical reindexing; mixed structure remains separate |
 | ADR-0092 | Software mixed application owner | Accepted | 9 | [ADR](decisions/ADR-0092-software-mixed-application-owner.md) | Default-off saved-project and Arrival software-input ownership; provisional profile, transport, replacements and cold teardown |
 | ADR-0093 | Real mixed producer load consumers | Accepted | 9 | [ADR](decisions/ADR-0093-real-mixed-producer-load-consumers.md) | Parameter-only runtime Trim programs and node-linked internal Delay clears; actual occupancy without production qualification |
+| ADR-0094 | Software mixed note recording and monitoring | Accepted | 9 | [ADR](decisions/ADR-0094-software-mixed-recording-and-monitoring.md) | Common raw session-note and master-tap ownership; external audio, project projection and production qualification remain separate |
+| ADR-0095 | Experimental mono mixed application output | Accepted | 9 | [ADR](decisions/ADR-0095-experimental-mono-mixed-application-output.md) | Explicit terminal fold and layout-correct ownership in the software mixed route; compiled selection and production qualification stay separate |
+| ADR-0096 | Experimental mixed PCM custody | Accepted | 9 | [ADR](decisions/ADR-0096-experimental-mixed-pcm-custody.md) | Separate original PCM, monitor and worker custody; ADR-0097 extends rate admission and monitor extents; physical mapping and assets remain gated |
+| ADR-0097 | Mixed PCM nominal rate pairs | Accepted | 9 | [ADR](decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md) | Bounded unequal-rate monitoring; original capture custody and production qualification remain separate |
 
 ### Reversible decisions
 

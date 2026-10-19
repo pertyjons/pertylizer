@@ -86,6 +86,8 @@ pub struct MixedContinuationPacket {
     next: MixedTargetParts,
     audio_partition: Arc<crate::host::mixed_targets::MixedInstancePartition>,
     bytes: PreparedBytes,
+    observation: Option<crate::host::session::transfer::replacement::ObservationAdmission>,
+    observation_outcome: crate::host::session::transfer::replacement::ObservationReplacementOutcome,
     stage: Stage,
     // Last: weak custody expires after all packet fields have been destroyed cold.
     _custody: Arc<()>,
@@ -113,6 +115,11 @@ impl MixedContinuationRetired {
     }
     pub const fn metadata_bytes(&self) -> PreparedBytes {
         self.0.bytes
+    }
+    pub const fn observation_outcome(
+        &self,
+    ) -> crate::host::session::transfer::replacement::ObservationReplacementOutcome {
+        self.0.observation_outcome
     }
 }
 
@@ -271,6 +278,8 @@ impl MixedTransferControl {
             next,
             audio_partition,
             bytes,
+            observation: None,
+            observation_outcome: crate::host::session::transfer::replacement::ObservationReplacementOutcome::NotAttached,
             stage: Stage::Ready,
             _custody: custody,
         }))
@@ -417,5 +426,32 @@ impl MixedTransferControl {
         self.continuation_pending = None;
         self.continuation_custody = None;
         Ok(Some(outcome))
+    }
+}
+
+impl MixedContinuationPacket {
+    /// Attach the host's independently byte-admitted tap handoff before publication.
+    pub fn attach_observation(
+        &mut self,
+        admission: crate::host::session::transfer::replacement::ObservationAdmission,
+    ) -> Result<
+        (),
+        (
+            crate::host::session::transfer::replacement::ObservationAdmission,
+            MixedContinuationRefusal,
+        ),
+    > {
+        if self.observation.is_some() || self.stage != Stage::Ready {
+            return Err((admission, MixedContinuationRefusal::Busy));
+        }
+        if let crate::host::session::transfer::replacement::ObservationAdmission::Prepared(map) =
+            &admission
+            && (map.old_plan() != self.proof.old || map.new_plan() != self.proof.new)
+        {
+            return Err((admission, MixedContinuationRefusal::Binding));
+        }
+        self.observation = Some(admission);
+        self.observation_outcome = crate::host::session::transfer::replacement::ObservationReplacementOutcome::NotAttempted;
+        Ok(())
     }
 }

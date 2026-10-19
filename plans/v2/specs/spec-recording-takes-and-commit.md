@@ -822,3 +822,69 @@ record ring, worker extent or lost source retains the exact original prefix and
 first missing input frame. Stop/join finalization needs no final output callback.
 Results retain input format and backend timestamps, apply no hidden compensation,
 and remain in memory; project/sample-asset commit remains an Application Core task.
+
+## Unprojected software session performances
+
+[ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
+amends the destination-bearing arm in TAKE-INV-001 only for a separate raw
+software-session representation. It records normalized logical keyboard input,
+not an unrestricted physical MIDI stream. Its immutable context names the bound
+instrument, actual prepared sample rate and finite capture window; project
+target, revision, musical
+interval and tempo map are absent. Neither ordinary nor loop projection accepts
+that context. Project insertion and canonical revision remain Phase 0B/10A/10B.
+
+The existing occurrence pairing, initial held/controller snapshots, source
+fences, terminal closures, quality and result entitlements still apply. An
+Arrival stamp records the unmeasured software dispatch observation. Sound's
+forward lead or clamp is separate audition metadata, not rewritten raw time.
+Focus-loss closures are explicit generated input, and paused/looping input has
+no invented song position or pass. A new application owner never republishes
+through an old recording epoch or source generation.
+
+One preallocated sidecar retains each recorded source packet's exact sound
+report, split, refusal or explicit shutdown uncertainty. Unresolved metadata
+may have sounded; it never asserts cancellation or execution. Actual available
+reports are recovered before closure, preserving a normally completed raw stop even if some sound remains unknown.
+Its raw marker is an identity,
+not a large payload in the common source queue. A pending packet prevents take
+sealing until reconciliation or final shutdown uncertainty. A classified late
+interruption closes only capture publication and preserves pending sound
+metadata; repeated closure must still seal after resolution. Reading a
+sealed result borrows raw payload and sidecar together. Retained data survives
+normal sound removal and backend destruction; the latter reports custody
+failure rather than an owning audio return.
+
+ADR-0079's mixed-host fault scope is the explicit exception to the ordinary
+independent-capture paragraph: a true raw tracker/storage/admission fault stops
+the entire mixed host; sound refusal does not stop capture, a normally disarmed
+recorder is not a fault, and only classified late raw interruption may continue
+sound alone. Preview/result drain owns no sole copy. The GUI thread's logical
+source service and fences make no OS input-completeness or physical timing
+claim. Exact supplemental bounds are in the
+[host profile](spec-host-profile-and-render-limits.md#software-mixed-capture-and-monitor-supplement).
+
+## Mixed application original PCM
+
+[ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds one
+optional finite PCM session to a software mixed owner. Original finite samples,
+source-frame positions and optional raw backend stamps are retained independently
+of the lossy monitor resampler. The
+[unequal nominal rate extension](../decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md)
+also preserves the original input format; resampled monitoring never relabels
+a take with the output rate. No engine-epoch timestamp, latency compensation,
+physical alignment or canonical sample asset is inferred from those stamps.
+
+Normal owned-source completion can produce a complete take. Source destruction,
+an abandoned stop token, device loss, source faults, terminal session closure
+and recording gaps produce visible interrupted results with their exact valid
+prefix. Monitoring drops and resampling never alter that prefix. A terminal
+host processing failure can stop later admission, so independence does not claim
+continued capture after host failure. A control stall may exhaust the bounded
+recording ring; its first missing source frame remains explicit.
+
+The returned/destroyed sound owner retains a PCM-only worker even without note
+takes. Pending source quiescence blocks ordinary disposal and transfer; a matching
+owned stop token or explicitly diagnosed source destruction completes the cold
+handoff. No final audio callback or invented native fence is required. Committing
+this immutable in-memory PCM as a canonical asset remains Phase 10 work.

@@ -1223,8 +1223,9 @@ raw recorder owner and host-owned queues. This is an experimental host shape;
 selects capacities for the frozen serial stereo rehearsal;
 [EVD-0027](../evidence/phase-09/EVD-0027-mono-mixed-host-capacity-selection.md)
 selects its explicit-fold Mono counterpart. Both are bounded to the declared
-64-frame serial host. Production admission, application mono-device admission,
-other block sizes and continuous/concurrent capacity qualification remain open.
+64-frame serial host. Production admission, other block sizes and
+continuous/concurrent capacity qualification remain open. Experimental application
+mono admission has its separate functional contract below.
 The functional independent-cadence control below is separate from these measurements.
 
 The [persistent saved-project audio-owner control][mixed-thread-owner-control]
@@ -1329,8 +1330,9 @@ and concurrent whole-pair consistency.
 These are functional software controls with a separately declared 1,024-frame
 maximum block. Their software clock is independent of device sample rate; there
 is no timing-budget, concurrent-capacity or physical-device acceptance claim.
-Production mixed ingress, application mono-device admission, representative
-complete reselection and ADR-0022 physical qualification remain gated.
+Production mixed ingress, representative complete reselection and ADR-0022
+physical qualification remain gated. Experimental application mono admission
+has its separate functional contract below.
 
 [mixed-continuous-control]: ../../../crates/synth_engine_v2/tests/support/continuous_saved_host.rs
 
@@ -1584,12 +1586,27 @@ connection-generation issuer. Reopening never reuses either generation. Its
 constructor selects `Arrival` provenance before the ingress store accepts any
 event. Existing simulated rehearsal arming keeps `Simulated`; neither constructor
 can assert hardware timestamps. No native MIDI endpoint or physical clock mapping
-is attached. Raw capture, recording, strict publication and mixed tap observers
-are unavailable in this route. The isolated compiled observer completion remains
-separate.
+is attached. [ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
+adds normalized software-note capture and active-plan tap monitoring. Native
+MIDI and strict publication remain unavailable. The optional PCM host attachment
+below is separate from normalized keyboard capture. The
+isolated compiled observer route retains its own lifecycle.
 
-The application declares a provisional stereo profile with a 4096-frame callback
-ceiling and the engine's validated default limits, at 44.1, 48, 96 or 192 kHz.
+[ADR-0095](../decisions/ADR-0095-experimental-mono-mixed-application-output.md)
+admits Mono and Stereo in this separately selected mixed route. Mono uses the
+lowerer's explicit terminal `StereoToMono` node after the stereo master tap,
+with ADR-0080's wider-intermediate half-sum and visible `MonoOutputFold`
+diagnostic. Monitoring remains pre-fold stereo, not mono device output. The
+isolated compiled route retains its stereo-only admission and EVD-0025 gate.
+Unknown or other output layouts refuse before installation. A callback's actual
+one/two-channel shape must match its prepared owner; malformed or mismatched
+mixed output silences the whole callback, clears the rendered acknowledgement
+and latches terminal failure even if a later callback has the correct shape.
+Stream reconfiguration retains the explicit stop/prepare/activate lifecycle.
+
+The mixed application declares a provisional Mono or Stereo profile with a
+4096-frame callback ceiling and the engine's validated default limits, at
+44.1, 48, 96 or 192 kHz.
 This is not EVD-0025's compiled qualification or EVD-0026's retained mixed
 selection. Admission enforces the declared bounds; no production CPU or latency
 qualification follows. A device callback is never split to manufacture a smaller
@@ -1661,7 +1678,7 @@ with Phase 0B/10A.
 
 After explicit removal returns an audio owner, control settles owning returns on
 the cold thread. A pending reset can be withdrawn and abandoned. An already
-started fade may render at most one extra quantum into discarded stack storage
+started fade may render at most one extra quantum with the prepared output layout into discarded stack storage
 solely to obtain its retirement receipt and join its owners. This happens only
 after callback quiescence, writes no switch acknowledgement or GUI/MCP plan
 publication, and is not audible-output evidence. A terminal failure reports cold
@@ -1687,3 +1704,129 @@ controls at equal offsets. An over-emit ends the whole epoch. Presence,
 observed idle occupancy and unavailable producers remain distinct in reports;
 combined peaks use actual same-quantum external operation and internal charges.
 These mechanism controls do not qualify representative production occupancy.
+
+## Software mixed note recording and monitoring
+
+[ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
+extends the separately selected application owner. It covers the two logical
+software keyboards and existing plan taps; optional PCM input has its separate
+host attachment below.
+
+Existing keyboard normalization precedes logical performance admission and does
+not consume a bridge serial. Every admitted logical event enters raw capture
+before sound staging. The original unmeasured Arrival dispatch observation and
+the sound scheduling estimate remain separate. Generated focus-loss closures
+are labelled explicitly. Renderer voice refusal never erases admitted raw input.
+
+The cold source thread owns finite raw session takes and source fences. Take
+contexts retain the prepared frame rate but no invented project target, revision,
+tempo or loop mapping.
+Neither ordinary nor loop projection accepts them. Actual source-packet sound
+outcomes resolve through preallocated sidecar storage before sealing. Shutdown
+collects available real reports before raw closure and cold fade recovery. A
+normally stopped and fenced raw take remains complete even if sound metadata
+is unresolved. Remaining
+metadata is explicitly unresolved at shutdown and may have sounded, including
+results stranded in unpublished audio slots. Unfinished raw capture is interrupted.
+Only actual successful outer callbacks advance the dispatch observation.
+
+Tap install/read/remove use the existing bounded owning lane. Stable fixed
+continuation carries a separately admitted map and applies it at successful
+sound installation. A refused sound transition leaves taps untouched. An
+unsettled subscription cannot refuse or park sound publication; absent stable
+observation preparation ends taps only if the sound plan actually changes.
+Whole-owner reset ends old handles at the actual plan change and explicitly
+leaves a gap until a fresh subscription is installed. Fading, discarded and
+cold-recovery scratch owners receive no store.
+
+Reads label their plan, generation, ending and counted loss. They assert neither
+capture alignment nor final device-output samples. The public master view only
+exposes a read matching the callback-confirmed plan. Stalled readers cannot
+expand queues or change audio. Quiescent lane retirement returns or cancels
+owning requests off-thread. Backend field destruction instead reports failed
+sound/observation custody and preserves raw data; it is never a joined return or
+native-device fence. After observing processor destruction, the switch drains
+owning returns again before declaring any remaining audio destroyed.
+
+The [supplemental limits](spec-host-profile-and-render-limits.md#software-mixed-capture-and-monitor-supplement)
+apply before owner publication. Raw tracker/storage/admission failure remains a
+terminal mixed-host fault under ADR-0079; only an actual classified late outcome
+can stop raw alone. A full result registry refuses a new arm without replacing
+retained takes or sound. Normalization, raw/sound separation, rate/partition
+equality, continuation/reset/refusal, stalls, real threads, exhaustion and both
+returned/destroyed audio retirement are executable application controls.
+
+### Mono mixed application conformance
+
+`lowering::tests::app::mixed_mono` compares actual Mono output bit for bit with
+the terminal half-sum of independent asymmetric Stereo application output at four rates
+and irregular callback sizes through 4096 frames. The reference must include
+unequal channels whose mean differs from either channel. It records both keyboard
+sources and checks fresh nonempty pre-fold tap reads. Additional controls cover
+compatible edits, changed-voice reset, tap reopening, joined close across edit
+boundaries, an actually observed partial fade, unsupported channel counts and
+terminal shape mismatch in both directions. Every callback counts allocation
+and deallocation. These functional controls do not qualify Mono callback costs,
+production capacity, physical devices or external PCM capture.
+
+### Optional mixed PCM host attachment
+
+[ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) defines
+`enable_mixed_with_pcm` as a software host attachment to the default-off mixed
+route. It prepares one finite input/monitor/worker pair before installation.
+Native endpoint selection and GUI controls are separate work. Input/output
+layouts must match Mono or Stereo. Under
+[ADR-0097](../decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md), each nominal
+rate independently selects 44.1/48/96/192 kHz; all sixteen pairs are admitted.
+Equal rates do not imply synchronized physical clocks. Drift controls make no
+calibrated timing claim.
+
+The input producer owns original-recording and lossy monitor rings. Control
+polls the recording worker; audio owns the bounded nominal monitor resampler.
+Original PCM and source positions never pass through that resampler. Optional
+raw backend timestamps remain unmapped metadata. Equal nominal pairs keep the
+4096-source-frame target, separate 8192-frame rings and 32768-frame resampler.
+For unequal pairs, let `M = 4096`. The source-frame transfer window `W` is `M`
+for upsampling, otherwise `ceil(M * input_hz * 1001 / (output_hz * 1000)) + 16`.
+The original recording ring stays 8192; the monitor ring holds
+`max(8192, 2 * W)` frames and keeps its full bounded queue. Audio transfers at
+most `W` contiguous source frames per output callback. Target occupancy is
+`2 * W` for downsampling and `M` for upsampling; resampler capacity is
+`max(32768, target + 2 * W + M + 16)`. Extents are checked during preparation.
+These buffers do not assert a physical latency bound or arbitrary-jitter
+no-drop guarantee. Cold recording service may be needed between source blocks
+even within one maximum-size downsampling output period.
+Input and output callbacks accept at most 4096 frames. An
+empty input block or correctly shaped zero-frame output callback consumes no
+PCM and does not interrupt the session. A stalled control worker
+may lose recording data; it retains the exact prefix and first missing frame.
+Consumer monitor loss, producer monitor drops and raw recording gaps remain
+separately visible. These are sampled diagnostics, not all-ring high waters.
+
+All fallible monitor work precedes the plan's render and its internal receipts.
+After a successful plan render, an infallible host mix adds the prepared monitor
+at Gain 0.1, using an f64 expression saturated at finite f32 range, followed by
+one f32 conversion.
+Zero wet samples preserve dry bits. The synth master tap remains before this
+host mix. Compiled pause/seek/loop and sound plan replacements leave the PCM
+source identity and original positions unchanged. Terminal host failure may
+interrupt future source admission; it never rewrites accepted original data.
+
+Source stop consumes the unique producer into an opaque owner-bound token.
+Matching control completion destroys its endpoints and finalizes off callback;
+foreign tokens return unchanged. An abandoned token or destroyed input instead
+retains an interrupted prefix. The destruction marker is insufficient for
+reclamation: control must also win `Arc::try_unwrap` over the private input
+lifetime owner before releasing backing roots. No reference-count snapshot
+proves that quiescence. A native adapter must separately join its callbacks;
+this token or marker is never a native device fence.
+
+Disabling mixed mode or any shared mixed-host fault stops future source
+admission without requiring another audio or control callback. A clean explicit
+source stop retains its completion cause if the host closes later. Returned or
+destroyed audio keeps PCM-only results in the four-place registry. Pending sources
+block ordinary disposal/transfer with a visible diagnostic. Explicit
+whole-result transfer releases switch custody and moves memory responsibility
+to its consumer. Each owner admits one PCM session and at most one nominal input
+second; a new session requires fresh preparation. Original PCM is an immutable
+in-memory result; Phase 10 owns canonical asset and project transactions.

@@ -84,8 +84,9 @@ actual callback-confirmed playback view; the project-only digest and closed MCP
 schema are unchanged. Cold retirement retains typed custody counts, and a
 terminal callback fault latches silence pending a new owner.
 
-The profile remains provisional and unqualified. Native MIDI, raw recording,
-strict publication and mixed tap observers are unavailable in this route. No
+The delivered profile was provisional and unqualified, with native MIDI,
+raw recording, strict publication and mixed tap observers unavailable. The
+subsequent software extension is linked below. No
 physical timing, native-device fence or production capacity is qualified.
 
 
@@ -113,3 +114,11 @@ representative workload and cost evidence, production partition selection,
 physical timing and native quiescence remain separate.
 The backend item is a completed proposal; new unsafe backend implementation
 still needs explicit approval. Canonical project revision stays Phase 0B/10A.
+
+## Subsequent software recording and monitoring
+
+[ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
+subsequently adds normalized software-keyboard raw session takes and master-tap
+monitoring to the actual mixed application. The six selected deliveries above
+retain their original scope. External PCM, project projection/insertion,
+production qualification and physical/native evidence remain separate.

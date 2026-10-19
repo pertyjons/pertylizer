@@ -472,7 +472,9 @@ resource costs remain explicit. Lowering emits `MonoOutputFold` with
 `Severity::Unrepresented` on `ProjectSubject::Project`; the plan can render,
 but `Fidelity::UnsupportedScope` refuses a stereo V1 parity verdict under
 `LOWER-INV-003`. `OutputPolicy` still selects limiting only. Stereo lowering
-and the application's stereo-only V2 device admission remain unchanged.
+remains unchanged. The isolated compiled application route retains stereo-only
+admission; [ADR-0095](../decisions/ADR-0095-experimental-mono-mixed-application-output.md)
+adds this explicit fold to the separately selected experimental mixed route.
 
 ## Real-time and resource constraints
 

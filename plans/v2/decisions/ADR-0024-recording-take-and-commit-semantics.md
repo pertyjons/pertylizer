@@ -541,3 +541,11 @@ Both reader commands exited successfully. The fast documentation gate and all
 35 checker tests passed. No remaining stopping-rule defect is recorded.
 Historical proposal reviews above retain their original scope; acceptance makes
 no new implementation or measurement claim.
+
+## Software session amendment
+
+[ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) adds a distinct
+unprojected software-session take with no canonical destination or revision.
+Ordinary and loop projection refuse it. This does not waive destination,
+revision or atomic transaction requirements for project commit; those remain
+Phase 0B/10A/10B. Its mixed-host raw faults follow ADR-0079's terminal policy.

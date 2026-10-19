@@ -154,7 +154,10 @@ fn segment(
         .checked_add(duration)
         .map(MusicalTick::new)
         .ok_or(ProjectionError::UnrepresentableNote { occurrence })?;
-    let interval = raw.context().interval();
+    let interval = raw
+        .context()
+        .interval()
+        .ok_or(ProjectionError::LoopMapping)?;
     if start < interval.start() || start >= interval.end() || end > interval.end() {
         return Err(ProjectionError::OutsideTarget { occurrence });
     }
@@ -193,6 +196,12 @@ impl SimulatedNoteRecorder {
         ticket: TakeReservation,
     ) -> Result<ProjectedLoopTake<'_>, ProjectionError> {
         let raw = self.result(ticket)?;
+        if matches!(
+            raw.context().mapping(),
+            super::super::NoteMapping::SessionPerformance
+        ) {
+            return Err(ProjectionError::SessionMapping);
+        }
         if !matches!(raw.context().mapping(), super::super::NoteMapping::Loop(_)) {
             return Err(ProjectionError::LoopMapping);
         }
@@ -201,8 +210,12 @@ impl SimulatedNoteRecorder {
             .limits
             .capture()
             .ok_or(CaptureError::MissingConfiguration)?;
-        let ticks =
-            ProjectionTable::count(raw.context().interval(), capture.max_projection_ticks())?;
+        let ticks = ProjectionTable::count(
+            raw.context()
+                .interval()
+                .ok_or(ProjectionError::LoopMapping)?,
+            capture.max_projection_ticks(),
+        )?;
         let mut count = 0_usize;
         for cell in selected_onsets(&raw) {
             let (record, end, _) = lifetime(cell, &raw)?;

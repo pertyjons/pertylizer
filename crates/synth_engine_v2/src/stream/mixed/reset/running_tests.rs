@@ -202,7 +202,7 @@ fn running_reset_is_explicit_and_refusal_cannot_schedule_a_future_stop() {
     let (mut reference, reference_control, reference_port) = public_running_prefix();
     let mut actual = [0.0; 512];
     let mut expected = [0.0; 512];
-    wrapper.render(block(&mut actual)).unwrap();
+    wrapper.render_observed(block(&mut actual), None).unwrap();
     reference.render(block(&mut expected)).unwrap();
     assert_eq!(actual, expected);
     let (owner, _) = wrapper.into_owners();
@@ -355,7 +355,7 @@ fn boundary_refusals_keep_running_audio_and_transport_equal_to_an_unoffered_twin
         let mut actual = [0.0; 512];
         let mut expected = [0.0; 512];
         assert_eq!(
-            count_allocs(|| wrapper.render(block(&mut actual)).unwrap()),
+            count_allocs(|| wrapper.render_observed(block(&mut actual), None).unwrap()),
             0
         );
         render_alone(

@@ -1588,3 +1588,19 @@ fn mixed_application_wrong_buffer_length_latches_silence_before_render_is_called
     control.poll(|| project.clone());
     assert!(control.needs_disable());
 }
+
+#[cfg(feature = "v2-mixed-app")]
+#[path = "mixed_recording_monitoring.rs"]
+mod mixed_recording_monitoring;
+
+#[cfg(feature = "v2-mixed-app")]
+#[path = "mixed_load.rs"]
+mod mixed_load;
+
+#[cfg(feature = "v2-mixed-app")]
+#[path = "mixed_mono.rs"]
+mod mixed_mono;
+
+#[cfg(feature = "v2-mixed-app")]
+#[path = "mixed_pcm.rs"]
+mod mixed_pcm;

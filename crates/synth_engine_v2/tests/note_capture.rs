@@ -169,14 +169,15 @@ fn arm_requires_known_state_and_retains_target_revision_mapping_and_defaults() {
     fence(&mut recorder, source, epoch, 125); // End seals even without another input event.
     assert!(!recorder.is_active());
     let result = recorder.result(ticket).unwrap();
-    assert_eq!(result.context().target().as_u64(), 11);
-    assert_eq!(result.context().expected_revision().as_u64(), 7);
+    assert_eq!(result.context().target().unwrap().as_u64(), 11);
+    assert_eq!(result.context().expected_revision().unwrap().as_u64(), 7);
     assert_eq!(result.context().mode(), CaptureMode::Overdub);
     assert_eq!(result.context().quantization(), CaptureQuantization::Off);
     assert_eq!(
         result
             .context()
             .tempo()
+            .unwrap()
             .position_of(MusicalTick::new(5))
             .unwrap(),
         PlanPosition::new(125)

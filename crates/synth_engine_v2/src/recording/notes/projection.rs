@@ -171,6 +171,12 @@ impl SimulatedNoteRecorder {
         ticket: TakeReservation,
     ) -> Result<ProjectedTake<'_>, ProjectionError> {
         let raw = self.result(ticket)?;
+        if matches!(
+            raw.context().mapping(),
+            super::NoteMapping::SessionPerformance
+        ) {
+            return Err(ProjectionError::SessionMapping);
+        }
         if raw.context().anchor().is_none() {
             return Err(ProjectionError::LoopMapping);
         }
@@ -180,8 +186,12 @@ impl SimulatedNoteRecorder {
             .limits
             .capture()
             .ok_or(CaptureError::MissingConfiguration)?;
-        let ticks =
-            ProjectionTable::count(raw.context().interval(), capture.max_projection_ticks())?;
+        let ticks = ProjectionTable::count(
+            raw.context()
+                .interval()
+                .ok_or(ProjectionError::LoopMapping)?,
+            capture.max_projection_ticks(),
+        )?;
         let bytes = projection_bytes(self.bytes_reserved(), ticks, count)?;
         super::check_bytes(bytes.get(), self.limits)?;
         let table = ProjectionTable::prepare(
@@ -363,7 +373,10 @@ fn project_note(
         .checked_add(duration)
         .map(MusicalTick::new)
         .ok_or(ProjectionError::UnrepresentableNote { occurrence })?;
-    let interval = raw.context().interval();
+    let interval = raw
+        .context()
+        .interval()
+        .ok_or(ProjectionError::LoopMapping)?;
     if start < interval.start() || start >= interval.end() || end > interval.end() {
         return Err(ProjectionError::OutsideTarget { occurrence });
     }
@@ -396,6 +409,8 @@ fn snap(tick: MusicalTick, quantization: CaptureQuantization) -> Option<MusicalT
 
 #[derive(Debug, PartialEq, Error)]
 pub enum ProjectionError {
+    #[error("raw session performance has no certified musical or canonical project mapping")]
+    SessionMapping,
     #[error("loop capture requires a pass-aware projection")]
     LoopMapping,
     #[error(transparent)]

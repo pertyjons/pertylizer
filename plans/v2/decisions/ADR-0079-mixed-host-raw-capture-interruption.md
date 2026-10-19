@@ -14,6 +14,11 @@
 
 ## Decision boundary
 
+[ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) adds the normalized
+Arrival software-keyboard consumer with the same terminal/late fault scope.
+Its raw stamp and independent sound scheduling estimate are separate; the
+simulated route below retains its source-clock contract.
+
 A source ring feeds two independent consumers in the experimental combined
 host: raw capture and the mixed sound bridge. ADR-0073 makes credit and tracker
 exhaustion terminal in its exclusive capture host and keeps raw capture

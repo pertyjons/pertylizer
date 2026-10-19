@@ -1,0 +1,28 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 32.94s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-e6e23fbc4e42e327)
+
+running 1 test
+test lowering::tests::app::mixed_pcm::threaded::independent_pcm_threads_bound_drift_and_preserve_the_original_take_prefix ...
+thread 'lowering::tests::app::mixed_pcm::threaded::independent_pcm_threads_bound_drift_and_preserve_the_original_take_prefix' (1723650) panicked at crates/pertylizer/src/lowering/tests/mixed_pcm_threads.rs:73:13:
+assertion `left == right` failed: an admitted equal-nominal-rate drift case must not starve after warmup
+  left: FrameCount(12035)
+ right: FrameCount(8193)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (1723651) panicked at crates/pertylizer/src/lowering/tests/mixed_pcm_threads.rs:27:64:
+called `Result::unwrap()` on an `Err` value: RecvError
+
+thread '<unnamed>' (1723652) panicked at crates/pertylizer/src/lowering/tests/mixed_pcm_threads.rs:37:46:
+called `Result::unwrap()` on an `Err` value: RecvError
+FAILED
+
+failures:
+
+failures:
+    lowering::tests::app::mixed_pcm::threaded::independent_pcm_threads_bound_drift_and_preserve_the_original_take_prefix
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 832 filtered out; finished in 7.53s
+
+error: test failed, to rerun pass `-p pertylizer --lib`

@@ -12,10 +12,10 @@ use synth_engine_v2::{
     plan::{CompiledPlan, TapSlot},
 };
 
-const OWNER_BYTES: PreparedBytes = PreparedBytes::measured(4 * 1024 * 1024);
+pub(in crate::lowering) const OWNER_BYTES: PreparedBytes = PreparedBytes::measured(4 * 1024 * 1024);
 const REPLIES: usize = 2;
 
-pub(super) struct SongObservationControl {
+pub(in crate::lowering) struct SongObservationControl {
     lane: ObservationControl,
     mirror: Option<ObservationConfiguration>,
     store: Option<StoreId>,
@@ -29,7 +29,7 @@ pub(super) struct SongObservationControl {
 }
 
 impl SongObservationControl {
-    pub(super) fn prepare(
+    pub(in crate::lowering) fn prepare(
         profile: &HostProfile,
     ) -> Result<(Self, ObservationAudio), SongPlaybackError> {
         let (lane, audio) =
@@ -48,7 +48,7 @@ impl SongObservationControl {
         ))
     }
 
-    pub(super) fn poll(&mut self) {
+    pub(in crate::lowering) fn poll(&mut self) {
         while self.replies.len() < REPLIES {
             let Some(reply) = self.lane.collect() else {
                 break;
@@ -67,11 +67,11 @@ impl SongObservationControl {
         }
     }
 
-    pub(super) fn changing(&self) -> bool {
+    pub(in crate::lowering) fn changing(&self) -> bool {
         self.pending.is_some()
     }
 
-    pub(super) fn refuse_edit(
+    pub(in crate::lowering) fn refuse_edit(
         &self,
     ) -> Option<(ObservationAdmission, Option<ObservationConfiguration>)> {
         self.store.map(|_| {
@@ -84,7 +84,7 @@ impl SongObservationControl {
         })
     }
 
-    pub(super) fn prepare_edit(
+    pub(in crate::lowering) fn prepare_edit(
         &self,
         old: &CompiledPlan,
         new: &CompiledPlan,
@@ -102,7 +102,7 @@ impl SongObservationControl {
         })
     }
 
-    pub(super) fn attach(
+    pub(in crate::lowering) fn attach(
         packet: &mut PreparedPlanReplacement,
         prepared: Option<(ObservationAdmission, Option<ObservationConfiguration>)>,
     ) -> Result<Option<ObservationConfiguration>, SongPlaybackError> {
@@ -115,11 +115,11 @@ impl SongObservationControl {
         Ok(mirror)
     }
 
-    pub(super) fn published(&mut self, mirror: Option<ObservationConfiguration>) {
+    pub(in crate::lowering) fn published(&mut self, mirror: Option<ObservationConfiguration>) {
         self.edit_mirror = mirror;
     }
 
-    pub(super) fn edited(&mut self, outcome: ObservationReplacementOutcome) {
+    pub(in crate::lowering) fn edited(&mut self, outcome: ObservationReplacementOutcome) {
         match outcome {
             ObservationReplacementOutcome::HandedOff { .. } => {
                 self.mirror = self.edit_mirror.take()
@@ -136,22 +136,22 @@ impl SongObservationControl {
     }
 }
 
-impl SongPlayback {
+impl SongObservationControl {
     /// Queue a cold-prepared complete subscription set. Old handles end on installation.
     /// The returned request still needs its owning acknowledgement from `take_observation_reply`.
-    pub fn subscribe_observations(
+    pub(in crate::lowering) fn subscribe_observations(
         &mut self,
         profile: &HostProfile,
         taps: &[TapSlot],
+        plan: &CompiledPlan,
+        editing: bool,
     ) -> Result<(ObservationRequestId, Vec<SubscriptionId>), SongPlaybackError> {
-        self.collect();
-        if self.is_editing() || self.observers.changing() || self.observers.replies.len() == REPLIES
-        {
+        self.poll();
+        if editing || self.changing() || self.replies.len() == REPLIES {
             return Err(SongPlaybackError::Command(
                 "observation ownership is busy".to_owned(),
             ));
         }
-        let plan = self.control.plan();
         let mut store = ObservationSubscriptions::prepare(profile, plan)
             .map_err(|error| SongPlaybackError::Preparation(error.to_string()))?;
         let mut handles = Vec::with_capacity(taps.len());
@@ -167,38 +167,38 @@ impl SongPlayback {
             .map_err(|error| SongPlaybackError::Preparation(error.to_string()))?;
         let store_id = store.id();
         let id = self
-            .observers
             .lane
             .submit(ObservationRequest::Install {
-                expected: self.observers.store,
+                expected: self.store,
                 incoming: Some(Box::new(store)),
             })
             .map_err(|(_, error)| SongPlaybackError::Command(error.to_string()))?;
-        self.observers.pending = Some((id, Some(mirror), Some(store_id)));
+        self.pending = Some((id, Some(mirror), Some(store_id)));
         Ok((id, handles))
     }
 
-    pub fn remove_observations(&mut self) -> Result<ObservationRequestId, SongPlaybackError> {
-        self.collect();
-        if self.is_editing() || self.observers.changing() || self.observers.replies.len() == REPLIES
-        {
+    pub(in crate::lowering) fn remove_observations(
+        &mut self,
+        editing: bool,
+    ) -> Result<ObservationRequestId, SongPlaybackError> {
+        self.poll();
+        if editing || self.changing() || self.replies.len() == REPLIES {
             return Err(SongPlaybackError::Command(
                 "observation ownership is busy".to_owned(),
             ));
         }
-        let expected = self.observers.store.ok_or_else(|| {
+        let expected = self.store.ok_or_else(|| {
             SongPlaybackError::Command("no observation store is installed".to_owned())
         })?;
         let id = self
-            .observers
             .lane
             .submit(ObservationRequest::Remove { expected })
             .map_err(|(_, error)| SongPlaybackError::Command(error.to_string()))?;
-        self.observers.pending = Some((id, None, None));
+        self.pending = Some((id, None, None));
         Ok(id)
     }
 
-    pub fn read_observations(
+    pub(in crate::lowering) fn read_observations(
         &mut self,
         subscription: SubscriptionId,
         buffer: ObservationBuffer,
@@ -207,22 +207,50 @@ impl SongPlayback {
             subscription,
             buffer,
         };
-        self.collect();
-        if self.observers.changing() || self.observers.replies.len() == REPLIES {
+        self.poll();
+        if self.changing() || self.replies.len() == REPLIES {
             return Err((
                 request,
                 SongPlaybackError::Command("observation ownership is busy".to_owned()),
             ));
         }
-        self.observers
-            .lane
+        self.lane
             .submit(request)
             .map_err(|(request, error)| (request, SongPlaybackError::Command(error.to_string())))
     }
 
+    pub(in crate::lowering) fn take_observation_reply(&mut self) -> Option<ObservationReply> {
+        self.poll();
+        self.replies.pop_front()
+    }
+}
+
+impl SongPlayback {
+    pub fn subscribe_observations(
+        &mut self,
+        profile: &HostProfile,
+        taps: &[TapSlot],
+    ) -> Result<(ObservationRequestId, Vec<SubscriptionId>), SongPlaybackError> {
+        self.collect();
+        let editing = self.is_editing();
+        self.observers
+            .subscribe_observations(profile, taps, self.control.plan(), editing)
+    }
+    pub fn remove_observations(&mut self) -> Result<ObservationRequestId, SongPlaybackError> {
+        self.collect();
+        let editing = self.is_editing();
+        self.observers.remove_observations(editing)
+    }
+    pub fn read_observations(
+        &mut self,
+        subscription: SubscriptionId,
+        buffer: ObservationBuffer,
+    ) -> Result<ObservationRequestId, (ObservationRequest, SongPlaybackError)> {
+        self.collect();
+        self.observers.read_observations(subscription, buffer)
+    }
     pub fn take_observation_reply(&mut self) -> Option<ObservationReply> {
-        self.observers.poll();
-        self.observers.replies.pop_front()
+        self.observers.take_observation_reply()
     }
 }
 
@@ -258,3 +286,23 @@ impl SongPlayback {
 #[cfg(test)]
 #[path = "tests/threaded_observation.rs"]
 mod tests;
+
+impl SongObservationControl {
+    /// All completed and cancelled envelopes survive joined lane retirement.
+    #[cfg(feature = "v2-mixed-app")]
+    pub(in crate::lowering) fn close(
+        mut self,
+        audio: ObservationAudio,
+    ) -> Result<
+        crate::lowering::observation::ObservationRetired,
+        crate::lowering::observation::ObservationLaneError,
+    > {
+        match self.lane.close(audio) {
+            Ok(mut retired) => {
+                retired.completed.extend(self.replies.drain(..));
+                Ok(retired)
+            }
+            Err(owners) => Err(owners.2),
+        }
+    }
+}

@@ -29,13 +29,17 @@ use super::render::{OutputPolicy, lower_project};
 #[cfg(feature = "v2-mixed-app")]
 mod mixed_route;
 #[cfg(feature = "v2-mixed-app")]
-pub use super::mixed::MixedRetirement;
+pub use super::mixed::{
+    MixedMonitorRead, MixedPcmCapture, MixedPcmConfig, MixedPcmError, MixedPcmInput,
+    MixedPcmInputReport, MixedPcmInterruption, MixedPcmStatus, MixedPcmStop, MixedPcmTake,
+    MixedRecording, MixedRetirement, MixedSessionResult, StoppedMixedPcmInput,
+};
 #[cfg(feature = "v2-mixed-app")]
 pub use mixed_route::SoftwareSource;
 
 /// The largest callback the V1 engine accepts, and the V2 profile's maximum block.
 pub const MAX_CALLBACK_FRAMES: usize = 4096;
-/// V2 song playback renders stereo only; any other device layout refuses V2 mode.
+/// The isolated compiled route remains qualified for stereo only.
 const CHANNELS: usize = 2;
 /// Sessions in flight between the halves; one active and one retiring is the steady state.
 const SLOTS: usize = 4;
@@ -292,6 +296,8 @@ pub struct SongSwitch {
     #[cfg(feature = "v2-mixed-app")]
     last_mixed_retirement: Option<MixedRetirement>,
     #[cfg(feature = "v2-mixed-app")]
+    mixed_results: Vec<MixedSessionResult>,
+    #[cfg(feature = "v2-mixed-app")]
     retiring_mixed: Vec<(InstallSequence, super::mixed::MixedPlayback)>,
     identity_source: Option<Arc<synth_engine::EngineState>>,
     /// The lineage of the input used by the current control pair.
@@ -355,6 +361,8 @@ pub fn wrap<P: AudioProcessor>(v1: P) -> (SongSwitch, EngineSwitch<P>) {
             #[cfg(feature = "v2-mixed-app")]
             last_mixed_retirement: None,
             #[cfg(feature = "v2-mixed-app")]
+            mixed_results: Vec::with_capacity(SLOTS),
+            #[cfg(feature = "v2-mixed-app")]
             retiring_mixed: Vec::with_capacity(SLOTS),
             identity_source: None,
             identity_lineage: None,
@@ -402,6 +410,24 @@ impl<P: AudioProcessor> EngineSwitch<P> {
     ) -> Option<synth_engine_v2::time::PlanPosition> {
         match self.active.as_ref()? {
             ActiveAudio::Mixed(audio) => audio.stopped_position_for_test(),
+            ActiveAudio::Compiled(_) => None,
+        }
+    }
+    #[cfg(all(test, feature = "v2-mixed-app"))]
+    pub(crate) fn mixed_reset_fading_for_test(&self) -> bool {
+        matches!(self.active.as_ref(), Some(ActiveAudio::Mixed(audio)) if audio.reset_fading_for_test())
+    }
+    #[cfg(all(test, feature = "v2-mixed-app"))]
+    pub(crate) fn pcm_fault_for_test(&mut self) -> bool {
+        match self.active.as_mut() {
+            Some(ActiveAudio::Mixed(audio)) => audio.pcm_fault_for_test(),
+            _ => false,
+        }
+    }
+    #[cfg(all(test, feature = "v2-mixed-app"))]
+    pub(crate) fn mixed_pending_operation_for_test(&self) -> Option<(bool, usize)> {
+        match self.active.as_ref()? {
+            ActiveAudio::Mixed(audio) => Some(audio.pending_operation_for_test()),
             ActiveAudio::Compiled(_) => None,
         }
     }
@@ -493,15 +519,17 @@ impl<P: AudioProcessor> AudioProcessor for EngineSwitch<P> {
         }
         // The complete callback reaches its owner without splitting. Mixed output
         // shape failures latch silence and ask control to leave this owner.
-        #[cfg(feature = "v2-mixed-app")]
-        if usize::from(context.channels) != CHANNELS
-            && let ActiveAudio::Mixed(audio) = song
-        {
-            audio.refuse_output_shape();
-        }
-        let rendered = usize::from(context.channels) == CHANNELS
-            && AudioBlockMut::new(output, context.frames, ChannelLayout::Stereo)
-                .is_ok_and(|block| song.render(block));
+        let layout = match context.channels {
+            2 => Some(ChannelLayout::Stereo),
+            #[cfg(feature = "v2-mixed-app")]
+            1 if matches!(song, ActiveAudio::Mixed(_)) => Some(ChannelLayout::Mono),
+            _ => None,
+        };
+        // Each owner validates against its prepared layout. A mono callback cannot
+        // silently narrow a stereo plan or reinterpret its interleaved samples.
+        let rendered = layout.is_some_and(|layout| {
+            AudioBlockMut::new(output, context.frames, layout).is_ok_and(|block| song.render(block))
+        });
         if !rendered {
             #[cfg(feature = "v2-mixed-app")]
             if let ActiveAudio::Mixed(audio) = song {
@@ -880,6 +908,7 @@ impl SongSwitch {
         self.occupied = false;
         #[cfg(feature = "v2-mixed-app")]
         if let Some(mixed) = self.mixed.take() {
+            mixed.request_pcm_close();
             self.retiring_mixed.push((mixed.owner_install(), mixed));
         }
         self.playback = None;
@@ -1299,6 +1328,16 @@ impl SongSwitch {
     pub fn poll(&mut self, project: impl FnOnce() -> crate::project::ProjectFile) {
         self.collect_retired();
         #[cfg(feature = "v2-mixed-app")]
+        self.close_mixed_after_processor_destruction();
+        #[cfg(feature = "v2-mixed-app")]
+        for closed in &mut self.mixed_results {
+            closed.poll_pcm();
+        }
+        #[cfg(feature = "v2-mixed-app")]
+        for (_, mixed) in &mut self.retiring_mixed {
+            mixed.poll_pcm();
+        }
+        #[cfg(feature = "v2-mixed-app")]
         if let Some(mixed) = &mut self.mixed {
             if let Err(error) = mixed.poll() {
                 self.notices.push(error.to_string());
@@ -1364,15 +1403,53 @@ impl SongSwitch {
                     .position(|(id, _)| *id == sequence)
                 {
                     let (_, control) = self.retiring_mixed.remove(index);
-                    match control.close(*audio) {
-                        Ok(summary) => self.last_mixed_retirement = Some(summary),
-                        Err(error) => self.notices.push(error.to_string()),
-                    }
+                    let closed = control.close(*audio);
+                    self.retain_mixed_result(closed);
                 } else {
                     self.notices
                         .push("Retired mixed audio has no matching control owner".to_owned());
                 }
             }
+        }
+    }
+
+    #[cfg(feature = "v2-mixed-app")]
+    fn retain_mixed_result(&mut self, closed: MixedSessionResult) {
+        match closed.retirement() {
+            Ok(summary) => self.last_mixed_retirement = Some(summary),
+            Err(error) => self.notices.push(error.to_owned()),
+        }
+        if let Err(error) = closed.observations() {
+            self.notices
+                .push(format!("Mixed observation retirement: {error}"));
+        }
+        if closed.recording().has_takes() || closed.pcm().is_some() {
+            // Enablement reserves one place for every active/retiring/result owner.
+            self.mixed_results.push(closed);
+        }
+    }
+    #[cfg(all(test, feature = "v2-mixed-app"))]
+    pub(crate) fn mixed_retirement_race_for_test(&mut self, between: impl FnOnce()) {
+        self.collect_retired();
+        between();
+        self.close_mixed_after_processor_destruction();
+    }
+
+    #[cfg(feature = "v2-mixed-app")]
+    fn close_mixed_after_processor_destruction(&mut self) {
+        if self.processor_retirement() == ProcessorRetirement::Pending {
+            return;
+        }
+        // The Acquire destruction marker follows the callback's last owning return.
+        // A return can race the earlier poll drain; no callback can publish after this.
+        self.collect_retired();
+        if let Some(control) = self.mixed.take() {
+            self.disable_pending = true;
+            self.retain_mixed_result(control.close_after_audio_destruction());
+        }
+        while let Some((_, control)) = self.retiring_mixed.pop() {
+            self.disable_pending = true;
+            self.retain_mixed_result(control.close_after_audio_destruction());
         }
     }
 

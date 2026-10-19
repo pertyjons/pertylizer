@@ -152,6 +152,10 @@ fn midi_velocity(value: u8) -> Result<NoteVelocity, QuantityError> {
 /// This fixture records the supplied audition result; it does not publish to a renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditionTrace {
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    SoftwarePending(crate::stream::MixedSourcePacketId),
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    SoftwareResolved(crate::stream::MixedSourcePacketId),
     /// Integrated live admission, resolved before the raw take can seal.
     Pending(crate::host::live::AuditionId),
     /// A final outcome in the separately owned audition stream's epoch.
@@ -164,11 +168,22 @@ pub enum AuditionTrace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct CaptureStamp {
+    pub(super) source: TimeSource,
+    pub(super) origin: CaptureInputOrigin,
     pub(super) epoch: StreamEpoch,
     pub(super) nominal: SampleTime,
     pub(super) published_at: SampleTime,
 }
+/// Generated software closures are explicit metadata, never new performed input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureInputOrigin {
+    Performed,
+    SoftwareClosure,
+}
 impl CaptureStamp {
+    pub const fn origin(self) -> CaptureInputOrigin {
+        self.origin
+    }
     pub const fn epoch(self) -> StreamEpoch {
         self.epoch
     }
@@ -179,13 +194,7 @@ impl CaptureStamp {
         self.published_at
     }
     pub const fn provenance(self) -> TimeSource {
-        // This capture type remains explicitly simulated.
-        crate::ingress::PerformanceIngress::envelope_for(
-            self.epoch,
-            self.nominal,
-            crate::ingress::PerformanceIngress::simulated_source(),
-        )
-        .source()
+        self.source
     }
 }
 
@@ -252,5 +261,66 @@ impl ControllerSnapshot {
     }
     pub const fn bends(&self) -> &[BipolarLevel; 16] {
         &self.bends
+    }
+}
+
+/// Kind of the separately retained, exact software audition outcome.
+#[cfg(feature = "mixed-transfer-rehearsal")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoftwareSoundKind {
+    Report,
+    Split,
+    StageRefused,
+    /// No exact result was recovered before the audio owner retired. It may have sounded.
+    UnresolvedAtShutdown,
+}
+
+/// Fixed-size sidecar payload, never embedded in the shared real-time source packet.
+#[cfg(feature = "mixed-transfer-rehearsal")]
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct SoftwareSoundOutcome {
+    kind: SoftwareSoundKind,
+    report: Option<crate::stream::MixedBridgeReport>,
+    split: Option<crate::stream::MixedSplit>,
+}
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl SoftwareSoundOutcome {
+    pub const fn reported(report: crate::stream::MixedBridgeReport) -> Self {
+        Self {
+            kind: SoftwareSoundKind::Report,
+            report: Some(report),
+            split: None,
+        }
+    }
+    pub const fn split(split: crate::stream::MixedSplit) -> Self {
+        Self {
+            kind: SoftwareSoundKind::Split,
+            report: None,
+            split: Some(split),
+        }
+    }
+    pub const fn stage_refused() -> Self {
+        Self {
+            kind: SoftwareSoundKind::StageRefused,
+            report: None,
+            split: None,
+        }
+    }
+    pub const fn unresolved_at_shutdown() -> Self {
+        Self {
+            kind: SoftwareSoundKind::UnresolvedAtShutdown,
+            report: None,
+            split: None,
+        }
+    }
+    pub const fn kind(self) -> SoftwareSoundKind {
+        self.kind
+    }
+    pub const fn report(self) -> Option<crate::stream::MixedBridgeReport> {
+        self.report
+    }
+    pub const fn split_outcome(self) -> Option<crate::stream::MixedSplit> {
+        self.split
     }
 }

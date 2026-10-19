@@ -271,6 +271,16 @@ impl SynthApp {
         use egui_remixicon::icons as ri;
         let active = self.v2_active();
         #[cfg(feature = "v2-mixed-app")]
+        if let Some(switch) = &mut self.v2.switch {
+            let retained = switch.retired_mixed_recordings().len();
+            if retained > 0 {
+                ui.label(format!("Recorded sessions: {retained}"));
+                if ui.button("Discard retained sessions").clicked() {
+                    switch.discard_retired_mixed_recordings();
+                }
+            }
+        }
+        #[cfg(feature = "v2-mixed-app")]
         {
             let mixed = self
                 .v2
@@ -278,7 +288,7 @@ impl SynthApp {
                 .as_ref()
                 .is_some_and(SongSwitch::mixed_active);
             if ui.selectable_label(mixed, "Run mixed").on_hover_text(
-                "Experimental score and two software keyboards; unqualified capacity and Arrival timing; MIDI, recording and mixed tap observers unavailable"
+                "Experimental score and two software keyboards with session note capture and master monitoring; unqualified capacity and Arrival timing; native MIDI unavailable"
             ).clicked() { self.toggle_mixed(); }
             if mixed
                 && let Some(instrument) = self
@@ -305,7 +315,7 @@ impl SynthApp {
             .as_ref()
             .is_some_and(SongSwitch::mixed_active)
         {
-            hover = "Experimental mixed playback: score and software keys, MIDI and recording off; compiled seek and loop available. Click to return to V1.";
+            hover = "Experimental mixed playback with session note capture, master monitoring, seek and loop. Native MIDI unavailable. Click to return to V1.";
         }
         let response = ui.selectable_label(active, "V2").on_hover_text(hover);
         if response.clicked() {
@@ -341,6 +351,36 @@ impl SynthApp {
                 && let Some(switch) = &mut self.v2.switch
             {
                 switch.mixed_seek_start();
+            }
+            if let Some(switch) = &mut self.v2.switch {
+                let mut monitoring = switch.mixed_monitoring_enabled();
+                if ui.checkbox(&mut monitoring, "Monitor").changed() {
+                    switch.mixed_set_monitoring(monitoring);
+                }
+                let recording = switch
+                    .mixed_recording()
+                    .is_some_and(|capture| capture.is_recording());
+                let text_size = crate::gui::theme::theme().fonts.size_normal;
+                if crate::gui::widgets::record_toggle(
+                    ui, recording, true, text_size,
+                ).on_hover_text("Capture keyboard notes for this session. Song insertion is not available yet.").clicked() {
+                    let applied = if recording {
+                        switch.mixed_stop_recording()
+                    } else {
+                        switch.mixed_start_recording()
+                    };
+                    if !applied { ui.label("Capture request refused"); }
+                }
+                if let Some(capture) = switch.mixed_recording() {
+                    ui.label(format!("Takes: {}", capture.retained_results().count()));
+                }
+                if let Some(read) = switch.mixed_monitor() {
+                    if read.observation.ended {
+                        ui.label("Master monitor restarting");
+                    } else {
+                        ui.label(format!("Master level {:.3}", read.peak.as_f32()));
+                    }
+                }
             }
         }
         let playing = self.v2.switch.as_ref().is_some_and(SongSwitch::is_playing);

@@ -18,7 +18,7 @@ use thiserror::Error;
 
 mod hot;
 
-const CREDITS: usize = 2;
+pub(crate) const CREDITS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
@@ -161,6 +161,24 @@ pub struct ObservationRetired {
 }
 
 impl ObservationControl {
+    /// Conservative heap payload for both fixed rings and their three Arc headers.
+    /// Endpoint descriptors are inline in the owning control/audio structures.
+    #[cfg(feature = "v2-mixed-app")]
+    pub(crate) fn prepared_transport_bytes() -> Option<PreparedBytes> {
+        let cells = CREDITS
+            .checked_mul(size_of::<Envelope>().checked_add(size_of::<ObservationReply>())?)?;
+        let headers = size_of::<HeapRb<Envelope>>()
+            .checked_add(size_of::<HeapRb<ObservationReply>>())?
+            .checked_add(6_usize.checked_mul(size_of::<usize>())?)?
+            // Arc's counters precede an aligned value. Reserve a whole alignment
+            // unit for each header/value pad rather than assuming pointer alignment.
+            .checked_add(align_of::<HeapRb<Envelope>>())?
+            .checked_add(align_of::<HeapRb<ObservationReply>>())?
+            .checked_add(align_of::<()>())?;
+        u64::try_from(cells.checked_add(headers)?)
+            .ok()
+            .map(PreparedBytes::measured)
+    }
     pub fn prepare(
         maximum_read_frames: FrameCount,
         maximum_owner_bytes: PreparedBytes,

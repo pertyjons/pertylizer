@@ -882,8 +882,18 @@ where
     ///
     /// A wrong output shape, or a terminal fault that silenced the complete block.
     pub fn render(&mut self, output: AudioBlockMut<'_>) -> Result<(), MixedBridgeResetRenderError> {
+        self.render_observed(output, None)
+    }
+
+    /// Observe the actual active plan before reset fade gain. The fading and cold
+    /// discard owners receive no store. Refused sound changes leave it untouched.
+    pub fn render_observed(
+        &mut self,
+        output: AudioBlockMut<'_>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+    ) -> Result<(), MixedBridgeResetRenderError> {
         self.inner
-            .render(output)
+            .render_observed(output, observers)
             .map_err(MixedBridgeResetRenderError::from)
     }
 }

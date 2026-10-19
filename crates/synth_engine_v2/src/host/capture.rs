@@ -253,7 +253,12 @@ impl NoteCaptureControl<'_> {
         context: NoteArmContext,
         sources: &[ConnectionGeneration],
     ) -> Result<TakeReservation, NoteCaptureError> {
-        if context.tempo().sample_rate() != self.rate {
+        if context
+            .tempo()
+            .ok_or(NoteCaptureError::Provenance)?
+            .sample_rate()
+            != self.rate
+        {
             return Err(NoteCaptureError::HostSampleRate);
         }
         if context.anchor() != Some(self.anchor) {

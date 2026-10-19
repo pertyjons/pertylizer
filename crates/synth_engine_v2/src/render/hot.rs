@@ -2008,19 +2008,30 @@ impl PreparedRenderer {
         events: TimedEvents<'_>,
         positions: &[PlanPosition; QUANTUM_FRAMES as usize],
     ) -> Result<(), RenderError> {
-        self.render_with_timeline(output, events, None, TimelineSource::Mapped(positions))
+        self.render_loop_quantum_observed(output, events, positions, None)
+    }
+
+    pub(crate) fn render_loop_quantum_observed(
+        &mut self,
+        output: AudioBlockMut<'_>,
+        events: TimedEvents<'_>,
+        positions: &[PlanPosition; QUANTUM_FRAMES as usize],
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+    ) -> Result<(), RenderError> {
+        self.render_with_timeline(output, events, observers, TimelineSource::Mapped(positions))
     }
 
     /// Render with every new quantum held at `position`: the stopped mixed owner's
     /// timeline, which stands still while live notes and tails keep rendering. The
     /// anchor is untouched, so engine time keeps advancing under the held playhead.
-    pub(crate) fn render_held(
+    pub(crate) fn render_held_observed(
         &mut self,
         output: AudioBlockMut<'_>,
         events: TimedEvents<'_>,
         position: Option<PlanPosition>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), RenderError> {
-        self.render_with_timeline(output, events, None, TimelineSource::Held(position))
+        self.render_with_timeline(output, events, observers, TimelineSource::Held(position))
     }
 
     /// The plan position the anchor maps the next unrendered sample to, which a

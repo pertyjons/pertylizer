@@ -29,7 +29,7 @@ pub struct CaptureLimits(CaptureLimitsInput);
 impl CaptureLimits {
     /// Validate positivity of the seven capacity settings. RecordingLimits checks the
     /// tracker against H; storage preparation checks representability and aggregate bytes.
-    /// Zero lateness is valid for an explicitly exact simulated source.
+    /// Zero allowance is a declared admission policy, not a physical-arrival guarantee.
     pub fn new(input: CaptureLimitsInput) -> Result<Self, ProfileError> {
         for (field, amount) in [
             (

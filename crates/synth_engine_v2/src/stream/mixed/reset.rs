@@ -767,11 +767,12 @@ where
     /// # Errors
     ///
     /// A wrong output shape, or a terminal fault that silenced the complete block.
-    pub(super) fn render(
+    pub(super) fn render_observed(
         &mut self,
         output: AudioBlockMut<'_>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), MixedResetRenderError> {
-        let rendered = self.pair.render_private(output);
+        let rendered = self.pair.render_observed_private(output, observers);
         let pair = &self.pair;
         pair.active_endpoint.boundary.store(
             pair.active.audio.renderer.clock().as_u64(),

@@ -215,6 +215,9 @@ impl SimulatedNoteRecorder {
         input: Midi1Input,
         audition: AuditionTrace,
     ) -> Result<PublicationReceipt, NoteCaptureError> {
+        if self.software_sources.is_some() != (stamp.source == crate::time::TimeSource::Arrival) {
+            return Err(NoteCaptureError::Provenance);
+        }
         if stamp.epoch != self.epoch {
             return Err(NoteCaptureError::ForeignEpoch);
         }
@@ -1067,8 +1070,13 @@ impl SimulatedNoteRecorder {
         }
         if slot.data.iter().flatten().any(|cell| {
             matches!(cell,
-            NoteCell::Input { record, .. } if matches!(record.audition, AuditionTrace::Pending(_)))
+            NoteCell::Input { record, .. } if record.audition.pending())
         }) {
+            // Software reports arrive on the same cold source owner after audio.
+            // Retain the stopping take until its actual outcomes or explicit shutdown uncertainty.
+            if self.software_sources.is_some() {
+                return Ok(());
+            }
             return Err(NoteCaptureError::PendingAudition);
         }
         self.finalize_selected_metadata(active.ticket, at, reason)?;
@@ -1203,6 +1211,8 @@ impl CaptureStamp {
             return Err(NoteCaptureError::FutureInput);
         }
         Ok(Self {
+            source: crate::ingress::PerformanceIngress::simulated_source(),
+            origin: super::CaptureInputOrigin::Performed,
             epoch,
             nominal,
             published_at,
@@ -1238,5 +1248,34 @@ impl SimulatedNoteRecorder {
             }
         }
         Ok(crate::quantities::EventCount::measured(resolved))
+    }
+}
+
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl CaptureStamp {
+    /// Unmeasured GUI dispatch observation. Sound scheduling lead is separate metadata.
+    pub fn software_arrival(
+        epoch: StreamEpoch,
+        at: SampleTime,
+        origin: super::CaptureInputOrigin,
+    ) -> Self {
+        Self {
+            source: crate::time::TimeSource::Arrival,
+            origin,
+            epoch,
+            nominal: at,
+            published_at: at,
+        }
+    }
+}
+
+impl AuditionTrace {
+    pub(super) const fn pending(self) -> bool {
+        match self {
+            Self::Pending(_) => true,
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            Self::SoftwarePending(_) => true,
+            _ => false,
+        }
     }
 }

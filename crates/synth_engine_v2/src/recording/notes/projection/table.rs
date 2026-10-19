@@ -34,9 +34,16 @@ impl ProjectionTable {
         count: usize,
         budget: AllocationBudget,
     ) -> Result<Self, ProjectionError> {
-        Self::enumerate(context.interval().start(), count, budget, |tick| {
-            context.tempo().position_of(tick)
-        })
+        let tempo = context.tempo().ok_or(ProjectionError::LoopMapping)?;
+        Self::enumerate(
+            context
+                .interval()
+                .ok_or(ProjectionError::LoopMapping)?
+                .start(),
+            count,
+            budget,
+            |tick| tempo.position_of(tick),
+        )
     }
     // The production forward law and injected inversion tests use this same exhaustive pass.
     fn enumerate(

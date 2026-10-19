@@ -208,7 +208,11 @@ impl SessionCaptureControl<'_> {
         let at = context.window().start();
         if at < self.clock
             || context.anchor() != Some(StreamAnchor::new(at, self.position))
-            || context.tempo().sample_rate() != self.rate
+            || context
+                .tempo()
+                .ok_or(crate::recording::notes::NoteCaptureError::Provenance)?
+                .sample_rate()
+                != self.rate
         {
             return Err(SessionError::CaptureContext);
         }

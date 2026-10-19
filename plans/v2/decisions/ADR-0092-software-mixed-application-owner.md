@@ -25,9 +25,10 @@ connection-generation issuer. Reopening never reuses either generation. Its
 constructor selects `Arrival` provenance before the ingress store accepts any
 event. Existing simulated rehearsal arming keeps `Simulated`; neither constructor
 can assert hardware timestamps. No native MIDI endpoint or physical clock mapping
-is attached. Raw capture, recording, strict publication and mixed tap observers
-are unavailable in this route. The isolated compiled observer completion remains
-separate.
+is attached. [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md)
+adds normalized software-note capture and active-plan tap monitoring to this
+route. Native MIDI, external PCM capture and strict publication remain
+unavailable. The isolated compiled observer route retains its own lifecycle.
 
 The application declares a provisional stereo profile with a 4096-frame callback
 ceiling and the engine's validated default limits, at 44.1, 48, 96 or 192 kHz.

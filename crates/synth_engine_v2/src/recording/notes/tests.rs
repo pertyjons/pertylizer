@@ -187,7 +187,7 @@ fn aggregate_budget_covers_owned_layout_and_retained_maps_at_exact_boundary() {
     ));
     assert!(!exact.is_active());
     assert!(exact.store.slots.iter().all(|slot| slot.state.is_none()));
-    let map_bytes = context(epoch).tempo().bytes_held() as u64;
+    let map_bytes = context(epoch).tempo().unwrap().bytes_held() as u64;
     recorder = SimulatedNoteRecorder::prepare_fixture(epoch, limits(base + map_bytes)).unwrap();
     let source = recorder
         .bind_fixture_source(Some(ControllerSnapshot::neutral()))

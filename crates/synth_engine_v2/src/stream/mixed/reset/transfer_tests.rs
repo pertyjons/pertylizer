@@ -223,7 +223,9 @@ fn render(wrapper: &mut Wrapper, samples: &mut [f32], partition: &[usize]) {
     for &frames in partition {
         let output = block(&mut samples[offset..offset + frames]);
         let allocations = count_allocs(|| {
-            wrapper.render(output).expect("wrapper callback");
+            wrapper
+                .render_observed(output, None)
+                .expect("wrapper callback");
         });
         assert_eq!(allocations, 0, "wrapper callback allocated or freed");
         offset += frames;
@@ -563,7 +565,7 @@ fn a_fault_of_the_fading_arm_silences_the_complete_callback_and_keeps_both_ports
     // the complete callback, and every later one.
     let mut faulted = vec![0.5_f32; 16];
     assert_eq!(
-        wrapper.render(block(&mut faulted)),
+        wrapper.render_observed(block(&mut faulted), None),
         Err(MixedResetRenderError::Fading(
             MixedOneShotRenderError::IngressTransferHalt
         ))
@@ -571,7 +573,7 @@ fn a_fault_of_the_fading_arm_silences_the_complete_callback_and_keeps_both_ports
     assert!(faulted.iter().all(|s| *s == 0.0), "{faulted:?}");
     faulted.fill(0.5);
     assert_eq!(
-        wrapper.render(block(&mut faulted)),
+        wrapper.render_observed(block(&mut faulted), None),
         Err(MixedResetRenderError::Faulted)
     );
     assert!(faulted.iter().all(|s| *s == 0.0), "{faulted:?}");
@@ -982,7 +984,9 @@ fn render_public(wrapper: &mut Public, samples: &mut [f32], partition: &[usize])
     for &frames in partition {
         let output = block(&mut samples[offset..offset + frames]);
         let allocations = count_allocs(|| {
-            wrapper.render(output).expect("wrapper callback");
+            wrapper
+                .render_observed(output, None)
+                .expect("wrapper callback");
         });
         assert_eq!(allocations, 0, "wrapper callback allocated or freed");
         offset += frames;

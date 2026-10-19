@@ -1,4 +1,4 @@
-//! Sound-only software input over the experimental mixed owner (ADR-0088).
+//! Software input, raw note capture and labelled taps over the experimental mixed owner (ADR-0088).
 //! The profile is provisional: no production capacity or physical timing is qualified.
 use super::{ResolvedIdentities, graph::LiveNoteRange, render::lower_project_mixed};
 use ringbuf::{
@@ -29,12 +29,23 @@ use synth_engine_v2::{
     time::{FrameCount, PlanPosition, SampleTime, StreamAnchor},
 };
 
+mod admission;
+use admission::{CaptureMonitorAdmission, SOFTWARE_KEYS};
+mod monitoring;
+mod pcm;
+pub use pcm::{
+    MixedPcmCapture, MixedPcmConfig, MixedPcmError, MixedPcmInput, MixedPcmInputReport,
+    MixedPcmInterruption, MixedPcmStatus, MixedPcmStop, MixedPcmTake, StoppedMixedPcmInput,
+};
 mod queue;
+mod recording;
+pub use monitoring::MixedMonitorRead;
+pub use recording::MixedRecording;
 mod reset;
 mod teardown;
 mod transport;
 use queue::{Reader, Ring, Writer};
-pub use teardown::MixedRetirement;
+pub use teardown::{MixedRetirement, MixedSessionResult};
 use transport::{Operation, Request, RequestId};
 
 type ControlPort =
@@ -124,7 +135,7 @@ struct Source {
     serial: u64,
     frontier: SampleTime,
     pedals: [bool; 16],
-    held: [Option<HeldKey>; 16],
+    held: [Option<HeldKey>; SOFTWARE_KEYS],
 }
 impl Source {
     fn packet(&mut self) -> Result<MixedSourcePacketId, MixedPlaybackError> {
@@ -168,6 +179,10 @@ pub(crate) struct MixedPlayback {
     intent: TransportIntent,
     resume: PlanPosition,
     notices: Vec<String>,
+    capture_monitor_admission: CaptureMonitorAdmission,
+    recording: MixedRecording,
+    monitoring: monitoring::MixedMonitoring,
+    pcm: Option<MixedPcmCapture>,
 }
 
 #[must_use]
@@ -180,10 +195,21 @@ pub(crate) struct MixedSongAudio {
     requests: HeapCons<Box<Request>>,
     completed: HeapProd<Box<Request>>,
     pending: Option<Box<Request>>,
+    observers: super::observation::ObservationAudio,
+    pcm: Option<pcm::PcmAudio>,
 }
 impl MixedSongAudio {
     pub(crate) fn render(&mut self, mut output: AudioBlockMut<'_>) -> bool {
         if self.faulted.load(Ordering::Acquire) {
+            output.silence();
+            return false;
+        }
+        if let Some(pcm) = &mut self.pcm
+            && pcm
+                .prepare_callback(output.frames(), output.layout())
+                .is_err()
+        {
+            self.refuse_output_shape();
             output.silence();
             return false;
         }
@@ -193,12 +219,26 @@ impl MixedSongAudio {
                 request.before_render(&mut self.audio);
             }
         }
-        let rendered = self.audio.render(output).is_ok();
-        if !rendered {
-            self.faulted.store(true, Ordering::Release);
+        let _observation_service = self.observers.service(self.audio.plan_id());
+        let (frames, layout) = (output.frames(), output.layout());
+        let rendered =
+            AudioBlockMut::new(output.samples_mut(), frames, layout).is_ok_and(|block| {
+                self.audio
+                    .render_observed(block, self.observers.store_mut())
+                    .is_ok()
+            });
+        if rendered && let Some(pcm) = &self.pcm {
+            pcm.mix(&mut output);
         }
-        self.clock
-            .store(self.audio.clock().as_u64(), Ordering::Release);
+        if !rendered {
+            self.refuse_output_shape();
+        }
+        if rendered {
+            self.clock
+                .store(self.audio.clock().as_u64(), Ordering::Release);
+        } else if let Some(store) = self.observers.store_mut() {
+            store.end();
+        }
         if let Some(request) = &mut self.pending {
             request.after_render(&mut self.audio, rendered);
         }
@@ -238,10 +278,34 @@ impl MixedSongAudio {
         rendered
     }
     #[cfg(test)]
+    pub(crate) fn pcm_fault_for_test(&mut self) -> bool {
+        if let Some(pcm) = &mut self.pcm {
+            pcm.fail_preflight_for_test();
+            true
+        } else {
+            false
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn pending_operation_for_test(&self) -> (bool, usize) {
+        use ringbuf::traits::Observer;
+        (self.pending.is_some(), self.requests.occupied_len())
+    }
+    #[cfg(test)]
     pub(crate) fn stopped_position_for_test(&self) -> Option<PlanPosition> {
         self.audio.stopped_position()
     }
+    #[cfg(test)]
+    pub(crate) fn reset_fading_for_test(&self) -> bool {
+        matches!(
+            self.audio.state(),
+            synth_engine_v2::stream::MixedBridgeResetState::Fading { .. }
+        )
+    }
     pub(crate) fn refuse_output_shape(&self) {
+        if let Some(pcm) = &self.pcm {
+            pcm.request_close();
+        }
         self.faulted.store(true, Ordering::Release);
     }
     pub(crate) const fn owner_install(&self) -> super::app::InstallSequence {
@@ -257,6 +321,21 @@ impl MixedSongAudio {
         self.install = sequence;
         self.owner_install = sequence;
     }
+}
+
+fn reconcile_recording(
+    recording: &mut MixedRecording,
+    bridge: &mut MixedBridgeControl,
+    faulted: &AtomicBool,
+    packet: MixedSourcePacketId,
+    outcome: synth_engine_v2::recording::notes::SoftwareSoundOutcome,
+) -> Result<(), MixedPlaybackError> {
+    let result = recording.resolve(packet, outcome);
+    if result.is_err() {
+        let _terminal = bridge.report_raw_self_halt();
+        faulted.store(true, Ordering::Release);
+    }
+    result
 }
 
 fn preparation(error: impl std::fmt::Display) -> MixedPlaybackError {
@@ -322,6 +401,7 @@ pub(crate) fn prepare(
     profile: HostProfile,
     binding: LiveBinding,
 ) -> Result<(MixedPlayback, MixedSongAudio), MixedPlaybackError> {
+    let capture_monitor_admission = CaptureMonitorAdmission::prepare()?;
     let (binding_admission, omissions, end) = lower_targets(project, profile, binding)?;
     let anchor = StreamAnchor::new(SampleTime::new(0), PlanPosition::new(0));
     let joined = MixedJoinedStream::open(binding_admission, anchor)
@@ -365,6 +445,13 @@ pub(crate) fn prepare(
             Ring(HeapRb::new(depth)),
         )
         .map_err(|failure| preparation(failure.reason()))?;
+    let recording = MixedRecording::prepare(
+        control.epoch(),
+        &connections,
+        binding.instrument,
+        profile.capabilities().sample_rate(),
+    )?;
+    let (monitoring, observers) = monitoring::MixedMonitoring::prepare(&profile)?;
     let clock = Arc::new(AtomicU64::new(0));
     let faulted = Arc::new(AtomicBool::new(false));
     let (requests, request_reader) = HeapRb::new(1).split();
@@ -378,7 +465,7 @@ pub(crate) fn prepare(
                 connection,
                 serial: 0,
                 frontier: SampleTime::new(0),
-                held: [None; 16],
+                held: [None; SOFTWARE_KEYS],
                 pedals: [false; 16],
             }),
             binding,
@@ -403,6 +490,10 @@ pub(crate) fn prepare(
             intent: TransportIntent::default(),
             resume: PlanPosition::new(0),
             notices: Vec::new(),
+            capture_monitor_admission,
+            recording,
+            monitoring,
+            pcm: None,
         },
         MixedSongAudio {
             audio: MixedBridgeResetAudio::new(
@@ -416,11 +507,46 @@ pub(crate) fn prepare(
             pending: None,
             clock,
             faulted,
+            observers,
+            pcm: None,
         },
     ))
 }
 
 impl MixedPlayback {
+    pub(crate) fn attach_pcm(
+        &mut self,
+        audio: &mut MixedSongAudio,
+        config: MixedPcmConfig,
+    ) -> Result<MixedPcmInput, MixedPcmError> {
+        let (input, monitor, capture) =
+            pcm::prepare(config, &self.profile, Arc::clone(&self.faulted))?;
+        self.pcm = Some(capture);
+        audio.pcm = Some(monitor);
+        Ok(input)
+    }
+    pub(crate) fn request_pcm_close(&self) {
+        if let Some(pcm) = &self.pcm {
+            pcm.request_close();
+        }
+    }
+    pub(crate) fn poll_pcm(&mut self) {
+        if let Some(pcm) = &mut self.pcm {
+            pcm.poll();
+        }
+    }
+    pub(crate) fn pcm(&self) -> Option<&MixedPcmCapture> {
+        self.pcm.as_ref()
+    }
+    pub(crate) fn complete_pcm(
+        &mut self,
+        token: StoppedMixedPcmInput,
+    ) -> Result<(), StoppedMixedPcmInput> {
+        let Some(pcm) = &mut self.pcm else {
+            return Err(token);
+        };
+        pcm.complete(token)
+    }
     pub(crate) const fn owner_install(&self) -> super::app::InstallSequence {
         self.owner_install
     }
@@ -450,6 +576,24 @@ impl MixedPlayback {
         source: usize,
         input: Midi1Input,
     ) -> Result<(), MixedPlaybackError> {
+        self.stage_with_origin(
+            source,
+            input,
+            synth_engine_v2::recording::notes::CaptureInputOrigin::Performed,
+        )
+    }
+    fn stage_with_origin(
+        &mut self,
+        source: usize,
+        input: Midi1Input,
+        origin: synth_engine_v2::recording::notes::CaptureInputOrigin,
+    ) -> Result<(), MixedPlaybackError> {
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(preparation(
+                "mixed callback faulted; input admission is closed",
+            ));
+        }
+        let dispatch = SampleTime::new(self.clock.load(Ordering::Acquire));
         let nominal = self.nominal()?;
         let own = self
             .sources
@@ -489,10 +633,33 @@ impl MixedPlayback {
         }
         let at = nominal.max(own.frontier);
         let packet = own.packet()?;
-        let outcome = self
-            .bridge
-            .stage(MixedSourceHandoff { packet, at, input })
-            .map_err(|error| MixedPlaybackError::Input(error.to_string()))?;
+        if let Err(error) = self.recording.publish(packet, dispatch, input, origin) {
+            let _terminal = self.bridge.report_raw_self_halt();
+            self.faulted.store(true, Ordering::Release);
+            return Err(error);
+        }
+        let outcome = match self.bridge.stage(MixedSourceHandoff { packet, at, input }) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                reconcile_recording(
+                    &mut self.recording,
+                    &mut self.bridge,
+                    &self.faulted,
+                    packet,
+                    synth_engine_v2::recording::notes::SoftwareSoundOutcome::stage_refused(),
+                )?;
+                return Err(MixedPlaybackError::Input(error.to_string()));
+            }
+        };
+        if let synth_engine_v2::stream::MixedStaged::Split(split) = outcome {
+            reconcile_recording(
+                &mut self.recording,
+                &mut self.bridge,
+                &self.faulted,
+                packet,
+                synth_engine_v2::recording::notes::SoftwareSoundOutcome::split(split),
+            )?;
+        }
         own.frontier = at;
         if let Midi1Event::Sustain { down } = input.event() {
             own.pedals[usize::from(input.channel().as_u8() - 1)] = down;
@@ -526,11 +693,20 @@ impl MixedPlayback {
         }
     }
     pub(crate) fn poll(&mut self) -> Result<(), MixedPlaybackError> {
-        self.collect_operation()?;
-        if self.faulted.load(Ordering::Acquire) {
-            return Err(preparation("mixed callback faulted; prepare a new owner"));
+        if let Some(pcm) = &mut self.pcm {
+            pcm.poll();
         }
-        self.publish_ready_reset()?;
+        let result = self.poll_inner();
+        if result.is_err() {
+            if let Some(pcm) = &self.pcm {
+                pcm.request_close();
+            }
+            self.faulted.store(true, Ordering::Release);
+        }
+        result
+    }
+    // Only results already produced by the real audio owner; never pumps or renders.
+    fn collect_input_reports(&mut self) -> Result<(), MixedPlaybackError> {
         while let Some(report) = self.bridge.collect(&mut self.port).map_err(preparation)? {
             use synth_engine_v2::stream::MixedBridgeOutcome as Outcome;
             let success = matches!(
@@ -542,10 +718,29 @@ impl MixedPlayback {
                     | Outcome::Lift { result: Ok(_), .. }
                     | Outcome::Panic(Ok(_))
             );
+            if let Some(packet) = report.packet() {
+                reconcile_recording(
+                    &mut self.recording,
+                    &mut self.bridge,
+                    &self.faulted,
+                    packet,
+                    synth_engine_v2::recording::notes::SoftwareSoundOutcome::reported(report),
+                )?;
+            }
             if !success {
                 self.notice(format!("Mixed input result: {:?}", report.outcome()));
             }
         }
+        Ok(())
+    }
+    fn poll_inner(&mut self) -> Result<(), MixedPlaybackError> {
+        self.monitoring.control.poll();
+        self.collect_operation()?;
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(preparation("mixed callback faulted; prepare a new owner"));
+        }
+        self.publish_ready_reset()?;
+        self.collect_input_reports()?;
         let nominal = self.nominal()?;
         for source in &mut self.sources {
             let at = nominal.max(source.frontier);
@@ -559,13 +754,33 @@ impl MixedPlayback {
             match self.bridge.pump(&mut self.port).map_err(preparation)? {
                 MixedPumpStep::Forwarded { .. } | MixedPumpStep::Panic { .. } => {}
                 MixedPumpStep::Split { packet, split } => {
+                    reconcile_recording(
+                        &mut self.recording,
+                        &mut self.bridge,
+                        &self.faulted,
+                        packet,
+                        synth_engine_v2::recording::notes::SoftwareSoundOutcome::split(split),
+                    )?;
                     self.notice(format!("Mixed packet {packet:?}: {split:?}"))
                 }
                 MixedPumpStep::Idle(_) => break,
             }
         }
+        if let Err(error) = self
+            .recording
+            .service(SampleTime::new(self.clock.load(Ordering::Acquire)))
+        {
+            let _terminal = self.bridge.report_raw_self_halt();
+            return Err(error);
+        }
         if let Err(error) = self.service_intent() {
             self.notice(error.to_string());
+        }
+        if let Err(error) =
+            self.monitoring
+                .poll(&self.profile, self.bridge.plan(), self.pending.is_some())
+        {
+            self.notice(format!("Mixed monitoring: {error}"));
         }
         Ok(())
     }
@@ -590,7 +805,11 @@ impl MixedPlayback {
         for HeldKey { channel, key, .. } in held.into_iter().flatten() {
             let input = Midi1Input::from_bytes([0x80 | (channel.as_u8() - 1), key.as_u8(), 0])
                 .map_err(preparation)?;
-            if let Err(error) = self.stage(source, input) {
+            if let Err(error) = self.stage_with_origin(
+                source,
+                input,
+                synth_engine_v2::recording::notes::CaptureInputOrigin::SoftwareClosure,
+            ) {
                 first_error.get_or_insert(error);
             }
         }
@@ -598,7 +817,11 @@ impl MixedPlayback {
             if down {
                 let status = u8::try_from(channel).map_err(preparation)?;
                 let input = Midi1Input::from_bytes([0xb0 | status, 64, 0]).map_err(preparation)?;
-                if let Err(error) = self.stage(source, input) {
+                if let Err(error) = self.stage_with_origin(
+                    source,
+                    input,
+                    synth_engine_v2::recording::notes::CaptureInputOrigin::SoftwareClosure,
+                ) {
                     first_error.get_or_insert(error);
                 }
             }
@@ -799,6 +1022,13 @@ impl MixedPlayback {
         }
         let (targets, omissions, end) = lower_targets(project, self.profile, self.binding)?;
         let plan = targets.plan().id();
+        let observation = if self.monitoring.control.changing() {
+            self.monitoring.control.refuse_edit()
+        } else {
+            self.monitoring
+                .control
+                .prepare_edit(self.bridge.plan(), targets.plan())
+        };
         if !continuation_allowed() {
             self.prepare_reset(targets, install)?;
             self.edit_metadata = Some((omissions, end));
@@ -813,7 +1043,7 @@ impl MixedPlayback {
             .checked_mul(2)
             .and_then(|value| value.checked_add(64))
             .ok_or_else(|| preparation("edit margin overflow"))?;
-        let packet = match self.bridge.prepare_continuation(
+        let mut packet = match self.bridge.prepare_continuation(
             targets,
             move || {
                 if !continuation_allowed() {
@@ -836,12 +1066,20 @@ impl MixedPlayback {
                 return Ok(plan);
             }
         };
+        let mut mirror = None;
+        if let Some((admission, successor)) = observation {
+            match packet.attach_observation(admission) {
+                Ok(()) => mirror = successor,
+                Err((_, error)) => self.notice(format!("Mixed observation handoff: {error}")),
+            }
+        }
         self.submit(Operation::Continuation {
             packet: Some(packet),
             offered: false,
             refusal: None,
             install,
         })?;
+        self.monitoring.control.published(mirror);
         self.edit_metadata = Some((omissions, end));
         Ok(plan)
     }
@@ -878,12 +1116,11 @@ impl MixedPlayback {
                         }
                         self.playing = !adopted.stopped();
                     } else {
-                        self.notices
-                            .push(format!("Mixed activation: {:?}", receipt.outcome()));
+                        self.notice(format!("Mixed activation: {:?}", receipt.outcome()));
                     }
                 }
                 if let Some(reason) = refused {
-                    self.notices.push(format!("Mixed activation: {reason}"));
+                    self.notice(format!("Mixed activation: {reason}"));
                 }
             }
             Operation::Reset {
@@ -928,6 +1165,9 @@ impl MixedPlayback {
                     self.bridge.collect_continuation(packet)
                 }
                 .map_err(|(_, reason)| preparation(reason))?;
+                self.monitoring
+                    .control
+                    .edited(returned.observation_outcome());
                 let installed = matches!(
                     returned.outcome(),
                     Some(
@@ -944,7 +1184,7 @@ impl MixedPlayback {
                 refused, position, ..
             } => {
                 if let Some(reason) = refused {
-                    self.notices.push(format!("Mixed Stop: {reason}"));
+                    self.notice(format!("Mixed Stop: {reason}"));
                 } else {
                     self.playing = false;
                     self.resume =
@@ -966,31 +1206,164 @@ impl MixedPlayback {
         }
         Ok(())
     }
-    pub(crate) fn close(
-        mut self,
-        mut audio: MixedSongAudio,
-    ) -> Result<MixedRetirement, MixedPlaybackError> {
-        // Both halves are quiescent here; terminal failures destroy their allocations
-        // cold and are reported as destruction, never successful joined settlement.
-        self.settle_quiescent(&mut audio).map_err(|error| {
-            preparation(format!(
-                "terminal destruction after quiescence; joined settlement failed: {error}"
-            ))
-        })?;
-        let (active, secondary) = audio.audio.into_owners();
-        if secondary.is_some() {
-            return Err(preparation("secondary reset owner requires settlement"));
+    pub(crate) fn start_recording(&mut self) -> Result<(), MixedPlaybackError> {
+        self.poll()?;
+        let duration = self
+            .profile
+            .capabilities()
+            .sample_rate()
+            .frames_per_second()
+            .as_u64()
+            .checked_mul(60)
+            .map(FrameCount::new)
+            .ok_or_else(|| preparation("recording duration overflow"))?;
+        self.recording.begin(
+            SampleTime::new(self.clock.load(Ordering::Acquire)),
+            duration,
+        )
+    }
+    pub(crate) fn stop_recording(&mut self) -> Result<(), MixedPlaybackError> {
+        self.poll()?;
+        let result = self
+            .recording
+            .stop(SampleTime::new(self.clock.load(Ordering::Acquire)));
+        if result.is_err() {
+            let _terminal = self.bridge.report_raw_self_halt();
+            self.faulted.store(true, Ordering::Release);
         }
-        let physical: Vec<_> = self
-            .sources
-            .iter()
-            .flat_map(|source| source.held.iter().flatten().map(|key| key.onset))
-            .collect();
-        let (audio, port) = active.into_parts();
-        let teardown = self
-            .bridge
-            .join(audio, Some(self.port), Some(port))
-            .map_err(|failure| preparation(failure.reason()))?;
-        MixedRetirement::account(&teardown, &physical)
+        result
+    }
+    pub(crate) const fn capture_monitor_bytes(&self) -> synth_engine_v2::quantities::PreparedBytes {
+        self.capture_monitor_admission.reserved()
+    }
+    pub(crate) const fn recording(&self) -> &MixedRecording {
+        &self.recording
+    }
+    pub(crate) fn monitoring_enabled(&self) -> bool {
+        self.monitoring.enabled()
+    }
+    pub(crate) fn set_monitoring(&mut self, enabled: bool) {
+        self.monitoring.set_enabled(enabled);
+    }
+    pub(crate) fn monitor(&self) -> Option<MixedMonitorRead> {
+        self.monitoring.last()
+    }
+    pub(crate) fn close_after_audio_destruction(mut self) -> MixedSessionResult {
+        if let Some(pcm) = &mut self.pcm {
+            pcm.request_close();
+            pcm.poll();
+        }
+        let reports = self.collect_input_reports();
+        let raw = self
+            .recording
+            .close(synth_engine_v2::recording::notes::CaptureStopReason::DeviceLost)
+            .and(reports);
+        let diagnostic = match raw {
+            Ok(()) => {
+                "backend destroyed the mixed audio owner; no joined return or native fence exists"
+                    .to_owned()
+            }
+            Err(error) => {
+                format!("backend destroyed the mixed audio owner; raw closure failed: {error}")
+            }
+        };
+        MixedSessionResult {
+            pcm: self.pcm,
+            recording: self.recording,
+            observers: Err(
+                "backend destroyed observation owners; no owning returns were received".to_owned(),
+            ),
+            retirement: Err(diagnostic),
+        }
+    }
+    pub(crate) fn close(mut self, mut audio: MixedSongAudio) -> MixedSessionResult {
+        if let Some(pcm) = &mut self.pcm {
+            pcm.request_close();
+            pcm.poll();
+        }
+        // Recover actual callback receipts BEFORE sealing raw metadata and before
+        // discarded cold fade recovery. Cold rendering is never capture evidence.
+        let operation = self.collect_operation();
+        // Preserve available input reports even if operation settlement failed.
+        let reports = self.collect_input_reports();
+        let collection = operation.and(reports);
+        let recording_error = self
+            .recording
+            .close(synth_engine_v2::recording::notes::CaptureStopReason::DeviceReprepare)
+            .and(collection)
+            .err();
+        let settlement = self.settle_quiescent(&mut audio);
+        let observers = self.monitoring.control.close(audio.observers);
+        let summary = (|| {
+            settlement.map_err(|error| {
+                preparation(format!(
+                    "terminal destruction after quiescence; joined settlement failed: {error}"
+                ))
+            })?;
+            let (active, secondary) = audio.audio.into_owners();
+            if secondary.is_some() {
+                return Err(preparation("secondary reset owner requires settlement"));
+            }
+            let physical: Vec<_> = self
+                .sources
+                .iter()
+                .flat_map(|source| source.held.iter().flatten().map(|key| key.onset))
+                .collect();
+            let (audio, port) = active.into_parts();
+            let teardown = self
+                .bridge
+                .join(audio, Some(self.port), Some(port))
+                .map_err(|failure| preparation(failure.reason()))?;
+            let summary = MixedRetirement::account(&teardown, &physical)?;
+            if let Some(error) = recording_error {
+                return Err(error);
+            }
+            Ok(summary)
+        })();
+        MixedSessionResult {
+            pcm: self.pcm,
+            recording: self.recording,
+            observers: observers.map_err(|error| error.to_string()),
+            retirement: summary.map_err(|error| error.to_string()),
+        }
+    }
+}
+
+/// Cold source-lane samples for the application load harness; not ring high-water marks.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MixedLoadPressure {
+    pub(crate) sound_epoch: synth_engine_v2::time::StreamEpoch,
+    pub(crate) dispatch: SampleTime,
+    pub(crate) monitor_read: Option<crate::lowering::observation::ObservationRequestId>,
+    pub(crate) staged: [MixedTransferPlaces; 2],
+    pub(crate) protected: [MixedTransferPlaces; 2],
+    pub(crate) tombstones: [MixedTransferPlaces; 2],
+}
+#[cfg(test)]
+impl MixedPlayback {
+    pub(crate) fn pause_monitor_reads_for_test(&mut self, paused: bool) {
+        self.monitoring.reads_paused = paused;
+    }
+    pub(crate) fn load_pressure(&self) -> MixedLoadPressure {
+        let sources = self.bridge.sources();
+        let lanes = [sources.first(), sources.second()];
+        let charges = lanes.map(|source| {
+            self.bridge
+                .lane_charge(source)
+                .expect("bound software source")
+        });
+        MixedLoadPressure {
+            sound_epoch: self.bridge.epoch(),
+            dispatch: SampleTime::new(self.clock.load(Ordering::Acquire)),
+            monitor_read: self.monitoring.last_read,
+            staged: charges.map(|value| value.0),
+            protected: charges.map(|value| value.1),
+            tombstones: lanes.map(|source| {
+                self.bridge
+                    .tombstone_count(source)
+                    .expect("bound software source")
+            }),
+        }
     }
 }

@@ -14,6 +14,11 @@
 
 ## Boundary
 
+[ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) adds a separately
+selected application consumer for normalized software keyboards, unprojected raw
+session notes and active-plan taps. Its software raw-first entry does not invent
+a simulated input clock; this decision's simulated helper remains unchanged.
+
 The maintainer requested continuous rolling delivery and the common compiled/live
 input boundary on 2026-10-17. This accepts the software ownership and routing law
 for the existing `mixed-transfer-rehearsal` feature. It changes no manifest,

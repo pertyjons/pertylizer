@@ -35,7 +35,11 @@ fn apply_compiled(bindings: FixedPlanBindings, event: &mut MixedCompiledEvent) {
 
 impl MixedOneShotAudio {
     /// This runs before adoption, Stop, later activation and command service at B.
-    pub(in crate::stream::mixed) fn service_continuation(&mut self, clock: SampleTime) {
+    pub(in crate::stream::mixed) fn service_continuation(
+        &mut self,
+        clock: SampleTime,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+    ) {
         let Some(mut packet) = self.continuation.take() else {
             return;
         };
@@ -85,6 +89,32 @@ impl MixedOneShotAudio {
                 // compiled_ended and stop_ended were synchronously redeemed at their
                 // original boundaries. They retain explicit historical plan labels;
                 // no prospective settlement consults those labels after redemption.
+                if let Some(admission) = &packet.observation {
+                    packet.observation_outcome = match (observers, admission) {
+                        (Some(store), crate::host::session::transfer::replacement::ObservationAdmission::Prepared(map)) => {
+                            match store.handoff(map) {
+                                Ok(()) => crate::host::session::transfer::replacement::ObservationReplacementOutcome::HandedOff {
+                                    generation: map.successor_generation(),
+                                    kind: match self.transport {
+                                        crate::stream::mixed::MixedCompiledTransport::Running => crate::host::session::transfer::replacement::PlanReplacementKind::RunningCompatible,
+                                        crate::stream::mixed::MixedCompiledTransport::Stopped { .. } => crate::host::session::transfer::replacement::PlanReplacementKind::StoppedCompatible,
+                                    },
+                                },
+                                Err(error) => {
+                                    store.end();
+                                    crate::host::session::transfer::replacement::ObservationReplacementOutcome::Ended(error)
+                                }
+                            }
+                        }
+                        (Some(store), crate::host::session::transfer::replacement::ObservationAdmission::Refused(error)) => {
+                            store.end();
+                            crate::host::session::transfer::replacement::ObservationReplacementOutcome::Ended(*error)
+                        }
+                        (None, _) => crate::host::session::transfer::replacement::ObservationReplacementOutcome::Detached(
+                            crate::observe::ObservationHandoffError::NotPrepared
+                        ),
+                    };
+                }
                 packet.stage = Stage::Installed;
             }
         }

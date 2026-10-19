@@ -40,7 +40,7 @@ use thiserror::Error;
 use super::{LoweredProject, Severity};
 
 #[path = "live_observation.rs"]
-mod observation;
+pub(super) mod observation;
 
 /// Command cells in each direction; play and pause need one each, the rest is headroom.
 const COMMAND_SLOTS: usize = 8;

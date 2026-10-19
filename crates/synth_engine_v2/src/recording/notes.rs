@@ -12,6 +12,8 @@ mod hot;
 pub mod loop_capture;
 pub mod projection;
 pub mod session;
+#[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
+mod software_tests;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -23,7 +25,9 @@ use super::{
 };
 use crate::host::ConnectionGeneration;
 use crate::profile::RecordingLimits;
-use crate::quantities::{PreparedBytes, QuantityError};
+#[cfg(feature = "mixed-transfer-rehearsal")]
+use crate::quantities::SampleRateRange;
+use crate::quantities::{PreparedBytes, QuantityError, SampleRate};
 use crate::tempo::{MusicalTick, TempoError, TempoMap};
 use crate::time::{SampleTime, StreamAnchor, StreamEpoch};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -95,12 +99,14 @@ pub struct NoteArmInput {
 /// Immutable capture context. Preparing the endpoints is not a projection certificate.
 #[must_use]
 pub struct NoteArmContext {
-    target: FixtureTargetId,
-    expected_revision: FixtureRevision,
-    interval: MusicalInterval,
+    target: Option<FixtureTargetId>,
+    expected_revision: Option<FixtureRevision>,
+    interval: Option<MusicalInterval>,
+    session_instrument: Option<synth_core::InstrumentId>,
+    sample_rate: SampleRate,
     mode: CaptureMode,
     quantization: CaptureQuantization,
-    tempo: TempoMap,
+    tempo: Option<TempoMap>,
     mapping: NoteMapping,
     window: CaptureWindow,
 }
@@ -116,23 +122,25 @@ impl NoteArmContext {
             .ok_or(NoteCaptureError::MappingRange)?;
         let window = CaptureWindow::new(input.epoch, start, end)?;
         Ok(Self {
-            target: input.target,
-            expected_revision: input.expected_revision,
-            interval: input.interval,
+            target: Some(input.target),
+            expected_revision: Some(input.expected_revision),
+            interval: Some(input.interval),
+            session_instrument: None,
+            sample_rate: input.tempo.sample_rate(),
             mode: input.mode,
             quantization: input.quantization,
-            tempo: input.tempo,
+            tempo: Some(input.tempo),
             mapping: NoteMapping::Linear(input.anchor),
             window,
         })
     }
-    pub const fn target(&self) -> FixtureTargetId {
+    pub const fn target(&self) -> Option<FixtureTargetId> {
         self.target
     }
-    pub const fn expected_revision(&self) -> FixtureRevision {
+    pub const fn expected_revision(&self) -> Option<FixtureRevision> {
         self.expected_revision
     }
-    pub const fn interval(&self) -> MusicalInterval {
+    pub const fn interval(&self) -> Option<MusicalInterval> {
         self.interval
     }
     pub const fn mode(&self) -> CaptureMode {
@@ -148,20 +156,56 @@ impl NoteArmContext {
     pub const fn anchor(&self) -> Option<StreamAnchor> {
         match self.mapping {
             NoteMapping::Linear(anchor) => Some(anchor),
-            NoteMapping::Loop(_) => None,
+            NoteMapping::Loop(_) | NoteMapping::SessionPerformance => None,
         }
     }
     pub const fn mapping(&self) -> NoteMapping {
         self.mapping
     }
-    pub const fn tempo(&self) -> &TempoMap {
-        &self.tempo
+    pub const fn tempo(&self) -> Option<&TempoMap> {
+        self.tempo.as_ref()
+    }
+    /// Runtime-only instrument association, without a canonical project revision.
+    /// Engine-frame unit retained even when this context has no musical projection.
+    pub const fn sample_rate(&self) -> SampleRate {
+        self.sample_rate
+    }
+    pub const fn session_instrument(&self) -> Option<synth_core::InstrumentId> {
+        self.session_instrument
+    }
+    /// Raw software performance window. Paused/looping input has no invented song mapping.
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    pub fn software_performance(
+        instrument: synth_core::InstrumentId,
+        window: CaptureWindow,
+        sample_rate: SampleRate,
+    ) -> Result<Self, NoteCaptureError> {
+        if !SampleRateRange::engine_supported().contains(sample_rate) {
+            return Err(NoteCaptureError::HostSampleRate);
+        }
+        if window.start() >= window.end() {
+            return Err(NoteCaptureError::InvalidInterval);
+        }
+        Ok(Self {
+            target: None,
+            expected_revision: None,
+            interval: None,
+            session_instrument: Some(instrument),
+            sample_rate,
+            mode: CaptureMode::Overdub,
+            quantization: CaptureQuantization::Off,
+            tempo: None,
+            mapping: NoteMapping::SessionPerformance,
+            window,
+        })
     }
 }
 
 /// The retained interpretation of nominal engine time; no implicit loop unrolling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteMapping {
+    /// Unprojected session input; neither ordinary nor loop projection is certified.
+    SessionPerformance,
     Linear(StreamAnchor),
     Loop(loop_capture::LoopCaptureMapping),
 }
@@ -311,6 +355,10 @@ pub struct SimulatedNoteRecorder {
     observed: SampleTime,
     pub(crate) host_generation: Option<ConnectionGeneration>,
     host_interrupted: bool,
+    software_sources: Option<[ConnectionGeneration; 2]>,
+    software_rate: Option<SampleRate>,
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    software_outcomes: Option<SoftwareAuditionStore>,
     session_lane: Option<session::SessionLane>,
 }
 
@@ -368,6 +416,10 @@ impl SimulatedNoteRecorder {
             last_pass: CapturePassId(0),
             host_generation: None,
             host_interrupted: false,
+            software_sources: None,
+            software_rate: None,
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            software_outcomes: None,
             session_lane: None,
             epoch,
             observed: SampleTime::ZERO,
@@ -386,6 +438,9 @@ impl SimulatedNoteRecorder {
         &mut self,
         initial: Option<ControllerSnapshot>,
     ) -> Result<ConnectionGeneration, NoteCaptureError> {
+        if self.software_sources.is_some() {
+            return Err(NoteCaptureError::Provenance);
+        }
         let at = self
             .sources
             .iter()
@@ -420,6 +475,9 @@ impl SimulatedNoteRecorder {
         old: ConnectionGeneration,
         initial: Option<ControllerSnapshot>,
     ) -> Result<SourceRebind, NoteCaptureError> {
+        if self.software_sources.is_some() {
+            return Err(NoteCaptureError::Provenance);
+        }
         if self.active.is_some() {
             return Err(NoteCaptureError::AlreadyArmed);
         }
@@ -451,6 +509,14 @@ impl SimulatedNoteRecorder {
     ) -> Result<TakeReservation, NoteCaptureError> {
         if self.has_pending_boundaries() {
             return Err(NoteCaptureError::PendingBoundary);
+        }
+        if self.software_sources.is_some()
+            != matches!(context.mapping, NoteMapping::SessionPerformance)
+        {
+            return Err(NoteCaptureError::Provenance);
+        }
+        if self.software_sources.is_some() && self.software_rate != Some(context.sample_rate()) {
+            return Err(NoteCaptureError::HostSampleRate);
         }
         self.check_session_publication(context.window.start())?;
         if self.active.is_some() {
@@ -486,7 +552,13 @@ impl SimulatedNoteRecorder {
         {
             return Err(NoteCaptureError::TrackerReservation);
         }
-        let map_bytes = add_bytes(self.map_bytes.get(), context.tempo.bytes_held() as u64)?;
+        let map_bytes = add_bytes(
+            self.map_bytes.get(),
+            context
+                .tempo
+                .as_ref()
+                .map_or(0, |tempo| tempo.bytes_held() as u64),
+        )?;
         check_bytes(add_bytes(self.base_bytes.get(), map_bytes)?, self.limits)?;
         let pass = self
             .last_pass
@@ -549,6 +621,10 @@ impl SimulatedNoteRecorder {
             raw,
             context,
             session: self.session,
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            software_outcomes: self.software_outcomes.as_ref(),
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            ticket,
         })
     }
     pub fn retained_results(&self) -> impl Iterator<Item = TakeReservation> + '_ {
@@ -586,8 +662,13 @@ impl SimulatedNoteRecorder {
     ) -> Result<(), NoteCaptureError> {
         self.store.discard(ticket, quality)?;
         if let Some(context) = self.contexts[ticket.slot].take() {
-            self.map_bytes =
-                PreparedBytes::measured(self.map_bytes.get() - context.tempo.bytes_held() as u64);
+            self.map_bytes = PreparedBytes::measured(
+                self.map_bytes.get()
+                    - context
+                        .tempo
+                        .as_ref()
+                        .map_or(0, |tempo| tempo.bytes_held() as u64),
+            );
         }
         Ok(())
     }
@@ -598,6 +679,10 @@ pub struct NoteCaptureResult<'a> {
     raw: CaptureResult<'a, NoteCell>,
     context: &'a NoteArmContext,
     session: CaptureSessionId,
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    software_outcomes: Option<&'a SoftwareAuditionStore>,
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    ticket: TakeReservation,
 }
 impl NoteCaptureResult<'_> {
     pub const fn context(&self) -> &NoteArmContext {
@@ -744,6 +829,8 @@ fn check_bytes(bytes: u64, limits: RecordingLimits) -> Result<(), NoteCaptureErr
 
 #[derive(Debug, PartialEq, Error)]
 pub enum NoteCaptureError {
+    #[error("capture provenance or context does not match its admitted source owner")]
+    Provenance,
     #[error("audition outcomes must be resolved before sealing raw capture")]
     PendingAudition,
     #[error("ordered capture boundaries are enabled; use the session lane")]
@@ -814,4 +901,201 @@ pub enum NoteCaptureError {
     InvalidStopReason,
     #[error("publication fence must name the current consumed sequence")]
     InvalidFence,
+}
+
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl SimulatedNoteRecorder {
+    /// Prepare for these two actual logical software connections, before their first event.
+    /// Source state is empty/neutral because the owning GUI has not yet admitted input.
+    pub fn prepare_software(
+        epoch: StreamEpoch,
+        limits: RecordingLimits,
+        connections: &crate::host::software_input::SoftwareInputPair,
+        sample_rate: SampleRate,
+    ) -> Result<Self, NoteCaptureError> {
+        if !SampleRateRange::engine_supported().contains(sample_rate) {
+            return Err(NoteCaptureError::HostSampleRate);
+        }
+        let sources = [
+            connections.sources().first(),
+            connections.sources().second(),
+        ];
+        let mut recorder = Self::prepare_fixture_extra(epoch, limits, PreparedBytes::NONE)?;
+        if recorder.sources.len() < sources.len() {
+            return Err(NoteCaptureError::SourcesFull);
+        }
+        for (cell, generation) in recorder.sources.iter_mut().zip(sources) {
+            *cell = Some(source_state(
+                generation,
+                Some(ControllerSnapshot::neutral()),
+                SampleTime::ZERO,
+            ));
+        }
+        let capture = limits.capture().ok_or(CaptureError::MissingConfiguration)?;
+        let per_take = limits
+            .max_recorded_events_per_take()
+            .as_usize()
+            .ok_or(CaptureError::LayoutOverflow)?;
+        let results = capture
+            .max_pending_capture_results()
+            .as_usize()
+            .ok_or(CaptureError::LayoutOverflow)?;
+        let cells = per_take
+            .checked_mul(results)
+            .ok_or(CaptureError::LayoutOverflow)?;
+        let extra = array_bytes::<Option<SoftwareAuditionRecord>>(cells)?;
+        let base = add_bytes(recorder.base_bytes.get(), extra)?;
+        check_bytes(base, limits)?;
+        let records = empty_slots(cells)?;
+        recorder.base_bytes = PreparedBytes::measured(base);
+        recorder.software_outcomes = Some(SoftwareAuditionStore { per_take, records });
+        recorder.software_sources = Some(sources);
+        recorder.software_rate = Some(sample_rate);
+        Ok(recorder)
+    }
+
+    /// Close only capture publication. Pending sound metadata remains reconcilable.
+    /// The software source owner has consumed every admitted logical publication;
+    /// acknowledging those publications asserts neither audio nor native progress.
+    pub fn interrupt_software(
+        &mut self,
+        reason: CaptureStopReason,
+    ) -> Result<(), NoteCaptureError> {
+        let sources = self.software_sources.ok_or(NoteCaptureError::Provenance)?;
+        self.interrupt_host(reason)?;
+        for source in sources {
+            self.acknowledge_host_source(source)?;
+        }
+        self.try_seal()
+    }
+
+    /// Called after draining available real reports. Remaining metadata is unknown,
+    /// including results stranded in a destroyed audio owner's unpublished slot.
+    pub fn close_software(&mut self, reason: CaptureStopReason) -> Result<(), NoteCaptureError> {
+        let _sources = self.software_sources.ok_or(NoteCaptureError::Provenance)?;
+        if let Some(active) = self.active {
+            let store = self
+                .software_outcomes
+                .as_mut()
+                .ok_or(NoteCaptureError::Provenance)?;
+            let slot = self.store.slot_mut(active.ticket)?;
+            for (index, cell) in slot.data.iter_mut().enumerate() {
+                if let Some(NoteCell::Input { record, .. }) = cell
+                    && let AuditionTrace::SoftwarePending(packet) = record.audition
+                {
+                    store.write(
+                        active.ticket,
+                        index,
+                        packet,
+                        SoftwareSoundOutcome::unresolved_at_shutdown(),
+                    )?;
+                    record.audition = AuditionTrace::SoftwareResolved(packet);
+                }
+            }
+        }
+        // A stopped, fenced raw take is already complete regardless of whether
+        // its sound results were recovered. Seal that outcome before interruption.
+        self.try_seal()?;
+        self.interrupt_software(reason)
+    }
+}
+
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl SimulatedNoteRecorder {
+    /// Cold source-thread reconciliation of only the active raw take's separate audition metadata, before sealing.
+    pub fn resolve_software_audition(
+        &mut self,
+        packet: crate::stream::MixedSourcePacketId,
+        outcome: SoftwareSoundOutcome,
+    ) -> Result<crate::quantities::EventCount, NoteCaptureError> {
+        let sources = self.software_sources.ok_or(NoteCaptureError::Provenance)?;
+        if !sources.contains(&packet.connection()) {
+            return Err(NoteCaptureError::ForeignSource);
+        }
+        if let Some(report) = outcome.report()
+            && report.packet() != Some(packet)
+        {
+            return Err(NoteCaptureError::Provenance);
+        }
+        let mut count = 0_u32;
+        if let Some(active) = self.active {
+            let store = self
+                .software_outcomes
+                .as_mut()
+                .ok_or(NoteCaptureError::Provenance)?;
+            let slot = self.store.slot_mut(active.ticket)?;
+            for (index, cell) in slot.data.iter_mut().enumerate() {
+                if let Some(NoteCell::Input { record, .. }) = cell
+                    && record.audition == AuditionTrace::SoftwarePending(packet)
+                {
+                    store.write(active.ticket, index, packet, outcome)?;
+                    record.audition = AuditionTrace::SoftwareResolved(packet);
+                    count = count.saturating_add(1);
+                }
+            }
+        }
+        self.try_seal()?;
+        Ok(crate::quantities::EventCount::measured(count))
+    }
+}
+
+#[cfg(feature = "mixed-transfer-rehearsal")]
+#[derive(Clone, Copy)]
+struct SoftwareAuditionRecord {
+    ticket: TakeReservation,
+    packet: crate::stream::MixedSourcePacketId,
+    outcome: SoftwareSoundOutcome,
+}
+#[cfg(feature = "mixed-transfer-rehearsal")]
+struct SoftwareAuditionStore {
+    per_take: usize,
+    records: Box<[Option<SoftwareAuditionRecord>]>,
+}
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl SoftwareAuditionStore {
+    fn write(
+        &mut self,
+        ticket: TakeReservation,
+        input_index: usize,
+        packet: crate::stream::MixedSourcePacketId,
+        outcome: SoftwareSoundOutcome,
+    ) -> Result<(), NoteCaptureError> {
+        if input_index >= self.per_take {
+            return Err(CaptureError::MetadataBounds.into());
+        }
+        let index = ticket
+            .slot
+            .checked_mul(self.per_take)
+            .and_then(|base| base.checked_add(input_index))
+            .ok_or(CaptureError::LayoutOverflow)?;
+        let cell = self
+            .records
+            .get_mut(index)
+            .ok_or(CaptureError::MetadataBounds)?;
+        *cell = Some(SoftwareAuditionRecord {
+            ticket,
+            packet,
+            outcome,
+        });
+        Ok(())
+    }
+}
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl NoteCaptureResult<'_> {
+    /// Cold, bounded lookup of the exact separate audition payload for this take.
+    pub fn software_outcome(
+        &self,
+        packet: crate::stream::MixedSourcePacketId,
+    ) -> Option<SoftwareSoundOutcome> {
+        let store = self.software_outcomes?;
+        let start = self.ticket.slot.checked_mul(store.per_take)?;
+        let end = start.checked_add(store.per_take)?;
+        store
+            .records
+            .get(start..end)?
+            .iter()
+            .flatten()
+            .find(|record| record.ticket == self.ticket && record.packet == packet)
+            .map(|record| record.outcome)
+    }
 }
