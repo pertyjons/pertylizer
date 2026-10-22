@@ -12,6 +12,15 @@
 | Supersedes | — |
 | Superseded by | — |
 
+## Current transition outcome — 2026-10-21
+
+[ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) now settles
+note obligations for the implemented plan-replacement owners. Historical open-
+status references below describe this record's original boundary. Continuation
+retains actual table authority; reset uses its scoped outgoing-owner retirement.
+The refusal of in-place rebuilding with outstanding obligations remains.
+Current specifications state the coherent implementation contract.
+
 ## Boundary and decision
 
 An ordered compiled session may separate its mutable control and audio owners.

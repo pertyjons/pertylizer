@@ -722,6 +722,12 @@ impl LiveNotes {
         &self,
         bindings: &crate::plan::note_binding::NoteBindings,
     ) -> bool {
+        // Exhaustive: only `slots` names a plan; IDs and producer ranges are plan-free.
+        let Self {
+            id: _,
+            slots: _,
+            ranges: _,
+        } = self;
         for entry in &self.slots {
             if let Some(note) = entry
                 && !bindings.accepts_note(note.note)
@@ -730,6 +736,12 @@ impl LiveNotes {
             }
         }
         true
+    }
+
+    /// Registry entries one continuation binding pass visits; fixed at preparation.
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    pub(crate) fn binding_extent(&self) -> usize {
+        self.slots.len()
     }
 
     /// Actual identities and pool indices stay in place; only target bindings change.
@@ -745,10 +757,22 @@ impl LiveNotes {
 
 #[cfg(feature = "mixed-transfer-rehearsal")]
 impl RangeMinter {
-    pub(crate) fn accepts_plan_bindings(
+    pub(crate) fn accepts_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
         &self,
-        bindings: crate::plan::binding::FixedPlanBindings,
+        bindings: B,
     ) -> bool {
+        // Exhaustive: only a live slot's note names a plan. Generations, counts and the
+        // range are the actual authority and are never rebuilt.
+        let Self {
+            id: _,
+            producer: _,
+            span: _,
+            slots: _,
+            generation_ceiling: _,
+            retired: _,
+            live: _,
+            minted: _,
+        } = self;
         for slot in &self.slots {
             if let Slot::Live { note, .. } = slot
                 && !bindings.accepts_note(*note)
@@ -759,10 +783,15 @@ impl RangeMinter {
         true
     }
 
+    /// Minter slots one continuation binding pass visits; fixed at arm.
+    pub(crate) fn binding_extent(&self) -> usize {
+        self.slots.len()
+    }
+
     /// Every live slot was checked before mutation; authority and generations stay.
-    pub(crate) fn apply_plan_bindings(
+    pub(crate) fn apply_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
         &mut self,
-        bindings: crate::plan::binding::FixedPlanBindings,
+        bindings: B,
     ) {
         for slot in &mut self.slots {
             if let Slot::Live { note, .. } = slot {

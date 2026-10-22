@@ -189,5 +189,8 @@ pub struct ControllerRestore {
     pub(crate) controller: Option<ParameterValue>,
 }
 
-#[cfg(feature = "mixed-transfer-rehearsal")]
+#[cfg(any(
+    all(test, feature = "simulated-ingress"),
+    feature = "mixed-transfer-rehearsal"
+))]
 mod hot;

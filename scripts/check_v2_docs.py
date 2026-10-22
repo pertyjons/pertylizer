@@ -8,6 +8,7 @@ import hashlib
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -89,6 +90,30 @@ CPAL_ANALYZER_VERSION = re.compile(r'^CPAL_VERSION = "([^"]+)"$', re.MULTILINE)
 CPAL_MEMBER_WORKSPACE_DEPENDENCY = re.compile(
     r'^cpal\s*=\s*\{\s*workspace\s*=\s*true\s*\}\s*$', re.MULTILINE
 )
+EVD_0016_MIDI_ANALYZER = Path("plans/v2/evidence/phase-03/evd_0016_midi_analyse.py")
+EVD_0016_MIDI_FIXTURE = Path(
+    "plans/v2/evidence/phase-03/evd_0016_midi_synthetic_fixture.jsonl"
+)
+EVD_0016_MIDI_HANDLER_PANIC_FIXTURE = Path(
+    "plans/v2/evidence/phase-03/evd_0016_midi_synthetic_handler_panic_fixture.jsonl"
+)
+EVD_0016_MIDI_PRE_BINDING_PANIC_FIXTURE = Path(
+    "plans/v2/evidence/phase-03/evd_0016_midi_synthetic_pre_binding_panic_fixture.jsonl"
+)
+EVD_0016_MIDI_ANALYZER_SUCCESS = re.compile(
+    r"^EVD-0016 MIDI analyzer controls passed \(52 controls, 0 skipped\)\.$",
+    re.MULTILINE,
+)
+EVD_0016_MIDI_MODEL = Path("crates/pertylizer/examples/support/midi_evidence/model.rs")
+MIDI_PROBE_REVIEWED = re.compile(
+    r'^pub\(crate\) const REVIEWED_(MIDIR|ALSA|RUSTIX): &str = "([^"]+)";$', re.MULTILINE
+)
+MIDI_ANALYZER_REVIEWED = re.compile(
+    r'^REVIEWED_LIBRARIES = \{"midir": "([^"]+)", "alsa": "([^"]+)", '
+    r'"rustix": "([^"]+)"\}$',
+    re.MULTILINE,
+)
+MIDI_NATIVE_CRATES = ("midir", "alsa", "alsa-sys", "rustix")
 
 
 def local_link_target(source: Path, raw_target: str) -> tuple[Path, str] | None:
@@ -435,6 +460,10 @@ def check_clock_interval_fit(errors: list[str]) -> None:
     check_clock_control_suite("clock_interval_fit", "clock interval fit", errors)
 
 
+def check_software_qualification_controls(errors: list[str]) -> None:
+    check_clock_control_suite("run_v2_software_qualification", "software qualification", errors)
+
+
 def check_retained_f7_audit(errors: list[str]) -> None:
     missing = False
     for path in (EVD_0016_F7_AUDIT, EVD_0016_F7_ARTIFACT):
@@ -599,12 +628,14 @@ def check_evidence_dependency_pins(errors: list[str]) -> None:
 
 
 def check_inventory_coverage(errors: list[str]) -> None:
-    """Run EVD-0018 and EVD-0023 coverage guards and their negative controls."""
+    """Run state, identity and registered-capability guards and their controls."""
     for command, label in (
         (["scripts/check_state_ownership_coverage.py"], "state-ownership coverage"),
         (["-m", "unittest", "scripts/test_check_state_ownership_coverage.py"], "state coverage controls"),
         (["-m", "unittest", "scripts/test_check_identity_coverage.py"], "identity coverage controls"),
         (["scripts/check_identity_coverage.py"], "identity coverage"),
+        (["-m", "unittest", "scripts/test_check_capability_coverage.py"], "capability census controls"),
+        (["scripts/check_capability_coverage.py"], "registered capability census"),
     ):
         completed = subprocess.run(
             [sys.executable, "-B", *command],
@@ -616,6 +647,126 @@ def check_inventory_coverage(errors: list[str]) -> None:
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip() or "no diagnostic"
             errors.append(f"{label} failed: {detail}")
+
+
+def check_midi_evidence_controls(errors: list[str]) -> None:
+    """Run the MIDI artifact analyzer's controls; no native code is compiled."""
+    missing = False
+    for path in (
+        EVD_0016_MIDI_ANALYZER,
+        EVD_0016_MIDI_FIXTURE,
+        EVD_0016_MIDI_HANDLER_PANIC_FIXTURE,
+        EVD_0016_MIDI_PRE_BINDING_PANIC_FIXTURE,
+    ):
+        if not (REPO_ROOT / path).is_file():
+            errors.append(f"{path}: required MIDI evidence control input is missing")
+            missing = True
+    if missing:
+        return
+    completed = subprocess.run(
+        [sys.executable, "-B", str(REPO_ROOT / EVD_0016_MIDI_ANALYZER), "--self-test"],
+        cwd=REPO_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip() or "no diagnostic"
+        errors.append(f"{EVD_0016_MIDI_ANALYZER}: self-test failed: {detail}")
+    elif EVD_0016_MIDI_ANALYZER_SUCCESS.search(completed.stdout) is None:
+        errors.append(f"{EVD_0016_MIDI_ANALYZER}: self-test omitted its control summary")
+
+
+def dependency_tables(manifest: dict) -> list[tuple[str, dict]]:
+    """Every dependency table of a manifest, including target-specific ones."""
+    tables = [
+        (name, manifest[name])
+        for name in ("dependencies", "dev-dependencies", "build-dependencies")
+        if isinstance(manifest.get(name), dict)
+    ]
+    for target, body in (manifest.get("target") or {}).items():
+        if isinstance(body, dict):
+            tables.extend(
+                (f"target.{target}.{name}", body[name])
+                for name in ("dependencies", "dev-dependencies", "build-dependencies")
+                if isinstance(body.get(name), dict)
+            )
+    return tables
+
+
+def read_toml(relative: str, errors: list[str]) -> dict | None:
+    try:
+        return tomllib.loads((REPO_ROOT / relative).read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        errors.append(f"{relative}: cannot read manifest: {error}")
+        return None
+
+
+def check_midi_evidence_dependencies(errors: list[str]) -> None:
+    """The MIDI probe's reviewed native versions agree, and its native edges
+    stay dev-only in pertylizer and out of the experimental crate entirely."""
+    v2_manifest = read_toml("crates/synth_engine_v2/Cargo.toml", errors)
+    if v2_manifest is not None:
+        for table, entries in dependency_tables(v2_manifest):
+            for name in MIDI_NATIVE_CRATES:
+                if name in entries:
+                    errors.append(
+                        f"crates/synth_engine_v2/Cargo.toml: [{table}] names {name}; the "
+                        "EVD-0016 simulator closure must stay system-library-free"
+                    )
+    member = read_toml("crates/pertylizer/Cargo.toml", errors)
+    if member is not None:
+        for table, entries in dependency_tables(member):
+            for name in ("alsa", "rustix"):
+                if name in entries and table != "target.cfg(target_os = \"linux\").dev-dependencies":
+                    errors.append(
+                        f"crates/pertylizer/Cargo.toml: [{table}] names {name}; the MIDI "
+                        "probe's native edges must be Linux dev-dependencies only"
+                    )
+
+    lock = read_toml("Cargo.lock", errors)
+    declared: dict[str, list[tuple[str, str]]] = {name: [] for name in ("midir", "alsa", "rustix")}
+    if lock is not None:
+        packages = lock.get("package", [])
+        consumers = [package for package in packages if package.get("name") == "pertylizer"]
+        for name in declared:
+            edges = [
+                entry for consumer in consumers for entry in consumer.get("dependencies", [])
+                if entry.split(" ")[0] == name
+            ]
+            versions = [entry.split(" ")[1] for entry in edges if " " in entry]
+            if len(edges) == 1 and not versions:
+                versions = [package["version"] for package in packages if package.get("name") == name]
+            if len(consumers) != 1 or len(edges) != 1 or len(versions) != 1:
+                errors.append(f"Cargo.lock: expected one resolved {name} edge for pertylizer")
+            else:
+                declared[name].append(("resolved", versions[0]))
+    for path, pattern, label in (
+        (EVD_0016_MIDI_MODEL, MIDI_PROBE_REVIEWED, "probe"),
+        (EVD_0016_MIDI_ANALYZER, MIDI_ANALYZER_REVIEWED, "analyzer"),
+    ):
+        try:
+            text = (REPO_ROOT / path).read_text(encoding="utf-8")
+        except OSError as error:
+            errors.append(f"{path}: cannot read reviewed MIDI dependency versions: {error}")
+            continue
+        matches = pattern.findall(text)
+        if label == "probe":
+            found = {name.lower(): version for name, version in matches}
+            if len(matches) != 3 or set(found) != set(declared):
+                errors.append(f"{path}: expected one reviewed version per MIDI dependency")
+                continue
+        else:
+            if len(matches) != 1:
+                errors.append(f"{path}: expected one reviewed MIDI dependency table")
+                continue
+            found = dict(zip(("midir", "alsa", "rustix"), matches[0]))
+        for name, version in found.items():
+            declared[name].append((label, version))
+    for name, sources in declared.items():
+        if len({version for _, version in sources}) > 1:
+            detail = ", ".join(f"{label}={version}" for label, version in sources)
+            errors.append(f"EVD-0016 MIDI {name} versions disagree: {detail}")
 
 
 def check_spec_prefixes(errors: list[str]) -> None:
@@ -744,10 +895,13 @@ def main(argv: list[str] | None = None) -> int:
     check_evidence_harnesses(errors)
     check_clock_observability(errors)
     check_clock_interval_fit(errors)
+    check_software_qualification_controls(errors)
     if args.evidence:
         check_evidence_simulators(errors)
         check_retained_f7_audit(errors)
     check_evidence_dependency_pins(errors)
+    check_midi_evidence_controls(errors)
+    check_midi_evidence_dependencies(errors)
     check_spec_prefixes(errors)
     check_inventory_coverage(errors)
     check_active_document_width(errors)

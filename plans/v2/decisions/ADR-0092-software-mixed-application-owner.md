@@ -12,6 +12,13 @@
 | Amends | ADR-0078 and ADR-0081 application refusal only within ADR-0088's approved default-off software route |
 | Superseded by | — |
 
+[ADR-0099](ADR-0099-structural-mixed-continuation.md) extends compatible-edit admission
+with a separate lineage-gated structural entry. No-source callers retain the fixed
+law. Master-effect and return-effect additions/removals, return-bus removal
+and other identity-invalidating edits still
+reset under the existing publisher fence. The original rationale below is retained;
+the current host specification carries the combined law.
+
 ## Decision
 
 The separately selected `v2-mixed-app` route lowers the actual saved project

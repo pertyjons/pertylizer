@@ -51,8 +51,8 @@ use super::identity::{
     InstrumentSlot, MASTER_CLAMP, MASTER_METER, MASTER_MIX, MASTER_MONO, MASTER_OUTPUT, MASTER_TRIM,
 };
 use super::performance::{
-    AutomationTargets, InstrumentPerformance, lower_project_performance, peak_concurrency,
-    playing_tracks, project_peak,
+    AutomationTargets, InstrumentPerformance, first_track_sounding, lower_project_performance,
+    peak_concurrency, playing_tracks, project_peak,
 };
 use crate::patch::InstrumentState;
 
@@ -594,6 +594,53 @@ impl LoweredProject {
     }
 }
 
+/// Refuse every track that would sound through an instrument the project does not hold.
+///
+/// Each instrument's lowering takes only the tracks naming it, so a track naming no saved
+/// instrument would otherwise be skipped by all of them and its notes would vanish from an
+/// admitted plan — while V1's `route_sequencer_events` plays them on its **first** instrument.
+/// That fallback is a positional rebinding this lowerer does not reproduce, so the reference
+/// is refused by name, once per missing instrument, at the first track that would sound
+/// through it ([`first_track_sounding`]); a track that plays nothing is inert in V1 and here.
+/// A project holding no instrument at all is V1's other branch: there is nothing to fall back
+/// to and V1 plays none of the notes, which is what the lowering does too.
+fn missing_instrument_refusals(
+    instruments: &[InstrumentState],
+    song: &synth_sequencer::Song,
+    diagnostics: &mut Vec<LoweringDiagnostic>,
+) {
+    if instruments.is_empty() {
+        return;
+    }
+    let mut checked: Vec<InstrumentId> = Vec::new();
+    for track in song.tracks() {
+        let missing = track.instrument;
+        if checked.contains(&missing) || instruments.iter().any(|saved| saved.id == missing) {
+            continue;
+        }
+        checked.push(missing);
+        let Some(sounding) = first_track_sounding(missing, song) else {
+            continue;
+        };
+        diagnostics.push(LoweringDiagnostic::refused(
+            ProjectSubject::Track {
+                track: sounding,
+                name: song
+                    .track(sounding)
+                    .map(|track| track.name.clone())
+                    .unwrap_or_default(),
+            },
+            LoweringReason::UnresolvedEndpoint {
+                spelling: format!(
+                    "instrument {} named by the track is absent, and V1 would play its notes \
+                     on the project's first instrument",
+                    missing.as_u64()
+                ),
+            },
+        ));
+    }
+}
+
 /// Lower every saved instrument and the song into one plan and its events (`P08-S002`).
 ///
 /// The plan is `None` whenever any diagnostic refuses the project; its events are then
@@ -666,6 +713,7 @@ fn lower_project_with(
         return LoweredProject::refused(diagnostics);
     };
     diagnostics.extend(summation_order_marks(instruments, song, &slots, policy));
+    missing_instrument_refusals(instruments, song, &mut diagnostics);
 
     // Every instrument's dispositions first, so a project is refused with every
     // instrument's reasons rather than the first's alone.

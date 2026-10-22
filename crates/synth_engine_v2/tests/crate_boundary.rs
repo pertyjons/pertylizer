@@ -3,7 +3,7 @@
 //! The Phase 1 exit gate's last bullet is "the crate can be deleted without affecting V1
 //! behavior or public APIs". That is a claim about coupling, and coupling is what rots
 //! first, so it is checked from the manifests rather than asserted in prose. Two halves:
-//! nothing depends on this crate, and this crate depends on nothing the work list
+//! only named non-shipping consumers depend on this crate, and it depends on nothing the work list
 //! forbids. An earlier form of this check tested only the first, which would have passed
 //! while the crate imported the GUI.
 
@@ -21,14 +21,19 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
-/// The one crate allowed to name the experimental crate, and only as a
-/// dev-dependency.
+/// The application measurement consumer's dev-dependency exception.
 ///
 /// EVD-0014 compares V1 against V2, and EVD-0016 embeds the V2 quantum in its
 /// release-platform artifact. Neither can do that without linking the
 /// experimental crate into a non-shipping target. Cargo forbids an optional
 /// dev-dependency, so the exception has to be named here instead.
 const MEASUREMENT_CONSUMER: &str = "pertylizer";
+
+/// Project's physical-clock oracle is test-only; its normal model stays independent.
+const PROJECT_CONFORMANCE_CONSUMER: &str = "synth_project_v2";
+const PROJECT_CONFORMANCE_DECLARATION: &str =
+    r#"synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }"#;
+const PROJECT_CONFORMANCE_SOURCE: &str = "tests/document.rs";
 
 /// The **exact** line the measurement exception is permitted to be.
 ///
@@ -347,20 +352,60 @@ fn nothing_that_ships_depends_on_the_experimental_crate() {
     );
 }
 
-/// Exactly one crate may reach it at all, and only for measurement.
+/// Only the named measurement and Project conformance consumers may reach it.
 ///
 /// The dev edge is where the measurement exceptions live: EVD-0014 requires
 /// both engines in one binary, while EVD-0016 reads V2's quantum. Cargo forbids
 /// an optional dev-dependency, so a feature gate is not available. Resolved by
 /// Cargo for the same reason as above.
 #[test]
-fn only_the_measurement_consumer_reaches_it_at_all() {
+fn only_named_nonshipping_consumers_reach_it_by_default() {
     let all = dependents("normal,build,dev");
     assert_eq!(
         all,
-        vec![MEASUREMENT_CONSUMER.to_owned()],
-        "exactly one crate may reach the experimental crate, and only through a \
-         dev-dependency for the measurement harnesses"
+        vec![
+            MEASUREMENT_CONSUMER.to_owned(),
+            PROJECT_CONFORMANCE_CONSUMER.to_owned()
+        ],
+        "only the named measurement and project conformance dev-dependencies are permitted"
+    );
+}
+
+/// Pin the test-only oracle's spelling and source, as for the measurement edge.
+/// Normal/build edges remain forbidden by the resolved default/all-feature checks.
+#[test]
+fn only_project_conformance_tests_may_name_the_project_oracle() {
+    let consumer = repo_root()
+        .join("crates")
+        .join(PROJECT_CONFORMANCE_CONSUMER);
+    let manifest = read(&consumer.join("Cargo.toml"));
+    assert_eq!(
+        manifest.matches("synth_engine_v2").count(),
+        2,
+        "one exact declaration contains the package key and path; aliases or extra declarations refuse"
+    );
+    assert_eq!(
+        manifest
+            .lines()
+            .filter(|line| line.trim() == PROJECT_CONFORMANCE_DECLARATION)
+            .count(),
+        1
+    );
+    let mut named_sources = Vec::new();
+    for path in rust_sources(&consumer) {
+        if read(&path).contains("synth_engine_v2") {
+            named_sources.push(
+                path.strip_prefix(&consumer)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    assert_eq!(
+        named_sources,
+        vec![PROJECT_CONFORMANCE_SOURCE.to_owned()],
+        "only the integration conformance test may name Sound Core; normal model sources may not"
     );
 }
 

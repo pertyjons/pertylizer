@@ -1183,9 +1183,11 @@ fn a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_n
     // `ProducerRangeEroded` — an index whose `u32` generation space is spent, which no test
     // can walk to.
     //
-    // The branch is kept rather than removed because `HOST-INV-009` names identity as one of
-    // the three causes and ADR-0048 will lift the rebuild refusal that erodes a range. What
-    // is recorded here is that this phase cannot exercise it, not that it has been checked.
+    // The branch is kept because `HOST-INV-009` names finite identity exhaustion as one of
+    // the three causes. Continuation retains this table, including any eroded indices;
+    // resetting to a separate owner never reissues identities from it. Rebuilding with
+    // outstanding obligations stays refused. This fixture does not walk the u32 ceiling;
+    // the dedicated reduced-generation controls exercise the finite boundary separately.
     assert!(
         std::panic::catch_unwind(|| plan_with(live_only(2, 8))).is_err(),
         "a plan owing more releases than it can sound notes is refused at admission"

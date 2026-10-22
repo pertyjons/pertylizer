@@ -1,6 +1,8 @@
 use super::*;
 use crate::render_allocation::count_allocs;
-use crate::stream::mixed::transfer::continuation::tests::{BYTES, RECORDS, prepared, targets};
+use crate::stream::mixed::transfer::continuation::tests::{
+    BYTES, RECORDS, Shape, prepared, shaped_targets, targets,
+};
 use crate::stream::{MixedActivationKind, MixedContinuationOutcome};
 use crate::transport::LoopInterval;
 
@@ -324,6 +326,218 @@ fn abandoned_bridge_continuations_recover_through_both_public_host_paths() {
         for _ in 0..8 {
             advance(&mut rig, &mut reference);
         }
+        let now = rig.control.audio_boundary().as_u64() + 32;
+        for rig in [&mut rig, &mut reference] {
+            let lift = rig.first.handoff(now, [0xB0, 64, 0]);
+            let up = rig.second.handoff(now + 1, [0x80, 67, 0]);
+            assert_eq!(rig.stage(lift), Ok(MixedStaged::Staged));
+            assert_eq!(rig.stage(up), Ok(MixedStaged::Staged));
+            frontier(rig, now + 2);
+            let _steps = pump_all(rig);
+        }
+        for _ in 0..8 {
+            advance(&mut rig, &mut reference);
+        }
+        let (active, secondary) = rig.wrapper.into_owners();
+        assert!(secondary.is_none());
+        let (audio, port) = active.into_parts();
+        assert!(rig.control.join(audio, Some(rig.port), Some(port)).is_ok());
+    }
+}
+
+const RELOCATED: Shape = Shape {
+    prefixes: 2,
+    dormant_gate: true,
+    ..Shape::BASE
+};
+
+fn structural_round(rig: &mut ResetRig, reference: &mut ResetRig, shape: Shape) {
+    let at = SampleTime::new(rig.control.audio_boundary().as_u64() + 128);
+    let old = rig.wrapper.plan_id();
+    let fixed = rig
+        .control
+        .prepare_continuation(
+            shaped_targets(history_tests::mixed_profile(), shape),
+            || Some(at),
+            BYTES,
+            RECORDS,
+        )
+        .unwrap_err();
+    assert!(
+        fixed.0.selects_reset(),
+        "the fixed law refuses: {:?}",
+        fixed.0
+    );
+    let packet = rig
+        .control
+        .prepare_structural_continuation(fixed.1, || Some(at), BYTES, RECORDS)
+        .unwrap();
+    let plan = packet.plan_id();
+    rig.wrapper.offer_continuation(packet).unwrap();
+    for _ in 0..12 {
+        advance(rig, reference);
+    }
+    let retired = rig
+        .control
+        .collect_continuation(rig.wrapper.take_retired_continuation().unwrap())
+        .unwrap();
+    assert_eq!(
+        retired.outcome(),
+        Some(MixedContinuationOutcome::InstalledRendered { plan, boundary: at })
+    );
+    assert_ne!(old, plan);
+    assert_eq!(rig.wrapper.plan_id(), plan);
+}
+
+#[test]
+fn two_source_structural_continuation_preserves_sustain_frontiers_and_running_loop() {
+    for looping in [false, true] {
+        let mut rig = rig();
+        let mut reference = self::rig();
+        let binding = rig.control.transfer.binding;
+        held_and_sustained(&mut rig);
+        held_and_sustained(&mut reference);
+        for _ in 0..16 {
+            advance(&mut rig, &mut reference);
+        }
+        if looping {
+            let at = SampleTime::new(rig.control.audio_boundary().as_u64() + 128);
+            let interval =
+                LoopInterval::new(PlanPosition::new(128), PlanPosition::new(228)).unwrap();
+            for rig in [&mut rig, &mut reference] {
+                let offer = rig
+                    .control
+                    .prepare_loop_activation(
+                        at,
+                        PlanPosition::new(128),
+                        interval,
+                        at,
+                        MixedActivationKind::Seek,
+                    )
+                    .unwrap();
+                rig.wrapper.offer_activation(offer).unwrap();
+            }
+            for _ in 0..8 {
+                advance(&mut rig, &mut reference);
+            }
+            for rig in [&mut rig, &mut reference] {
+                let _receipt = rig
+                    .control
+                    .collect_activation(rig.wrapper.take_retired_activation().unwrap())
+                    .unwrap();
+            }
+        }
+        for shape in [RELOCATED, Shape::BASE, RELOCATED] {
+            structural_round(&mut rig, &mut reference, shape);
+            assert_eq!(rig.control.transfer.binding, binding);
+        }
+        // The pedal still sustains the first source's released key and the second
+        // source's held key; both lift and release through their original handles.
+        let now = rig.control.audio_boundary().as_u64() + 32;
+        for rig in [&mut rig, &mut reference] {
+            let lift = rig.first.handoff(now, [0xB0, 64, 0]);
+            let up = rig.second.handoff(now + 1, [0x80, 67, 0]);
+            assert_eq!(rig.stage(lift), Ok(MixedStaged::Staged));
+            assert_eq!(rig.stage(up), Ok(MixedStaged::Staged));
+            frontier(rig, now + 2);
+            let _steps = pump_all(rig);
+        }
+        for _ in 0..12 {
+            advance(&mut rig, &mut reference);
+        }
+        assert!(rig.control.fault().is_none());
+        let (active, secondary) = rig.wrapper.into_owners();
+        assert!(secondary.is_none());
+        let (audio, audio_port) = active.into_parts();
+        let (reference_active, _) = reference.wrapper.into_owners();
+        let (reference_audio, _) = reference_active.into_parts();
+        let diagnostics = audio.inner.audio.renderer.diagnostics();
+        assert_eq!(
+            (
+                diagnostics.foreign_slot_events(),
+                diagnostics.orphan_note_events()
+            ),
+            (0, 0)
+        );
+        assert_eq!(audio.ingress_counters(), reference_audio.ingress_counters());
+        assert_eq!(audio.live_holds_outstanding(), EventCount::NONE);
+        assert_eq!(audio.inner.audio.renderer.table_id(), binding.owner.table);
+        assert_eq!(audio.inner.audio.renderer.epoch(), binding.owner.epoch);
+        assert_eq!(audio.inner.audio.live_minter.0.minted, 2);
+        assert!(
+            rig.control
+                .join(audio, Some(rig.port), Some(audio_port))
+                .is_ok()
+        );
+    }
+}
+
+#[test]
+fn abandoned_structural_bridge_continuations_recover_without_allocation_on_both_host_paths() {
+    use crate::stream::MixedContinuationRecovery;
+    for installed in [false, true] {
+        let mut rig = rig();
+        let mut reference = self::rig();
+        held_and_sustained(&mut rig);
+        held_and_sustained(&mut reference);
+        for _ in 0..8 {
+            advance(&mut rig, &mut reference);
+        }
+        let binding = rig.control.transfer.binding;
+        let at = rig.control.audio_boundary();
+        let packet = rig
+            .control
+            .prepare_structural_continuation(
+                shaped_targets(history_tests::mixed_profile(), RELOCATED),
+                || Some(at),
+                BYTES,
+                RECORDS,
+            )
+            .unwrap();
+        let plan = packet.plan_id();
+        let mut recovery = None;
+        if installed {
+            rig.wrapper.offer_continuation(packet).unwrap();
+            advance(&mut rig, &mut reference);
+            drop(rig.wrapper.take_retired_continuation().unwrap());
+            assert_eq!(
+                count_allocs(|| {
+                    recovery = Some(rig.wrapper.recover_abandoned_continuation(&mut rig.control));
+                }),
+                0
+            );
+        } else {
+            drop(packet);
+            let (active, secondary) = rig.wrapper.into_owners();
+            assert!(secondary.is_none());
+            let (mut audio, port) = active.into_parts();
+            assert_eq!(
+                count_allocs(|| {
+                    recovery = Some(rig.control.recover_abandoned_continuation(&mut audio));
+                }),
+                0
+            );
+            rig.wrapper =
+                MixedBridgeResetAudio::new(MixedBridgeResetOwner::new(audio, port).unwrap());
+        }
+        assert_eq!(
+            recovery.unwrap().unwrap(),
+            Some(if installed {
+                MixedContinuationRecovery::InstalledUnconfirmed { plan }
+            } else {
+                MixedContinuationRecovery::Unpublished
+            })
+        );
+        assert_eq!(rig.control.transfer.binding, binding);
+        for _ in 0..8 {
+            advance(&mut rig, &mut reference);
+        }
+        // The recovered control metadata authorizes a further structural edit.
+        structural_round(
+            &mut rig,
+            &mut reference,
+            if installed { Shape::BASE } else { RELOCATED },
+        );
         let now = rig.control.audio_boundary().as_u64() + 32;
         for rig in [&mut rig, &mut reference] {
             let lift = rig.first.handoff(now, [0xB0, 64, 0]);

@@ -30,9 +30,16 @@ use synth_engine_v2::{
 };
 
 mod admission;
-use admission::{CaptureMonitorAdmission, SOFTWARE_KEYS};
+#[cfg(test)]
+pub(crate) use admission::with_test_continuation_allowance;
+use admission::{
+    CONTINUATION_RECORDS, CaptureMonitorAdmission, SOFTWARE_KEYS, continuation_allowance,
+    transfer_depth,
+};
 mod monitoring;
 mod pcm;
+#[cfg(target_os = "linux")]
+pub(crate) use pcm::MixedPcmLease;
 pub use pcm::{
     MixedPcmCapture, MixedPcmConfig, MixedPcmError, MixedPcmInput, MixedPcmInputReport,
     MixedPcmInterruption, MixedPcmStatus, MixedPcmStop, MixedPcmTake, StoppedMixedPcmInput,
@@ -42,6 +49,11 @@ mod recording;
 pub use monitoring::MixedMonitorRead;
 pub use recording::MixedRecording;
 mod reset;
+pub mod resources;
+#[cfg(test)]
+pub(crate) use resources::with_test_budget;
+use resources::{LiveOwner, MixedSoundCharge, Successor};
+pub(crate) use resources::{MixedHeldOwners, MixedResourceAssessment};
 mod teardown;
 mod transport;
 use queue::{Reader, Ring, Writer};
@@ -57,6 +69,25 @@ type RetiredOwner = synth_engine_v2::stream::MixedBridgeResetRetired<
     Writer<MixedTransferResult>,
 >;
 
+/// Which state-inheritance law this project snapshot can authorize.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum ContinuationPermission {
+    Reset,
+    Fixed,
+    Structural,
+}
+
+/// A live control change the mixed owner did not stage for sound.
+#[derive(Debug)]
+pub(crate) struct MixedControlRefusal {
+    /// The nominal stamp the bridge consumed it at before refusing it for sound; `None`
+    /// when it never entered the bridge's merge: a faulted owner, an exhausted clock or
+    /// source identity, or a bridge that refused the handoff itself.
+    pub(crate) at: Option<SampleTime>,
+    pub(crate) error: MixedPlaybackError,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum MixedPlaybackError {
     #[error("mixed playback preparation refused: {0}")]
@@ -65,6 +96,8 @@ pub(crate) enum MixedPlaybackError {
     Input(String),
     #[error("mixed software owner identities are exhausted")]
     IdentityExhausted,
+    #[error("{0}")]
+    Resources(Box<MixedResourceAssessment>),
 }
 
 /// Bound for the lifetime of an armed owner; changing GUI selection cannot retarget it.
@@ -165,7 +198,7 @@ pub(crate) struct MixedPlayback {
     clock: Arc<AtomicU64>,
     faulted: Arc<AtomicBool>,
     edit_completion: Option<(super::app::InstallSequence, bool)>,
-    edit_metadata: Option<(Vec<String>, PlanPosition)>,
+    edit_metadata: Option<(Vec<String>, PlanPosition, MixedSoundCharge)>,
     reset_request: Option<Box<Request>>,
     reset_port: Option<ControlPort>,
     anchor: StreamAnchor,
@@ -180,6 +213,10 @@ pub(crate) struct MixedPlayback {
     resume: PlanPosition,
     notices: Vec<String>,
     capture_monitor_admission: CaptureMonitorAdmission,
+    /// The active plan's compiler charge; replaced only when an edit installs.
+    sound: MixedSoundCharge,
+    resources: MixedResourceAssessment,
+    admitted_live: synth_engine_v2::quantities::PreparedBytes,
     recording: MixedRecording,
     monitoring: monitoring::MixedMonitoring,
     pcm: Option<MixedPcmCapture>,
@@ -346,7 +383,16 @@ fn lower_targets(
     project: &crate::project::ProjectFile,
     profile: HostProfile,
     binding: LiveBinding,
-) -> Result<(MixedTargetAdmission, Vec<String>, PlanPosition), MixedPlaybackError> {
+    controllers: &super::midi_cc::MidiCcRouter,
+) -> Result<
+    (
+        MixedTargetAdmission,
+        Vec<String>,
+        PlanPosition,
+        MixedSoundCharge,
+    ),
+    MixedPlaybackError,
+> {
     let live = LiveNoteRange::new(binding.notes, binding.holds)
         .ok_or_else(|| preparation("invalid live range"))?;
     let lowered = lower_project_mixed(project, profile, live);
@@ -361,6 +407,11 @@ fn lower_targets(
             omissions.join("; ")
         ))
     })?;
+    let sound = lowered
+        .report
+        .as_ref()
+        .ok_or_else(|| preparation("the admitted plan has no compiler resource report"))
+        .and_then(MixedSoundCharge::from_report)?;
     let selected = project
         .instruments
         .iter()
@@ -387,22 +438,48 @@ fn lower_targets(
         .map(|event| PlanEvent::new(PlanPosition::new(event.time().as_u64()), event.payload()))
         .collect();
     let stream = AdmittedCompiledStream::admit(&plan, &events).map_err(preparation)?;
-    let targets = MixedTargetAdmission::admit(plan, stream, note)
+    // Every Mod Grid MIDI CC cell the plan lowered, seeded with V1's retained value: a
+    // fresh owner — this one, or a reset's successor — starts each source where the
+    // physical controllers already stand.
+    let routes = controllers.mixed_routes(&plan).map_err(preparation)?;
+    let targets = MixedTargetAdmission::admit_with_controllers(plan, stream, note, routes)
         .map_err(|failure| preparation(failure.reason()))?;
     Ok((
         targets,
         omissions,
         PlanPosition::new(lowered.lowered_frames.as_u64()),
+        sound,
     ))
 }
 
+/// `pcm` charges the PCM grant now; `MixedPlayback::attach_pcm` refuses without it.
 pub(crate) fn prepare(
     project: &crate::project::ProjectFile,
     profile: HostProfile,
     binding: LiveBinding,
+    held: &MixedHeldOwners,
+    pcm: bool,
+    controllers: &super::midi_cc::MidiCcRouter,
 ) -> Result<(MixedPlayback, MixedSongAudio), MixedPlaybackError> {
     let capture_monitor_admission = CaptureMonitorAdmission::prepare()?;
-    let (binding_admission, omissions, end) = lower_targets(project, profile, binding)?;
+    let (binding_admission, omissions, end, sound) =
+        lower_targets(project, profile, binding, controllers)?;
+    // Only the compiled candidate exists yet; every other owner follows admission.
+    let resources = resources::assess(
+        resources::MixedAssessmentOccasion::Preparation,
+        &LiveOwner {
+            profile: &profile,
+            active: sound,
+            successor: None,
+            capture_monitor: capture_monitor_admission.reserved(),
+            pcm,
+        },
+        held,
+    )?
+    .into_admitted()?;
+    let admitted_live = resources
+        .live_charge()
+        .ok_or_else(|| preparation("combined resource arithmetic overflow"))?;
     let anchor = StreamAnchor::new(SampleTime::new(0), PlanPosition::new(0));
     let joined = MixedJoinedStream::open(binding_admission, anchor)
         .map_err(|failure| preparation(failure.0))?;
@@ -418,14 +495,7 @@ pub(crate) fn prepare(
     let candidate = prepared.stamp_suffix(suffix).map_err(preparation)?;
     let connections = SoftwareInputPair::open().map_err(preparation)?;
     let pair = connections.sources();
-    let depth = profile
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity()
-        .as_usize()
-        .and_then(|value| value.checked_add(1))
-        .ok_or_else(|| preparation("command capacity overflow"))?;
+    let depth = transfer_depth(&profile).ok_or_else(|| preparation("command capacity overflow"))?;
     let MixedBridgeArmed {
         control,
         audio,
@@ -491,6 +561,9 @@ pub(crate) fn prepare(
             resume: PlanPosition::new(0),
             notices: Vec::new(),
             capture_monitor_admission,
+            sound,
+            resources,
+            admitted_live,
             recording,
             monitoring,
             pcm: None,
@@ -519,6 +592,14 @@ impl MixedPlayback {
         audio: &mut MixedSongAudio,
         config: MixedPcmConfig,
     ) -> Result<MixedPcmInput, MixedPcmError> {
+        if self.pcm.is_some()
+            || self
+                .resources
+                .line(resources::MixedResourceOwner::PcmCapture)
+                .is_none()
+        {
+            return Err(MixedPcmError::Configuration);
+        }
         let (input, monitor, capture) =
             pcm::prepare(config, &self.profile, Arc::clone(&self.faulted))?;
         self.pcm = Some(capture);
@@ -537,6 +618,10 @@ impl MixedPlayback {
     }
     pub(crate) fn pcm(&self) -> Option<&MixedPcmCapture> {
         self.pcm.as_ref()
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn pcm_mut(&mut self) -> Option<&mut MixedPcmCapture> {
+        self.pcm.as_mut()
     }
     pub(crate) fn complete_pcm(
         &mut self,
@@ -562,7 +647,7 @@ impl MixedPlayback {
     pub(crate) fn candidate_omissions(&self) -> &[String] {
         self.edit_metadata
             .as_ref()
-            .map_or(&self.omissions, |(omissions, _)| omissions)
+            .map_or(&self.omissions, |(omissions, _, _)| omissions)
     }
     /// Arrival is an unmeasured dispatch estimate. The bridge reports its actual clamp.
     fn nominal(&self) -> Result<SampleTime, MixedPlaybackError> {
@@ -692,6 +777,68 @@ impl MixedPlayback {
             other => Err(MixedPlaybackError::Input(format!("{other:?}"))),
         }
     }
+    /// Stage one live control change from `source` beside that source's notes, returning
+    /// the nominal stamp it was staged at.
+    ///
+    /// It is never published to raw capture: a take keeps notes, sustain and bend only. A
+    /// still-staged change of the same controller and channel is superseded in place; any
+    /// other refusal is reported with the stamp the bridge consumed it at, if it consumed it,
+    /// so the caller retains it where the bridge's merge places it.
+    pub(crate) fn control_change(
+        &mut self,
+        source: usize,
+        input: super::midi_cc::MidiCcInput,
+    ) -> Result<SampleTime, MixedControlRefusal> {
+        let unstamped = |error| MixedControlRefusal { at: None, error };
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(unstamped(preparation(
+                "mixed callback faulted; input admission is closed",
+            )));
+        }
+        let nominal = self.nominal().map_err(unstamped)?;
+        let own = self.sources.get_mut(source).ok_or_else(|| {
+            unstamped(MixedPlaybackError::Input(
+                "unknown software source".to_owned(),
+            ))
+        })?;
+        let at = nominal.max(own.frontier);
+        let packet = own.packet().map_err(unstamped)?;
+        let write = synth_engine_v2::stream::MixedControllerWrite::received(
+            input.controller(),
+            input.channel(),
+            input.value(),
+        );
+        // Only a change the bridge consumed holds a place in its merge.
+        let staged = self
+            .bridge
+            .stage_controller(synth_engine_v2::stream::MixedSourceController { packet, at, write })
+            .map_err(|error| unstamped(MixedPlaybackError::Input(error.to_string())))?;
+        own.frontier = at;
+        match staged {
+            synth_engine_v2::stream::MixedStaged::Staged
+            | synth_engine_v2::stream::MixedStaged::Coalesced { .. } => Ok(at),
+            synth_engine_v2::stream::MixedStaged::Split(split) => Err(MixedControlRefusal {
+                at: Some(at),
+                error: MixedPlaybackError::Input(format!(
+                    "Mixed control change {packet:?}: {split:?}"
+                )),
+            }),
+        }
+    }
+    /// V1 executes CC 123 as All Notes Off: here the bridge's one host Panic, which ends
+    /// every live note of both sources and every open compiled note at its sample.
+    /// It retains host Panic's pedal state rather than V1's pedal-clearing policy.
+    pub(crate) fn all_notes_off(&mut self) -> Result<(), MixedPlaybackError> {
+        if self.faulted.load(Ordering::Acquire) {
+            return Err(preparation(
+                "mixed callback faulted; input admission is closed",
+            ));
+        }
+        let at = self.nominal()?;
+        self.bridge.panic(at).map_err(|refusal| {
+            MixedPlaybackError::Input(format!("Mixed All Notes Off: {refusal:?}"))
+        })
+    }
     pub(crate) fn poll(&mut self) -> Result<(), MixedPlaybackError> {
         if let Some(pcm) = &mut self.pcm {
             pcm.poll();
@@ -717,8 +864,12 @@ impl MixedPlayback {
                     | Outcome::PedalDown { result: Ok(_), .. }
                     | Outcome::Lift { result: Ok(_), .. }
                     | Outcome::Panic(Ok(_))
+                    | Outcome::Controller { result: Ok(_), .. }
             );
-            if let Some(packet) = report.packet() {
+            // Raw capture holds no control change, so only a note-path report settles a
+            // capture outcome.
+            let captured = !matches!(report.outcome(), Outcome::Controller { .. });
+            if captured && let Some(packet) = report.packet() {
                 reconcile_recording(
                     &mut self.recording,
                     &mut self.bridge,
@@ -762,6 +913,11 @@ impl MixedPlayback {
                         synth_engine_v2::recording::notes::SoftwareSoundOutcome::split(split),
                     )?;
                     self.notice(format!("Mixed packet {packet:?}: {split:?}"))
+                }
+                // A control change is never published to raw capture; its split is
+                // reported here, and V1's retained state already holds its value.
+                MixedPumpStep::ControllerSplit { packet, split } => {
+                    self.notice(format!("Mixed control change {packet:?}: {split:?}"));
                 }
                 MixedPumpStep::Idle(_) => break,
             }
@@ -830,6 +986,18 @@ impl MixedPlayback {
             Some(error) => Err(error),
             None => Ok(()),
         }
+    }
+    /// Exhaust `source`'s packet identities: its next message is refused before the bridge.
+    #[cfg(test)]
+    pub(crate) fn exhaust_source_for_test(&mut self, source: usize) {
+        if let Some(own) = self.sources.get_mut(source) {
+            own.serial = u64::MAX;
+        }
+    }
+    /// Halt the bridge as a raw-capture self-halt does: it refuses every later handoff.
+    #[cfg(test)]
+    pub(crate) fn halt_bridge_for_test(&mut self) {
+        let _terminal = self.bridge.report_raw_self_halt();
     }
     #[cfg(test)]
     pub(crate) fn reset_pending_for_test(&self) -> bool {
@@ -1015,13 +1183,26 @@ impl MixedPlayback {
         &mut self,
         project: &crate::project::ProjectFile,
         install: super::app::InstallSequence,
-        continuation_allowed: impl Fn() -> bool,
+        continuation_permission: impl Fn() -> ContinuationPermission,
+        held: &MixedHeldOwners,
+        controllers: &super::midi_cc::MidiCcRouter,
     ) -> Result<synth_engine_v2::plan::PlanId, MixedPlaybackError> {
         if self.pending.is_some() {
             return Err(preparation("owning operation pending"));
         }
-        let (targets, omissions, end) = lower_targets(project, self.profile, self.binding)?;
+        let (targets, omissions, end, sound) =
+            lower_targets(project, self.profile, self.binding, controllers)?;
         let plan = targets.plan().id();
+        // Resource failure declines an edit; it cannot authorize cutting sounding notes.
+        let permission = continuation_permission();
+        let successor = if permission == ContinuationPermission::Reset {
+            Successor::Reset(sound)
+        } else {
+            Successor::Continuation(sound)
+        };
+        if !self.assess_transition(successor, held)? {
+            return Err(self.refused_transition());
+        }
         let observation = if self.monitoring.control.changing() {
             self.monitoring.control.refuse_edit()
         } else {
@@ -1029,9 +1210,9 @@ impl MixedPlayback {
                 .control
                 .prepare_edit(self.bridge.plan(), targets.plan())
         };
-        if !continuation_allowed() {
+        if permission == ContinuationPermission::Reset {
             self.prepare_reset(targets, install)?;
-            self.edit_metadata = Some((omissions, end));
+            self.edit_metadata = Some((omissions, end, sound));
             return Ok(plan);
         }
         let clock = Arc::clone(&self.clock);
@@ -1043,26 +1224,56 @@ impl MixedPlayback {
             .checked_mul(2)
             .and_then(|value| value.checked_add(64))
             .ok_or_else(|| preparation("edit margin overflow"))?;
-        let mut packet = match self.bridge.prepare_continuation(
-            targets,
-            move || {
-                if !continuation_allowed() {
-                    return None;
-                }
-                clock
-                    .load(Ordering::Acquire)
-                    .checked_add(margin)
-                    .and_then(|at| at.checked_add(63))
-                    .map(|at| SampleTime::new(at / 64 * 64))
-            },
-            synth_engine_v2::quantities::PreparedBytes::measured(4 * 1024 * 1024),
-            synth_engine_v2::quantities::RecordCount::measured(16_384),
-        ) {
+        let current_permission = &continuation_permission;
+        let boundary = move || {
+            if current_permission() != permission {
+                return None;
+            }
+            clock
+                .load(Ordering::Acquire)
+                .checked_add(margin)
+                .and_then(|at| at.checked_add(63))
+                .map(|at| SampleTime::new(at / 64 * 64))
+        };
+        let prepared = match permission {
+            ContinuationPermission::Structural => self.bridge.prepare_structural_continuation(
+                targets,
+                boundary,
+                continuation_allowance(),
+                CONTINUATION_RECORDS,
+            ),
+            // Reset already returned above; the legacy path grants only the fixed law.
+            ContinuationPermission::Fixed | ContinuationPermission::Reset => {
+                self.bridge.prepare_continuation(
+                    targets,
+                    boundary,
+                    continuation_allowance(),
+                    CONTINUATION_RECORDS,
+                )
+            }
+        };
+        let mut packet = match prepared {
             Ok(packet) => packet,
             Err(failure) => {
-                let (_reason, targets) = *failure;
+                let (reason, targets) = *failure;
+                // A lineage change discovered after preparation began invalidates
+                // this snapshot; it must not become an alignment error or a reset.
+                if current_permission() != permission {
+                    return Err(preparation(
+                        "project identity lineage changed during edit preparation; retry from a fresh snapshot",
+                    ));
+                }
+                if !reason.selects_reset() {
+                    return Err(preparation(format!(
+                        "{reason}; the previous owner is unchanged. Retry after resolving the refusal; \
+                         deterministic metadata limits require a smaller edit or disabling and re-enabling the mixed route"
+                    )));
+                }
+                if !self.assess_transition(Successor::Reset(sound), held)? {
+                    return Err(self.refused_transition());
+                }
                 self.prepare_reset(targets, install)?;
-                self.edit_metadata = Some((omissions, end));
+                self.edit_metadata = Some((omissions, end, sound));
                 return Ok(plan);
             }
         };
@@ -1080,7 +1291,7 @@ impl MixedPlayback {
             install,
         })?;
         self.monitoring.control.published(mirror);
-        self.edit_metadata = Some((omissions, end));
+        self.edit_metadata = Some((omissions, end, sound));
         Ok(plan)
     }
     fn collect_operation(&mut self) -> Result<(), MixedPlaybackError> {
@@ -1193,11 +1404,12 @@ impl MixedPlayback {
             }
         }
         if let Some((_, applied)) = self.edit_completion
-            && let Some((omissions, end)) = self.edit_metadata.take()
+            && let Some((omissions, end, sound)) = self.edit_metadata.take()
             && applied
         {
             self.omissions = omissions;
             self.end = end;
+            self.sound = sound;
         }
         if request.rendered != Some(true) {
             return Err(preparation(

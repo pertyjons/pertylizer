@@ -39,15 +39,8 @@ impl MixedPlayback {
             .map_err(preparation)?;
         let suffix = prepared.prepare_suffix(history).map_err(preparation)?;
         let candidate = prepared.stamp_suffix(suffix).map_err(preparation)?;
-        let depth = self
-            .profile
-            .limits()
-            .events()
-            .queues()
-            .performance_ingress_capacity()
-            .as_usize()
-            .and_then(|value| value.checked_add(1))
-            .ok_or_else(|| preparation("reset ring overflow"))?;
+        let depth =
+            transfer_depth(&self.profile).ok_or_else(|| preparation("reset ring overflow"))?;
         let fence = MixedTransferFence {
             stage_cells: MixedTransferPlaces::new(32),
             held_onsets: MixedTransferPlaces::new(16),

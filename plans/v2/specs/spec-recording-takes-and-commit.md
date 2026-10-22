@@ -864,6 +864,18 @@ source service and fences make no OS input-completeness or physical timing
 claim. Exact supplemental bounds are in the
 [host profile](spec-host-profile-and-render-limits.md#software-mixed-capture-and-monitor-supplement).
 
+## Software controller input and note takes
+
+[ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) adds a separate
+software parameter lane for Mod Grid MIDI CC cells. It never publishes these
+CC packets into the existing normalized note recorder or changes the meaning
+of a recorded note, sustain or bend. Raw note input still precedes its sound
+staging and retains exact note/sound reconciliation independently of parameter
+refusal. A retained CC input is neither a recorded event nor callback-confirmed
+application. These raw software takes do not claim complete MIDI/controller
+performance replay. A first parameter-recording consumer must define its own
+context, ordering, capacity and project-commit contract before accepting it.
+
 ## Mixed application original PCM
 
 [ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds one

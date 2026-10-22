@@ -3563,6 +3563,7 @@ name = "pertylizer"
 version = "0.317.0"
 dependencies = [
  "allocation-counter",
+ "alsa",
  "atomicbox",
  "chrono",
  "clap",
@@ -3581,6 +3582,7 @@ dependencies = [
  "parking_lot",
  "rayon",
  "ringbuf",
+ "rustix 1.1.4",
  "schemars",
  "serde",
  "serde_json",
@@ -4887,6 +4889,7 @@ dependencies = [
 name = "synth_core"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "ringbuf",
  "schemars",
  "serde",
@@ -4985,6 +4988,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "synth_project_v2"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "libm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "synth_core",
+ "synth_engine_v2",
+ "synth_script",
+ "thiserror 2.0.19",
+]
+
+[[package]]
 name = "synth_sampler"
 version = "0.1.0"
 dependencies = [
@@ -5000,7 +5018,9 @@ dependencies = [
 name = "synth_script"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "synth_core",
+ "thiserror 2.0.19",
 ]
 
 [[package]]

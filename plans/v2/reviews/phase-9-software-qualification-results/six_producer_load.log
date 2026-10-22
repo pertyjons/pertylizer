@@ -1,0 +1,14 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `release` profile [optimized] target(s) in 1m 55s
+     Running unittests src/lib.rs (target/release/deps/synth_engine_v2-c5e2af290cc7430b)
+
+running 1 test
+test stream::mixed::transfer::continuation::tests::producer_tests::calibrate_real_six_producer_software_load ... environment os=linux arch=x86_64 parallelism=24 compiler=rustc 1.99.0 (b940084d7 2026-09-28)
+fixture_sha256=0fc542b3b7430ce2f21883223474f4aebc93c96aa2526b204e8bb3ba6bf6ccef rate=44100 callback_frames=64 callbacks=4096 callback_ns_p50=33686 callback_ns_p99=38213 callback_ns_max=281771 producer_peaks=[Some(EventCount(2)), Some(EventCount(3)), Some(EventCount(1)), Some(EventCount(10)), Some(EventCount(1)), Some(EventCount(1))] external_peak=17 combined_peak=18 internal_clear_sample_writes_q=176400 cpu_cost_model=excludes-clears qualification=software-only
+fixture_sha256=ada2004ba97062ed845398b5536b1e477f766ee3924e947b0106c1627b50d46e rate=48000 callback_frames=64 callbacks=4096 callback_ns_p50=35487 callback_ns_p99=41091 callback_ns_max=237478 producer_peaks=[Some(EventCount(2)), Some(EventCount(3)), Some(EventCount(1)), Some(EventCount(10)), Some(EventCount(1)), Some(EventCount(1))] external_peak=17 combined_peak=18 internal_clear_sample_writes_q=192000 cpu_cost_model=excludes-clears qualification=software-only
+fixture_sha256=9c3fba2ddee212ae08777326fbdc154f4664ef9e3a20511de70733999b99b57f rate=96000 callback_frames=64 callbacks=4096 callback_ns_p50=58165 callback_ns_p99=69110 callback_ns_max=500570 producer_peaks=[Some(EventCount(2)), Some(EventCount(3)), Some(EventCount(1)), Some(EventCount(10)), Some(EventCount(1)), Some(EventCount(1))] external_peak=17 combined_peak=18 internal_clear_sample_writes_q=384000 cpu_cost_model=excludes-clears qualification=software-only
+fixture_sha256=8253a4e9a257fd0b42f42b1e4b1cb9adad39e9b2452c9d58319d9e7201bd00aa rate=192000 callback_frames=64 callbacks=4096 callback_ns_p50=121437 callback_ns_p99=140187 callback_ns_max=987512 producer_peaks=[Some(EventCount(2)), Some(EventCount(3)), Some(EventCount(1)), Some(EventCount(10)), Some(EventCount(1)), Some(EventCount(1))] external_peak=17 combined_peak=18 internal_clear_sample_writes_q=768000 cpu_cost_model=excludes-clears qualification=software-only
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1145 filtered out; finished in 0.78s
+

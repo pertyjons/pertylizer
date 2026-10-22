@@ -196,6 +196,92 @@ fn master_taps_and_note_recording_leave_samples_identical_at_four_rates() {
 }
 
 #[test]
+fn mixed_compile_refusal_preserves_confirmed_audio_capture_and_monitoring() {
+    let project = corpus_project("subtractive-voice");
+    let (mut control, mut processor, _) = switch();
+    let (mut plain, mut reference, _) = switch();
+    for owner in [&mut control, &mut plain] {
+        assert!(owner.enable_mixed(&project, project.instruments[0].id));
+    }
+    for _ in 0..8 {
+        callback(&mut processor);
+        callback(&mut reference);
+        control.poll(|| project.clone());
+        plain.poll(|| project.clone());
+    }
+    assert!(control.mixed_start_recording());
+    // Capture starts at its adopted boundary, before this control's first onset.
+    for _ in 0..2 {
+        callback(&mut processor);
+        callback(&mut reference);
+        control.poll(|| project.clone());
+        plain.poll(|| project.clone());
+    }
+    for owner in [&mut control, &mut plain] {
+        input(owner, SoftwareSource::ComputerKeyboard, 62, true);
+    }
+    for _ in 0..8 {
+        callback(&mut processor);
+        callback(&mut reference);
+        control.poll(|| project.clone());
+        plain.poll(|| project.clone());
+    }
+    let audible = control.playback_view().rendered;
+    let plan = control.rendered_plan_id().unwrap();
+    let session = control.mixed_recording().unwrap().session();
+    let mut refused = project.clone();
+    refused.global.master_volume = synth_core::Gain::new(99.0);
+    control.project_changed(|| refused.clone());
+    assert!(control.playback_view().edit_pending);
+    assert!(control.take_notices().iter().any(|notice| {
+        notice.contains("Mixed edit remains pending") && notice.contains("master")
+    }));
+    let mut heard = false;
+    for _ in 0..48 {
+        let actual = callback(&mut processor);
+        let expected = callback(&mut reference);
+        assert_eq!(actual.len(), expected.len());
+        assert!(
+            actual
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+        heard |= actual.iter().any(|sample| sample.abs() > 0.0001);
+        control.poll(|| panic!("a declined compile must not retry during passive polling"));
+        plain.poll(|| project.clone());
+    }
+    assert!(heard);
+    assert!(control.mixed_active());
+    assert!(!control.needs_disable());
+    assert!(!control.mixed_reset_pending_for_test());
+    assert_eq!(control.playback_view().rendered, audible);
+    assert_eq!(control.mixed_monitor().unwrap().observation.plan, plan);
+    assert_eq!(control.mixed_recording().unwrap().session(), session);
+    assert!(control.mixed_recording().unwrap().is_recording());
+    for owner in [&mut control, &mut plain] {
+        input(owner, SoftwareSource::ComputerKeyboard, 62, false);
+    }
+    advance(&mut control, &mut processor, &project, 4);
+    advance(&mut plain, &mut reference, &project, 4);
+    assert!(control.mixed_stop_recording());
+    advance(&mut control, &mut processor, &project, 4);
+    assert_eq!(
+        control
+            .mixed_recording()
+            .unwrap()
+            .result(take(&control))
+            .unwrap()
+            .records()
+            .count(),
+        2
+    );
+    assert!(control.take_notices().is_empty());
+    close(&mut control, &mut processor, &project);
+    close(&mut plain, &mut reference, &project);
+}
+
+#[test]
 fn compatible_edits_handoff_the_master_tap_and_keep_one_raw_capture_session() {
     let mut project = corpus_project("subtractive-voice");
     let (mut control, mut processor, _) = switch();

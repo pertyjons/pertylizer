@@ -28,6 +28,10 @@ use super::live::{SongAudio, SongEditError, SongPlayback, SongPlaybackError, pre
 use super::render::{OutputPolicy, lower_project};
 #[cfg(feature = "v2-mixed-app")]
 mod mixed_route;
+#[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+mod native_pcm;
+#[cfg(feature = "v2-mixed-app")]
+pub use super::mixed::resources as mixed_resources;
 #[cfg(feature = "v2-mixed-app")]
 pub use super::mixed::{
     MixedMonitorRead, MixedPcmCapture, MixedPcmConfig, MixedPcmError, MixedPcmInput,
@@ -36,6 +40,8 @@ pub use super::mixed::{
 };
 #[cfg(feature = "v2-mixed-app")]
 pub use mixed_route::SoftwareSource;
+#[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+pub use native_pcm::{NativePcmConfig, NativePcmDevice, NativePcmError, NativePcmStatus};
 
 /// The largest callback the V1 engine accepts, and the V2 profile's maximum block.
 pub const MAX_CALLBACK_FRAMES: usize = 4096;
@@ -293,12 +299,25 @@ pub struct SongSwitch {
     playback: Option<SongPlayback>,
     #[cfg(feature = "v2-mixed-app")]
     mixed: Option<super::mixed::MixedPlayback>,
+    #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+    native_pcm: Option<native_pcm::NativePcmOwner>,
+    #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+    native_pcm_token: Option<StoppedMixedPcmInput>,
+    #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+    native_pcm_status: Option<NativePcmStatus>,
     #[cfg(feature = "v2-mixed-app")]
     last_mixed_retirement: Option<MixedRetirement>,
     #[cfg(feature = "v2-mixed-app")]
     mixed_results: Vec<MixedSessionResult>,
     #[cfg(feature = "v2-mixed-app")]
     retiring_mixed: Vec<(InstallSequence, super::mixed::MixedPlayback)>,
+    /// The last refused preparation's combined resource assessment.
+    #[cfg(feature = "v2-mixed-app")]
+    refused_mixed_resources: Option<super::mixed::MixedResourceAssessment>,
+    /// V1's live CC state, retained for the switch's life as V1's engine retains it:
+    /// every mixed owner this switch prepares or resets starts its controllers here.
+    #[cfg(feature = "v2-mixed-app")]
+    midi_cc: super::midi_cc::MidiCcRouter,
     identity_source: Option<Arc<synth_engine::EngineState>>,
     /// The lineage of the input used by the current control pair.
     identity_lineage: Option<synth_core::ContentRevision>,
@@ -358,12 +377,22 @@ pub fn wrap<P: AudioProcessor>(v1: P) -> (SongSwitch, EngineSwitch<P>) {
             playback: None,
             #[cfg(feature = "v2-mixed-app")]
             mixed: None,
+            #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+            native_pcm: None,
+            #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+            native_pcm_token: None,
+            #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+            native_pcm_status: None,
             #[cfg(feature = "v2-mixed-app")]
             last_mixed_retirement: None,
             #[cfg(feature = "v2-mixed-app")]
             mixed_results: Vec::with_capacity(SLOTS),
             #[cfg(feature = "v2-mixed-app")]
             retiring_mixed: Vec::with_capacity(SLOTS),
+            #[cfg(feature = "v2-mixed-app")]
+            refused_mixed_resources: None,
+            #[cfg(feature = "v2-mixed-app")]
+            midi_cc: super::midi_cc::MidiCcRouter::new(),
             identity_source: None,
             identity_lineage: None,
             latest_plan: None,
@@ -1329,6 +1358,8 @@ impl SongSwitch {
         self.collect_retired();
         #[cfg(feature = "v2-mixed-app")]
         self.close_mixed_after_processor_destruction();
+        #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+        self.poll_native_pcm();
         #[cfg(feature = "v2-mixed-app")]
         for closed in &mut self.mixed_results {
             closed.poll_pcm();
@@ -1470,3 +1501,18 @@ impl SongSwitch {
 #[cfg(test)]
 #[path = "tests/app_edit.rs"]
 mod edit_tests;
+
+#[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+impl Drop for SongSwitch {
+    fn drop(&mut self) {
+        if let Some(mixed) = &self.mixed {
+            mixed.request_pcm_close();
+        }
+        for (_, mixed) in &self.retiring_mixed {
+            mixed.request_pcm_close();
+        }
+        self.stop_native_pcm();
+        // Any unmatched stopped producer is disposed cold while mixed roots remain owned.
+        drop(self.native_pcm_token.take());
+    }
+}

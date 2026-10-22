@@ -488,8 +488,14 @@ observation also cannot attribute the failure solely to the observer bridge.
 macOS and Windows release artifacts are absent, and F10's paired-reference
 measurements for the initial untimestamped V2 adapters are missing. F11's
 per-connection bridge for hardware-timestamped adapters is also missing; this
-Linux host exposes only the virtual `Midi Through` port, not a physical MIDI
-device with which to make that observation.
+historical Linux observation exposed only the virtual `Midi Through` port, not
+a physical MIDI device with which to make that observation. This is a dated
+environment fact, not a claim about every later session. The 2026-10-12
+checkpoint later enumerated an Akai MPK mini; a 2026-10-21 ALSA client listing
+on the current workspace host again shows no MPK client. None of these
+enumerations supplies F11 evidence. The
+[isolated MIDI preparation](../../reviews/phase-9-midi-evidence-preparation.md)
+proceeds independently of whether a physical endpoint is connected today.
 
 The table is diagnostic and manually transcribed from the temporary artifact;
 no repository gate can re-derive it after those bytes disappear. The digest

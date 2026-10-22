@@ -12,6 +12,8 @@ members = [
     # Experimental Sound Core V2 (Core V2 Phase 1). Nothing depends on it; it can be
     # removed by deleting the directory and this line.
     "crates/synth_engine_v2",
+    # Experimental canonical authoring model; no shipping consumer yet.
+    "crates/synth_project_v2",
     "crates/synth_mcp",
     "crates/synth_osc",
     "crates/synth_osc_protocol",
@@ -37,6 +39,9 @@ repository = "https://github.com/pertyjons/pertylizer"
 description = "Pertylizer — a modular synthesizer with 75 module types (including 26 effects) and MCP integration"
 
 [workspace.dependencies]
+getrandom = { version = "=0.3.4", features = ["std"] }
+# Canonical tuning validation must not call the host's transcendental library.
+libm = { version = "=0.2.16", default-features = false, features = ["force-soft-floats"] }
 allocation-counter = "0.8.1"
 triple_buffer = "=9.0.0"
 # Core dependencies
@@ -71,6 +76,10 @@ cpal = { version = "0.18.2", features = ["realtime"] }
 
 # MIDI I/O
 midir = "0.11.0"
+# EVD-0016 MIDI observation probe only (Linux dev-dependencies of pertylizer).
+# Exact pins: the probe's reviewed method audited these sources.
+alsa = "=0.11.0"
+rustix = { version = "=1.1.4", default-features = false, features = ["std", "time"] }
 
 # Lock-free communication
 ringbuf = "0.5.1"

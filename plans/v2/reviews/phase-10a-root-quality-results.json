@@ -1,0 +1,171 @@
+{
+  "scope": "P10A-S005 unfinished canonical root, typed authoring data and global reference validation; not Phase 10A acceptance",
+  "date": "2026-10-21",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 10.91
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.26
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.15
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 1.77
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.0
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 4.24
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 2.41
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 1.66
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.4
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 39.92
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.14
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.27
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.12
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 25.63
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 7.72
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 1.26
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.18
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.14
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 2.02
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 1.29
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.41
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.18
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.18
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.33
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 27.25
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 0.28
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "compiler_warnings": 0,
+      "seconds": 1.35
+    }
+  ],
+  "independent_review": {
+    "reader": "Fresh read-only Claude Code, no delegation, Read/Grep/Glob only, empty MCP configuration",
+    "quota_limited_attempt_exit_code": 1,
+    "initial_after_reset_exit_code": 0,
+    "semantic_reread_exit_code": 0,
+    "group_reread_exit_code": 0,
+    "final_finding": "No defects blocking acceptance of the final group repair; prior reads accepted the other root/type/numeric/census repairs. No review waiver."
+  }
+}

@@ -65,6 +65,62 @@ pub struct PcmWorker {
     gap: Option<InputFrame>,
     input: OutputFormat,
 }
+/// Cold retention of both rings while a native callback still owns their producers.
+#[must_use]
+#[cfg(target_os = "linux")]
+pub struct PcmStorageLease {
+    _record: Arc<HeapRb<Frame>>,
+    _monitor: Arc<HeapRb<Frame>>,
+}
+
+/// Borrowed backend input; validation precedes every reservation and frame write.
+enum SourceSamples<'a> {
+    Float(&'a [f32]),
+    #[cfg(target_os = "linux")]
+    Signed16(&'a [i16]),
+    #[cfg(target_os = "linux")]
+    Signed24(&'a [cpal::I24]),
+}
+impl SourceSamples<'_> {
+    fn len(&self) -> usize {
+        match self {
+            Self::Float(samples) => samples.len(),
+            #[cfg(target_os = "linux")]
+            Self::Signed16(samples) => samples.len(),
+            #[cfg(target_os = "linux")]
+            Self::Signed24(samples) => samples.len(),
+        }
+    }
+    fn finite(&self) -> bool {
+        match self {
+            Self::Float(samples) => {
+                for value in *samples {
+                    if !value.is_finite() {
+                        return false;
+                    }
+                }
+                true
+            }
+            #[cfg(target_os = "linux")]
+            Self::Signed16(_) => true,
+            #[cfg(target_os = "linux")]
+            Self::Signed24(_) => true,
+        }
+    }
+    fn sample(&self, index: usize) -> f32 {
+        // The caller proves index < len through its complete-frame loop.
+        match self {
+            Self::Float(samples) => samples[index],
+            #[cfg(target_os = "linux")]
+            Self::Signed16(samples) => f32::from(samples[index]) / 32768.0,
+            // ALSA S24 carries 24 significant bits in the low three bytes of a
+            // 32-bit container whose high byte is unspecified, so sign-extend from
+            // bit 23. Every 24-bit integer is exact in f32.
+            #[cfg(target_os = "linux")]
+            Self::Signed24(samples) => ((samples[index].inner() << 8) >> 8) as f32 / 8_388_608.0,
+        }
+    }
+}
 #[must_use]
 pub struct PcmTake {
     frames: Box<[Frame]>,
@@ -226,6 +282,29 @@ impl PcmInput {
         samples: &[f32],
         timing: Option<cpal::InputStreamTimestamp>,
     ) -> Result<(), PcmError> {
+        self.process_source(SourceSamples::Float(samples), timing)
+    }
+    #[cfg(target_os = "linux")]
+    pub fn process_i16(
+        &mut self,
+        samples: &[i16],
+        timing: Option<cpal::InputStreamTimestamp>,
+    ) -> Result<(), PcmError> {
+        self.process_source(SourceSamples::Signed16(samples), timing)
+    }
+    #[cfg(target_os = "linux")]
+    pub fn process_i24(
+        &mut self,
+        samples: &[cpal::I24],
+        timing: Option<cpal::InputStreamTimestamp>,
+    ) -> Result<(), PcmError> {
+        self.process_source(SourceSamples::Signed24(samples), timing)
+    }
+    fn process_source(
+        &mut self,
+        samples: SourceSamples<'_>,
+        timing: Option<cpal::InputStreamTimestamp>,
+    ) -> Result<(), PcmError> {
         if self.closed {
             return Err(PcmError::Closed);
         }
@@ -233,7 +312,7 @@ impl PcmInput {
         if frames == 0
             || frames > self.maximum
             || !samples.len().is_multiple_of(self.channels)
-            || samples.iter().any(|value| !value.is_finite())
+            || !samples.finite()
         {
             self.report.gap.get_or_insert(self.report.next);
             return Err(PcmError::Configuration);
@@ -259,7 +338,7 @@ impl PcmInput {
         for frame in 0..frames {
             let mut values = [0.0; 2];
             for channel in 0..self.channels {
-                values[channel] = samples[frame * self.channels + channel];
+                values[channel] = samples.sample(frame * self.channels + channel);
             }
             let packet = Frame {
                 first: InputFrame::new(first + frame as u64),
@@ -344,6 +423,17 @@ impl PcmOutput {
     }
 }
 impl PcmWorker {
+    #[cfg(target_os = "linux")]
+    pub fn storage_lease(&self) -> PcmStorageLease {
+        PcmStorageLease {
+            _record: Arc::clone(&self._record),
+            _monitor: Arc::clone(&self._monitor),
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub fn reached_limit(&self) -> bool {
+        self.frames.len() == self.limit
+    }
     pub const fn first_gap(&self) -> Option<InputFrame> {
         self.gap
     }
@@ -474,6 +564,49 @@ mod tests {
                 .enumerate()
                 .all(|(index, frame)| frame.first.as_u64() == index as u64)
         );
+    }
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn signed16_and_float_use_identical_whole_block_admission() {
+        for stereo in [false, true] {
+            let mut settings = config(2048);
+            if stereo {
+                settings.input.layout = ChannelLayout::Stereo;
+                settings.output.layout = ChannelLayout::Stereo;
+            }
+            let (mut signed, _signed_monitor, signed_worker, _) =
+                prepare(settings, FrameCount::new(64)).unwrap();
+            let (mut float, _float_monitor, float_worker, _) =
+                prepare(settings, FrameCount::new(64)).unwrap();
+            let channels = if stereo { 2 } else { 1 };
+            let source = (0..64 * channels)
+                .map(|index| i16::try_from(index * 127).unwrap())
+                .collect::<Vec<_>>();
+            let normalized = source
+                .iter()
+                .map(|value| f32::from(*value) / 32768.0)
+                .collect::<Vec<_>>();
+            // Deliberately do not drain: eventually each complete source block is refused.
+            for _ in 0..40 {
+                let measured = allocation_counter::measure(|| {
+                    signed.process_i16(&source, None).unwrap();
+                    float.process(&normalized, None).unwrap();
+                });
+                assert_eq!((measured.count_total, measured.count_current), (0, 0));
+            }
+            let signed_take = signed_worker.finish(signed.stop(false));
+            let float_take = float_worker.finish(float.stop(false));
+            assert_eq!(signed_take.report.gap, float_take.report.gap);
+            assert!(signed_take.report.gap.is_some());
+            assert_eq!(
+                signed_take.report.monitor_dropped,
+                float_take.report.monitor_dropped
+            );
+            assert_eq!(
+                signed_take.samples().map(f32::to_bits).collect::<Vec<_>>(),
+                float_take.samples().map(f32::to_bits).collect::<Vec<_>>()
+            );
+        }
     }
     #[test]
     fn independent_threads_retain_every_frame_and_bound_monitor_backlog() {

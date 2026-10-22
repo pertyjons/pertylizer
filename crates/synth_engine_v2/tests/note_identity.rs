@@ -414,6 +414,83 @@ fn an_occurrence_from_another_plan_is_refused_rather_than_applied() {
 }
 
 #[test]
+fn a_current_table_identity_cannot_authorize_a_foreign_plan_note_target() {
+    use synth_engine_v2::render::{EventPayload, NoteEdge, TimedEvent};
+    let run = |foreign_target: bool| {
+        let host = profile(256, ChannelLayout::Mono);
+        let (mut control, mut renderer) = StreamControl::open(
+            common::admit(&two_voices(), host),
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )
+        .expect("prepared owner");
+        let fast = renderer
+            .plan()
+            .resolve_note(FAST_ENVELOPE)
+            .expect("fast gate");
+        let slow = renderer
+            .plan()
+            .resolve_note(SLOW_ENVELOPE)
+            .expect("slow gate");
+        let other = common::admit(&two_voices(), host);
+        let foreign = other
+            .resolve_note(FAST_ENVELOPE)
+            .expect("same index, different plan");
+        assert_ne!(foreign.plan(), fast.plan());
+        assert_eq!(foreign.index(), fast.index());
+        let stamped = synth_engine_v2::schedule::stamp_compiled(
+            &mut control,
+            &[
+                CompiledEvent::new(SampleTime::ZERO, common::note_on(fast)),
+                CompiledEvent::new(SampleTime::ZERO, common::note_on(slow)),
+            ],
+        )
+        .expect("both identities belong to the actual renderer table");
+        let mut events = stamped;
+        if foreign_target {
+            let EventPayload::Note {
+                identity,
+                edge: NoteEdge::On { key, velocity, .. },
+            } = events[0].payload()
+            else {
+                panic!("the first event must be the fast onset");
+            };
+            events[0] = TimedEvent::new(
+                events[0].envelope(),
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On {
+                        slot: foreign,
+                        key,
+                        velocity,
+                    },
+                },
+            );
+        }
+        let mut samples = vec![0.0; QF * 2];
+        renderer
+            .render(
+                AudioBlockMut::new(&mut samples, QF * 2, ChannelLayout::Mono).expect("block"),
+                TimedEvents::new(&events),
+            )
+            .expect("a foreign target is a counted discard");
+        (
+            samples,
+            renderer.diagnostics().foreign_slot_events(),
+            renderer.diagnostics().orphan_note_events(),
+        )
+    };
+    let (valid, foreign, orphan) = run(false);
+    assert!(
+        valid.iter().any(|sample| *sample > 0.0),
+        "the valid twin must sound"
+    );
+    assert_eq!((foreign, orphan), (0, 0));
+    let (invalid, foreign, orphan) = run(true);
+    assert!(invalid.iter().all(|sample| *sample == 0.0));
+    assert_eq!((foreign, orphan), (1, 0));
+}
+
+#[test]
 fn a_compiled_release_with_no_matching_note_on_is_refused_at_stamping() {
     // Pairing happens at stamping or nowhere: after it, a release carries only an
     // occurrence. A list whose release opens nothing therefore has to be refused here,

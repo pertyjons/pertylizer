@@ -17,6 +17,8 @@ pub(crate) mod binding;
 pub(crate) mod continuation;
 #[cfg(feature = "simulated-ingress")]
 pub(crate) mod note_binding;
+#[cfg(feature = "mixed-transfer-rehearsal")]
+pub(crate) mod prospective_binding;
 #[cfg(feature = "simulated-ingress")]
 pub use continuation::ContinuationError;
 

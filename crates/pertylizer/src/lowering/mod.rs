@@ -42,6 +42,7 @@ pub mod diagnostics;
 pub mod graph;
 pub mod identity;
 pub mod live;
+pub mod midi_cc;
 #[cfg(feature = "v2-mixed-app")]
 pub(crate) mod mixed;
 pub mod modulation;

@@ -1,0 +1,25 @@
+[package]
+name = "synth_project_v2"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Experimental canonical authoring model for Pertylizer Core V2"
+
+[lints]
+workspace = true
+
+[dependencies]
+getrandom = { workspace = true }
+libm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+synth_core = { path = "../synth_core" }
+synth_script = { path = "../synth_script" }
+
+[dev-dependencies]
+# Conformance oracle only; canonical authoring has no normal Sound Core dependency.
+synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }

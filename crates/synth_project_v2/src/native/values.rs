@@ -1,0 +1,205 @@
+//! Checked authoring quantities; runtime capability admission is separate.
+use crate::{
+    sampling::UnitValue,
+    values::{BipolarAmount, ValueError, parse_scalar, scalar, scalar_unit},
+};
+use serde::{Deserialize, Deserializer, Serialize, de};
+use synth_core::{Decibels, Gain, Milliseconds, Ratio, Seconds, types::BeatDivision};
+
+scalar_unit!(
+    AuthoredSeconds,
+    Seconds,
+    as_seconds,
+    |v: f32| v >= 0.0,
+    true
+);
+scalar_unit!(
+    AuthoredMilliseconds,
+    Milliseconds,
+    as_milliseconds,
+    |v: f32| v >= 0.0,
+    true
+);
+scalar_unit!(AuthoredDecibels, Decibels, as_decibels, |_: f32| true, true);
+scalar_unit!(SignedAmplitude, Gain, as_gain, |_: f32| true, true);
+scalar_unit!(
+    AuthoredBeatDivision,
+    BeatDivision,
+    as_beat_division,
+    |v: f32| v > 0.0,
+    false
+);
+
+macro_rules! positive {
+    ($name:ident) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+        #[serde(transparent)]
+        #[must_use]
+        pub struct $name(f32);
+        impl $name {
+            pub const fn as_f32(self) -> f32 {
+                self.0
+            }
+        }
+        impl TryFrom<f32> for $name {
+            type Error = ValueError;
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                if !value.is_finite() || value <= 0.0 {
+                    return Err(ValueError::Range);
+                }
+                Ok(Self(value))
+            }
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Self::try_from(scalar(deserializer)?).map_err(de::Error::custom)
+            }
+        }
+    };
+}
+positive!(TimeMultiplier);
+positive!(QualityFactor);
+
+/// A curve shape has its own API type; its exact bipolar numeric law is shared.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct CurveShape(BipolarAmount);
+impl CurveShape {
+    pub const fn as_f32(self) -> f32 {
+        self.0.as_bipolar().as_f32()
+    }
+}
+impl TryFrom<f32> for CurveShape {
+    type Error = ValueError;
+    fn try_from(value: f32) -> Result<Self, Self::Error> {
+        BipolarAmount::try_from(value).map(Self)
+    }
+}
+
+/// Canonical phase in cycles; external values never wrap into another phase.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct PhaseCycle(UnitValue);
+impl PhaseCycle {
+    pub const fn as_f32(self) -> f32 {
+        self.0.as_normalized().as_f32()
+    }
+}
+impl TryFrom<f32> for PhaseCycle {
+    type Error = ValueError;
+    fn try_from(value: f32) -> Result<Self, Self::Error> {
+        let value = UnitValue::try_from(value).map_err(|_| ValueError::Range)?;
+        if value.as_normalized().as_f32() >= 1.0 {
+            return Err(ValueError::Range);
+        }
+        Ok(Self(value))
+    }
+}
+impl<'de> Deserialize<'de> for PhaseCycle {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = UnitValue::deserialize(deserializer)?;
+        Self::try_from(value.as_normalized().as_f32()).map_err(de::Error::custom)
+    }
+}
+
+/// The bitcrusher's continuous depth: fractional bits intentionally change sound.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct ContinuousBitDepth(f32);
+impl ContinuousBitDepth {
+    pub const fn as_f32(self) -> f32 {
+        self.0
+    }
+}
+impl TryFrom<f32> for ContinuousBitDepth {
+    type Error = ValueError;
+    fn try_from(value: f32) -> Result<Self, Self::Error> {
+        if !value.is_finite() || !(1.0..=16.0).contains(&value) {
+            return Err(ValueError::Range);
+        }
+        Ok(Self(value))
+    }
+}
+impl<'de> Deserialize<'de> for ContinuousBitDepth {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use std::cmp::Ordering;
+        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+        let text = raw.get().trim();
+        if super::decimal::compare_integer(text, b"1").map_err(de::Error::custom)? == Ordering::Less
+            || super::decimal::compare_integer(text, b"16").map_err(de::Error::custom)?
+                == Ordering::Greater
+        {
+            return Err(de::Error::custom(ValueError::Range));
+        }
+        Self::try_from(parse_scalar(text).map_err(de::Error::custom)?).map_err(de::Error::custom)
+    }
+}
+
+macro_rules! checked_integer {
+    ($name:ident,$raw:ty,$serde_type:literal,$accessor:ident,$valid:expr) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(try_from=$serde_type,into=$serde_type)]
+        #[must_use]
+        pub struct $name($raw);
+        impl $name {
+            pub const fn $accessor(self) -> $raw {
+                self.0
+            }
+        }
+        impl TryFrom<$raw> for $name {
+            type Error = ValueError;
+            fn try_from(value: $raw) -> Result<Self, Self::Error> {
+                if !($valid)(value) {
+                    return Err(ValueError::Range);
+                }
+                Ok(Self(value))
+            }
+        }
+        impl From<$name> for $raw {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+    };
+}
+// These are fixed parameter roles/counts, not globally allocated entity identities.
+checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);
+checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)
+    .contains(&v));
+checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);
+
+/// An authored compressor ratio, checked against exact decimal one before rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct CompressionRatio(Ratio);
+impl CompressionRatio {
+    pub const fn as_ratio(self) -> Ratio {
+        self.0
+    }
+}
+impl TryFrom<Ratio> for CompressionRatio {
+    type Error = ValueError;
+    fn try_from(value: Ratio) -> Result<Self, Self::Error> {
+        if !value.as_f32().is_finite() || value.as_f32() < 1.0 {
+            return Err(ValueError::Range);
+        }
+        Ok(Self(value))
+    }
+}
+impl<'de> Deserialize<'de> for CompressionRatio {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+        let text = raw.get().trim();
+        if super::decimal::compare_integer(text, b"1").map_err(de::Error::custom)?
+            == std::cmp::Ordering::Less
+        {
+            return Err(de::Error::custom(ValueError::Range));
+        }
+        let value = parse_scalar(text).map_err(de::Error::custom)?;
+        Self::try_from(Ratio::new(value)).map_err(de::Error::custom)
+    }
+}

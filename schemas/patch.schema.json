@@ -2399,7 +2399,7 @@
               "description": "Parameter values for this module.",
               "properties": {
                 "grid_size": {
-                  "description": "Number of modulation slots (grid dimensions)",
+                  "description": "Number of visible positions (grid dimensions; all 16 routings are retained)",
                   "enum": [
                     "1x1",
                     "2x2",

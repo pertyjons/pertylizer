@@ -1,0 +1,254 @@
+//! Closed authored graph configurations. No prepared buffers or runtime programs.
+//!
+//! This initial vocabulary is not the complete retained 10A catalog. No native
+//! project reader or canonical renderer is enabled by these data definitions.
+
+use serde::{Deserialize, Serialize};
+use synth_core::params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+
+use crate::{
+    document::DocumentWalk,
+    identity::{EdgeId, GraphId, NodeId, PersistentId, SampleMapId},
+    identity_table::{EntityIdentity, EntityOwner},
+    sampling::UnitValue,
+    schema::required_option,
+    values::{
+        AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, Pan, PortKey, Transpose,
+        UnisonVoiceCount,
+    },
+};
+
+/// Structural graph location; ordered containers carry a separate node order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DspGraphRole {
+    Patch,
+    Channel,
+    Master,
+    Return,
+}
+
+/// Candidate DTO fields are intentionally writable. Only ProjectDocument's
+/// complete validation turns this and its cross-section references into a snapshot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OscillatorDefinition {
+    pub waveform: Waveform,
+    pub frequency: Frequency,
+    pub detune: AuthoredCents,
+    pub octave: Transpose,
+    pub pulse_width: UnitValue,
+    pub level: LinearGain,
+    pub phase: UnitValue,
+    pub fm_mode: FmMode,
+    pub fm_amount: BipolarAmount,
+    pub unison_voices: UnisonVoiceCount,
+    pub unison_detune: AuthoredCents,
+    pub unison_spread: UnitValue,
+    pub unison_phase_random: UnitValue,
+    pub cross_mod_amount: UnitValue,
+    pub anti_alias: AntiAliasMode,
+    pub glide_time: GlideTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AmplifierDefinition {
+    pub level: LinearGain,
+    pub pan: Pan,
+    pub cv_bipolar: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SamplerDefinition {
+    pub map: SampleMapId,
+    pub pitch_tracking: bool,
+    pub level: LinearGain,
+    pub play_mode: SamplerPlayMode,
+    pub direction: PlayDirection,
+    pub velocity_sensitivity: UnitValue,
+    pub fine_tune: AuthoredCents,
+    pub start_offset: UnitValue,
+}
+
+/// Externally tagged so JSON scalar text reaches strict numeric decoders intact.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum NodeDefinition {
+    Script(crate::scripts::ScriptDefinition),
+    Oscillator(OscillatorDefinition),
+    Amplifier(AmplifierDefinition),
+    Sampler(SamplerDefinition),
+    ModMatrix(Box<crate::mod_matrix::ModMatrixDefinition>),
+    AudioInput(crate::native::AudioInputDefinition),
+    Chorus(crate::native::ChorusDefinition),
+    Compressor(crate::native::CompressorDefinition),
+    Delay(crate::native::DelayDefinition),
+    Distortion(crate::native::DistortionDefinition),
+    Envelope(crate::native::EnvelopeDefinition),
+    Eq(crate::native::EqDefinition),
+    Filter(crate::native::FilterDefinition),
+    Lfo(crate::native::LfoDefinition),
+    Limiter(crate::native::LimiterDefinition),
+    Mixer(crate::native::MixerDefinition),
+    Mseg(crate::native::MsegDefinition),
+    Noise(crate::native::NoiseDefinition),
+    Reverb(crate::native::ReverbDefinition),
+    StereoOutput(crate::native::StereoOutputDefinition),
+    WavetableOscillator(crate::native::WavetableOscillatorDefinition),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphNode {
+    pub id: NodeId,
+    pub description: String,
+    pub definition: NodeDefinition,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphEndpoint {
+    pub node: NodeId,
+    pub port: PortKey,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphEdge {
+    pub id: EdgeId,
+    pub from: GraphEndpoint,
+    pub to: GraphEndpoint,
+}
+
+/// Node/edge pools are unordered. Explicit endpoint references and channel chain
+/// order carry intent; reordering declarations never changes identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphDefinition {
+    pub id: GraphId,
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    #[serde(deserialize_with = "required_option")]
+    pub output: Option<GraphEndpoint>,
+}
+
+impl GraphDefinition {
+    pub(crate) fn canonicalize(&mut self) {
+        self.nodes.sort_by_key(|node| node.id);
+        self.edges.sort_by_key(|edge| edge.id);
+    }
+
+    pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
+        walk.owned(self.id, owner);
+        for node in &self.nodes {
+            walk.owned(node.id, self.id);
+            walk.register_dsp_node(node.id);
+            match &node.definition {
+                NodeDefinition::Oscillator(_)
+                | NodeDefinition::Amplifier(_)
+                | NodeDefinition::AudioInput(_)
+                | NodeDefinition::Chorus(_)
+                | NodeDefinition::Compressor(_)
+                | NodeDefinition::Delay(_)
+                | NodeDefinition::Distortion(_)
+                | NodeDefinition::Envelope(_)
+                | NodeDefinition::Eq(_)
+                | NodeDefinition::Filter(_)
+                | NodeDefinition::Lfo(_)
+                | NodeDefinition::Limiter(_)
+                | NodeDefinition::Mixer(_)
+                | NodeDefinition::Mseg(_)
+                | NodeDefinition::Noise(_)
+                | NodeDefinition::Reverb(_)
+                | NodeDefinition::StereoOutput(_)
+                | NodeDefinition::WavetableOscillator(_) => {}
+                NodeDefinition::Script(script) => walk.owned(script.state(), node.id),
+                NodeDefinition::ModMatrix(matrix) => matrix.walk(node.id, self.id, walk),
+                NodeDefinition::Sampler(sampler) => walk.reference(sampler.map, "sampler.map"),
+            }
+        }
+        for edge in &self.edges {
+            walk.owned(edge.id, self.id);
+            self.endpoint(&edge.from, "edge.from", walk);
+            self.endpoint(&edge.to, "edge.to", walk);
+        }
+        if let Some(output) = &self.output {
+            self.endpoint(output, "graph.output", walk);
+        }
+    }
+
+    pub(crate) fn endpoint(
+        &self,
+        endpoint: &GraphEndpoint,
+        field: &'static str,
+        walk: &mut DocumentWalk,
+    ) {
+        walk.owned_reference(
+            endpoint.node,
+            EntityOwner::Entity(EntityIdentity::of(self.id)),
+            field,
+        );
+    }
+}
+
+impl NodeDefinition {
+    pub(crate) fn for_each_script<E>(
+        &self,
+        owner: NodeId,
+        visit: &mut impl FnMut(NodeId, &crate::scripts::ScriptDefinition) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match self {
+            Self::Script(script) => visit(owner, script),
+            Self::ModMatrix(matrix) => matrix.for_each_script(visit),
+            Self::Oscillator(_)
+            | Self::Amplifier(_)
+            | Self::Sampler(_)
+            | Self::AudioInput(_)
+            | Self::Chorus(_)
+            | Self::Compressor(_)
+            | Self::Delay(_)
+            | Self::Distortion(_)
+            | Self::Envelope(_)
+            | Self::Eq(_)
+            | Self::Filter(_)
+            | Self::Lfo(_)
+            | Self::Limiter(_)
+            | Self::Mixer(_)
+            | Self::Mseg(_)
+            | Self::Noise(_)
+            | Self::Reverb(_)
+            | Self::StereoOutput(_)
+            | Self::WavetableOscillator(_) => Ok(()),
+        }
+    }
+    pub(crate) fn for_each_script_mut<E>(
+        &mut self,
+        owner: NodeId,
+        visit: &mut impl FnMut(NodeId, &mut crate::scripts::ScriptDefinition) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match self {
+            Self::Script(script) => visit(owner, script),
+            Self::ModMatrix(matrix) => matrix.for_each_script_mut(visit),
+            Self::Oscillator(_)
+            | Self::Amplifier(_)
+            | Self::Sampler(_)
+            | Self::AudioInput(_)
+            | Self::Chorus(_)
+            | Self::Compressor(_)
+            | Self::Delay(_)
+            | Self::Distortion(_)
+            | Self::Envelope(_)
+            | Self::Eq(_)
+            | Self::Filter(_)
+            | Self::Lfo(_)
+            | Self::Limiter(_)
+            | Self::Mixer(_)
+            | Self::Mseg(_)
+            | Self::Noise(_)
+            | Self::Reverb(_)
+            | Self::StereoOutput(_)
+            | Self::WavetableOscillator(_) => Ok(()),
+        }
+    }
+}

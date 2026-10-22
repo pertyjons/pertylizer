@@ -1,0 +1,364 @@
+//! Strict reference-free authoring shapes, distinct from renderer capability.
+#[path = "support/native_configurations.rs"]
+mod configurations;
+use serde_json::{Value, json};
+use synth_core::{Decibels, Gain, Milliseconds, Ratio, Seconds, types::BeatDivision};
+use synth_project_v2::{graph::NodeDefinition, native::*, values::ValueError};
+fn tagged(kind: &str, body: Value) -> String {
+    Value::Object([(kind.to_owned(), body)].into_iter().collect()).to_string()
+}
+fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> {
+    serde_json::from_str(&tagged(kind, body))
+}
+#[test]
+fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
+    let cases = configurations::cases();
+    assert_eq!(cases.len(), 16);
+    for (kind, body) in cases {
+        let definition = decode(kind, body.clone()).unwrap();
+        let encoded = serde_json::to_vec(&definition).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<NodeDefinition>(&encoded).unwrap(),
+            definition
+        );
+        assert_eq!(
+            serde_json::to_vec(&serde_json::from_slice::<NodeDefinition>(&encoded).unwrap())
+                .unwrap(),
+            encoded
+        );
+        for field in body.as_object().unwrap().keys() {
+            let mut missing = body.clone();
+            missing.as_object_mut().unwrap().remove(field);
+            assert!(decode(kind, missing).is_err(), "{kind}.{field}");
+        }
+        let mut unknown = body.clone();
+        unknown["unknown_field"] = json!(0);
+        assert!(decode(kind, unknown).is_err(), "{kind}");
+        for (field, value) in body.as_object().unwrap() {
+            if value.is_string() {
+                let mut bad = body.clone();
+                bad[field] = json!("unknown_choice");
+                assert!(decode(kind, bad).is_err(), "{kind}.{field}");
+            }
+        }
+    }
+    assert!(serde_json::from_str::<NodeDefinition>("{\"unrecognized_kind\":{}}").is_err());
+}
+#[test]
+fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
+    for (kind, body) in configurations::cases() {
+        let definition = decode(kind, body).unwrap();
+        match definition {
+            NodeDefinition::Chorus(c) => assert_eq!(c.voices.as_u32(), 9),
+            NodeDefinition::Compressor(c) => {
+                assert_eq!(c.ratio.as_ratio().as_f32(), 64.0);
+                assert_eq!(c.attack.as_milliseconds().as_f32(), 0.0);
+                assert_eq!(c.makeup.as_decibels().as_f32(), -3.25);
+            }
+            NodeDefinition::Delay(d) => {
+                assert_eq!(d.time_left.as_seconds().as_f32(), 8.0);
+                assert_eq!(d.time_right.as_seconds().as_f32(), 0.0);
+                assert_eq!(d.feedback.as_normalized().as_f32(), 0.99);
+                assert_eq!(d.sync_division.as_beat_division().as_f32(), 0.0625);
+            }
+            NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
+            NodeDefinition::Envelope(e) => assert_eq!(e.time_scale.as_f32(), 0.005),
+            NodeDefinition::Eq(e) => assert_eq!(e.mid_q.as_f32(), 2.5),
+            NodeDefinition::Lfo(l) => {
+                assert_eq!(l.rate.as_hertz().as_f32(), 0.0);
+                assert_eq!(l.sync_division.as_beat_division().as_f32(), 8.0);
+            }
+            NodeDefinition::Mixer(m) => {
+                assert_eq!(m.input_levels[0].as_gain().as_f32(), -1.5);
+                assert_eq!(m.input_levels[7].as_gain().as_f32(), 3.0);
+            }
+            NodeDefinition::Mseg(m) => {
+                assert_eq!(m.time_scale().as_f32(), 32.0);
+                assert_eq!(m.sustain_segment().as_u8(), 15);
+            }
+            NodeDefinition::WavetableOscillator(w) => {
+                assert_eq!(w.octave.as_i32(), 7);
+                assert_eq!(w.detune.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
+            }
+            NodeDefinition::AudioInput(_)
+            | NodeDefinition::Filter(_)
+            | NodeDefinition::Limiter(_)
+            | NodeDefinition::Noise(_)
+            | NodeDefinition::Reverb(_)
+            | NodeDefinition::StereoOutput(_) => {}
+            NodeDefinition::Script(_)
+            | NodeDefinition::Oscillator(_)
+            | NodeDefinition::Amplifier(_)
+            | NodeDefinition::Sampler(_)
+            | NodeDefinition::ModMatrix(_) => panic!("kind outside reference-free cases"),
+        }
+    }
+}
+#[test]
+fn continuous_bit_depth_checks_exact_decimal_bounds_without_integer_rounding_or_clamp() {
+    for good in [
+        "1",
+        "1.0",
+        "10e-1",
+        "16",
+        "1600e-2",
+        "12.75",
+        "1.000000000000000000000001",
+    ] {
+        let value: ContinuousBitDepth = serde_json::from_str(good).unwrap();
+        assert!((1.0..=16.0).contains(&value.as_f32()));
+    }
+    for bad in [
+        "0",
+        "-0",
+        "-1",
+        "0.999999999999999999999999999",
+        "16.000000000000000000000000001",
+        "1e999999999999999999999999999999",
+        "1e-999999999999999999999999999999",
+        "null",
+        "\"8\"",
+        "[8]",
+        "{\"value\":8}",
+    ] {
+        assert!(
+            serde_json::from_str::<ContinuousBitDepth>(bad).is_err(),
+            "{bad}"
+        );
+    }
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, 16.5] {
+        assert!(ContinuousBitDepth::try_from(bad).is_err());
+    }
+    assert_eq!(
+        serde_json::from_str::<ContinuousBitDepth>("12.75")
+            .unwrap()
+            .as_f32(),
+        12.75
+    );
+}
+#[test]
+fn physical_boundaries_refuse_nonfinite_zero_underflow_and_out_of_domain_values() {
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(AuthoredSeconds::try_from(Seconds::new(value)).is_err());
+        assert!(AuthoredMilliseconds::try_from(Milliseconds::new(value)).is_err());
+        assert!(AuthoredDecibels::try_from(Decibels::new(value)).is_err());
+        assert!(SignedAmplitude::try_from(Gain::new(value)).is_err());
+        assert!(CompressionRatio::try_from(Ratio::new(value)).is_err());
+        assert!(AuthoredBeatDivision::try_from(BeatDivision::new(value)).is_err());
+        assert!(TimeMultiplier::try_from(value).is_err());
+        assert!(QualityFactor::try_from(value).is_err());
+    }
+    for text in [
+        "-1",
+        "1e-999999999999999999999999999",
+        "1e999999999999999999999999999",
+        "null",
+        "\"1\"",
+    ] {
+        assert!(serde_json::from_str::<AuthoredSeconds>(text).is_err());
+        assert!(serde_json::from_str::<AuthoredMilliseconds>(text).is_err());
+        assert!(serde_json::from_str::<TimeMultiplier>(text).is_err());
+        assert!(serde_json::from_str::<QualityFactor>(text).is_err());
+        assert!(serde_json::from_str::<AuthoredBeatDivision>(text).is_err());
+    }
+    for text in ["0", "-0.0", "0e99999999999999999999999"] {
+        assert_eq!(
+            serde_json::from_str::<AuthoredSeconds>(text)
+                .unwrap()
+                .as_seconds()
+                .as_f32()
+                .to_bits(),
+            0.0_f32.to_bits()
+        );
+        assert!(serde_json::from_str::<AuthoredBeatDivision>(text).is_err());
+        assert!(serde_json::from_str::<TimeMultiplier>(text).is_err());
+        assert!(serde_json::from_str::<QualityFactor>(text).is_err());
+    }
+    let minimum = AuthoredBeatDivision::try_from(BeatDivision::new(f32::from_bits(1))).unwrap();
+    assert_eq!(
+        serde_json::from_str::<AuthoredBeatDivision>(&serde_json::to_string(&minimum).unwrap())
+            .unwrap(),
+        minimum
+    );
+    for text in ["0.999999999999999999999", "-1", "0"] {
+        assert!(
+            serde_json::from_str::<CompressionRatio>(text).is_err(),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        SignedAmplitude::try_from(Gain::new(-0.0))
+            .unwrap()
+            .as_gain()
+            .as_f32()
+            .to_bits(),
+        0.0_f32.to_bits()
+    );
+    assert_eq!(
+        AuthoredDecibels::try_from(Decibels::new(-0.0))
+            .unwrap()
+            .as_decibels()
+            .as_f32()
+            .to_bits(),
+        0.0_f32.to_bits()
+    );
+}
+#[test]
+fn phase_curve_and_counts_do_not_wrap_saturate_or_substitute_inputs() {
+    for text in [
+        "1",
+        "1.0",
+        "1.0000000000000000001",
+        "-0.1",
+        "0.9999999999999999999",
+        "1e-999999999999999",
+    ] {
+        assert!(serde_json::from_str::<PhaseCycle>(text).is_err(), "{text}");
+    }
+    let near = PhaseCycle::try_from(f32::from_bits(1.0_f32.to_bits() - 1)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<PhaseCycle>(&serde_json::to_string(&near).unwrap()).unwrap(),
+        near
+    );
+    assert_eq!(
+        PhaseCycle::try_from(-0.0).unwrap().as_f32().to_bits(),
+        0.0_f32.to_bits()
+    );
+    for text in [
+        "-1.0000000000000000000001",
+        "1.0000000000000000000001",
+        "1e-9999999999999999",
+    ] {
+        assert!(serde_json::from_str::<CurveShape>(text).is_err(), "{text}");
+    }
+    assert_eq!(CurveShape::try_from(-1.0).unwrap().as_f32(), -1.0);
+    assert_eq!(CurveShape::try_from(1.0).unwrap().as_f32(), 1.0);
+    for text in ["-1", "0", "1.0", "4294967296"] {
+        assert!(
+            serde_json::from_str::<ChorusVoiceCount>(text).is_err(),
+            "{text}"
+        );
+    }
+    for count in [1, 4, 9, u32::MAX] {
+        let value = ChorusVoiceCount::try_from(count).unwrap();
+        assert_eq!(value.as_u32(), count);
+    }
+    assert!(matches!(
+        MsegSegmentSlot::try_from(16),
+        Err(ValueError::Range)
+    ));
+    assert!(MsegActiveCount::try_from(0).is_err());
+    assert!(MsegActiveCount::try_from(17).is_err());
+}
+#[test]
+fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops() {
+    let (_, body) = configurations::cases()
+        .into_iter()
+        .find(|(kind, _)| *kind == "mseg")
+        .unwrap();
+    let before = decode("mseg", body.clone()).unwrap();
+    let mut reverse = body.clone();
+    reverse["segments"].as_array_mut().unwrap().reverse();
+    let after = decode("mseg", reverse).unwrap();
+    assert_eq!(after, before);
+    assert_eq!(
+        serde_json::to_vec(&after).unwrap(),
+        serde_json::to_vec(&before).unwrap()
+    );
+    let NodeDefinition::Mseg(mseg) = after else {
+        panic!("MSEG case")
+    };
+    assert_eq!(mseg.active_count().as_u8(), 2);
+    assert_eq!(mseg.sustain_segment().as_u8(), 15);
+    assert_eq!(mseg.loop_start().as_u8(), 15);
+    assert_eq!(mseg.loop_end().as_u8(), 0);
+    assert!(mseg.loop_enabled());
+    for (i, segment) in mseg.segments().iter().enumerate() {
+        let slot = u8::try_from(i).unwrap();
+        assert_eq!(segment.slot.as_u8(), slot);
+        assert_eq!(segment.time.as_seconds().as_f32(), f32::from(slot) * 0.125);
+        for (parameter, suffix) in [
+            (MsegSegmentParameter::Time, "time"),
+            (MsegSegmentParameter::Level, "level"),
+            (MsegSegmentParameter::Curve, "curve"),
+        ] {
+            assert_eq!(
+                segment.slot.parameter_key(parameter).unwrap().as_str(),
+                format!("seg{i}_{suffix}")
+            );
+        }
+    }
+    for (field, bad) in [
+        ("active_count", json!(0)),
+        ("active_count", json!(17)),
+        ("sustain_segment", json!(16)),
+        ("loop_start", json!(16)),
+        ("loop_end", json!(-1)),
+    ] {
+        let mut invalid = body.clone();
+        invalid[field] = bad;
+        assert!(decode("mseg", invalid).is_err(), "{field}");
+    }
+    let mut duplicate = body.clone();
+    duplicate["segments"][15]["slot"] = json!(0);
+    assert!(decode("mseg", duplicate).is_err());
+    for length in [15, 17] {
+        let mut invalid = body.clone();
+        let mut segments = invalid["segments"].as_array().unwrap().clone();
+        if length == 15 {
+            segments.pop();
+        } else {
+            segments.push(segments[0].clone());
+        }
+        invalid["segments"] = json!(segments);
+        assert!(decode("mseg", invalid).is_err());
+    }
+    for field in ["slot", "time", "level", "curve"] {
+        let mut invalid = body.clone();
+        invalid["segments"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(decode("mseg", invalid).is_err(), "{field}");
+    }
+    let mut unknown = body;
+    unknown["segments"][0]["unknown"] = json!(true);
+    assert!(decode("mseg", unknown).is_err());
+}
+
+#[test]
+fn fixed_mixer_tuple_and_non_state_aliases_are_refused() {
+    for (kind, body) in configurations::cases() {
+        if kind == "mixer" {
+            for length in [7, 9] {
+                let mut invalid = body.clone();
+                let mut levels = invalid["input_levels"].as_array().unwrap().clone();
+                if length == 7 {
+                    levels.pop();
+                } else {
+                    levels.push(json!(0.25));
+                }
+                invalid["input_levels"] = json!(levels);
+                assert!(decode(kind, invalid).is_err(), "{length} mixer inputs");
+            }
+        }
+        let invalid_keys: &[(&str, Option<&str>, Value)] = match kind {
+            "mixer" => &[("dither", None, json!(true))],
+            "chorus" => &[("delay", None, json!(0.5)), ("feedback", None, json!(0.5))],
+            "delay" => &[
+                ("time", Some("time_left"), json!(0.5)),
+                ("damping", Some("high_cut_position"), json!(0.5)),
+            ],
+            _ => &[],
+        };
+        for (key, replaced, value) in invalid_keys {
+            let mut invalid = body.clone();
+            // An accepted alias must not hide behind a duplicate canonical field.
+            if let Some(replaced) = replaced {
+                invalid.as_object_mut().unwrap().remove(*replaced);
+            }
+            invalid[*key] = value.clone();
+            assert!(decode(kind, invalid).is_err(), "{kind}.{key}");
+        }
+    }
+}

@@ -66,7 +66,9 @@ impl CompiledPlan {
         }
     }
 
-    fn prepare_exact_continuation(
+    /// The fixed-layout law alone. A structural edit is `Plan` here, never redirected
+    /// to the structural law, so a caller without lineage authority cannot reach it.
+    pub(crate) fn prepare_exact_continuation(
         &self,
         other: &Self,
         allowance: PreparedBytes,

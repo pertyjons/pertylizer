@@ -1,0 +1,215 @@
+{
+  "final_code_sha256": {
+    "crates/pertylizer/tests/phase_00b_omission_round_trip.rs": "3f7bad2dae6969b96196e9cca01c183fbb1df3c1222633452679e50186325bb7",
+    "scripts/check_capability_coverage.py": "4324c18ae8bc563a12efcbb6116bf0dc30cfe72976152e93090dcf5b7ca6eb1d",
+    "scripts/check_v2_docs.py": "3e4c30c537685f2c1b6eb79b136292fa17d116400a1ef5f6eee34108bbde7c6f",
+    "scripts/test_check_capability_coverage.py": "9cfd2294f8db408a095320b4b09505f633cdbf404577d589802501e2f7baf0a3",
+    "scripts/test_check_v2_docs.py": "4e0d818ec995782bb15fff83e03a1d293a1c12719f23e6adfdd884160f1300b6"
+  },
+  "gate_reuse": "Production Rust and manifests unchanged. Initial complete gate is combined with the listed affected Rust/Python checks after fixture/checker repairs. Final code hashes identify the delivered controls, not the earlier intermediate fixture shape. Documentation-only source reconciliation follows these runs and receives a final fast gate.",
+  "inspected_production_source_revision": "064cd8bc337589ffe49dd52f625448cac4a03759",
+  "schema": "pertylizer.phase-00b-quality/1",
+  "scope": "Autonomous source/test/document delivery; no Phase 0B exit or V2 migration acceptance",
+  "supplemental_documentation": [
+    "cargo doc --workspace --all-features --no-deps",
+    "cargo doc -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --no-deps"
+  ],
+  "supplemental_scope": "Both documentation commands completed locally with generated output; they corroborate cfg compilation, not per-symbol consumer or compatibility proofs.",
+  "validation_sets": [
+    {
+      "results": [
+        {
+          "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "python3 -B scripts/check_capability_coverage.py",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --test phase_00b_omission_round_trip every_omission_sentinel_detects_a_dropped_field",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --test phase_00b_omission_round_trip",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo fmt --check",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo build --workspace",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test --workspace",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo doc --workspace --no-deps",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        }
+      ],
+      "scope": "core_and_controls"
+    },
+    {
+      "results": [
+        {
+          "command": "cargo check --workspace --all-targets --no-default-features",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo check --workspace --all-targets --all-features",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo +1.98.0 check --workspace",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        }
+      ],
+      "scope": "complete_repository_additions"
+    },
+    {
+      "results": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo fmt --check",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test -p pertylizer --test phase_00b_omission_round_trip every_omission_sentinel_detects_a_dropped_field",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        },
+        {
+          "command": "cargo test --workspace",
+          "compiler_warnings": 0,
+          "exit_code": 0
+        }
+      ],
+      "scope": "affected_rechecks_after_repairs"
+    }
+  ]
+}

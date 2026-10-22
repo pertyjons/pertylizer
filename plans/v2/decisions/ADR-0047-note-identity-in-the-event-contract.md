@@ -11,6 +11,15 @@
 | Supersedes | — |
 | Superseded by | [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends clause 7 for its finite exclusive consumer only; [ADR-0078](ADR-0078-host-owned-mixed-transfer-rehearsal.md) amends clause 7 solely for its default-off mixed transfer rehearsal |
 
+## Current transition outcome — 2026-10-21
+
+[ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) now settles
+note obligations for the implemented plan-replacement owners. Historical open-
+status references below describe this record's original boundary. Continuation
+retains actual table authority; reset uses its scoped outgoing-owner retirement.
+The refusal of in-place rebuilding with outstanding obligations remains.
+Current specifications state the coherent implementation contract.
+
 ## Durable boundary
 
 This record crosses three of `PROCESS.md`'s durable boundaries. It defines the **public event vocabulary** every

@@ -478,10 +478,11 @@ impl VoiceLimits {
     /// rather than taken, so that it cannot bind. How many voices retire at once
     /// is a runtime quantity — a plan swap retires whatever is sounding — and a
     /// voice cannot be refused retirement, so a smaller budget would be a field
-    /// enforced at runtime with no defined behaviour on reaching it. What it still
-    /// does is account: the crossfade buffers it implies are real prepared memory
-    /// and appear in the report. ADR-0009 may lower it, but only together with a
-    /// defined behaviour for reaching it.
+    /// enforced at runtime with no defined behaviour on reaching it. These fields
+    /// remain compiler-reported profile values. The implemented whole-owner reset
+    /// instead budgets both complete renderers and uses one secondary owner slot
+    /// with ADR-0009's Q-frame fade. A new consumer of the per-voice fields must
+    /// define its actual storage and behavior at the bound before using them.
     pub fn new(
         minimum_voices_per_instrument: VoiceCount,
         maximum_voices_per_instrument: VoiceCount,
@@ -527,8 +528,8 @@ impl VoiceLimits {
         maximum_voices_per_instrument: VoiceCount, "Most voices an instrument may declare.";
         max_active_voices: VoiceCount, "Voices sounding across the whole plan.";
         max_held_notes: HeldNoteCount, "Notes held across the whole plan.";
-        retirement_crossfade: FrameCount, "Frames a retiring voice crossfades over.";
-        max_concurrent_retiring_voices: VoiceCount, "Voices retiring at once. Derived, so it cannot bind.";
+        retirement_crossfade: FrameCount, "Reported retirement frames; whole-owner reset uses its own Q-frame fade.";
+        max_concurrent_retiring_voices: VoiceCount, "Reported retiring-voice count, derived from max_active_voices.";
     }
 }
 

@@ -42,21 +42,63 @@ pub(in crate::stream::mixed::transfer) fn targets(
 ) -> MixedTargetAdmission {
     targets_with_programs(profile, level, Vec::new(), Vec::new())
 }
+/// Structural edits around the unchanged base voice program of [`targets`].
+#[derive(Clone, Copy, Debug)]
+pub(in crate::stream::mixed::transfer) struct Shape {
+    /// Unconnected global Trims that relocate later node and parameter rows.
+    pub(in crate::stream::mixed::transfer) prefixes: u32,
+    /// A dormant global gate. Its high authored ID schedules it first, so the voice
+    /// gate's note slot is reindexed.
+    pub(in crate::stream::mixed::transfer) dormant_gate: bool,
+    /// The voice oscillator's frequency: changing it changes voice meaning.
+    pub(in crate::stream::mixed::transfer) frequency: f32,
+    /// A stateful global delay between the trim and the fold, by authored ID.
+    pub(in crate::stream::mixed::transfer) global_delay: Option<NodeId>,
+}
+impl Shape {
+    pub(in crate::stream::mixed::transfer) const BASE: Self = Self {
+        prefixes: 0,
+        dormant_gate: false,
+        frequency: 317.0,
+        global_delay: None,
+    };
+}
+pub(in crate::stream::mixed::transfer) fn shaped_targets(
+    profile: HostProfile,
+    shape: Shape,
+) -> MixedTargetAdmission {
+    targets_built(profile, 0.8, Vec::new(), Vec::new(), shape)
+}
 fn targets_with_programs(
     profile: HostProfile,
     level: f32,
     runtime_parameters: Vec<crate::ir::RuntimeParameterProgram>,
     internal_producers: Vec<crate::ir::InternalProducerDeclaration>,
 ) -> MixedTargetAdmission {
+    targets_built(
+        profile,
+        level,
+        runtime_parameters,
+        internal_producers,
+        Shape::BASE,
+    )
+}
+fn targets_built(
+    profile: HostProfile,
+    level: f32,
+    runtime_parameters: Vec<crate::ir::RuntimeParameterProgram>,
+    internal_producers: Vec<crate::ir::InternalProducerDeclaration>,
+    shape: Shape,
+) -> MixedTargetAdmission {
     let producer_load = !runtime_parameters.is_empty() || !internal_producers.is_empty();
     let has_internal = !internal_producers.is_empty();
     let voice = ExecutionScope::Voice;
     let global = ExecutionScope::Global;
-    let graph = GraphIr::builder()
+    let mut graph = GraphIr::builder()
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Frequency::new(shape.frequency).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             voice,
@@ -132,11 +174,6 @@ fn targets_with_programs(
             SignalDomain::Audio,
         )
         .connect(
-            (TRIM, PortId::FIRST),
-            (FOLD, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
             (FOLD, PortId::FIRST),
             (OUTPUT, PortId::FIRST),
             SignalDomain::Audio,
@@ -162,9 +199,60 @@ fn targets_with_programs(
             ],
             held_notes: HeldNoteCount::measured(4),
             ..PlanDeclarations::default()
-        })
-        .build()
-        .unwrap();
+        });
+    if let Some(delay) = shape.global_delay {
+        graph = graph
+            .node(
+                delay,
+                IrNodeKind::Delay {
+                    time_left: DelayTime::new(0.003).unwrap(),
+                    time_right: DelayTime::new(0.004).unwrap(),
+                    feedback: DelayFeedback::new(0.5).unwrap(),
+                    mix: NormalizedLevel::new(0.5).unwrap(),
+                    tone: NormalizedLevel::FULL,
+                },
+                global,
+            )
+            .connect(
+                (TRIM, PortId::FIRST),
+                (delay, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (delay, PortId::FIRST),
+                (FOLD, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+    } else {
+        graph = graph.connect(
+            (TRIM, PortId::FIRST),
+            (FOLD, PortId::FIRST),
+            SignalDomain::Audio,
+        );
+    }
+    for index in 0..shape.prefixes {
+        graph = graph.node(
+            NodeId::new(100 + index),
+            IrNodeKind::Trim {
+                level: Amplitude::new(0.7).unwrap(),
+            },
+            global,
+        );
+    }
+    if shape.dormant_gate {
+        graph = graph.node(
+            NodeId::new(5000),
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedLevel::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedLevel::ZERO,
+            },
+            global,
+        );
+    }
+    let graph = graph.build().unwrap();
     let outcome = compile(&graph, &RenderConfig::new(profile));
     let clear_warning = outcome.warnings().iter().find_map(|warning| match warning {
         crate::diagnostics::CompileWarning::InternalClearCostUnqualified {
@@ -553,7 +641,7 @@ fn mixed_fixed_continuation_invalid_successor_target_refuses_before_any_actual_m
         .control
         .prepare_continuation(targets(profile, 0.8), || Some(at), BYTES, RECORDS)
         .unwrap();
-    packet.next.live_slot = crate::plan::NoteSlot::new(packet.proof.new, usize::MAX);
+    packet.live_slot = crate::plan::NoteSlot::new(packet.proof.new, usize::MAX);
     armed.audio.offer_continuation(packet).unwrap();
     advance(&mut armed, &mut reference, 64);
     let packet = armed.audio.take_retired_continuation().unwrap();
@@ -886,4 +974,49 @@ fn mixed_fixed_continuation_abandoned_packets_recover_without_replacing_actual_a
     }
 }
 
+mod controller_tests;
 mod producer_tests;
+mod structural_tests;
+
+#[test]
+fn mixed_fixed_consumer_refuses_structural_geometry_before_structural_record_limits() {
+    let profile = profile(48_000.0);
+    let mut armed = arm(profile);
+    let incoming = shaped_targets(
+        profile,
+        Shape {
+            prefixes: 1,
+            ..Shape::BASE
+        },
+    );
+    let plan = incoming.plan().id();
+    // The general consumer reaches structural accounting for this exact fixture.
+    // The fixed consumer must classify its unsupported shape before that work.
+    assert!(matches!(
+        armed.control.inner.control.plan.prepare_continuation(
+            incoming.plan(),
+            BYTES,
+            RecordCount::measured(0)
+        ),
+        Err(ContinuationError::RecordLimit)
+    ));
+    let error = armed
+        .control
+        .prepare_continuation(
+            incoming,
+            || panic!("unsupported geometry cannot sample the clock"),
+            BYTES,
+            RecordCount::measured(0),
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            error.0,
+            MixedContinuationPrepareError::Proof(ContinuationError::Plan)
+        ),
+        "{:?}",
+        error.0
+    );
+    assert_eq!(error.1.plan().id(), plan);
+    assert!(armed.control.continuation_pending.is_none());
+}

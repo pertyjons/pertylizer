@@ -69,9 +69,10 @@ pub use bridge::{
     MixedBridgePanicRefusal, MixedBridgePanicked, MixedBridgeReport, MixedBridgeResetPhase,
     MixedBridgeRetiredControl, MixedBridgeRetiredJoinRefusal, MixedBridgeRetiredTeardown,
     MixedBridgeSealRefusal, MixedBridgeSealRefused, MixedBridgeTeardown, MixedBridgeWait,
-    MixedCommandPlace, MixedOnsetRefusal, MixedPumpStep, MixedRetiredHandle, MixedSourceCustody,
-    MixedSourceFault, MixedSourceHandoff, MixedSourcePacketId, MixedSourcePacketIdError,
-    MixedSplit, MixedStaged, MixedTransferFence, MixedTransferSources, MixedTransferSourcesError,
+    MixedCommandPlace, MixedOnsetRefusal, MixedPumpStep, MixedRetiredHandle, MixedSourceController,
+    MixedSourceCustody, MixedSourceFault, MixedSourceHandoff, MixedSourcePacketId,
+    MixedSourcePacketIdError, MixedSplit, MixedStaged, MixedTransferFence, MixedTransferSources,
+    MixedTransferSourcesError,
 };
 pub use publication::{
     MixedPublication, MixedPublicationFault, MixedPublicationGate, MixedPublicationPublishError,
@@ -899,6 +900,31 @@ pub enum MixedTransferBendRefused {
     Ingress(IngressRefused),
 }
 
+/// The controller entries one applied control change wrote at its nominal stamp: one per
+/// cell the change named that the plan in force binds, so at most two.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MixedTransferControllerApplied {
+    written: crate::quantities::EventCount,
+}
+
+impl MixedTransferControllerApplied {
+    /// Controller entries written; zero when the plan in force binds neither cell.
+    pub const fn written(self) -> crate::quantities::EventCount {
+        self.written
+    }
+}
+
+/// Why audio refused a control change; every controller source and entry is unchanged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Error)]
+pub enum MixedTransferControllerRefused {
+    /// The command carried fewer credits than its bound cells need.
+    #[error("the control change carried too few credits")]
+    Credits,
+    /// The ingress store refused the entries.
+    #[error(transparent)]
+    Ingress(IngressRefused),
+}
+
 /// How audio applied an effective pedal-down.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MixedTransferPedalDown {
@@ -1124,6 +1150,16 @@ pub enum MixedTransferOutcome {
     Panic {
         /// The ended notes, or why audio refused.
         result: Result<MixedTransferPanicked, MixedTransferPanicRefused>,
+    },
+    /// A live control change: the controller entries it wrote, or a refusal that changed
+    /// nothing. Only the two-source bridge mints one.
+    Controller {
+        /// The channel it arrived on.
+        channel: MidiChannel,
+        /// The controller number.
+        controller: crate::controller::MidiController,
+        /// The entries written, or why audio refused.
+        result: Result<MixedTransferControllerApplied, MixedTransferControllerRefused>,
     },
 }
 
@@ -1563,6 +1599,7 @@ impl MixedJoinedPrepared {
                 activation_custody,
                 continuation_pending: None,
                 continuation_custody: None,
+                continuation_metadata: None,
                 inner: control,
                 binding,
                 frontier: None,
@@ -1603,6 +1640,10 @@ pub struct MixedTransferControl {
     activation_custody: Arc<std::sync::atomic::AtomicUsize>,
     pub(super) continuation_pending: Option<crate::plan::PlanId>,
     continuation_custody: Option<std::sync::Weak<()>>,
+    /// While a continuation is pending: the successor's complete cold control metadata,
+    /// prepared and charged before publication so recovery never allocates. Otherwise:
+    /// displaced or unused metadata awaiting cold release at the next preparation.
+    continuation_metadata: Option<continuation::MixedContinuationMetadata>,
     inner: MixedOneShotControl,
     binding: MixedTransferBinding,
     /// The nominal stamp of the last consumed observation.
@@ -2193,6 +2234,26 @@ impl MixedTransferControl {
                         .map_err(MixedTransferPanicRefused::from),
                 }
             }
+            (
+                MixedIngressRequest::Controller { write, .. },
+                MixedIngressOutcome::Controller(applied),
+            ) => MixedTransferOutcome::Controller {
+                channel: write.channel(),
+                controller: write.controller(),
+                result: match applied {
+                    Ok(applied) => Ok(MixedTransferControllerApplied {
+                        written: crate::quantities::EventCount::measured(
+                            u32::try_from(applied.written).ok()?,
+                        ),
+                    }),
+                    Err(super::controller::MixedControllerRefused::Credits) => {
+                        Err(MixedTransferControllerRefused::Credits)
+                    }
+                    Err(super::controller::MixedControllerRefused::Ingress(refused)) => {
+                        Err(MixedTransferControllerRefused::Ingress(refused))
+                    }
+                },
+            },
             _ => return None,
         };
         let at = result.request.nominal();

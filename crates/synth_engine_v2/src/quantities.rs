@@ -1430,12 +1430,10 @@ impl std::fmt::Display for NoteVelocity {
 
 /// What a stream's channels are — a **kind**, not a quantity.
 ///
-/// Phase 1 carries the layouts it renders and no others. ADR-0002 owns what a
-/// layout may be, and adding a `Multi(n)` variant here would be the claim rather
-/// than the absence of one: it would assert that a layout *is* a channel count,
-/// when ADR-0002 may just as well define speaker roles or a layout set. Phase 9
-/// queries a real device, is the first phase with somewhere to put a multichannel
-/// value, and adds the variant together with that decision.
+/// ADR-0041 admits Mono and Stereo. Device adapters validate the actual channel
+/// count before choosing one prepared layout; querying a wider device does not
+/// authorize rendering it. A wider-layout consumer needs an explicit layout and
+/// conversion law before extending this enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChannelLayout {
     /// One channel.

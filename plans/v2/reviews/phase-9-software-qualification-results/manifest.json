@@ -1,0 +1,138 @@
+{
+  "arms": [
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--release",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--lib",
+        "calibrate_real_six_producer_software_load",
+        "--",
+        "--nocapture",
+        "--test-threads=1",
+        "--ignored"
+      ],
+      "exit_code": 0,
+      "log": "six_producer_load.log",
+      "log_stability_scope": "observed process group; hash is a byte snapshot",
+      "log_stable": true,
+      "name": "six_producer_load",
+      "sha256": "b316d640f5ebf8c2d4f345b4ebffc8746297f6c732c1a286da604e5c65ebda1b",
+      "status": "software_control_passed"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--release",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-mixed-app",
+        "--lib",
+        "calibrate_combined_mixed_application_load",
+        "--",
+        "--nocapture",
+        "--test-threads=1",
+        "--ignored"
+      ],
+      "exit_code": 0,
+      "log": "mixed_application_load.log",
+      "log_stability_scope": "observed process group; hash is a byte snapshot",
+      "log_stable": true,
+      "name": "mixed_application_load",
+      "sha256": "e11139a41edcfc9d02889cd71f6cee0a3349e5eeccd3ee73eea483d46f3614ee",
+      "status": "software_control_passed"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--lib",
+        "repeated_live_identity_and_credit_reuse_recovers_from_overload_with_partition_invariant_audio",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "log": "identity_endurance.log",
+      "log_stability_scope": "observed process group; hash is a byte snapshot",
+      "log_stable": true,
+      "name": "identity_endurance",
+      "sha256": "755ece4659e3c724fe82ee5cf2aee2e19c5e6ca5ca0444805b99774e32d0018c",
+      "status": "software_control_passed"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-mixed-app",
+        "--lib",
+        "pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "log": "pcm_recovery.log",
+      "log_stability_scope": "observed process group; hash is a byte snapshot",
+      "log_stable": true,
+      "name": "pcm_recovery",
+      "sha256": "e5ff446c4ab0d122209285421a79b24924ee1c10e7ea5821da465993d841f022",
+      "status": "software_control_passed"
+    }
+  ],
+  "build_configuration_attested": false,
+  "build_environment": {
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "cpu_count": 24,
+  "finished_utc": "2026-10-20T20:01:17.824076+00:00",
+  "limits": [
+    "finite synthetic workloads",
+    "no production partition selection",
+    "no physical timing or device fences",
+    "uncalibrated CPU costs remain unqualified",
+    "separate arms are not simultaneous occupancy or additive timing",
+    "effective compiler and ignored/global Cargo configuration are not attested",
+    "process-group fencing does not attest detached writers; recheck log hashes before evidence use",
+    "source identity is checked before and after, not an atomic filesystem snapshot"
+  ],
+  "machine": "x86_64",
+  "path_cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+  "path_rustc": "rustc 1.99.0 (b940084d7 2026-09-28)\nbinary: rustc\ncommit-hash: b940084d7eb6a299eb4bfeb8e34901bc051e7ac4\ncommit-date: 2026-09-28\nhost: x86_64-unknown-linux-gnu\nrelease: 1.99.0\nLLVM version: 23.1.1\n",
+  "physical_qualified": false,
+  "platform": "Linux-7.2.11-200.fc44.x86_64-x86_64-with-glibc2.43",
+  "production_qualified": false,
+  "schema_version": 1,
+  "source_after": {
+    "commit": "b2c81e61b84e5a41aea2095446910b53730cb9aa",
+    "status": ""
+  },
+  "source_before": {
+    "commit": "b2c81e61b84e5a41aea2095446910b53730cb9aa",
+    "status": ""
+  },
+  "source_changed": false,
+  "started_utc": "2026-10-20T19:55:19.359717+00:00",
+  "status": "software_controls_passed"
+}

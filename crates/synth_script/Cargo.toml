@@ -11,6 +11,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+libm = { workspace = true }
+thiserror = { workspace = true }
 synth_core = { path = "../synth_core" }
 
 [[bench]]

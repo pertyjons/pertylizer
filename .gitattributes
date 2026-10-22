@@ -1,3 +1,5 @@
 * text=auto eol=lf
 plans/v2/evidence/**/*.patch -whitespace
 plans/v2/evidence/**/artifacts/*-run.txt -whitespace
+# Preserve verbatim libtest logs, including their final blank line.
+plans/v2/reviews/phase-9-software-qualification-results/*.log -text whitespace=-blank-at-eof

@@ -64,6 +64,10 @@ when its display title changes.
 | [Project lowering and fidelity](spec-project-lowering-and-fidelity.md) | `LOWER` | Current | What the V1-to-V2 lowerer must produce, how an outcome's fidelity is derived, and what may be claimed about a lowered render |
 | [Host I/O lifecycle](spec-host-io-lifecycle.md) | `IO` | Current | Device configuration, connection generations, callback retirement, interruption and recovery |
 | [Recording takes and commit](spec-recording-takes-and-commit.md) | `TAKE` | Current | Performed-data custody, pairing, timing projection, pass storage, bounded finalization and atomic commit requirements |
+| [Project stable identity](spec-project-stable-identity.md) | `PID` | Current | Project-local identities, allocation history, copy/import and full logical seed identity |
+| [Project state boundaries](spec-project-state-boundaries.md) | `STATE` | Current | Canonical authored/editor ownership, track/source/channel bindings and separate runtime/service state |
+| [Application operations](spec-application-operations.md) | `APP` | Current | Atomic mutation, instance-qualified revisions, operation results and save/open boundaries |
+| [Project format envelope](spec-project-format-envelope.md) | `FORMAT` | Current | All-project ZIP compression, strict version dispatch, canonical assets and conversion/open policy |
 
 Add a row when creating a specification and check that its prefix is unique
 before allocating invariants.

@@ -6,7 +6,50 @@ pub(super) const SOFTWARE_KEYS: usize = 16;
 pub(super) const RAW_TRACKED: u32 = 256;
 pub(super) const RAW_HELD: u32 = 64;
 pub(super) const RECORDING_BYTES: PreparedBytes = PreparedBytes::measured(8 * 1024 * 1024);
-const SUPPLEMENT_LIMIT: PreparedBytes = PreparedBytes::measured(40 * 1024 * 1024);
+pub(super) const SUPPLEMENT_LIMIT: PreparedBytes = PreparedBytes::measured(40 * 1024 * 1024);
+/// One continuation packet's metadata grant; it excludes the successor renderer.
+pub(super) const CONTINUATION_BYTES: PreparedBytes = PreparedBytes::measured(4 * 1024 * 1024);
+pub(super) const CONTINUATION_RECORDS: synth_engine_v2::quantities::RecordCount =
+    synth_engine_v2::quantities::RecordCount::measured(16_384);
+
+#[cfg(test)]
+thread_local! {
+    static TEST_CONTINUATION_BYTES: std::cell::Cell<Option<PreparedBytes>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn continuation_allowance() -> PreparedBytes {
+    #[cfg(test)]
+    if let Some(bytes) = TEST_CONTINUATION_BYTES.with(std::cell::Cell::get) {
+        return bytes;
+    }
+    CONTINUATION_BYTES
+}
+
+#[cfg(test)]
+pub(crate) fn with_test_continuation_allowance<R>(
+    bytes: PreparedBytes,
+    run: impl FnOnce() -> R,
+) -> R {
+    struct Restore(Option<PreparedBytes>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_CONTINUATION_BYTES.with(|cell| cell.set(self.0));
+        }
+    }
+    let _restore = Restore(TEST_CONTINUATION_BYTES.with(|cell| cell.replace(Some(bytes))));
+    run()
+}
+
+/// Places in each source transfer ring: the profile's ingress capacity plus one.
+pub(super) fn transfer_depth(profile: &HostProfile) -> Option<usize> {
+    profile
+        .limits()
+        .events()
+        .queues()
+        .performance_ingress_capacity()
+        .as_usize()?
+        .checked_add(1)
+}
 
 #[must_use]
 pub(super) struct CaptureMonitorAdmission {

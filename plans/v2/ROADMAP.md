@@ -24,7 +24,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | Phase | Outcome | State | Depends on |
 |---|---|---|---|
 | [0A](master-plan.md#phase-0a-baseline-limits-and-render-core-contracts) | V1 baselines, resource limits, and initial render contracts | Complete | — |
-| [0B](master-plan.md#phase-0b-migration-inventories-and-project-contracts) | Migration inventories and Project/Application contracts | Active, parallel | — |
+| [0B](master-plan.md#phase-0b-migration-inventories-and-project-contracts) | Migration inventories and Project/Application contracts | Complete | — |
 | [1](master-plan.md#phase-1-introduce-the-experimental-sound-core-v2-crate) | Deletable experimental Sound Core renderer | Complete | 0A |
 | [2](master-plan.md#phase-2-minimal-compiled-voice-graph) | One complete compiled voice graph | Complete | 1 |
 | [3](master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance) | Sample-accurate scheduler and host-block invariance | Complete | 2 |
@@ -35,7 +35,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [8](master-plan.md#phase-8-mixer-channels-buses-effects-and-latency) | Mixer, channels, buses, effects, and latency | Complete | 7 |
 | [9](master-plan.md#phase-9-live-integration-and-immutable-plan-swapping) | Live integration and immutable plan swapping | Active | 8 |
 | [9A](master-plan.md#phase-9a-engine-gate) | Simulated live-engine gate inside Phase 9; not a Phase 9 exit | Complete | 8 |
-| [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Not started | 0B |
+| [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Active | 0B |
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Not started | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Not started | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
@@ -59,6 +59,9 @@ reopen it only if they invalidate relied-on evidence or a Phase 1 safety or
 correctness guarantee.
 
 ### Phase 0B — migration inventories and project contracts
+
+Exit accepted in [REV-P00B](reviews/phase-00b-exit-review.md). Phase 10A may now
+select its first bounded implementation slice.
 
 Outcome: every persisted field, reachable capability, and stable identity has
 one evidenced V2 disposition; omission-prone data has round-trip fixtures; the

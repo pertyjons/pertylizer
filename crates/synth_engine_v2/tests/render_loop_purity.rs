@@ -57,7 +57,9 @@ use std::path::{Path, PathBuf};
 /// whole-owner reset joins with its boundary decision, cross-fade and discarded quantum.
 /// Rehearsal counter mutations and the seed-row walk have their own checked hot file;
 /// off-thread usage and storage snapshots remain outside this region.
-const REGION: [&str; 64] = [
+/// Structural continuation's authored note and parameter-group lookups join with their
+/// first mixed consumer; their cold preparation stays outside.
+const REGION: [&str; 65] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -87,6 +89,7 @@ const REGION: [&str; 64] = [
     "src/render/bindings.rs",
     "src/plan/binding.rs",
     "src/plan/note_binding/hot.rs",
+    "src/plan/prospective_binding/hot.rs",
     "src/controller/hot.rs",
     "src/host/mixed_targets/hot.rs",
     "src/stream/mixed/transfer/continuation/hot.rs",
@@ -658,6 +661,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "wrapping_add",
         "wrapping_mul",
         "is_nan",
+        // Primitive bit reinterpretation for explicit signed-zero extrema.
+        "from_bits",
+        "to_bits",
         "ceil",
         "trunc",
         "sqrt",
@@ -1184,8 +1190,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "value",
     ];
 
-    // The one module-qualified call in the region, and it is **not on the hot path at
-    // all**.
+    // Module-qualified exceptions are justified individually by their full paths.
     //
     // `Kernel::is_same` backs `NodeStep::same_kernel`, which compares two *schedules* —
     // a compile-time question a test asks, never something a quantum does. It lives in
@@ -1194,7 +1199,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     //
     // Justified on its own terms as well as by not being reached: it compares two
     // function addresses. It cannot allocate, lock, panic, or reach a device.
-    let pointer_comparison = [
+    let qualified_calls = [
         "std::ptr::fn_addr_eq",
         // ADR-0050's adoption exchanges the candidate's vectors with the scheduler's live
         // ones rather than building a second value, which is what keeps the audio thread
@@ -1204,6 +1209,22 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // some other receiver would still have to answer for themselves.
         "core::mem::take",
         "core::mem::swap",
+        // Pinned libm 0.2.16 is no_std software scalar math with no allocator,
+        // locks, I/O or logging. These exact functions are the portable note
+        // profile; Host run::<false> statically discards the portable arms.
+        // The pin/feature control below makes a dependency change requalify it.
+        "libm::fmodf",
+        "libm::powf",
+        "libm::sqrtf",
+        "libm::expf",
+        "libm::logf",
+        "libm::sinf",
+        "libm::cosf",
+        "libm::tanf",
+        "libm::atanf",
+        "libm::atan2f",
+        "libm::tanhf",
+        "libm::exp2f",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();
@@ -1272,7 +1293,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
             // Justified by its full path, so it is settled here rather than falling
             // through to the bare-name lists — which would admit the same identifier on
             // any receiver.
-            if pointer_comparison.contains(&qualified.as_str()) {
+            if qualified_calls.contains(&qualified.as_str()) {
                 continue;
             }
             if is_module && !region_module && !unresolved.contains(&qualified) {
@@ -1822,7 +1843,7 @@ fn the_render_loop_dispatches_every_node_through_one_site() {
 
 // The existing VM imports these functions from these exact source files. Their bodies
 // participate in all the same scans; an external helper cannot inherit a name waiver.
-const SCANNED_VM_IMPORTS: [(&str, &str, &str, &str); 4] = [
+const SCANNED_VM_IMPORTS: [(&str, &str, &str, &str); 6] = [
     (
         "../synth_core/src/script/eval.rs",
         "splitmix64",
@@ -1847,6 +1868,18 @@ const SCANNED_VM_IMPORTS: [(&str, &str, &str, &str); 4] = [
         "crate::script::bytecode::",
         "../synth_core/src/script/bytecode.rs",
     ),
+    (
+        "../synth_core/src/script/eval.rs",
+        "portable_min",
+        "crate::script::bytecode::",
+        "../synth_core/src/script/bytecode.rs",
+    ),
+    (
+        "../synth_core/src/script/eval.rs",
+        "portable_max",
+        "crate::script::bytecode::",
+        "../synth_core/src/script/bytecode.rs",
+    ),
 ];
 #[test]
 fn the_vm_imports_have_scanned_definitions() {
@@ -1855,4 +1888,10 @@ fn the_vm_imports_have_scanned_definitions() {
         assert!(REGION.contains(&definition));
         assert!(read_region_file(definition).contains(&format!("fn {name}(")));
     }
+}
+
+#[test]
+fn portable_math_qualification_requires_the_pinned_software_dependency() {
+    let manifest = read_region_file("../../Cargo.toml");
+    assert!(manifest.lines().any(|line| line == "libm = { version = \"=0.2.16\", default-features = false, features = [\"force-soft-floats\"] }"));
 }

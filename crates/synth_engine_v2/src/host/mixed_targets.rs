@@ -67,6 +67,87 @@ pub enum MixedTargetError {
         /// The addressable controller group that cannot be restored yet.
         slot: ParameterSlot,
     },
+    /// A live controller route names no quantum-rate global MIDI CC source of this plan,
+    /// reads another controller number than its source declares, or repeats a cell.
+    #[error("live controller route {slot:?} is not a distinct global MIDI CC source here")]
+    ControllerRoute {
+        /// The controller source the route named.
+        slot: ParameterSlot,
+    },
+}
+
+/// One cell a mixed owner's live control changes write: a MIDI controller number on one
+/// channel, or on any channel (omni), and the plan's controller source holding its value.
+///
+/// A control change on channel `c` for controller `n` writes at most two cells: `(n, c)`
+/// and `(n, omni)`. The route names the bound plan's slot; a successor plan carries its
+/// own routes. `seed` is the value a freshly prepared owner starts the source at instead
+/// of its declared resting value, written cold before the owner renders.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct MixedControllerRoute {
+    controller: crate::controller::MidiController,
+    channel: Option<synth_core::MidiChannel>,
+    /// The sort and lookup key: controller number, then channel with omni as zero.
+    pub(crate) cell: [u8; 2],
+    pub(crate) slot: crate::controller::ControllerSlot,
+    seed: Option<crate::quantities::NormalizedLevel>,
+}
+
+impl MixedControllerRoute {
+    /// The cell `(controller, channel)` held by `slot`; `None` is omni.
+    pub const fn new(
+        controller: crate::controller::MidiController,
+        channel: Option<synth_core::MidiChannel>,
+        slot: crate::controller::ControllerSlot,
+    ) -> Self {
+        Self {
+            controller,
+            channel,
+            cell: [
+                controller.as_u8(),
+                match channel {
+                    Some(channel) => channel.as_u8(),
+                    None => 0,
+                },
+            ],
+            slot,
+            seed: None,
+        }
+    }
+
+    /// The same route, starting its source at `value` when an owner is prepared with it.
+    pub const fn seeded(self, value: crate::quantities::NormalizedLevel) -> Self {
+        Self {
+            seed: Some(value),
+            ..self
+        }
+    }
+
+    /// The controller number.
+    pub const fn controller(self) -> crate::controller::MidiController {
+        self.controller
+    }
+
+    /// The channel, or `None` for omni.
+    pub const fn channel(self) -> Option<synth_core::MidiChannel> {
+        self.channel
+    }
+
+    /// The bound plan's controller source.
+    pub const fn slot(self) -> crate::controller::ControllerSlot {
+        self.slot
+    }
+
+    /// The value a prepared owner starts the source at, if any.
+    pub const fn seed(self) -> Option<crate::quantities::NormalizedLevel> {
+        self.seed
+    }
+
+    /// The sort and lookup key: controller number, then channel with omni as zero.
+    pub(crate) const fn key(self) -> [u8; 2] {
+        self.cell
+    }
 }
 
 /// The local node instances and rows each producer can address in one immutable plan.
@@ -188,6 +269,14 @@ pub(crate) struct MixedTargetParts {
     pub(crate) live_slot: NoteSlot,
     pub(crate) compiled_slots: Vec<NoteSlot>,
     pub(crate) partition: Arc<MixedInstancePartition>,
+    #[cfg_attr(
+        not(any(
+            all(test, feature = "simulated-ingress"),
+            feature = "mixed-transfer-rehearsal"
+        )),
+        allow(dead_code, reason = "only the mixed ingress owner reads live cells")
+    )]
+    pub(crate) controllers: Arc<[MixedControllerRoute]>,
 }
 
 /// A refused binding returns its plan, stream and live slot for a corrected retry.
@@ -228,6 +317,8 @@ pub struct MixedTargetAdmission {
     live_span: Range,
     compiled_slots: Vec<NoteSlot>,
     partition: Arc<MixedInstancePartition>,
+    /// Sorted by cell; empty unless [`Self::admit_with_controllers`] bound live cells.
+    controllers: Arc<[MixedControllerRoute]>,
 }
 
 impl MixedTargetAdmission {
@@ -236,6 +327,20 @@ impl MixedTargetAdmission {
         plan: CompiledPlan,
         stream: AdmittedCompiledStream,
         live_slot: NoteSlot,
+    ) -> Result<Self, Box<MixedTargetFailure>> {
+        Self::admit_with_controllers(plan, stream, live_slot, Vec::new())
+    }
+
+    /// [`Self::admit`], also binding the live controller cells `controllers` writes.
+    ///
+    /// Each route must name a quantum-rate global controller source of this plan whose
+    /// declared kind is MIDI CC of the route's number, and each cell may appear once. A
+    /// global source is neither producer's local row, so no note writer reaches it.
+    pub fn admit_with_controllers(
+        plan: CompiledPlan,
+        stream: AdmittedCompiledStream,
+        live_slot: NoteSlot,
+        mut controllers: Vec<MixedControllerRoute>,
     ) -> Result<Self, Box<MixedTargetFailure>> {
         let checked: Result<_, MixedTargetError> = (|| {
             if stream.plan() != plan.id() || live_slot.plan() != plan.id() {
@@ -324,6 +429,31 @@ impl MixedTargetAdmission {
             {
                 return Err(MixedTargetError::DestinationOutsidePartition { row: *row });
             }
+            controllers.sort_by_key(|route| route.key());
+            for (index, route) in controllers.iter().enumerate() {
+                let slot = route.slot().parameter();
+                let refused = MixedTargetError::ControllerRoute { slot };
+                let repeated = index
+                    .checked_sub(1)
+                    .and_then(|previous| controllers.get(previous))
+                    .is_some_and(|previous| previous.key() == route.key());
+                let quantum = plan
+                    .parameter_targets()
+                    .get(slot.index())
+                    .is_some_and(|target| {
+                        target.controller && matches!(target.rate, ControlRate::Quantum)
+                    });
+                let row = ParameterRow::new(plan.id(), slot.index());
+                if slot.plan() != plan.id()
+                    || repeated
+                    || !quantum
+                    || route.slot().kind()
+                        != crate::controller::ControllerKind::MidiCc(route.controller())
+                    || partition.global_rows.binary_search(&row).is_err()
+                {
+                    return Err(refused);
+                }
+            }
 
             Ok((
                 live_producer,
@@ -353,6 +483,7 @@ impl MixedTargetAdmission {
             live_span,
             compiled_slots,
             partition: Arc::new(partition),
+            controllers: controllers.into(),
         })
     }
 
@@ -398,6 +529,11 @@ impl MixedTargetAdmission {
         &self.partition
     }
 
+    /// The live controller cells bound with this plan, sorted by cell.
+    pub fn controllers(&self) -> &[MixedControllerRoute] {
+        &self.controllers
+    }
+
     /// Corrupt one bound row for a renderer refusal test before the partition is shared.
     #[cfg(test)]
     pub(crate) fn omit_compiled_row_for_test(&mut self, row: ParameterRow) -> bool {
@@ -418,6 +554,7 @@ impl MixedTargetAdmission {
             live_slot: self.live_slot,
             compiled_slots: self.compiled_slots,
             partition: self.partition,
+            controllers: self.controllers,
         }
     }
 }
@@ -712,6 +849,11 @@ impl MixedTargetAdmission {
                 .restoration_groups
                 .capacity()
                 .checked_mul(size_of::<MixedRestorationGroup>())?,
+        )?;
+        bytes = bytes.checked_add(
+            self.controllers
+                .len()
+                .checked_mul(size_of::<MixedControllerRoute>())?,
         )?;
         let bytes = u64::try_from(bytes)
             .ok()?

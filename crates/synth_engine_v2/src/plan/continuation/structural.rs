@@ -25,7 +25,7 @@ fn migration_error(error: GlobalMigrationError) -> ContinuationError {
 }
 
 impl CompiledPlan {
-    pub(super) fn prepare_structural_continuation(
+    pub(crate) fn prepare_structural_continuation(
         &self,
         other: &Self,
         allowance: PreparedBytes,

@@ -148,6 +148,28 @@
 //! [`MixedPumpStep::Idle`] with its reason. A sound-path shortage is never terminal; it
 //! is a split or an audio refusal with a named reason.
 //!
+//! # Live control changes
+//!
+//! A control change is handed over through [`MixedBridgeControl::stage_controller`] with
+//! its source's packet and stamp, never through raw capture. It takes one stage cell and
+//! protects none, like a bend, so it can never take a key-up's or a lift's protected
+//! place. A newer change joins a still-staged one only when that one is the lane's latest
+//! staged change of the same controller number, names the same channel and carries the
+//! same nominal stamp: the omni cell every change of the number writes keeps its causal
+//! order, and no value is applied before its own stamp. The older packet is settled by
+//! the stage return as [`MixedStaged::Coalesced`], so a burst a source dispatches at one
+//! stamp holds one cell. A change that finds no cell is split as
+//! [`MixedSplit::StageFull`]; one the pump splits returns
+//! [`MixedPumpStep::ControllerSplit`]. The merger mints it into an ordinary command place
+//! with exactly the credits its bound cells need, withheld from ordinary traffic, waiting
+//! as [`MixedBridgeWait::Commands`] or [`MixedBridgeWait::BendCredit`]; arm refuses an
+//! owner whose budget cannot cover one change's cells, so the wait always ends as entries
+//! drain, and a change no cell binds needs no credit. The protected Panic place and every
+//! reserved release and lift place stay out of its reach. Its result names it in
+//! [`MixedBridgeOutcome::Controller`]. The command carries no plan slot: audio resolves its
+//! cells against the plan in force, so a staged change crosses a continuation or a reset
+//! and reaches whichever owner forwards it.
+//!
 //! # Whole-owner reset
 //!
 //! One bridge spans a whole-owner reset at a quantum boundary `B`; only the transfer under
@@ -206,7 +228,8 @@ use super::{
     MixedTransferArmError, MixedTransferArmRefusal, MixedTransferArmed, MixedTransferAudio,
     MixedTransferAudioPort, MixedTransferBendApplied, MixedTransferBendRefused,
     MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,
-    MixedTransferControl, MixedTransferControlPort, MixedTransferFault, MixedTransferHandleState,
+    MixedTransferControl, MixedTransferControlPort, MixedTransferControllerApplied,
+    MixedTransferControllerRefused, MixedTransferFault, MixedTransferHandleState,
     MixedTransferHeldCount, MixedTransferJoinError, MixedTransferOutcome, MixedTransferPanicEnd,
     MixedTransferPanicRefused, MixedTransferPedalDown, MixedTransferPedalRefused,
     MixedTransferPlaces, MixedTransferProducer, MixedTransferQueue, MixedTransferResult,
@@ -346,6 +369,18 @@ impl MixedSourcePacketId {
     }
 }
 
+/// One live control change, handed to [`MixedBridgeControl::stage_controller`] in its
+/// source's order beside the source's other messages.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MixedSourceController {
+    /// The source's identity for the packet; its connection names the source.
+    pub packet: MixedSourcePacketId,
+    /// The nominal stamp; never moved by the bridge.
+    pub at: SampleTime,
+    /// The change.
+    pub write: super::super::MixedControllerWrite,
+}
+
 /// One source message, handed to [`MixedBridgeControl::stage`] in its source's ring order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MixedSourceHandoff {
@@ -413,6 +448,13 @@ pub enum MixedStaged {
     Staged,
     /// The sound path refused it now; this return settles it.
     Split(MixedSplit),
+    /// A control change took over the stage cell of the still-staged change of its
+    /// controller and channel; this return settles that older packet. The handoff holds
+    /// the cell now, carrying both changes' latest cell values.
+    Coalesced {
+        /// The older, superseded control change.
+        superseded: MixedSourcePacketId,
+    },
 }
 
 /// A terminal fault a source thread or the raw owner met, reported by the host.
@@ -552,6 +594,14 @@ pub enum MixedPumpStep {
         /// Why.
         split: MixedSplit,
     },
+    /// A staged control change was refused for sound and left its lane; this return
+    /// settles it. Raw capture never holds a control change.
+    ControllerSplit {
+        /// The change's source ID.
+        packet: MixedSourcePacketId,
+        /// Why.
+        split: MixedSplit,
+    },
     /// The staged host Panic became this command at this execution stamp.
     Panic {
         /// The command.
@@ -604,6 +654,16 @@ pub enum MixedBridgeOutcome {
     /// The host Panic: the live notes of both sources it ended, or a refusal that changed
     /// nothing.
     Panic(Result<MixedBridgePanicked, MixedTransferPanicRefused>),
+    /// A live control change: the controller entries it wrote in the plan in force, or a
+    /// refusal that changed nothing.
+    Controller {
+        /// The channel it arrived on.
+        channel: MidiChannel,
+        /// The controller number.
+        controller: crate::controller::MidiController,
+        /// The entries written, or why audio refused.
+        result: Result<MixedTransferControllerApplied, MixedTransferControllerRefused>,
+    },
 }
 
 /// How one applied host Panic ended one live note, named by its onset's source ID.
@@ -1124,6 +1184,9 @@ enum EntryKind {
         down: MixedSourcePacketId,
         reason: MixedOnsetRefusal,
     },
+    Controller {
+        write: super::super::MixedControllerWrite,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1365,6 +1428,9 @@ enum Forward {
     Lift {
         channel: MidiChannel,
         down: MixedSourcePacketId,
+    },
+    Controller {
+        write: super::super::MixedControllerWrite,
     },
 }
 
@@ -2595,6 +2661,61 @@ impl MixedBridgeControl {
         Ok(staged)
     }
 
+    /// Consume one live control change into a stage cell, coalesce it into the still-staged
+    /// change of its controller and channel, or refuse it for sound now.
+    ///
+    /// The handoff is consumed in every case, under the same source admission as
+    /// [`Self::stage`]: its packet must follow its source's previous one and its stamp may
+    /// not precede the source's consumed frontier.
+    ///
+    /// # Errors
+    ///
+    /// The halt observed first, or a foreign source, source-serial or source-order fault
+    /// this call published.
+    pub fn stage_controller(
+        &mut self,
+        handoff: MixedSourceController,
+    ) -> Result<MixedStaged, MixedBridgeError> {
+        let lane_index = self.admit_source(handoff.packet, handoff.at)?;
+        let cells = self.state.cells;
+        let lane = &mut self.state.lanes[lane_index];
+        lane.last = Some(handoff.at);
+        // Only the lane's latest staged writer of this controller number may absorb the
+        // change: every change of the number writes its omni cell, so joining an earlier
+        // one would reorder that shared cell. It must also name the same channel and carry
+        // the same nominal stamp, so no value is applied before its own time.
+        let latest = lane.entries.items.iter().rposition(|staged| {
+            matches!(staged.kind, EntryKind::Controller { write }
+                if write.controller() == handoff.write.controller())
+        });
+        if let Some(staged) = latest.and_then(|index| lane.entries.items.get_mut(index))
+            && let EntryKind::Controller { write } = staged.kind
+            && write.channel() == handoff.write.channel()
+            && staged.at == handoff.at
+        {
+            let superseded = staged.packet;
+            staged.packet = handoff.packet;
+            staged.kind = EntryKind::Controller {
+                write: write.then(handoff.write),
+            };
+            return Ok(MixedStaged::Coalesced { superseded });
+        }
+        if lane.charged() + 1 > cells {
+            return Ok(MixedStaged::Split(MixedSplit::StageFull));
+        }
+        let entry = Entry {
+            packet: handoff.packet,
+            at: handoff.at,
+            kind: EntryKind::Controller {
+                write: handoff.write,
+            },
+        };
+        if lane.entries.push(entry).is_err() {
+            return Err(self.halt(MixedBridgeFault::Ledger));
+        }
+        Ok(MixedStaged::Staged)
+    }
+
     /// Advance `packet`'s source frontier to `at`: the source sends nothing stamped
     /// earlier. `packet` is the source ring's ID for the frontier observation.
     ///
@@ -2747,6 +2868,7 @@ impl MixedBridgeControl {
             EntryKind::Bend { channel, .. } => Forward::Bend { channel },
             EntryKind::PedalDown { channel } => Forward::PedalDown { channel },
             EntryKind::Lift { channel, down } => Forward::Lift { channel, down },
+            EntryKind::Controller { write } => Forward::Controller { write },
             EntryKind::RefusedKeyUp { .. } | EntryKind::RefusedLift { .. } => {
                 return Err(self.halt(MixedBridgeFault::Ledger));
             }
@@ -2831,6 +2953,12 @@ impl MixedBridgeControl {
             return Err(self.halt(MixedBridgeFault::Ledger));
         }
         lane_state.entries.pop_front();
+        if let EntryKind::Controller { .. } = entry.kind {
+            return Ok(MixedPumpStep::ControllerSplit {
+                packet: entry.packet,
+                split,
+            });
+        }
         Ok(MixedPumpStep::Split {
             packet: entry.packet,
             split,
@@ -3010,6 +3138,9 @@ impl MixedBridgeControl {
             }
             EntryKind::RefusedLift { down, reason } => {
                 self.split(lane, entry, MixedSplit::AfterRefusedPedal { down, reason })
+            }
+            EntryKind::Controller { write } => {
+                self.pump_controller(port, lane, entry, stamp, write)
             }
         }
     }
@@ -3234,6 +3365,50 @@ impl MixedBridgeControl {
             Err(MixedBendSubmitError::PhysicalPush) => Err(self.push_failed(lane, entry, stamp)),
             // Defensive: forwarded stamps never decrease, so no command precedes a Panic.
             Err(MixedBendSubmitError::BehindPanic(_)) => Err(self.halt(MixedBridgeFault::Ledger)),
+        }
+    }
+
+    /// Forward one control change: an ordinary command place and its credits, waiting
+    /// while a collection or a drain can still free them.
+    fn pump_controller<C, R>(
+        &mut self,
+        port: &mut MixedTransferControlPort<C, R>,
+        lane: usize,
+        entry: Entry,
+        stamp: SampleTime,
+        write: super::super::MixedControllerWrite,
+    ) -> Result<MixedPumpStep, MixedBridgeError>
+    where
+        C: MixedTransferProducer<MixedTransferCommand>,
+        R: MixedTransferConsumer<MixedTransferResult>,
+    {
+        use super::super::controller::MixedControllerSubmitError as Refused;
+        if self.state.forwarded.is_full() {
+            return self.custody_full(lane, entry);
+        }
+        let origin = self.transfer.origin();
+        match self
+            .transfer
+            .inner
+            .submit_controller_via(port, origin, stamp, write)
+        {
+            Ok((id, _)) => self.forward(lane, entry, id, stamp),
+            Err(Refused::Halted) => {
+                Err(self
+                    .halted()
+                    .unwrap_or(MixedBridgeError::Halted(MixedBridgeFault::Transfer(
+                        MixedTransferFault::Remote,
+                    ))))
+            }
+            Err(Refused::Full) if self.quiescent(1) => {
+                self.split(lane, entry, MixedSplit::CommandsFull)
+            }
+            Err(Refused::Full) => Ok(MixedPumpStep::Idle(MixedBridgeWait::Commands)),
+            Err(Refused::Credits { .. }) => Ok(MixedPumpStep::Idle(MixedBridgeWait::BendCredit)),
+            Err(Refused::IdentityExhausted) => Err(self.identity_exhausted()),
+            Err(Refused::PhysicalPush) => Err(self.push_failed(lane, entry, stamp)),
+            // Defensive: forwarded stamps never decrease, so no command precedes a Panic.
+            Err(Refused::BehindPanic(_)) => Err(self.halt(MixedBridgeFault::Ledger)),
         }
     }
 
@@ -3754,6 +3929,20 @@ where
         (Forward::Bend { channel }, MixedTransferOutcome::Bend { result, .. }) => {
             MixedBridgeOutcome::Bend { channel, result }
         }
+        (
+            Forward::Controller { write },
+            MixedTransferOutcome::Controller {
+                channel,
+                controller,
+                result,
+            },
+        ) if channel == write.channel() && controller == write.controller() => {
+            MixedBridgeOutcome::Controller {
+                channel,
+                controller,
+                result,
+            }
+        }
         _ => return Err(Unsettled::Ledger),
     };
     forwarded.pop_front();
@@ -3923,6 +4112,30 @@ impl MixedBridgeControl {
         )>,
     > {
         self.transfer.prepare_continuation(
+            targets,
+            choose_boundary,
+            metadata_allowance,
+            maximum_records,
+        )
+    }
+    /// Prepare an in-place plan change under the fixed law or else the structural law,
+    /// without sealing either raw source lane. Requires the host's authoritative
+    /// authored-identity lineage; see
+    /// [`super::MixedTransferControl::prepare_structural_continuation`].
+    pub fn prepare_structural_continuation(
+        &mut self,
+        targets: crate::host::mixed_targets::MixedTargetAdmission,
+        choose_boundary: impl FnOnce() -> Option<SampleTime>,
+        metadata_allowance: crate::quantities::PreparedBytes,
+        maximum_records: crate::quantities::RecordCount,
+    ) -> Result<
+        Box<super::continuation::MixedContinuationPacket>,
+        Box<(
+            super::continuation::MixedContinuationPrepareError,
+            crate::host::mixed_targets::MixedTargetAdmission,
+        )>,
+    > {
+        self.transfer.prepare_structural_continuation(
             targets,
             choose_boundary,
             metadata_allowance,

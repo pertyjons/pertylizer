@@ -1561,41 +1561,51 @@ fn names_the_composition(rendered: &super::render::SmokeRender) -> bool {
     })
 }
 
-/// Two notes of **one key** overlapping on one gate are refused rather than rendered wrongly:
-/// a V2 release names the newest open note with its key, so the first note's off edge would
-/// release the second. Overlapping notes of different keys lower to two instances since
-/// `P08-S003` (`the_chain_runs_on_the_voice_sum_and_its_state_is_shared_across_voices`).
+/// Two notes of **one key** overlapping on one gate lower since Phase 9, under V1's release
+/// law: V1's polyphonic release ends every voice on its pitch, so both notes are let go at the
+/// first one's end — four edges, both releases at tick 960. `tests/arrangement.rs` holds the
+/// law against V1's own sequencer and allocator. Overlapping notes of different keys lower to
+/// two instances since `P08-S003`
+/// (`the_chain_runs_on_the_voice_sum_and_its_state_is_shared_across_voices`).
 #[test]
-fn overlapping_notes_of_one_key_on_one_gate_are_refused() {
+fn overlapping_notes_of_one_key_on_one_gate_lower_under_v1s_release_law() {
     let (modules, connections) = corpus_patch("sine");
-    let saved = saved_instrument(modules, connections);
+    let saved = saved_instrument(modules.clone(), connections.clone());
     let song = overlapping_song();
-
-    let profile = harness_profile();
 
     let rendered = super::render::smoke_render(
         &saved,
         &song,
         &crate::project::GlobalProjectState::default(),
-        profile,
+        harness_profile(),
         FrameCount::new(4_800),
     );
-    assert_eq!(
-        rendered.lowered_events,
-        synth_engine_v2::quantities::EventCount::measured(0),
-        "one key sounds one note at a time; the first release would end the second"
-    );
     assert!(
-        rendered.diagnostics.iter().any(|d| {
-            d.severity() == Severity::Refused
-                && matches!(
-                    d.reason(),
-                    LoweringReason::OwnedByLaterPhase { capability, .. }
-                        if capability.contains("two notes sounding at once")
-                )
-        }),
-        "the refusal must name the overlap, got {:?}",
+        !rendered
+            .diagnostics
+            .iter()
+            .any(|d| d.severity() == Severity::Refused),
+        "{:?}",
         rendered.diagnostics
+    );
+    assert!(rendered.is_audible());
+    let (_, performance) = lowered_performance(&modules, &connections, &song);
+    let releases: Vec<u64> = performance
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.payload(),
+                synth_engine_v2::schedule::CompiledPayload::NoteOff { .. }
+            )
+        })
+        .map(|event| event.time().as_u64())
+        .collect();
+    assert_eq!(performance.events.len(), 4);
+    assert_eq!(
+        releases,
+        [960 * 25, 960 * 25],
+        "both let go at the first note's end"
     );
 }
 
@@ -1734,37 +1744,52 @@ fn song_with(
     song
 }
 
-/// Notes on another instrument's track are not this plan's to render.
+/// Notes on another instrument's track are not this instrument's to lower: its own
+/// performance carries none of them. When that instrument is **absent** from the project,
+/// V1 still plays the notes, on its first instrument (`route_sequencer_events`), so the
+/// project is refused by name rather than rendered without them —
+/// `tests/arrangement.rs` holds the project, mixed and inert forms of that refusal.
 #[test]
 fn a_placement_on_another_instruments_track_is_not_lowered() {
     let (modules, connections) = corpus_patch("sine");
-    let saved = saved_instrument(modules, connections);
+    let saved = saved_instrument(modules.clone(), connections.clone());
 
     let mut song = four_note_song();
     for track in song.tracks_mut() {
         track.instrument = synth_engine::instrument::InstrumentId::new(7);
     }
 
-    let profile = harness_profile();
+    let (_, performance) = lowered_performance(&modules, &connections, &song);
+    assert!(
+        performance.events.is_empty() && !performance.refused(),
+        "no note reaches this instrument, so nothing is lowered for it: {:?}",
+        performance.diagnostics
+    );
+    assert!(
+        !performance.diagnostics.iter().any(|d| matches!(
+            d.reason(),
+            LoweringReason::OwnedByLaterPhase { capability, .. }
+                if capability.contains("than the instrument's voices")
+        )),
+        "another instrument's notes must not raise this instrument's voice-limit refusal"
+    );
+
     let rendered = super::render::smoke_render(
         &saved,
         &song,
         &crate::project::GlobalProjectState::default(),
-        profile,
+        harness_profile(),
         FrameCount::new(4_800),
     );
-    assert_eq!(
-        rendered.lowered_events,
-        synth_engine_v2::quantities::EventCount::measured(0),
-        "no note reaches this instrument, so nothing is lowered for it"
-    );
+    assert!(rendered.samples.is_empty());
     assert!(
-        !rendered.diagnostics.iter().any(|d| matches!(
-            d.reason(),
-            LoweringReason::OwnedByLaterPhase { capability, .. }
-                if capability.contains("two notes sounding at once")
+        rendered.diagnostics.iter().any(|d| matches!(
+            (d.severity(), d.reason()),
+            (Severity::Refused, LoweringReason::UnresolvedEndpoint { spelling })
+                if spelling.contains("instrument 7")
         )),
-        "another instrument's notes must not raise this instrument's overlap refusal"
+        "{:?}",
+        rendered.diagnostics
     );
 }
 
@@ -2436,7 +2461,8 @@ fn a_note_free_arrangement_still_renders_through_the_whole_path() {
 ///
 /// The two are indistinguishable by the event list alone, and an earlier revision read only
 /// that — so an overlap, an expression or an unrepresentable position produced a `Refused`
-/// diagnostic beside a tail-sized buffer of audio.
+/// diagnostic beside a tail-sized buffer of audio. The input is nine notes held at once,
+/// past the instrument's voices, which stays refused.
 #[test]
 fn a_refused_lowering_does_not_fall_through_to_the_render() {
     let (modules, connections) = corpus_patch("sawtooth");
@@ -2444,7 +2470,7 @@ fn a_refused_lowering_does_not_fall_through_to_the_render() {
 
     let rendered = super::render::smoke_render(
         &saved,
-        &overlapping_song(),
+        &song_with(120.0, &[(0, 960); 9], None),
         &crate::project::GlobalProjectState::default(),
         harness_profile(),
         FrameCount::new(4_800),
@@ -2995,10 +3021,10 @@ fn song_level_state_is_refused_rather_than_ignored() {
         ));
     assert!(song.place_pattern(zero, track_id, synth_sequencer::Tick(7_680)));
     renders(&song, "a rack on a zero-length pattern is never expanded");
-    // Even under a length override, which is refused for an active pattern: `pattern_tick_at`
-    // resolves no tick inside a zero-length pattern however long its placement is, so the
-    // override changes nothing V1 plays. The zero-length skip therefore precedes the override
-    // refusal; an independent review found them the other way round.
+    // Even under a length override: `pattern_tick_at` resolves no tick inside a zero-length
+    // pattern however long its placement is, so the override changes nothing V1 plays. The
+    // zero-length skip precedes the rack refusal; an independent review once found the
+    // override refusal, since lifted, ahead of it.
     assert!(song.set_placement_length(
         zero,
         track_id,
@@ -3098,7 +3124,8 @@ fn song_level_state_is_refused_rather_than_ignored() {
 
     // A length override clips its pattern's later onsets or repeats it for further passes, so
     // lowering the source notes once would sound a stream V1 never plays. It was *reported*
-    // until an independent review pointed out that it changes the note set.
+    // until an independent review pointed out that it changes the note set, then refused, and
+    // since Phase 9 it is lowered pass by pass (`tests/arrangement.rs`).
     let mut song = four_note_song();
     let placement = song
         .arrangement()
@@ -3111,7 +3138,7 @@ fn song_level_state_is_refused_rather_than_ignored() {
         placement.start,
         Some(synth_sequencer::Duration(1_920)),
     ));
-    refused_for(&song, "length override");
+    renders(&song, "a length override is lowered pass by pass");
 
     // And the other direction: V1's `MidiNote::transpose` rounds, so a saved instrument
     // transpose of 0.4 moves no note. Refusing it would reject a project V1 plays exactly as an
@@ -3179,8 +3206,8 @@ fn every_persisted_song_field_has_a_disposition() {
     assert_eq!(
         fields::<synth_sequencer::PatternPlacement>(),
         [
-            // `gain` reported and `transpose` applied in `performance::note_spans`;
-            // `length_override` and `loop_mode` refused there; the rest are addressing.
+            // `gain` reported and `transpose` applied in `performance::note_onsets`;
+            // `length_override` and `loop_mode` lowered there; the rest are addressing.
             "gain",
             "length_override",
             "loop_mode",
@@ -3189,7 +3216,7 @@ fn every_persisted_song_field_has_a_disposition() {
             "track_id",
             "transpose",
         ],
-        "a placement field changed: disposition it in `performance::note_spans`"
+        "a placement field changed: disposition it in `performance::note_onsets`"
     );
     assert_eq!(
         fields::<synth_sequencer::SequencerTrack>(),
@@ -3239,8 +3266,8 @@ fn every_persisted_song_field_has_a_disposition() {
             // `start`, `duration`, `pitch` and `velocity` are lowered in `performance::note_spans`,
             // the last two revalidated as typed magnitudes, and `duration: None` is refused
             // there; `expression`, `ornament` and a `note_graph` that resolves in the pool are
-            // refused there because V1 expands them before playing; `legato` and `glide` are
-            // reported; `id` is the subject of every note diagnostic; `lane` is a tracker
+            // refused there because V1 expands them before playing; `legato` is refused there
+            // because V1 joins and glides voices with it, and `glide` is reported; `id` is the subject of every note diagnostic; `lane` is a tracker
             // column, which the sequencer never reads; `track` is vestigial — the placement's
             // track is the sole source of the instrument, and `make_pending_note` never reads
             // the note's own.
@@ -6425,13 +6452,14 @@ fn a_global_mod_grid_lfo_into_a_module_target_lowers_to_a_global_node_and_edges(
 }
 
 /// Every Mod Grid shape this slice does not carry is refused by name; what V1 does not act
-/// on for this instrument lowers to nothing.
+/// on for this instrument lowers to nothing. MIDI CC sources lower since Phase 9
+/// (`tests/midi_cc.rs`).
 #[test]
 fn the_mod_grid_shapes_v2_does_not_carry_are_refused_by_name() {
     use synth_sequencer::{
         AudioTapNode, AudioTapSource, AutoInstrumentParam, AutomationTarget, GlobalParam,
-        MacroNode, MidiCcNode, ModConnection, ModGraph, ModGraphScope, ModNodeConfig, ModNodeId,
-        ModTarget, ModulationAmount, ModuleNode, TrackParam, TransportNode,
+        MacroNode, ModConnection, ModGraph, ModGraphScope, ModNodeConfig, ModNodeId, ModTarget,
+        ModulationAmount, ModuleNode, TrackParam, TransportNode,
     };
 
     let lfo_node = || {
@@ -6565,17 +6593,6 @@ fn the_mod_grid_shapes_v2_does_not_carry_are_refused_by_name() {
             &global,
         ),
         "audio tap",
-    );
-    refused(
-        &song_with(
-            vec![
-                (0, ModNodeConfig::MidiCc(MidiCcNode::default())),
-                (1, target(cutoff(instrument()))),
-            ],
-            &[(0, "out", 1, "in")],
-            &global,
-        ),
-        "MIDI CC",
     );
     // Targets V2 does not carry, each fed by an LFO.
     for (automation, needle) in [
@@ -7016,10 +7033,12 @@ fn each_mod_matrix_macro_lowers_once_at_v1s_target_scale_and_in_its_scope() {
 }
 
 mod app;
+mod arrangement;
 mod buses;
 mod evidence;
 pub(crate) mod live;
 pub(crate) use live::{live_fixture_profile, live_fixture_project};
+mod midi_cc;
 mod phase7;
 mod phase8;
 mod phase8_exit;

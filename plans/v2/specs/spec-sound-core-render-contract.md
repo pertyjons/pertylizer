@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Current |
-| Phase | 1–9 |
+| Phase | 1–10A |
 | Created | 2026-08-19 |
-| Last reviewed | 2026-10-17, ADR-0080 terminal fold and ADR-0081 combined software host |
+| Last reviewed | 2026-10-22, PID-INV-005 canonical Script identity and seed boundary |
 | Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
@@ -58,6 +58,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0043](../decisions/ADR-0043-event-deferral-and-late-clamp.md) | A late event is clamped forward without rewriting its stamp; its sample and control effects follow the clamped render position |
 | [ADR-0046](../decisions/ADR-0046-destination-quantum-admission.md) | Capacity is admitted before rendering; the renderer never moves an event to make a quantum fit |
 | [ADR-0047](../decisions/ADR-0047-note-identity-in-the-event-contract.md) | A note-on names an occurrence as well as its node; a release names the occurrence alone |
+| [ADR-0048](../decisions/ADR-0048-note-obligations-across-plan-replacement.md) | Compatible plans retain actual table authority; reset retires the scoped old owner; rebuilding with outstanding obligations stays refused |
 | [ADR-0049](../decisions/ADR-0049-tempo-ramp-law.md) | A tempo ramp interpolates the beat's length, not the tempo number, so the conversion stays inside the four operations |
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
@@ -265,7 +266,17 @@ storage assigned to compiled signal lifetimes.
     A rebuild while an obligation from the outgoing table is outstanding is **refused**.
     Rejecting the eventual release would contradict ADR-0046 clause 3's guarantee that
     an accepted obligation is never refused later, and stranding it would leave a note
-    nothing can release. Lifting that limit is ADR-0048's, for Phase 9.
+    nothing can release. Compatible continuation retains the actual table and its
+    minters. Live/mixed reset explicitly releases outgoing obligations under their
+    original table before successful collection. Stopped isolated readmission
+    returns the whole old owner and retires its compiled notes with its own
+    minter and registry. Running isolated reset terminally fences that owner
+    at the fade end before the same joint cold retirement. No external release
+    entitlement survives either isolated owner. None of these operations is
+    an in-place rebuild.
+    The implemented native/structural mixed boundary is
+    [ADR-0099](../decisions/ADR-0099-structural-mixed-continuation.md); a foreign
+    table never gains authority merely because the plan changed.
 
     **A transport activation advances the allocator's generations earlier than an
     applied mass release does, and that is an amendment rather than an exception.**
@@ -1317,8 +1328,12 @@ storage assigned to compiled signal lifetimes.
     receives bytecode and numeric bindings only. It resolves no source name and writes no
     stored parameter.
 
-    `ScriptIdentity` retains removed local names and assigns a new checked ID to a new
-    spelling. Compile failure does not change that registry. A removed or renamed key has
+    Experimental `ScriptIdentity` retains removed local names and assigns a new
+    checked ID to a new spelling on successful staged compilation. Canonical
+    Script compilation instead consumes complete checked name/ID history from
+    the explicit Application authoring operation. It refuses an unreserved name
+    and never advances the saved cursor, including when compilation succeeds.
+    Compile failure does not change either registry. A removed or renamed key has
     no active parameter slot; resolution returns absence rather than another knob. The
     caller retains the authoring identity across source edits. This experimental API does
     not define a persisted identity format or live reload.
@@ -1339,9 +1354,19 @@ storage assigned to compiled signal lifetimes.
     signal; no unknown source silently reads zero. This slice declares one Control output
     and refuses programs writing `out2` through `out4`.
 
-    Project seed, NodeId, explicit script-state identity and the instance's stable voice
-    ordinal seed independent VM registers. Plan revision, declaration order and buffer
-    placement do not enter the seed. Control state runs even in an idle voice; an explicit
+    Project seed, node identity, explicit script-state identity and the instance's
+    stable voice ordinal seed independent VM registers. Experimental compact-IR
+    programs retain their existing NodeId-derived seed law. Canonical Control/Audio
+    programs instead carry PID-INV-005's complete namespace and positive local node
+    ordinal; the compact IR NodeId is only their execution binding and never a seed
+    input. The state identity selects the node's single program's random stream;
+    it does not permit multiple Script programs to claim the same logical node.
+    Canonical state selectors are positive u64 values. Their Project ownership,
+    allocation and persistence must be implemented before a saved canonical Script
+    consumer is admitted; the Core input type alone does not qualify that consumer.
+    Such a consumer must refuse experimental compact-identity Script inputs.
+    Plan revision, declaration order and buffer placement do not enter either seed
+    law. Control state runs even in an idle voice; an explicit
     voice reset applies at the first quantum boundary at or after its sample position.
     A newly opened renderer starts fresh state. State-preserving live reload remains
     deferred to Phase 9 under ADR-0008.
@@ -1476,7 +1501,9 @@ quantum snapshots. Local knobs read their central parameter ramp per sample.
 compiler-folded coefficients use the audio sample rate. `first_sample` is one only
 on the first evaluation of newly prepared or explicitly reset state. Voices run
 including idle intervals. An explicit voice reset restarts only that voice at the
-reset's exact sample, with the same identity-derived seed.
+reset's exact sample, with the same identity-derived seed under SOUND-INV-028's
+experimental or PID-INV-005 canonical law. Neither law replaces ADR-0060's
+authored Note occurrence seeding.
 
 The compiler reports raw bytecode dispatches multiplied by the actual admitted
 instances and Q. Separately, an advisory counts one VM work unit per dispatch plus

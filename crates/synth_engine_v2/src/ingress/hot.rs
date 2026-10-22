@@ -298,10 +298,49 @@ const fn next(index: usize, capacity: usize) -> usize {
 
 #[cfg(feature = "mixed-transfer-rehearsal")]
 impl PerformanceIngress {
-    pub(crate) fn accepts_plan_bindings(
+    pub(crate) fn accepts_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
         &self,
-        bindings: crate::plan::binding::FixedPlanBindings,
+        bindings: B,
     ) -> bool {
+        // Exhaustive: entries, deferred starts and delayed expressions name plan slots.
+        // Cursors, holds, frontiers, counters and stolen records (identities) do not.
+        let Self {
+            time_source: _,
+            id: _,
+            entries: _,
+            head: _,
+            tail: _,
+            len: _,
+            producer: _,
+            hold_entitlement: _,
+            forward_event_horizon: _,
+            holds_outstanding: _,
+            epoch: _,
+            clock: _,
+            last_accepted: _,
+            adopted_by: _,
+            counters: _,
+            stealing: _,
+            pending: _,
+            pending_len: _,
+            delayed_expressions: _,
+            expression_head: _,
+            expression_tail: _,
+            expression_len: _,
+            stolen_with_hold: _,
+            stolen_transferred: _,
+            stolen_next: _,
+            #[cfg(any(
+                all(test, feature = "simulated-ingress"),
+                feature = "mixed-transfer-rehearsal"
+            ))]
+                mixed_bend_budget: _,
+            #[cfg(any(
+                all(test, feature = "simulated-ingress"),
+                feature = "mixed-transfer-rehearsal"
+            ))]
+                mixed_bend_queued: _,
+        } = self;
         for entry in &self.entries {
             if let Some(entry) = entry
                 && !bindings.accepts_event(entry.event)
@@ -326,10 +365,18 @@ impl PerformanceIngress {
         true
     }
 
+    /// Entry, hold and delayed-expression records one binding pass visits.
+    pub(crate) fn binding_extent(&self) -> Option<usize> {
+        self.entries
+            .len()
+            .checked_add(self.pending.len())?
+            .checked_add(self.delayed_expressions.len())
+    }
+
     /// No queue, hold, generation, frontier or redemption flag is reconstructed.
-    pub(crate) fn apply_plan_bindings(
+    pub(crate) fn apply_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
         &mut self,
-        bindings: crate::plan::binding::FixedPlanBindings,
+        bindings: B,
     ) {
         for entry in self.entries.iter_mut().flatten() {
             entry.event = bindings.event(entry.event);

@@ -18,7 +18,7 @@ pub use transport::{
 };
 use transport::{InputReport, PcmError, PcmTake};
 
-const BYTES: PreparedBytes = PreparedBytes::measured(16 * 1024 * 1024);
+pub(super) const BYTES: PreparedBytes = PreparedBytes::measured(16 * 1024 * 1024);
 const MAXIMUM: usize = super::super::app::MAX_CALLBACK_FRAMES;
 const LIVE: u8 = 0;
 const STOPPED: u8 = 1;
@@ -34,6 +34,10 @@ pub struct MixedPcmConfig {
     frames: FrameCount,
 }
 impl MixedPcmConfig {
+    #[cfg(target_os = "linux")]
+    pub(crate) const fn native_format(self) -> (DeviceSampleRate, ChannelLayout) {
+        (self.rate, self.layout)
+    }
     pub fn new(
         rate: DeviceSampleRate,
         layout: ChannelLayout,
@@ -87,7 +91,7 @@ impl Runtime {
         self.close.load(Ordering::Acquire) || self.host_fault.load(Ordering::Acquire)
     }
 }
-// Only input and control hold this Arc. A destruction marker authorizes reading
+// Input, control and an optional cold native lease hold this Arc. A marker authorizes reading
 // the report, never freeing roots: control must additionally win try_unwrap.
 struct SourceLife {
     runtime: Arc<Runtime>,
@@ -133,7 +137,64 @@ pub struct MixedPcmInput {
 pub struct StoppedMixedPcmInput {
     input: MixedPcmInput,
 }
+/// Retained by the cold native owner until its callback has been fenced.
+#[must_use]
+#[cfg(target_os = "linux")]
+pub(crate) struct MixedPcmLease {
+    life: Arc<SourceLife>,
+    _storage: transport::PcmStorageLease,
+}
+#[cfg(target_os = "linux")]
+impl MixedPcmLease {
+    pub(crate) fn stopping(&self) -> bool {
+        self.life.runtime.stopping() || self.life.runtime.ended.load(Ordering::Acquire)
+    }
+}
 impl MixedPcmInput {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn mark_native_fault(&self) {
+        self.life.runtime.failed.store(true, Ordering::Release);
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn session_stopping(&self) -> bool {
+        self.life.runtime.stopping()
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn process_i16(
+        &mut self,
+        samples: &[i16],
+        stamp: Option<cpal::InputStreamTimestamp>,
+    ) -> Result<InputReport, PcmError> {
+        if self.life.runtime.stopping() || self.life.runtime.failed.load(Ordering::Acquire) {
+            return Err(PcmError::Closed);
+        }
+        let input = self.inner.as_mut().ok_or(PcmError::Closed)?;
+        if !samples.is_empty()
+            && let Err(error) = input.process_i16(samples, stamp)
+        {
+            self.life.runtime.failed.store(true, Ordering::Release);
+            return Err(error);
+        }
+        Ok(input.report())
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn process_i24(
+        &mut self,
+        samples: &[cpal::I24],
+        stamp: Option<cpal::InputStreamTimestamp>,
+    ) -> Result<InputReport, PcmError> {
+        if self.life.runtime.stopping() || self.life.runtime.failed.load(Ordering::Acquire) {
+            return Err(PcmError::Closed);
+        }
+        let input = self.inner.as_mut().ok_or(PcmError::Closed)?;
+        if !samples.is_empty()
+            && let Err(error) = input.process_i24(samples, stamp)
+        {
+            self.life.runtime.failed.store(true, Ordering::Release);
+            return Err(error);
+        }
+        Ok(input.report())
+    }
     /// The host owns timestamp provenance. Raw backend metadata is never mapped here.
     pub fn process(
         &mut self,
@@ -186,6 +247,47 @@ pub struct MixedPcmCapture {
     prepared_bytes: PreparedBytes,
 }
 impl MixedPcmCapture {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn native_lease(
+        &mut self,
+        input: &MixedPcmInput,
+        overhead: PreparedBytes,
+    ) -> Result<MixedPcmLease, PcmError> {
+        let life = self.source.as_ref().ok_or(PcmError::Closed)?;
+        if !Arc::ptr_eq(life, &input.life) {
+            return Err(PcmError::Configuration);
+        }
+        let charge = self
+            .prepared_bytes
+            .get()
+            .checked_add(overhead.get())
+            .ok_or(PcmError::Bytes)?;
+        if charge > BYTES.get() {
+            return Err(PcmError::Bytes);
+        }
+        let worker = self.worker.as_ref().ok_or(PcmError::Closed)?;
+        let lease = MixedPcmLease {
+            life: Arc::clone(life),
+            _storage: worker.storage_lease(),
+        };
+        self.prepared_bytes = PreparedBytes::measured(charge);
+        Ok(lease)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn native_limit_reached(&mut self, lease: &MixedPcmLease) -> bool {
+        if !self
+            .source
+            .as_ref()
+            .is_some_and(|source| Arc::ptr_eq(source, &lease.life))
+        {
+            return false;
+        }
+        if let Some(worker) = &mut self.worker {
+            worker.drain();
+            return worker.reached_limit();
+        }
+        true
+    }
     pub const fn take(&self) -> Option<&PcmTake> {
         self.take.as_ref()
     }

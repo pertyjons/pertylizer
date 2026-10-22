@@ -1604,3 +1604,235 @@ mod mixed_mono;
 #[cfg(feature = "v2-mixed-app")]
 #[path = "mixed_pcm.rs"]
 mod mixed_pcm;
+
+#[cfg(feature = "v2-mixed-app")]
+#[path = "mixed_resources.rs"]
+mod mixed_resources;
+
+#[cfg(feature = "v2-mixed-app")]
+#[test]
+fn a_newer_mixed_edit_survives_an_older_pending_resets_late_refusal() {
+    use crate::lowering::app::SoftwareSource;
+    use synth_engine_v2::recording::notes::Midi1Input;
+    let project = corpus_project("subtractive-voice");
+    let (mut control, mut processor, _) = switch();
+    assert!(control.enable_mixed(&project, project.instruments[0].id));
+    callback(&mut processor);
+    let original = control.rendered_plan().unwrap();
+    control.mixed_input(
+        SoftwareSource::ComputerKeyboard,
+        Midi1Input::from_bytes([0x90, 64, 100]).unwrap(),
+    );
+    control.poll(|| project.clone()); // The unserved onset holds reset readiness.
+    let mut older = project.clone();
+    older.instruments[0]
+        .patch
+        .modules
+        .iter_mut()
+        .find(|module| module.module_type == synth_core::ModuleType::Envelope)
+        .unwrap()
+        .parameters
+        .insert("attack".to_owned(), crate::patch::ParamValue::Float(0.025));
+    control.project_changed(|| older.clone());
+    assert!(control.mixed_reset_pending_for_test());
+    let mut newest = project.clone();
+    newest.global.master_volume = synth_core::Gain::new(0.37);
+    let newest_digest = LoweredProjectDigest::of(&newest).unwrap();
+    control.project_changed(|| newest.clone());
+    for _ in 0..100 {
+        callback(&mut processor);
+    } // The older reset misses its sealed boundary while GUI service is stalled.
+    for _ in 0..4 {
+        control.poll(|| newest.clone());
+        callback(&mut processor);
+    }
+    control.poll(|| newest.clone());
+    let notices = control.take_notices();
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice.contains("reset refused")),
+        "{notices:?}"
+    );
+    // No Pause, transport command or additional project_changed call may be needed.
+    for _ in 0..100 {
+        callback(&mut processor);
+        control.poll(|| newest.clone());
+    }
+    assert_ne!(
+        control.rendered_plan().unwrap().plan_id(),
+        original.plan_id()
+    );
+    assert_eq!(
+        control.rendered_plan().unwrap().project_digest(),
+        newest_digest
+    );
+    assert!(!control.playback_view().edit_pending);
+    assert!(!control.needs_disable());
+    assert!(control.take_notices().is_empty());
+    control.release_mixed_sources();
+    for _ in 0..4 {
+        control.poll(|| newest.clone());
+        callback(&mut processor);
+    }
+    control.disable();
+    callback(&mut processor);
+    control.poll(|| newest.clone());
+    assert!(control.is_released());
+    assert!(control.take_notices().is_empty());
+}
+
+#[cfg(feature = "v2-mixed-app")]
+#[test]
+fn a_new_mixed_edit_queued_during_play_clears_an_earlier_compile_decline() {
+    let project = corpus_project("subtractive-voice");
+    let (mut control, mut processor, _) = switch();
+    assert!(control.enable_mixed(&project, project.instruments[0].id));
+    callback(&mut processor);
+    control.pause();
+    for _ in 0..48 {
+        callback(&mut processor);
+        control.poll(|| project.clone());
+    }
+    assert!(!control.is_playing());
+    let original = control.rendered_plan().unwrap();
+    let mut refused = project.clone();
+    refused.global.master_volume = synth_core::Gain::new(99.0);
+    control.project_changed(|| refused.clone());
+    assert!(control.playback_view().edit_pending);
+    assert!(
+        control
+            .take_notices()
+            .iter()
+            .any(|notice| notice.contains("Mixed edit remains pending"))
+    );
+    control.mixed_play(); // A transport packet now owns the sole operation credit.
+    let mut newest = project.clone();
+    newest.global.master_volume = synth_core::Gain::new(0.37);
+    let digest = LoweredProjectDigest::of(&newest).unwrap();
+    control.project_changed(|| newest.clone());
+    for _ in 0..100 {
+        callback(&mut processor);
+        control.poll(|| newest.clone());
+    }
+    assert_ne!(
+        control.rendered_plan().unwrap().plan_id(),
+        original.plan_id()
+    );
+    assert_eq!(control.rendered_plan().unwrap().project_digest(), digest);
+    assert!(!control.playback_view().edit_pending);
+    assert!(control.is_playing());
+    assert!(!control.needs_disable());
+    assert!(control.take_notices().is_empty());
+    control.disable();
+    callback(&mut processor);
+    control.poll(|| newest.clone());
+    assert!(control.is_released());
+}
+
+/// The corpus project with a second track naming an instrument the project does not hold,
+/// placing one note that sounds unless `muted`; and that absent instrument.
+fn with_absent_instrument_track(
+    muted: bool,
+) -> (
+    crate::project::ProjectFile,
+    synth_engine::instrument::InstrumentId,
+) {
+    use synth_sequencer::{Duration, PatternTick, Pitch, Tick, Velocity};
+    let mut project = corpus_project("subtractive-voice");
+    let absent = synth_engine::instrument::InstrumentId::new(
+        project
+            .instruments
+            .iter()
+            .map(|saved| saved.id.as_u64())
+            .max()
+            .unwrap_or(0)
+            + 1,
+    );
+    let song = &mut project.song;
+    let pattern = song.create_pattern(Duration(960));
+    let id = song
+        .pattern_mut(pattern)
+        .expect("the pattern resolves")
+        .add_note(
+            PatternTick(0),
+            Pitch::new(64).expect("a valid key"),
+            Velocity::new(0.6),
+        );
+    song.pattern_mut(pattern)
+        .and_then(|pattern| pattern.note_mut(id))
+        .expect("the note resolves")
+        .duration = Some(Duration(480));
+    let track = song.create_track("absent instrument");
+    {
+        let track = song.track_mut(track).expect("the track resolves");
+        track.instrument = absent;
+        track.mute = muted;
+    }
+    assert!(song.place_pattern(pattern, track, Tick::ZERO));
+    (project, absent)
+}
+
+/// The application's compiled V2 route refuses a saved project whose audible track names an
+/// absent instrument before anything is installed, naming the reference; muted, the same
+/// track sounds nothing in V1 and the project installs.
+#[test]
+fn compiled_playback_refuses_an_audible_track_naming_an_absent_instrument() {
+    let (project, absent) = with_absent_instrument_track(false);
+    let (mut control, mut processor, _) = switch();
+    assert!(!control.enable(&project));
+    let notices = control.take_notices();
+    let named = format!(
+        "instrument {} named by the track is absent",
+        absent.as_u64()
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice.starts_with("V2 playback refused") && notice.contains(&named)),
+        "{notices:?}"
+    );
+    assert!(!control.is_active());
+
+    let (project, _) = with_absent_instrument_track(true);
+    assert!(control.enable(&project), "{:?}", control.take_notices());
+    callback(&mut processor);
+    control.disable();
+    callback(&mut processor);
+    control.poll(|| project.clone());
+}
+
+/// The mixed route admits through the same project lowering, so it refuses the same project
+/// before a mixed owner exists, and admits it once the track is muted.
+#[cfg(feature = "v2-mixed-app")]
+#[test]
+fn mixed_playback_refuses_an_audible_track_naming_an_absent_instrument() {
+    let (project, absent) = with_absent_instrument_track(false);
+    let instrument = project.instruments[0].id;
+    let (mut control, mut processor, _) = switch();
+    assert!(!control.enable_mixed(&project, instrument));
+    let notices = control.take_notices();
+    let named = format!(
+        "instrument {} named by the track is absent",
+        absent.as_u64()
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice.starts_with("Mixed playback refused") && notice.contains(&named)),
+        "{notices:?}"
+    );
+    assert!(!control.mixed_active());
+
+    let (project, _) = with_absent_instrument_track(true);
+    assert!(
+        control.enable_mixed(&project, instrument),
+        "{:?}",
+        control.take_notices()
+    );
+    callback(&mut processor);
+    control.disable();
+    callback(&mut processor);
+    control.poll(|| project.clone());
+    assert!(control.is_released(), "{:?}", control.take_notices());
+}

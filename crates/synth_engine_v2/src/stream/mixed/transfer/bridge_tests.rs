@@ -2515,11 +2515,14 @@ fn every_staged_packet_is_accounted_exactly_once_across_both_teardowns() {
         match rig.stage(handoff).expect("stage") {
             MixedStaged::Staged => {}
             MixedStaged::Split(_) => settled.push(handoff.packet),
+            MixedStaged::Coalesced { superseded } => settled.push(superseded),
         }
     };
     let record = |steps: Vec<MixedPumpStep>, settled: &mut Vec<_>| {
         for step in steps {
-            if let MixedPumpStep::Split { packet, .. } = step {
+            if let MixedPumpStep::Split { packet, .. }
+            | MixedPumpStep::ControllerSplit { packet, .. } = step
+            {
                 settled.push(packet);
             }
         }
@@ -2610,3 +2613,6 @@ fn every_staged_packet_is_accounted_exactly_once_across_both_teardowns() {
 
 #[path = "bridge/continuation_tests.rs"]
 mod continuation;
+
+#[path = "bridge/controller_tests.rs"]
+mod controller_tests;

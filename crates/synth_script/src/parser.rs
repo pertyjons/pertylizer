@@ -19,11 +19,21 @@ use crate::span::Span;
 /// Parse YAMS source into a [`Program`] plus all diagnostics (lexer + parser).
 #[must_use]
 pub fn parse(src: &str) -> (Program, Vec<Diagnostic>) {
+    parse_profile(src, false)
+}
+
+pub(crate) fn parse_bounded_note(src: &str) -> (Program, Vec<Diagnostic>) {
+    parse_profile(src, true)
+}
+
+fn parse_profile(src: &str, bounded: bool) -> (Program, Vec<Diagnostic>) {
     let (tokens, diags) = lex(src);
     let mut parser = Parser {
         tokens,
         pos: 0,
         diags,
+        bounded,
+        descent: 0,
     };
     let program = parser.program();
     (program, parser.diags)
@@ -33,9 +43,60 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     diags: Vec<Diagnostic>,
+    bounded: bool,
+    descent: usize,
 }
 
 impl Parser {
+    // Only the new native note profile has these additional acceptance limits.
+    // Bound every recursive expression cycle and every constructed subtree,
+    // including operands discarded during recovery, before it can grow deeper.
+    fn enter_expression(&mut self) -> bool {
+        if self.bounded && self.descent >= 64 {
+            self.abort_bounded("native note parser descent exceeds 64");
+            return false;
+        }
+        self.descent += 1;
+        true
+    }
+
+    fn abort_bounded(&mut self, message: &str) {
+        self.error_here(message);
+        self.pos = self.tokens.len().saturating_sub(1);
+    }
+
+    fn bound_expression(&mut self, expr: Expr) -> Expr {
+        if !self.bounded {
+            return expr;
+        }
+        let mut pending = vec![(&expr, 1usize)];
+        while let Some((node, depth)) = pending.pop() {
+            if depth > synth_core::script::MAX_NESTING_DEPTH {
+                self.abort_bounded("native note expression tree exceeds 32 levels");
+                return Expr::Error { span: expr.span() };
+            }
+            match node {
+                Expr::Unary { rhs, .. } | Expr::Index { index: rhs, .. } => {
+                    pending.push((rhs, depth + 1))
+                }
+                Expr::Binary { lhs, rhs, .. } => {
+                    pending.push((lhs, depth + 1));
+                    pending.push((rhs, depth + 1));
+                }
+                Expr::Ternary {
+                    cond, then, els, ..
+                } => {
+                    pending.push((cond, depth + 1));
+                    pending.push((then, depth + 1));
+                    pending.push((els, depth + 1));
+                }
+                Expr::Call { args, .. } => pending.extend(args.iter().map(|arg| (arg, depth + 1))),
+                Expr::Number { .. } | Expr::Var { .. } | Expr::Error { .. } => {}
+            }
+        }
+        expr
+    }
+
     // ---- cursor -----------------------------------------------------------
 
     fn cur_kind(&self) -> &TokenKind {
@@ -562,29 +623,37 @@ impl Parser {
     }
 
     fn ternary(&mut self) -> Expr {
+        if !self.enter_expression() {
+            return Expr::Error {
+                span: self.cur_span(),
+            };
+        }
         let cond = self.logic_or();
-        if self.eat(&TokenKind::Question) {
+        let expr = if self.eat(&TokenKind::Question) {
             let then = self.expr();
             if !self.eat(&TokenKind::Colon) {
                 self.error_here("expected ':' in ternary");
             }
             let els = self.ternary();
             let span = cond.span().to(els.span());
-            return Expr::Ternary {
+            Expr::Ternary {
                 cond: Box::new(cond),
                 then: Box::new(then),
                 els: Box::new(els),
                 span,
-            };
-        }
-        cond
+            }
+        } else {
+            cond
+        };
+        self.descent -= 1;
+        self.bound_expression(expr)
     }
 
     fn logic_or(&mut self) -> Expr {
         let mut lhs = self.logic_and();
         while self.eat(&TokenKind::OrOr) {
             let rhs = self.logic_and();
-            lhs = binary(BinaryOp::Or, lhs, rhs);
+            lhs = self.bound_expression(binary(BinaryOp::Or, lhs, rhs));
         }
         lhs
     }
@@ -593,7 +662,7 @@ impl Parser {
         let mut lhs = self.equality();
         while self.eat(&TokenKind::AndAnd) {
             let rhs = self.equality();
-            lhs = binary(BinaryOp::And, lhs, rhs);
+            lhs = self.bound_expression(binary(BinaryOp::And, lhs, rhs));
         }
         lhs
     }
@@ -608,7 +677,7 @@ impl Parser {
         let Some(op) = op else { return lhs };
         self.advance();
         let rhs = self.relational();
-        let node = binary(op, lhs, rhs);
+        let node = self.bound_expression(binary(op, lhs, rhs));
         if matches!(self.cur_kind(), TokenKind::EqEq | TokenKind::BangEq) {
             self.chained_comparison_error(|k| matches!(k, TokenKind::EqEq | TokenKind::BangEq));
         }
@@ -627,7 +696,7 @@ impl Parser {
         let Some(op) = op else { return lhs };
         self.advance();
         let rhs = self.additive();
-        let node = binary(op, lhs, rhs);
+        let node = self.bound_expression(binary(op, lhs, rhs));
         if is_relational(self.cur_kind()) {
             self.chained_comparison_error(is_relational);
         }
@@ -655,7 +724,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.multiplicative();
-            lhs = binary(op, lhs, rhs);
+            lhs = self.bound_expression(binary(op, lhs, rhs));
         }
         lhs
     }
@@ -671,29 +740,37 @@ impl Parser {
             };
             self.advance();
             let rhs = self.unary();
-            lhs = binary(op, lhs, rhs);
+            lhs = self.bound_expression(binary(op, lhs, rhs));
         }
         lhs
     }
 
     fn unary(&mut self) -> Expr {
+        if !self.enter_expression() {
+            return Expr::Error {
+                span: self.cur_span(),
+            };
+        }
         let op = match self.cur_kind() {
             TokenKind::Minus => Some(UnaryOp::Neg),
             TokenKind::Bang => Some(UnaryOp::Not),
             _ => None,
         };
-        if let Some(op) = op {
+        let expr = if let Some(op) = op {
             let start = self.cur_span();
             self.advance();
             let rhs = self.unary();
             let span = start.to(rhs.span());
-            return Expr::Unary {
+            Expr::Unary {
                 op,
                 rhs: Box::new(rhs),
                 span,
-            };
-        }
-        self.power()
+            }
+        } else {
+            self.power()
+        };
+        self.descent -= 1;
+        self.bound_expression(expr)
     }
 
     fn power(&mut self) -> Expr {
@@ -701,7 +778,7 @@ impl Parser {
         if self.eat(&TokenKind::Caret) {
             // Right-associative: the exponent is a full `unary`.
             let exp = self.unary();
-            return binary(BinaryOp::Pow, base, exp);
+            return self.bound_expression(binary(BinaryOp::Pow, base, exp));
         }
         base
     }

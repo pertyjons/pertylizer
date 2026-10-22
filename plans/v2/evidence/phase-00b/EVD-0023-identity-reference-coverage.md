@@ -6,7 +6,7 @@
 | Status | Complete |
 | Phase | 00B |
 | Created | 2026-09-20 |
-| Last reviewed | 2026-09-20 |
+| Last reviewed | 2026-10-22 |
 | Supersedes | — |
 | Superseded by | — |
 | Source revision | `c4bb53f8f15d70debc14a2e438d3925b66777d2d` (audited schemas and Rust source) |
@@ -164,3 +164,30 @@ source premise reopens the affected entries and this conclusion; adding an unrel
 ADR-0014 remains Proposed, with no format or API change approved by this record. P00B-T006/T007, canonical identity
 implementation, history, format round trips and external-service decisions retain their explicit first-consumer gates.
 Phase 0B itself has not exited.
+
+
+## Description-only schema refresh — 2026-10-22
+
+The dated source audit and its original conclusion above remain historical.
+The ModMatrix authoring-data component corrects V1 discovery text. Regeneration
+carries the grid-size descriptions into three checked-in schemas; scalar-source
+help text does not enter those generated artifacts. The JSON-tree audit permits
+changed description leaves only: seven in total across the three artifacts, including
+one in each project/patch ModuleState declaration. All keys, choice values,
+validation fields, array lengths and identity/reference payloads are unchanged.
+
+The unchanged checker correctly refused changed declarations for project:ModuleState
+and patch:ModuleState until their review fingerprints were refreshed. Only these
+two SHA-256 values change in EVD-0023-schema-review.json; the six linked identity
+entries and classification reasons stay exact. Every other declaration hash stays
+unchanged. This does not waive a drift check, alter its method or mark a migration
+Verified. A non-description declaration change or changed identity classification
+would invalidate this bounded refresh and require its own semantic review.
+
+The concrete schema/source diff, the two original declaration hashes and the
+updated hashes are retained with this change and its independent review. The
+schema drift integration tests pass after generation. Identity controls and the
+full evidence/documentation gate passed after the refresh; it does not
+reopen or newly close a project phase or approve a persisted/API break. Detailed
+component checks and the specific enum approval dated 2026-10-22 are recorded in
+plans/v2/phase-10a-work.md.

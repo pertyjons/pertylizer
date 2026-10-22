@@ -25,12 +25,16 @@
 //! contract between them, so a test asserts they are equal: if either moves, every position
 //! this module computes moves with it and nothing else would notice.
 //!
-//! # Why overlapping notes are refused
+//! # Which notes sound, and where they end (Phase 9)
 //!
-//! A V2 plan reaches one scalar gate. Two notes overlapping on it would have the first
-//! release lower the gate while the second occurrence is still held, so the second note ends
-//! early and silently. Phase 6 owns voice allocation, which is what makes overlap meaningful;
-//! until then the case is refused where the user authored it rather than rendered wrongly.
+//! A placement's onsets are `pattern_tick_at`'s: a length override clips the onsets past it,
+//! and under `Repeat` plays further passes, each an occurrence of its own. V1's sequencer then
+//! ties an onset to a held same-key note ending at its tick, and V1's polyphonic allocator lets
+//! go of **every** held voice on a key at each release of it — so a later overlapping note of
+//! one key ends at the earlier one's release, in V1 and here. `v1_voices` states both laws
+//! and why the compiled stream's newest-first pairing is then exact; `tests/arrangement.rs`
+//! holds them against V1's own sequencer and allocator. More voices held at once than the
+//! instrument has are still refused, because V1 steals there.
 //!
 //! # What a lowered automation lane is (`P07-S002b`)
 //!
@@ -115,10 +119,14 @@ impl LoweredPerformance {
     }
 }
 
-/// One note the arrangement places, in absolute song ticks, with the magnitudes it carries.
+/// One voice V1 sounds for a note occurrence, in absolute song ticks, with the magnitudes its
+/// note-on carries.
 #[derive(Debug, Clone, Copy)]
 struct Span {
+    /// The tick V1 emits the occurrence's note-on at.
     start: u64,
+    /// The tick V1's allocator lets go of the voice: the first release of its key at or after
+    /// the onset, which is not necessarily the occurrence's own (`v1_voices`).
     end: u64,
     /// The track whose placement places it, whose control V1 applies to its voice.
     track: TrackId,
@@ -130,8 +138,33 @@ struct Span {
     velocity: NoteVelocity,
 }
 
-/// Every note this instrument's tracks place, in absolute song ticks, refusing two of one
-/// key on one gate at once.
+/// One onset V1's placement walk plays, before its sequencer ties it to a held note.
+#[derive(Debug, Clone, Copy)]
+struct Onset {
+    /// The absolute tick `pattern_tick_at` resolves to the note's start, in one pass.
+    tick: u64,
+    /// Where the note's own duration ends, clipped to the song's end, where V1's transport
+    /// stops and releases whatever it holds.
+    end: u64,
+    track: TrackId,
+    pattern: PatternId,
+    note: synth_sequencer::NoteId,
+    key: KeyIdentity,
+    velocity: NoteVelocity,
+}
+
+/// The most note onsets one instrument's arrangement is expanded to.
+///
+/// A length override is persisted and a `Repeat` placement plays its pattern for every pass
+/// the override spans, so a one-tick pattern placed for `u32::MAX` ticks is four billion
+/// onsets. V1 meets each in real time; a lowering expands them up front, so the count is taken
+/// from the placements' own arithmetic **before** an onset is pushed, and an arrangement past
+/// it is refused by name. `2^18` is ten minutes of thirty-second notes at three hundred beats
+/// per minute on eight voices at once, with a margin.
+const MAX_NOTE_ONSETS: u64 = 1 << 18;
+
+/// Every voice this instrument's tracks sound, in absolute song ticks, refusing more held at
+/// once than the instrument's voices.
 ///
 /// Shared by the event lowering and the event-peak calculation, so the two cannot disagree
 /// about which notes the plan contains — the peak is what admission is told, and telling it
@@ -142,15 +175,13 @@ struct Span {
 /// its own identity index and with it its own instance of the instrument's island
 /// (`P06-S001`, `P08-S002`), and the plan declares the project's peak concurrency, so the
 /// second note is a second voice as it is in V1 — which is what `CORPUS-0005`'s dyad through
-/// a shared insert chain measures. Two limits stay refused by name. Two overlapping notes of
-/// **one** key: a V2 release names the newest open note on the slot with its key, so the
-/// first note's off edge would release the second, where V1 releases its own voice. And
-/// more notes held at once than the instrument's **voices**: V1 steals a sounding voice
-/// there, which this lowerer does not declare, while V2 would instantiate every note. The
-/// limit is V1's default voice count, because `instrument_state_dispositions` refuses any
-/// other; a tie — a note ending at the tick another begins — is counted as held, as the
-/// plan's declared peak counts it. An independent read of the first form found the voice
-/// limit missing and the same-key scan quadratic.
+/// a shared insert chain measures. Two of **one** key lower since Phase 9, under V1's own
+/// release law, which `v1_voices` states. One limit stays refused by name: more voices held
+/// at once than the instrument's **voices**, where V1 steals a sounding voice, which this
+/// lowerer does not declare, while V2 would instantiate every note. The limit is V1's default
+/// voice count, because `instrument_state_dispositions` refuses any other; a tie — a voice
+/// ending at the tick another begins — is counted as held, as the plan's declared peak counts
+/// it. An independent read of the first form found the voice limit missing.
 ///
 /// Returns `None` when a refusal was recorded.
 fn note_spans(
@@ -159,46 +190,25 @@ fn note_spans(
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<Vec<Span>> {
     use std::cmp::Reverse;
-    use std::collections::{BTreeMap, BinaryHeap};
+    use std::collections::BinaryHeap;
     let spans = note_spans_unchecked(instrument, song, diagnostics)?;
     let voices = crate::project::default_instrument_state()
         .max_voices
         .as_usize();
-    // Sorted by start, so one sweep sees every overlap: the latest end per key answers the
-    // same-key rule, and a heap of open ends answers the voice limit, each note popping the
-    // ends before its start and pushing its own.
-    let mut latest_end_by_key: BTreeMap<KeyIdentity, u64> = BTreeMap::new();
+    // In onset order, so one sweep sees every overlap: a heap of open ends, each voice
+    // popping the ends before its onset and pushing its own.
     let mut open: BinaryHeap<Reverse<u64>> = BinaryHeap::new();
     for later in &spans {
-        let subject = || ProjectSubject::Note {
-            pattern: later.pattern,
-            note: later.note,
-        };
-        if latest_end_by_key
-            .get(&later.key)
-            .is_some_and(|end| *end > later.start)
-        {
-            diagnostics.push(LoweringDiagnostic::refused(
-                subject(),
-                LoweringReason::OwnedByLaterPhase {
-                    capability: "two notes sounding at once through one gate at one key, \
-                                 whose releases V2 names by key and cannot tell apart",
-                    owner: "Phase 9, with a release that names its own occurrence",
-                },
-            ));
-            return None;
-        }
-        latest_end_by_key
-            .entry(later.key)
-            .and_modify(|end| *end = (*end).max(later.end))
-            .or_insert(later.end);
         while open.peek().is_some_and(|Reverse(end)| *end < later.start) {
             open.pop();
         }
         open.push(Reverse(later.end));
         if open.len() > voices {
             diagnostics.push(LoweringDiagnostic::refused(
-                subject(),
+                ProjectSubject::Note {
+                    pattern: later.pattern,
+                    note: later.note,
+                },
                 LoweringReason::OwnedByLaterPhase {
                     capability: "more notes held at once than the instrument's voices, where \
                                  V1 steals a sounding voice and V2 would play every note",
@@ -211,14 +221,131 @@ fn note_spans(
     Some(spans)
 }
 
-/// [`note_spans`] before the one-gate rule: what the instrument's playing tracks are read
-/// from (`P08-S002`), so a project refused for a shared instrument's differing track
-/// controls is named for that rather than for the overlap the sharing usually brings.
+/// [`note_spans`] before the voice limit: what the instrument's playing tracks are read from
+/// (`P08-S002`), so a project refused for a shared instrument's differing track controls is
+/// named for that rather than for the overlap the sharing usually brings.
 fn note_spans_unchecked(
     instrument: InstrumentId,
     song: &Song,
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<Vec<Span>> {
+    let (onsets, song_end) = note_onsets(instrument, song, diagnostics)?;
+    Some(v1_voices(&onsets, song_end))
+}
+
+/// V1's sequencer and allocator over one instrument's onsets: which onsets sound as voices,
+/// and where each voice is let go.
+///
+/// Two laws, each read at V1's own site rather than assumed:
+///
+/// - **The tie** (`SequencerEngine::collect_events_at_tick`). An onset at tick `T` whose key
+///   a held note of the instrument carries, **ending at `T`**, extends that note to its own
+///   end and emits nothing: one voice sustains across a pass boundary or two adjacent
+///   placements instead of releasing and retriggering. A tick's onsets are collected before
+///   its releases (`check_note_offs`), and in V1's order — placement by placement through the
+///   arrangement, each in its pattern's storage order — so a zero-length note joins a same-key
+///   note collected after it and is ended by one collected before it. Which of two equal held
+///   notes an onset extends cannot matter: both are let go at `T` by the release below.
+/// - **The release** (`VoiceAllocator::note_off`). V1's polyphonic release names a pitch and
+///   lets go of **every** held voice on it. A voice is therefore let go at the first release
+///   of its key at or after its onset — one in the onset's own tick included, since a tick's
+///   releases follow its onsets — which is its own only when no other same-key note ends
+///   first. A later overlapping note of one key is ended by the earlier one's release, in V1
+///   as here, and passes and placements end one another's voices exactly where V1's do and
+///   nowhere else. That is V1's behaviour, not an own-occurrence rule; a lowering that gave
+///   each note its own release would sound notes V1 cuts.
+///
+/// The release law is also what makes the compiled stream's pairing exact. A V2 release names
+/// the newest open note on the slot with its key, and every release of a key here lets go of
+/// every voice of that key open at it, so the releases at one tick close the whole open set
+/// whichever way they pair. The events are emitted in V1's order for the same reason: an
+/// onset presented before an earlier tick's release of its key at one sample would be paired
+/// with that release.
+///
+/// Every release lands at or before the song's end, where V1's transport stops and lets go of
+/// what remains, so a voice with no later release of its key is let go there. `onsets` must
+/// be in V1's order, which [`note_onsets`] returns them in. `O(n log n)` in the onsets.
+fn v1_voices(onsets: &[Onset], song_end: u64) -> Vec<Span> {
+    use std::collections::BTreeMap;
+    // The sequencer's held notes by where they end, and each key's release ticks, ascending.
+    let mut held: BTreeMap<(u64, KeyIdentity), usize> = BTreeMap::new();
+    let mut releases: BTreeMap<KeyIdentity, Vec<u64>> = BTreeMap::new();
+    let release_before = |held: &mut BTreeMap<(u64, KeyIdentity), usize>,
+                          releases: &mut BTreeMap<KeyIdentity, Vec<u64>>,
+                          before: u64| {
+        while let Some(entry) = held.first_entry() {
+            let (end, key) = *entry.key();
+            if end >= before {
+                break;
+            }
+            entry.remove();
+            releases.entry(key).or_default().push(end);
+        }
+    };
+    let mut sounding: Vec<&Onset> = Vec::new();
+    let mut index = 0;
+    while let Some(tick) = onsets.get(index).map(|onset| onset.tick) {
+        release_before(&mut held, &mut releases, tick);
+        while let Some(onset) = onsets.get(index).filter(|onset| onset.tick == tick) {
+            index += 1;
+            let tied = (tick, onset.key);
+            match held.get_mut(&tied) {
+                Some(count) if *count > 1 => *count -= 1,
+                Some(_) => {
+                    held.remove(&tied);
+                }
+                None => sounding.push(onset),
+            }
+            *held.entry((onset.end, onset.key)).or_insert(0) += 1;
+        }
+        release_before(&mut held, &mut releases, tick.saturating_add(1));
+    }
+    // What is still held ends where its own duration does, in ascending order.
+    for ((end, key), _) in held {
+        releases.entry(key).or_default().push(end);
+    }
+
+    sounding
+        .into_iter()
+        .map(|onset| {
+            let end = releases
+                .get(&onset.key)
+                .and_then(|ticks| ticks.get(ticks.partition_point(|tick| *tick < onset.tick)))
+                .copied()
+                .unwrap_or(song_end);
+            Span {
+                start: onset.tick,
+                end,
+                track: onset.track,
+                pattern: onset.pattern,
+                note: onset.note,
+                key: onset.key,
+                velocity: onset.velocity,
+            }
+        })
+        .collect()
+}
+
+/// Every onset V1's placement walk plays on this instrument, in V1's order, with the song's
+/// end it clips the notes' own ends to.
+///
+/// A placement is active over `[start, start + effective length)`, and `pattern_tick_at` maps
+/// each of its ticks into the pattern: a `Repeat` placement wraps at the pattern's length, so
+/// a note at pattern tick `s` starts in every pass `k` with `k × length + s` inside the
+/// placement; a `Clip` placement plays its pattern once and is silent past it. Either way a
+/// note at or past `min(length, effective length)` never starts in pass zero, and a shorter
+/// override clips exactly the onsets past it. A note that started keeps ringing past its
+/// pass and its placement — V1 releases notes at their own end, not at a boundary.
+///
+/// V1's order is the order it collects onsets in: by tick, then placement by placement through
+/// the arrangement, then the pattern's storage order. Onsets are pushed placement by
+/// placement in storage order and sorted stably by tick, which is that order, since one
+/// placement contributes one pass to a tick.
+fn note_onsets(
+    instrument: InstrumentId,
+    song: &Song,
+    diagnostics: &mut Vec<LoweringDiagnostic>,
+) -> Option<(Vec<Onset>, u64)> {
     // V1's rule: when any track is soloed, only soloed tracks sound.
     let any_soloed = song.tracks().any(|track| track.solo);
 
@@ -229,7 +356,9 @@ fn note_spans_unchecked(
     // authored end used.
     let song_end = song_end(song, diagnostics)?;
 
-    let mut spans = Vec::new();
+    let mut onsets = Vec::new();
+    // The onsets counted so far, against [`MAX_NOTE_ONSETS`], before any is pushed.
+    let mut expanded = 0_u64;
     // A track's fader and pan are read once per track rather than once per placement: V1
     // applies them to whatever that track plays, so they are a property of the track.
     let mut reported_tracks: Vec<TrackId> = Vec::new();
@@ -250,7 +379,7 @@ fn note_spans_unchecked(
         // A placement on another instrument's track is not this plan's to render. Skipping it
         // is the whole reason the track is resolved at all: an earlier revision added every
         // placement in the song to this instrument, which both sounded the wrong notes and
-        // raised the single-gate overlap refusal against notes that never collide.
+        // raised an overlap refusal against notes that never collide.
         if track.instrument != instrument {
             continue;
         }
@@ -290,9 +419,15 @@ fn note_spans_unchecked(
         // **pattern** yields no pattern tick however long its placement is, and a
         // `length_override` of zero ends the placement where it starts. The second was refused
         // below as an override until the squash review read `pattern_tick_at`.
-        if pattern.length.0 == 0 || placement.effective_length(pattern.length).0 == 0 {
+        let length = pattern.length.0;
+        let effective = placement.effective_length(pattern.length).0;
+        if length == 0 || effective == 0 {
             continue;
         }
+        // The pattern ticks a note may start at in this placement: past the pattern's length
+        // the pattern ends first, and past the override's the placement does. A note at or
+        // past it never starts in pass zero, nor — being later still — in any other.
+        let window = length.min(effective);
 
         // **Validated before it is used in arithmetic.** `Semitones` is a transparent `f32`
         // with a derived `Deserialize`, so a persisted `1e40` arrives as `f32::INFINITY`;
@@ -321,21 +456,10 @@ fn note_spans_unchecked(
         // V2 lacked, which V1 lacks too. The test fails the day someone implements it.
         let _ = placement.gain;
         // A length override changes the **note set**, not the level: shorter than its pattern
-        // clips the onsets past it, and longer under `Repeat` emits further passes. Lowering
-        // the source notes exactly once would sound a stream V1 never plays, so it is refused
-        // rather than reported. An independent review found it reported, which contradicted the
-        // rule that a note-set change is refused.
-        if placement.length_override.is_some() {
-            diagnostics.push(LoweringDiagnostic::refused(
-                subject(),
-                LoweringReason::OwnedByLaterPhase {
-                    capability: "a placement length override, which clips its pattern's later \
-                                 onsets or repeats it for further passes",
-                    owner: "Phase 9, with the loop-wrap law ADR-0052 owes",
-                },
-            ));
-            return None;
-        }
+        // clips the onsets past it, and longer under `Repeat` emits further passes. Both are
+        // lowered from `pattern_tick_at`'s own arithmetic below — the window above and the
+        // pass count per note — rather than by lowering the source notes once, which would
+        // sound a stream V1 never plays. The loop mode is read only there.
 
         // What V1 runs a playing pattern's notes through before it plays them, checked **here**
         // — on a placement that passed the instrument, mute and solo filters — because this is
@@ -405,6 +529,10 @@ fn note_spans_unchecked(
             }
         }
 
+        // How many of this placement's notes start at each pattern tick, against the
+        // expansion buffer V1 collects one placement's tick into.
+        let mut starting: std::collections::BTreeMap<u32, usize> =
+            std::collections::BTreeMap::new();
         for note in pattern.notes() {
             let note_subject = ProjectSubject::Note {
                 pattern: pattern.id,
@@ -452,11 +580,27 @@ fn note_spans_unchecked(
                 return None;
             }
 
-            // A note at or past its pattern's length is hidden: the sequencer never plays it,
-            // because the pattern ends first. Emitting it would sound a note V1 does not,
-            // lengthen the render, and can raise a false overlap refusal.
-            if note.start.0 >= pattern.length.0 {
+            // A note at or past the window is hidden: the sequencer never plays it, because
+            // the pattern or the placement ends first. Emitting it would sound a note V1 does
+            // not, lengthen the render, and can raise a false voice-limit refusal.
+            if note.start.0 >= window {
                 continue;
+            }
+            // V1 collects a placement's onsets at one tick into a buffer of fixed capacity and
+            // drops what does not fit, counting it — a note-set change, so refused by name
+            // rather than reproduced by dropping the same notes here.
+            let at_tick = starting.entry(note.start.0).or_insert(0);
+            *at_tick += 1;
+            if *at_tick > synth_sequencer::MAX_EXPANSION_EVENTS_PER_TICK {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    note_subject,
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "more notes starting at one tick of one placement than \
+                                     V1's expansion buffer holds, where V1 drops the excess",
+                        owner: "Phase 10A, canonical note processing (P07-R001)",
+                    },
+                ));
+                return None;
             }
             // The saved pitch, moved by its placement's transpose. **Applied**, not
             // reported: the payload carries a key now, so a placement transposed by a fifth
@@ -501,11 +645,32 @@ fn note_spans_unchecked(
                     return None;
                 }
             };
-            if note.legato || note.glide.is_some() {
+            // Legato changes **which voices sound**, not how one sounds, so it is refused
+            // rather than reported. V1's sequencer ties a legato onset to a held note of the
+            // instrument ending at its tick whatever that note's key, retargets it and emits
+            // no release for the key it leaves (`collect_events_at_tick`); and V1's allocator
+            // routes every legato note-on through its mono path, gliding the first sounding
+            // voice — released or not — onto the new key instead of starting a voice of its
+            // own (`VoiceAllocator::note_on_expr`). Neither is modelled by `v1_voices`, and
+            // the second depends on release tails this lowerer does not compute. Read only on
+            // a note that plays, as V1 reads it. Glide alone moves a voice's pitch and starts
+            // no other, so it stays a mark below.
+            if note.legato {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    note_subject,
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "a legato note, which V1 joins onto a held voice of any key \
+                                     and glides a sounding voice onto instead of starting one",
+                        owner: "Phase 6, with the expression model",
+                    },
+                ));
+                return None;
+            }
+            if note.glide.is_some() {
                 diagnostics.push(LoweringDiagnostic::unrepresented(
                     note_subject.clone(),
                     LoweringReason::OwnedByLaterPhase {
-                        capability: "per-note legato or glide",
+                        capability: "per-note glide",
                         owner: "Phase 6, with the expression model",
                     },
                 ));
@@ -541,43 +706,108 @@ fn note_spans_unchecked(
                 return None;
             };
 
-            // Checked, because a placement start is persisted and a `u64` sum can wrap. A
-            // wrapped release lands before its own onset, which is a note that never ends.
-            let Some(start) = placement.start.0.checked_add(u64::from(note.start.0)) else {
+            // The passes `pattern_tick_at` starts this note in: one under `Clip`, and under
+            // `Repeat` every `k` with `k × length + start < effective`, which is at least one
+            // because `start < window ≤ effective`. Counted before any is pushed, so a
+            // runaway override is refused by its arithmetic rather than by being walked.
+            let first = u64::from(note.start.0);
+            let period = u64::from(length);
+            let passes = match placement.loop_mode {
+                PlacementLoopMode::Clip => 1,
+                PlacementLoopMode::Repeat => {
+                    u64::from(effective).saturating_sub(first).saturating_sub(1) / period + 1
+                }
+            };
+            expanded = expanded.saturating_add(passes);
+            if expanded > MAX_NOTE_ONSETS {
                 diagnostics.push(LoweringDiagnostic::refused(
-                    note_subject,
-                    LoweringReason::UnsupportedParameterValue {
-                        value: "the note's absolute position does not fit".to_owned(),
+                    pattern_subject(),
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "an arrangement whose placements expand to more note \
+                                     occurrences than the bounded smoke scope lowers",
+                        owner: "ADR-0028, with the long-running job contract",
                     },
                 ));
                 return None;
-            };
-            let Some(end) = start.checked_add(u64::from(duration.0)) else {
-                diagnostics.push(LoweringDiagnostic::refused(
-                    note_subject,
-                    LoweringReason::UnsupportedParameterValue {
-                        value: "the note's release does not fit".to_owned(),
-                    },
-                ));
-                return None;
-            };
-            // Released where V1 releases it. The onset is inside the song by construction —
-            // a placement ends no later than the song does — so the clip cannot invert a span.
-            let end = end.min(song_end);
-            spans.push(Span {
-                start,
-                end,
-                track: placement.track_id,
-                pattern: pattern.id,
-                note: note.id,
-                key,
-                velocity,
-            });
+            }
+
+            for pass in 0..passes {
+                // Checked, because a placement start is persisted and a `u64` sum can wrap. A
+                // wrapped release lands before its own onset, which is a note that never ends.
+                let Some(tick) = pass
+                    .checked_mul(period)
+                    .and_then(|offset| offset.checked_add(first))
+                    .and_then(|offset| placement.start.0.checked_add(offset))
+                else {
+                    diagnostics.push(LoweringDiagnostic::refused(
+                        note_subject,
+                        LoweringReason::UnsupportedParameterValue {
+                            value: "the note's absolute position does not fit".to_owned(),
+                        },
+                    ));
+                    return None;
+                };
+                let Some(end) = tick.checked_add(u64::from(duration.0)) else {
+                    diagnostics.push(LoweringDiagnostic::refused(
+                        note_subject,
+                        LoweringReason::UnsupportedParameterValue {
+                            value: "the note's release does not fit".to_owned(),
+                        },
+                    ));
+                    return None;
+                };
+                // Released no later than V1 releases it. The onset is inside the song by
+                // construction — a placement ends no later than the song does — so the clip
+                // cannot invert a span.
+                onsets.push(Onset {
+                    tick,
+                    end: end.min(song_end),
+                    track: placement.track_id,
+                    pattern: pattern.id,
+                    note: note.id,
+                    key,
+                    velocity,
+                });
+            }
         }
     }
 
-    spans.sort_by_key(|span| (span.start, span.end));
-    Some(spans)
+    // Stable, so one tick keeps the placement and storage order the onsets were pushed in.
+    onsets.sort_by_key(|onset| onset.tick);
+    Some((onsets, song_end))
+}
+
+/// The first track that would sound a note through `instrument`, for an instrument the
+/// project does not hold.
+///
+/// V1 plays such a track: `route_sequencer_events` resolves an instrument it cannot find to
+/// the engine's **first** instrument rather than dropping the note. A lowering skips every
+/// track whose instrument it does not lower, so without this the track's notes would vanish
+/// from an admitted plan. The caller refuses the reference by name instead of rebinding it to
+/// a position. Only a track that would sound is reported: a muted or soloed-out track, an
+/// inactive placement, a hidden note and a pattern holding no note all play nothing in V1,
+/// and refusing them would refuse a project V1 renders exactly as this one.
+///
+/// Asked of [`note_onsets`] itself, so it agrees with what a lowering of the instrument would
+/// emit. Where that walk refuses — a note construct it does not carry, on a track that plays
+/// it — the first audible, active placement on such a track is reported, since V1 plays
+/// that placement through the fallback too.
+pub(super) fn first_track_sounding(instrument: InstrumentId, song: &Song) -> Option<TrackId> {
+    let mut ignored = Vec::new();
+    if let Some((onsets, _)) = note_onsets(instrument, song, &mut ignored) {
+        return onsets.first().map(|onset| onset.track);
+    }
+    let any_soloed = song.tracks().any(|track| track.solo);
+    song.arrangement()
+        .iter()
+        .find(|placement| {
+            song.track(placement.track_id).is_some_and(|track| {
+                track.instrument == instrument && !track.mute && (!any_soloed || track.solo)
+            }) && song.pattern(placement.pattern_id).is_some_and(|pattern| {
+                pattern.length.0 > 0 && placement.effective_length(pattern.length).0 > 0
+            })
+        })
+        .map(|placement| placement.track_id)
 }
 
 /// The tracks that play one instrument and the balance stage they share (`P08-S002`).
@@ -696,7 +926,7 @@ pub(super) fn playing_tracks(
 /// note-on at one sample instead, which put a note whose two edges round to one sample after
 /// its own release and aborted the render; the revision after it counted in ticks, which
 /// missed two ticks rounding to one sample across two instruments — an independent read
-/// found each. Per-instrument overlap is still refused by [`note_spans`]. A tempo map that
+/// found each. Per-instrument stealing is still refused by [`note_spans`]. A tempo map that
 /// cannot be built, or a position that does not fit, leaves the floor; the performance
 /// lowering refuses both by name.
 pub(super) fn peak_concurrency(
@@ -1562,7 +1792,7 @@ pub(super) fn project_peak(
     ))
 }
 
-/// [`project_peak`] for one instrument lowered on its own, with its playing tracks read
+/// `project_peak` for one instrument lowered on its own, with its playing tracks read
 /// from the song, no balance stage and no master.
 pub fn peak_events_per_quantum(
     instrument: InstrumentId,
@@ -1699,42 +1929,47 @@ pub(super) fn lower_project_performance(
             ));
         }
 
-        for span in spans {
-            for (tick, payload) in [
-                (
-                    span.start,
-                    CompiledPayload::NoteOn {
-                        slot,
-                        key: span.key,
-                        velocity: span.velocity,
-                    },
-                ),
-                (
-                    span.end,
-                    CompiledPayload::NoteOff {
-                        slot,
-                        key: span.key,
-                    },
-                ),
-            ] {
-                match tempo.position_of(MusicalTick::new(tick)) {
-                    Ok(position) => {
-                        let frame = position.as_u64();
-                        last_frame = last_frame.max(frame);
-                        events.push(OfflineEvent::new(SampleTime::new(frame), payload));
-                    }
-                    Err(error) => {
-                        diagnostics.push(LoweringDiagnostic::refused(
-                            ProjectSubject::Note {
-                                pattern: span.pattern,
-                                note: span.note,
-                            },
-                            LoweringReason::UnsupportedParameterValue {
-                                value: error.to_string(),
-                            },
-                        ));
-                        return refused(diagnostics);
-                    }
+        // In V1's order: by tick, a tick's note-ons before its releases, and each in the order
+        // V1 emits it. A tempo map is monotone, so this is frame order too, and the stable
+        // sort at the end keeps it among events that share a frame — which the newest-first
+        // pairing depends on wherever two ticks round to one sample (`v1_voices`).
+        let mut edges: Vec<(u64, bool, usize, Span)> =
+            Vec::with_capacity(spans.len().saturating_mul(2));
+        for (order, span) in spans.iter().copied().enumerate() {
+            edges.push((span.start, false, order, span));
+            edges.push((span.end, true, order, span));
+        }
+        edges.sort_unstable_by_key(|(tick, release, order, _)| (*tick, *release, *order));
+        for (tick, release, _, span) in edges {
+            let payload = if release {
+                CompiledPayload::NoteOff {
+                    slot,
+                    key: span.key,
+                }
+            } else {
+                CompiledPayload::NoteOn {
+                    slot,
+                    key: span.key,
+                    velocity: span.velocity,
+                }
+            };
+            match tempo.position_of(MusicalTick::new(tick)) {
+                Ok(position) => {
+                    let frame = position.as_u64();
+                    last_frame = last_frame.max(frame);
+                    events.push(OfflineEvent::new(SampleTime::new(frame), payload));
+                }
+                Err(error) => {
+                    diagnostics.push(LoweringDiagnostic::refused(
+                        ProjectSubject::Note {
+                            pattern: span.pattern,
+                            note: span.note,
+                        },
+                        LoweringReason::UnsupportedParameterValue {
+                            value: error.to_string(),
+                        },
+                    ));
+                    return refused(diagnostics);
                 }
             }
         }
@@ -1904,11 +2139,12 @@ pub(super) fn lower_project_performance(
         ));
     }
 
-    // Ascending, as the offline renderer requires. Sorting spans by start tick does not
-    // establish it: a release is emitted beside its own note-on rather than in time order,
-    // and the lane writes follow every note. Stable, so events at one position keep the
-    // order they were emitted in: a note's on edge before its own release — which a note
-    // whose two edges round to one sample depends on — a note's edges before the lane
+    // Ascending, as the offline renderer requires. Each instrument's edges are already in
+    // V1's tick order, but the lane writes follow every note and the next instrument's
+    // edges follow this one's. Stable, so events at one position keep the order they were
+    // emitted in: an instrument's edges in V1's order — a tick's note-ons before its
+    // releases, which both a note whose two edges round to one sample and the newest-first
+    // pairing depend on — a note's edges before the lane
     // writes at its tick, the restoring writes after everything, and one instrument's edges
     // before the next's, which [`peak_concurrency`] covers by counting a tie as an overlap.
     events.sort_by_key(OfflineEvent::time);
@@ -1961,7 +2197,7 @@ fn song_end(song: &Song, diagnostics: &mut Vec<LoweringDiagnostic>) -> Option<u6
 /// error, so a lowering carrying such a ramp is marked unrepresented here; the squash review
 /// found the flag forwarded with no diagnostic. A ramp with nothing after it ramps toward
 /// nothing in both engines, and is a step.
-fn lower_tempo(
+pub(super) fn lower_tempo(
     song: &Song,
     sample_rate: SampleRate,
     diagnostics: &mut Vec<LoweringDiagnostic>,

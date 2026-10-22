@@ -359,25 +359,50 @@ mod tests {
     }
     #[test]
     fn compiler_and_audio_run_concurrently_with_bounded_retirement() {
+        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+        use std::time::{Duration, Instant};
+
+        struct StopAudioOnDrop<'a>(&'a AtomicBool);
+
+        impl Drop for StopAudioOnDrop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+
         let (mut control, mut audio, mut renderer, _) = fixture();
-        let count = std::sync::atomic::AtomicU64::new(0);
-        let stop = std::sync::atomic::AtomicBool::new(false);
+        let count = AtomicU64::new(0);
+        let stop = AtomicBool::new(false);
         std::thread::scope(|scope| {
+            // Also stop the scoped worker if publishing or an assertion panics.
+            let _stop_on_unwind = StopAudioOnDrop(&stop);
             let handle = scope.spawn(|| {
-                while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                while !stop.load(Ordering::Acquire) {
                     render(&mut audio, &mut renderer);
-                    count.fetch_add(1, std::sync::atomic::Ordering::Release);
+                    count.fetch_add(1, Ordering::Release);
                 }
             });
-            let before = count.load(std::sync::atomic::Ordering::Acquire);
             for _ in 0..16 {
+                let before = count.load(Ordering::Acquire);
                 let _plan = control
                     .publish(&super::super::audition::live_graph().unwrap())
                     .unwrap();
                 let _collected = control.collect();
+                // This control-thread deadline detects a stalled worker; it is
+                // not a callback timing requirement.
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while count.load(Ordering::Acquire) <= before
+                    && !handle.is_finished()
+                    && Instant::now() < deadline
+                {
+                    std::thread::yield_now();
+                }
+                assert!(
+                    count.load(Ordering::Acquire) > before,
+                    "audio worker must complete a callback after publication starts"
+                );
             }
-            assert!(count.load(std::sync::atomic::Ordering::Acquire) > before);
-            stop.store(true, std::sync::atomic::Ordering::Release);
+            stop.store(true, Ordering::Release);
             handle.join().unwrap();
         });
     }

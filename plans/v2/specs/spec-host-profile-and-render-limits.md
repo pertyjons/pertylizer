@@ -322,9 +322,13 @@ open owner is a starting point recorded honestly, not a rule invented here.
     `retirement_crossfade` (128 frames) and `telemetry_ring_frames` (4 096 frames) also mean durations, and both are
     flat frame counts, so both shrink by 4.4x across the supported rate range — a crossfade of 2.9 ms at 44.1 kHz and
     0.67 ms at 192 kHz, a scope window of 93 ms against 21 ms. Neither bounds a plan, so neither can misjudge one,
-    which is why the invariant does not reach them. Both are nevertheless carried over from V1 unexamined, and the
-    crossfade's rate-dependence is audible where the ring's is only cosmetic: ADR-0009 and ADR-0027 own whether they
-    should be stated in seconds instead, and the question is recorded as unresolved rather than answered here.
+    which is why the invariant does not reach them. The retirement field remains a compiler-reported profile value;
+    the implemented whole-owner reset does not read it. ADR-0009 instead fixes that reset's fade at one `Q`-frame
+    quantum. That actual fade lasts approximately 1.45 ms at 44.1 kHz and 0.33 ms at 192 kHz; its audible duration
+    therefore still varies with rate. Whether production wants a constant-time fade remains an open product
+    question owned by production enablement or an earlier ADR-0009 successor. The experimental Q-frame law is
+    unchanged. A future consumer of the profile field must define its audible semantics before using it.
+    Telemetry window presentation remains ADR-0027's separate consumer.
 
     **Destination occupancy is not a duration budget.** `max_events_per_quantum` retains its event unit and one
     profile-selected value within an epoch; it is not rescaled with rate. ADR-0054 keeps the current cap — 360 since
@@ -847,7 +851,7 @@ one number alone made three earlier revisions of this section ambiguous about wh
 |-------|------|---------|-------|----------|---------|
 | `sample_rate` | `SampleRate` | Queried | Queried | — | — |
 | `maximum_block_size` | `FrameCount` | Queried; no compiled-in ceiling | Queried | `LIMIT-0001`, `LIMIT-0057` | Phase 9 |
-| `channel_layout` | `ChannelLayout` | Queried on the device path; supplied by the caller on the declared paths. No compiled-in default | Queried; the [Sound Core render contract](spec-sound-core-render-contract.md) owns the currently admitted internal meaning | `LIMIT-0059` | Phase 2 for internal storage; Phase 9 for live multichannel support |
+| `channel_layout` | `ChannelLayout` | Queried on the device path; supplied by the caller on the declared paths. No compiled-in default | Queried; the [Sound Core render contract](spec-sound-core-render-contract.md) owns the currently admitted internal meaning | `LIMIT-0059` | The first wider-layout consumer, before admission |
 | `source` | `CapabilitySource` | Set by the constructor path, not passed as a free choice among all three variants | **Derived**, by the stated rule that the constructor sets it — **not queried.** `HOST-INV-003`'s every-capability-is-an-argument rule scopes to the three host values above, and that invariant states exactly what the split buys: an unqueried value must be written at the call site, no `Default` exists, and a device-less path has an honest constructor to use. It is not a forgery-proof tag, and two earlier revisions claimed it was | — | — |
 
 **The accepted rate range is a render limit, and this table used to carry it.** It moved to
@@ -926,7 +930,7 @@ rather than a code change.
 | `voices_per_instrument` range | `VoiceCount` pair | 1 – 128 | V1 carry-over; the clamp becomes a refusal | `LIMIT-0056` | Phase 6 |
 | `max_active_voices` | `VoiceCount` | 512 | Chosen, anchored on EVD-0003 — see below | — | Phase 6 |
 | `max_held_notes` | `HeldNoteCount` | 512 | Chosen: the same number as `max_active_voices` but **not derived from it** — the types do not convert — and **not** the per-instrument ceiling. See below | `LIMIT-0031` | Phase 6 |
-| `retirement_crossfade` | `FrameCount` | 128 frames | V1 carry-over; **ADR-0009 owns the value** | `LIMIT-0030` | Phase 9 |
+| `retirement_crossfade` | `FrameCount` | 128 frames | V1 carry-over retained in the compiler report; no implemented whole-owner reset reads this field. ADR-0009's reset instead fades for Q frames | `LIMIT-0030` | Before a consumer uses this profile field |
 | `max_concurrent_retiring_voices` | `VoiceCount` | `max_active_voices` | Derived, so that it cannot bind — see below. **ADR-0009 owns any lower value, and the behaviour that would come with it** | — | Phase 9 |
 
 **Where 512 comes from, and what it does not mean.** EVD-0003 measured V1 at `1.173 ms/s per voice + 0.428 ms/s` with
@@ -1425,9 +1429,13 @@ the use-site audit showed `LIMIT-0014` is an egress ring, and back to **seven** 
    capacity are fixed for its life.
 4. **Execution** — on the audio thread. The renderer reads the prepared plan. It reads no profile field, allocates
    nothing, and takes no lock.
-5. **Retirement** — a plan swap crossfades over `retirement_crossfade` frames with at most
-   `max_concurrent_retiring_voices` voices retiring at once, and the retired plan's memory is released off the audio
-   thread. ADR-0009 owns the crossfade's semantics.
+5. **Retirement** — the implemented reset owner has one active renderer and one secondary slot for a pending,
+   fading or retired renderer. ADR-0009 fixes the fade at `Q` frames. Live/mixed resets then execute the release
+   group and discarded quantum before collection. ADR-0082's isolated compiled reset instead terminally fences
+   the outgoing owner and retires its minter and registry together cold, without a discarded release quantum.
+   The complete old owner is returned for off-thread reclamation. Admission charges both renderer populations.
+   It does not use the profile's `retirement_crossfade` field as a runtime duration or impose a smaller per-voice
+   retirement count. Compatible continuation retains actual sound state under its separate proof.
 6. **Re-preparation** — required for any profile change, and by ADR-0021 part 3's terminal oversized-callback fault. A
    new epoch invalidates every timestamp of the old one (ADR-0032 clause 14).
 
@@ -1629,15 +1637,15 @@ obligations owned by the phase in the rightmost column.
 | HOST-INV-021 | Profile construction rejects zero for each share and `release_hold_capacity`, a release share one event below hold capacity, an identity index space one below `max_held_notes`, a share sum above the total and each other plan-independent relation separately; release-share equality and larger values are accepted when the total sum fits, and any remaining total slack is asserted unusable, including a disabled producer's positive share. Plan admission rejects each internal, session, destination, retained-future and hold declaration without changing the fixed shares; two sources that fit individually but overflow a plan-wide authored aggregate are rejected unless the compiler proves them mutually exclusive. Compiled admission rejects the exact first over-full half-open `Q`-frame window under every anchor phase; loop activation rejects a tail/head collision and a loop shorter than `Q` whose repeated copies overfill one quantum, leaving prior transport state unchanged. Replacing the tempo map re-admits both compiled and runtime envelopes and leaves the old pair active on failure. Authored runtime expansion covers destination convergence, future retention and simultaneous holds, then materializes once; a mutation above any share or declaration takes the terminal fault rather than consuming slack or dropping a suffix. A full late live snapshot fits and clamps every event, while the next external event beyond source capacity drops and counts. A complete session snapshot and the largest legal locate catch-up publish without delay; the command beyond reserved source storage is refused before timestamped acceptance. Live and authored hold entitlements are isolated; a note-on plus hold publishes atomically and its later release survives a saturated ordinary live queue, while the refused-note-on mirror produces a counted **never-minted** release, not an orphan — the producer minted no identity for a note-on it never sent, whereas an orphan carries an identity that names no live note, through a freed index, a superseded generation or a retired one. Converging live, session and authored mass-release causes remain in their own admitted shares and redeem affected holds without a second release event. An indivisible multi-event batch publishes all or none. An admitted internal producer reaches its separate arena maximum without mutating sealed external input; the first event above it takes the fault. A forged over-full external batch and an internal over-emit both silence the complete current and every later callback, invalidate both carries, publish `needs_reprepare`, render no later quantum, and attribute the fault. Per-share and total high-water marks are asserted below and at the limit | 3 |
 | HOST-INV-023 | **Built by `P05-S009` in its reachable half; the live contract is Phase 9's to verify.** `observe::ObservationSubscriptions::prepare` takes the profile and the plan and holds nothing until `subscribe`, which admits a `TapSlot` against the plan's own tap table and allocates the ring off the audio thread; `a_subscription_is_admitted_against_the_plans_taps_and_refused_by_name` holds the three refusals — a slot of another plan, an index the plan has no tap for, a second subscriber on one tap — to their names, holds a refusal to have subscribed nothing, and shows a store prepared for another plan receiving nothing from a render it was handed to. **Invisible to the plan and the render**: `observation_changes_no_sample_with_no_reader_one_reader_or_a_saturated_one` renders the same compiled plan three ways and compares the output bit for bit; the plan is one object the store only reads. **The push is the renderer's, after the schedule walk, in the purity region** (`observe/hot.rs`): one bounded copy per subscriber per quantum out of the tapped region ADR-0005 clause 6 kept live, through `CompiledEventScheduler::render_observed` and `PreparedRenderer::render_observed`, with the split path handing the store to both halves — `an_activation_adopted_inside_a_block_loses_the_observer_no_quantum` seeks mid-block and reads every rendered quantum. **Lossy, and the loss exposed** (`HOST-INV-019`): `a_reader_that_keeps_up_reads_exactly_the_frames_the_output_carried_one_quantum_early` reads the output from the first rendered quantum on with nothing dropped and nothing behind; `a_saturated_reader_loses_the_oldest_frames_and_is_told_how_many` pushes twenty-three quanta into a four-quantum ring unread and reads exactly the newest four with exactly nineteen reported evicted, then nothing new. Mutations run and caught: no push; the push before the quantum renders; eviction not counted; eviction not moving the read cursor; a foreign store pushed into; a duplicate subscription admitted; the ring's wrap off by one; the split path's tail half given no observers. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce. **One independent read found three defects, all repaired**: a handle was a bare index, so a handle from one store read another store's samples — it carries the issuing store's identity now and is refused elsewhere; a legal profile stating a window no address space holds reached the allocator's panic — the ring's extent is checked and reserved fallibly, refused as `RingUnrepresentable`; and a foreign-plan refusal named the slot's plan and the store's but not the plan the caller supplied, so one mismatch read as a contradiction — all three plans are named. **Live host (Phase 9A)**: `LiveInputStream::render_observed` hands the store to a live stream for one callback and refuses a store prepared for another plan, silencing the output; `live_observation_subscribers_change_no_sample_and_never_block_the_renderer` renders it on its own thread with no store handed over, with a subscriber thread that drains its forwarding ring during or after the render, or with one that stalls — the audio is bit-identical in all three, the draining subscriber receives the tap exactly one quantum early, and a stalled subscriber's full forwarding ring drops and counts instead of blocking, with no callback allocation. **Owed**: dynamic subscribe and unsubscribe across a thread boundary, a store-level cross-thread transport, decimation and the versioned telemetry facade (Phase 10E), consumer lifetime under a real host, and the presentation of the loss at a surface, which is `LIMIT-0021`'s open half |
 | `max_scheduled_events_in_flight` (HOST-INV-021's sizing relation, no invariant of its own) | The derived default equals `compiled_event_share * max_quanta_per_callback + 4 096` events, checked with compiled products below, equal to and above 4,096 events; overflow fails construction. Plan admission charges the plan-wide aggregate of retained authored future events above the compiled floor. At the exact admitted bound every event publishes on time; a mutation one event above its declaration takes the producer fault rather than delaying an event | 3 |
-| HOST-INV-020, and the retirement budget | A plan swap with `max_active_voices` sounding retires every voice with a crossfade and refuses none, so `max_concurrent_retiring_voices` cannot bind at its derived default | 9 |
+| HOST-INV-020, and the retirement budget | Reset controls compare both ordinary owners through the Q-frame fade. Live/mixed owners explicitly release before collection; the isolated compiled owner terminally fences then retires its minter and registry together cold. One occupied secondary slot refuses further preparation; retiring individual voices is not a separately enforceable runtime budget | ADR-0009/0081/0082; implemented Phase 9 consumers |
 
 ## Unresolved questions
 
 | Question | Blocking? | ADR or task |
 |----------|-----------|-------------|
-| Whether a live host supports layouts beyond the Sound Core specification's currently admitted counts, and whether the profile carries a layout set or one layout. The pass-5 audit found that a multichannel device constructs `Multi(n)`, while V1's internal buffers remain mono/stereo and its output adapter now explicitly silences surplus channels | **Yes for Phase 9**, which queries a real device; no for the current offline renderer. Carrying `Multi(n)` does not itself claim support | Sound Core render contract, Phase 9 |
+| Expansion beyond the admitted Mono/Stereo layouts | Not an unresolved choice for the implemented host: every profile carries one prepared layout, and unsupported device counts refuse before installation. ADR-0095 admits Mono/Stereo for the mixed application; the isolated compiled application retains Stereo. A future wider-layout consumer must define its layout and conversion law before admission | ADR-0041, ADR-0095 and the Sound Core render contract |
 | Whether the three observation capacities here become one registration budget, now that ADR-0027 says what a tap is and who owns the analyzer surface | No — the three capacities stand until it is decided; nothing here closes it | Phase 5, with the first tap declaration |
-| The retirement crossfade's value, and whether ADR-0009 wants a concurrent-retirement budget below `max_active_voices` — which it may only take together with a defined behaviour for reaching it | No — V1's 128 frames compiles today, and the derived budget cannot bind | ADR-0009, Phase 9 |
+| Whether a future consumer uses the profile's per-voice retirement fields | Not open for the implemented whole-owner reset: ADR-0009 fixes its Q-frame fade and one secondary slot. Any new field consumer must define admission and behavior at its limit before use | ADR-0009 and that first new consumer |
 | Production recording budget values and physical-source lateness allowance | Before their production capture consumer; explicit fixture configuration permits simulated work | ADR-0024, ADR-0022, Phase 9 |
 | What a send is to a track, since `P08-S004` counts `max_sends_per_channel` per channel and per bus alike and refuses two assigned tracks with differing sends | No | ADR-0034, Phase 8 |
 | The script-work aggregate's threshold, which needs a measured per-instruction cost before it can become a `RenderLimits` field rather than a reported quantity | No — the `ResourceReport` carries the quantity meanwhile | Phase 7 |
@@ -1651,7 +1659,7 @@ obligations owned by the phase in the rightmost column.
 | Where a profile is stored and who may edit it — application settings, host configuration, or neither | No — Phase 1 constructs it in code | ADR-0013, ADR-0029, Phase 10A |
 | Whether the forward horizon survives calibration evidence, and whether a mis-calibrated anchor should widen it or fail preparation | No — the current value rejects and counts, which is the diagnostic | ADR-0022, Phase 9 exit |
 | Whether `max_fan_out_per_port` should exist at all, or whether the edge budget alone suffices | No | Phase 2 exit |
-| Whether `retirement_crossfade` and `telemetry_ring_frames` should be stated in seconds rather than frames. Both mean durations and both are flat frame counts, so both shrink 4.4x from 44.1 to 192 kHz; HOST-INV-011 does not reach them because neither bounds a plan, but the crossfade's shortening is audible where the ring's is cosmetic | No — V1's values are what V1 ships, and neither can misjudge a plan | ADR-0009, ADR-0027, Phases 9 and 5 |
+| Whether the actual reset fade should keep a Q-frame length or a constant-time duration across rates | Open before production enablement or an earlier fade-law change. The current experimental fade stays Q frames, approximately 1.45 ms at 44.1 kHz and 0.33 ms at 192 kHz; no constant-time product choice is accepted | Production enablement or an ADR-0009 successor; telemetry duration remains ADR-0027's separate presentation question |
 
 ## Corrections
 
@@ -1717,6 +1725,19 @@ allocation/deallocation, silent payload replacement, unbounded owning queues or
 a sound edit parked by optional observation violate this software admission.
 The optional PCM reservation below is separate. Representative workloads, cost evidence, complete production
 partition selection and physical/native qualification remain separate.
+
+### Software controller ownership
+
+[ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) keeps the
+software CC lane separate from the note-capture reservation. Its route/command
+storage obeys mixed admission, with actual bound-cell credits and arm-time
+feasibility as stated in the
+[host lifecycle](spec-host-io-lifecycle.md#software-mixed-midi-cc).
+Switch-owned retained CC input belongs to the combined assessment's excluded
+SwitchInfrastructure memory. Controller command/result service remains
+unmodelled SourceTransfer CPU. These exclusions remain visible in the
+[assessment](../reviews/phase-9-combined-resource-admission.md); they do not
+qualify whole-process memory, producer shares or a production callback budget.
 
 ### Optional mixed PCM reservation
 

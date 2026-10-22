@@ -329,7 +329,7 @@ pub(super) struct InstrumentLowering {
 ///
 /// The one-instrument form: the saved output module is the plan's output, the plan declares
 /// one compiled producer of one note, and there is no master. A whole project lowers through
-/// [`lower_instrument_into`] and the master `render::smoke_render_project` places.
+/// `lower_instrument_into` and the master `render::smoke_render_project` places.
 #[allow(
     clippy::too_many_arguments,
     reason = "the one-instrument form takes each of the project's stages it lowers by name"
@@ -1092,7 +1092,7 @@ pub(super) fn lower_instrument_into(
         // rather than skipped.
         let source = match route.source {
             ModulationSource::Module(id) => identities.node_for(id),
-            ModulationSource::Grid(node) => Some(node),
+            ModulationSource::Grid(node) | ModulationSource::GridController(node) => Some(node),
             ModulationSource::Macro(source) => Some(super::modulation::macro_node(slot, source).0),
         };
         let (Some(source), Some(target)) = (source, identities.node_for(route.target)) else {
@@ -1111,6 +1111,10 @@ pub(super) fn lower_instrument_into(
                     "a controller or note macro's timing: V1 reads current voice macro state \
                      once per host block; V2 updates the source at the first quantum boundary \
                      at or after its event"
+                } else if matches!(route.source, ModulationSource::GridController(_)) {
+                    "a Mod Grid MIDI CC source's timing: V1 reads the engine's live CC state \
+                     once per host block; V2 updates the controller at the first quantum \
+                     boundary at or after its event"
                 } else {
                     "a modulation's timing, which V1 reads once per host block — the \
                      Mod Matrix from the source's previous block, the Mod Grid from \
@@ -1127,9 +1131,10 @@ pub(super) fn lower_instrument_into(
         );
     }
     for (node, kind) in &modulators.nodes {
-        let read = routes
-            .iter()
-            .any(|route| route.source == ModulationSource::Grid(*node));
+        let read = routes.iter().any(|route| {
+            route.source == ModulationSource::Grid(*node)
+                || route.source == ModulationSource::GridController(*node)
+        });
         if read {
             // Once per plan: a global Mod Grid graph runs one instance for the whole song,
             // which the accumulator's dedup by address is what makes true across

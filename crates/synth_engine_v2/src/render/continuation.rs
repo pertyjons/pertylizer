@@ -14,23 +14,38 @@ impl PreparedRenderer {
         self.continuation_preflight_geometry(prepared, proof)
     }
 
+    /// Fixed proofs keep the partition's exact index geometry. Structural proofs map
+    /// every producer-owned node, row and restoration group through the same voice
+    /// pairs and authored bindings this continuation installs, and nothing else.
     #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn mixed_continuation_preflight(
+    pub(crate) fn mixed_continuation_preflight<B: crate::plan::binding::ProspectiveBindings>(
         &self,
         prepared: &Self,
         proof: &PlanContinuation,
+        bindings: B,
     ) -> Result<(), ContinuationError> {
         let (Some(old), Some(new)) = (&self.mixed_partition, &prepared.mixed_partition) else {
             return Err(ContinuationError::Storage);
         };
-        if proof.structural.is_some()
-            || old.plan_id() != proof.old
+        let geometry = match &proof.structural {
+            None => old.same_fixed_geometry(new),
+            Some(structural) => old.same_structural_geometry(new, structural, bindings),
+        };
+        if old.plan_id() != proof.old
             || new.plan_id() != proof.new
-            || !old.same_fixed_geometry(new)
+            || bindings.old_plan() != proof.old
+            || bindings.new_plan() != proof.new
+            || !geometry
         {
             return Err(ContinuationError::Storage);
         }
         self.continuation_preflight_geometry(prepared, proof)
+    }
+
+    /// Registry entries a continuation binding pass visits.
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    pub(crate) fn continuation_registry_extent(&self) -> usize {
+        self.live_notes.binding_extent()
     }
 
     fn continuation_preflight_geometry(

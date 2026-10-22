@@ -445,6 +445,3 @@ impl SessionControl {
         })
     }
 }
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub(crate) use continuation::rebind_program as rebind_continuation_program;

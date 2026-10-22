@@ -77,6 +77,10 @@ pub struct MixedSessionResult {
     pub(super) retirement: Result<MixedRetirement, String>,
 }
 impl MixedSessionResult {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn pcm_mut(&mut self) -> Option<&mut MixedPcmCapture> {
+        self.pcm.as_mut()
+    }
     pub fn pcm(&self) -> Option<&MixedPcmCapture> {
         self.pcm.as_ref()
     }

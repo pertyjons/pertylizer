@@ -46,6 +46,28 @@ use crate::{
     time::SampleTime,
 };
 
+/// The controller source of `cell` in a route table sorted by cell: a binary search over
+/// prepared storage, at most eight probes for MIDI 1's 2,176 cells.
+fn controller_cell(
+    routes: &[crate::host::mixed_targets::MixedControllerRoute],
+    cell: [u8; 2],
+) -> Option<crate::controller::ControllerSlot> {
+    let (mut low, mut high) = (0, routes.len());
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let route = routes.get(middle)?;
+        if route.cell == cell {
+            return Some(route.slot);
+        }
+        if route.cell < cell {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    None
+}
+
 impl LiveOccurrenceGeneration {
     /// The generation after a retirement; `None` retires the cell for good.
     pub(crate) const fn next(self) -> Option<Self> {
@@ -307,7 +329,8 @@ impl MixedIngressRequest {
             | Self::Release { at, .. }
             | Self::Pedal { at, .. }
             | Self::Panic { at, .. }
-            | Self::Bend { at, .. } => at,
+            | Self::Bend { at, .. }
+            | Self::Controller { at, .. } => at,
         }
     }
 }
@@ -490,6 +513,9 @@ impl MixedOneShotAudio {
                     MixedIngressQueueCount(spent),
                 )
             }
+            MixedIngressRequest::Controller { at, write, .. } => {
+                self.service_controller(at, write, granted)
+            }
         };
         #[cfg(feature = "mixed-transfer-rehearsal")]
         self.observe_ingress_usage();
@@ -510,6 +536,56 @@ impl MixedOneShotAudio {
             return false;
         }
         true
+    }
+
+    /// Resolve a control change's two cells against the table in force and offer their
+    /// writes together. Returns the outcome and the credits it spent.
+    fn service_controller(
+        &mut self,
+        at: SampleTime,
+        write: super::super::controller::MixedControllerWrite,
+        granted: MixedIngressQueueCount,
+    ) -> (MixedIngressOutcome, MixedIngressQueueCount) {
+        use super::super::controller::{MixedControllerApplied, MixedControllerRefused};
+        let [channel_cell, omni_cell] = write.cells;
+        let first = match (
+            write.channel_value,
+            controller_cell(&self.audio.controllers, channel_cell),
+        ) {
+            (Some(value), Some(slot)) => Some(slot.unipolar(value)),
+            _ => None,
+        };
+        let second = match (
+            write.omni_value,
+            controller_cell(&self.audio.controllers, omni_cell),
+        ) {
+            (Some(value), Some(slot)) => Some(slot.unipolar(value)),
+            _ => None,
+        };
+        let needed = match (first, second) {
+            (Some(_), Some(_)) => 2,
+            (None, None) => 0,
+            _ => 1,
+        };
+        if needed > granted.as_usize() {
+            return (
+                MixedIngressOutcome::Controller(Err(MixedControllerRefused::Credits)),
+                MixedIngressQueueCount::NONE,
+            );
+        }
+        match self
+            .test_ingress
+            .offer_mixed_controllers(at, [first, second])
+        {
+            Ok(written) => (
+                MixedIngressOutcome::Controller(Ok(MixedControllerApplied { written })),
+                MixedIngressQueueCount(written),
+            ),
+            Err(refused) => (
+                MixedIngressOutcome::Controller(Err(MixedControllerRefused::Ingress(refused))),
+                MixedIngressQueueCount::NONE,
+            ),
+        }
     }
 
     /// An onset occupies its handle's cell with the identity or the first refusal. On a

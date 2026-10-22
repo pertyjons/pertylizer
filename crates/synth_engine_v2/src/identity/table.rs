@@ -227,7 +227,9 @@ impl IdentityTable {
     /// `SOUND-INV-017`'s rebuild rule, and ADR-0046 clause 3 is why it is a refusal rather
     /// than a reset: rejecting the eventual release would refuse an accepted obligation, and
     /// stranding it would leave a note nothing can release. Refusing the rebuild breaks
-    /// neither. Lifting the limit is ADR-0048's, for Phase 9.
+    /// neither. Compatible plan continuation retains this actual table; a whole-owner
+    /// reset ends the outgoing owner's obligations under its own table. Neither path
+    /// needs to lift this in-place rebuild refusal.
     /// **Borrows rather than consumes**, and that is not a style choice. A consuming
     /// signature that returns only an error drops the table on refusal — which strands
     /// exactly the obligations the refusal exists to preserve. An independent review found

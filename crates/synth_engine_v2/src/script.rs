@@ -1,6 +1,12 @@
 //! Off-thread script identity and stable local parameter keys (ADR-0008).
 
-use crate::ir::{NodeId, ParameterId};
+use crate::{
+    ir::{NodeId, ParameterId},
+    logical::LogicalNodeIdentity,
+};
+pub mod history;
+pub use history::{ScriptHistoryError, ScriptParameterHistory, ScriptParameterName};
+
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -30,6 +36,49 @@ impl ScriptStateId {
     }
 }
 
+/// Full canonical node identity and its single program's state-stream selector.
+///
+/// The caller owns the selector's allocation and retention. This Core input is
+/// not a persisted Project schema and does not qualify a saved Script consumer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
+pub struct CanonicalScriptIdentity {
+    node: LogicalNodeIdentity,
+    state: ScriptStateId,
+}
+impl CanonicalScriptIdentity {
+    pub const fn new(
+        node: LogicalNodeIdentity,
+        state: ScriptStateId,
+    ) -> Result<Self, ScriptIdentityError> {
+        if state.as_u64() == 0 {
+            return Err(ScriptIdentityError::ZeroCanonicalState);
+        }
+        Ok(Self { node, state })
+    }
+    pub const fn node(self) -> LogicalNodeIdentity {
+        self.node
+    }
+    pub const fn state(self) -> ScriptStateId {
+        self.state
+    }
+    fn seed(self, project: ProjectSeed) -> ScriptSeed {
+        use synth_core::hash::splitmix64;
+        let mut seed = splitmix64(project.as_u64() ^ 0x5049_4453_4352_0001);
+        let [high, low] = self.node.namespace().words();
+        for word in [high, low, self.node.ordinal(), self.state.as_u64()] {
+            seed = splitmix64(seed ^ word);
+        }
+        ScriptSeed(seed)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SeedIdentity {
+    Experimental(ScriptStateId),
+    Canonical(CanonicalScriptIdentity),
+}
+
 /// One authored script node's parameter namespace. Removed keys retain their identity;
 /// a different spelling receives a different ID, even after all old keys are removed.
 /// Keep this object with the authored node across source edits. It is not persisted by V2.
@@ -37,26 +86,73 @@ impl ScriptStateId {
 #[must_use]
 pub struct ScriptIdentity {
     node: NodeId,
-    state: ScriptStateId,
+    seed_identity: SeedIdentity,
     project_seed: ProjectSeed,
-    parameters: BTreeMap<String, ParameterId>,
+    parameters: BTreeMap<ScriptParameterName, ParameterId>,
     next_parameter: Option<ParameterId>,
 }
 impl ScriptIdentity {
     pub fn new(node: NodeId, state: ScriptStateId, project_seed: ProjectSeed) -> Self {
         Self {
             node,
-            state,
+            seed_identity: SeedIdentity::Experimental(state),
             project_seed,
             parameters: BTreeMap::new(),
             next_parameter: Some(ParameterId::FIRST),
+        }
+    }
+    /// Bind a canonical program to an IR node without compacting its identity.
+    pub fn new_canonical(
+        node: NodeId,
+        identity: CanonicalScriptIdentity,
+        project_seed: ProjectSeed,
+    ) -> Self {
+        Self {
+            seed_identity: SeedIdentity::Canonical(identity),
+            ..Self::new(node, identity.state(), project_seed)
+        }
+    }
+    /// Restore an already validated complete history on a fresh canonical owner.
+    pub fn new_canonical_with_history(
+        node: NodeId,
+        identity: CanonicalScriptIdentity,
+        project_seed: ProjectSeed,
+        history: ScriptParameterHistory,
+    ) -> Self {
+        Self {
+            parameters: history.names,
+            next_parameter: history.next,
+            ..Self::new_canonical(node, identity, project_seed)
+        }
+    }
+    /// Off-thread owned export; removed keys remain reserved.
+    pub fn parameter_history(&self) -> ScriptParameterHistory {
+        ScriptParameterHistory {
+            next: self.next_parameter,
+            names: self.parameters.clone(),
+        }
+    }
+    /// Rebind for recompilation, retaining state and every parameter reservation.
+    /// Canonical seeds are unchanged; experimental seeds still depend on NodeId.
+    #[must_use = "rebinding returns a new identity that must be recompiled"]
+    pub fn with_ir_node(mut self, node: NodeId) -> Self {
+        self.node = node;
+        self
+    }
+    pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
+        match self.seed_identity {
+            SeedIdentity::Experimental(_) => None,
+            SeedIdentity::Canonical(identity) => Some(identity),
         }
     }
     pub const fn node(&self) -> NodeId {
         self.node
     }
     pub const fn state(&self) -> ScriptStateId {
-        self.state
+        match self.seed_identity {
+            SeedIdentity::Experimental(state) => state,
+            SeedIdentity::Canonical(identity) => identity.state(),
+        }
     }
     pub const fn project_seed(&self) -> ProjectSeed {
         self.project_seed
@@ -67,17 +163,34 @@ impl ScriptIdentity {
         if let Some(id) = self.parameters.get(name) {
             return Ok(*id);
         }
+        let name = ScriptParameterName::try_from(name.to_owned())
+            .map_err(|_| ScriptIdentityError::InvalidParameterName { node: self.node })?;
+        if self.canonical_identity().is_some() {
+            return Err(ScriptIdentityError::UnreservedCanonicalParameter {
+                node: self.node,
+                name,
+            });
+        }
         let id = self
             .next_parameter
             .ok_or(ScriptIdentityError::ParametersExhausted { node: self.node })?;
         self.next_parameter = id.as_raw().checked_add(1).map(ParameterId::new);
-        self.parameters.insert(name.to_owned(), id);
+        self.parameters.insert(name, id);
         Ok(id)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum ScriptIdentityError {
+    #[error("{node}'s canonical Script parameter {name:?} has no retained reservation")]
+    UnreservedCanonicalParameter {
+        node: NodeId,
+        name: ScriptParameterName,
+    },
+    #[error("{node}'s Script parameter name must be an ASCII identifier")]
+    InvalidParameterName { node: NodeId },
+    #[error("a canonical Script state selector must be positive")]
+    ZeroCanonicalState,
     #[error("{node}'s script parameter identities are exhausted; removed keys are never reused")]
     ParametersExhausted { node: NodeId },
 }
@@ -242,6 +355,8 @@ pub struct ScriptProgram {
     pub(crate) inputs: Vec<ProgramInput>,
     pub(crate) spans: Vec<synth_script::span::Span>,
     parameters: Vec<ScriptParameter>,
+    /// Checked initial bases; absent active keys use source defaults. Off-thread only.
+    initial_values: BTreeMap<ParameterId, ScriptDefault>,
     source: String,
     rate: crate::quantities::SampleRate,
     work: crate::ir::IrProgram,
@@ -279,6 +394,12 @@ impl ScriptIdentity {
         rate: crate::quantities::SampleRate,
         bindings: &[ScriptBinding],
     ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+        if self.canonical_identity().is_some() {
+            return Err(vec![synth_script::diag::Diagnostic::error(
+                synth_script::span::Span::new(0, 0),
+                "canonical Note programs require the authored occurrence seed owner",
+            )]);
+        }
         self.compile_domain(source, rate, bindings, ScriptDomain::Note)
     }
 
@@ -457,6 +578,7 @@ impl ScriptIdentity {
             inputs,
             spans,
             parameters,
+            initial_values: BTreeMap::new(),
             source: source.to_owned(),
             rate,
             work,
@@ -469,6 +591,59 @@ impl ScriptIdentity {
 }
 
 impl ScriptProgram {
+    /// Replace the sparse table of initial knob values before graph admission.
+    ///
+    /// Missing active parameters use their source defaults; an empty table
+    /// restores all defaults. Retired reservation IDs have no active slot and
+    /// are refused. Source declarations, identity and random seeds stay intact.
+    #[must_use = "initial values return a staged program that must be admitted"]
+    pub fn with_initial_values(
+        mut self,
+        values: &[(ParameterId, crate::quantities::ParameterValue)],
+    ) -> Result<Self, ScriptInitialValueError> {
+        let mut initial = BTreeMap::new();
+        for &(id, value) in values {
+            if initial.contains_key(&id) {
+                return Err(ScriptInitialValueError::Duplicate {
+                    node: self.node(),
+                    parameter: id,
+                });
+            }
+            let parameter = self
+                .parameters
+                .iter()
+                .find(|parameter| parameter.id == id)
+                .ok_or(ScriptInitialValueError::Inactive {
+                    node: self.node(),
+                    parameter: id,
+                })?;
+            let checked = ScriptDefault::new(value, parameter.default.range()).map_err(|_| {
+                ScriptInitialValueError::OutsideRange {
+                    node: self.node(),
+                    parameter: id,
+                }
+            })?;
+            initial.insert(id, checked);
+        }
+        self.initial_values = initial;
+        Ok(self)
+    }
+
+    /// The checked initial value and declared range of an active local knob.
+    pub fn initial_value(&self, id: ParameterId) -> Option<ScriptDefault> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.id == id)
+            .map(|parameter| self.parameter_initial(parameter))
+    }
+
+    fn parameter_initial(&self, parameter: &ScriptParameter) -> ScriptDefault {
+        self.initial_values
+            .get(&parameter.id)
+            .copied()
+            .unwrap_or(parameter.default)
+    }
+
     pub(crate) fn prepared_bytes(&self) -> u64 {
         (size_of::<PreparedScript>() as u64)
             .saturating_add(
@@ -489,6 +664,9 @@ impl ScriptProgram {
     pub const fn node(&self) -> NodeId {
         self.identity.node()
     }
+    pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
+        self.identity.canonical_identity()
+    }
     pub fn parameters(&self) -> &[ScriptParameter] {
         &self.parameters
     }
@@ -507,6 +685,27 @@ impl ScriptProgram {
     pub const fn work(&self) -> crate::ir::IrProgram {
         self.work
     }
+}
+
+/// A stored knob value cannot silently select another parameter or be clamped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum ScriptInitialValueError {
+    #[error("{node}'s initial parameter table repeats {parameter:?}")]
+    Duplicate {
+        node: NodeId,
+        parameter: ParameterId,
+    },
+    #[error("{node}'s initial parameter {parameter:?} is not active in this program")]
+    Inactive {
+        node: NodeId,
+        parameter: ParameterId,
+    },
+    #[error("{node}'s initial parameter {parameter:?} is outside its declared range")]
+    OutsideRange {
+        node: NodeId,
+        parameter: ParameterId,
+    },
 }
 
 fn source_span(
@@ -698,10 +897,13 @@ pub enum ScriptFault {
 impl ScriptProgram {
     pub(crate) fn seed(&self) -> ScriptSeed {
         use synth_core::hash::splitmix64;
+        if let Some(identity) = self.canonical_identity() {
+            return identity.seed(self.identity.project_seed());
+        }
         let project = splitmix64(self.identity.project_seed.as_u64() ^ 0x5052_4F4A_4543_5401);
         let node = splitmix64(project ^ u64::from(self.node().as_raw()) ^ 0x4E4F_4445_0000_0001);
         ScriptSeed(splitmix64(
-            node ^ self.identity.state.as_u64() ^ 0x5354_4154_4500_0001,
+            node ^ self.identity.state().as_u64() ^ 0x5354_4154_4500_0001,
         ))
     }
     pub(crate) fn signals(
@@ -793,7 +995,7 @@ impl ScriptProgram {
                 controller: false,
                 parameter: parameter.id,
                 name: parameter.declaration.name_str,
-                default: ParameterDefault::ScriptScalar(parameter.default),
+                default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
                 law: ModulationLaw::PhysicalLinearAdditive,
                 smoothing: Smoothing::None,
                 control: crate::node::kernels::ControlIndex::new(
@@ -840,6 +1042,7 @@ pub(crate) enum PreparedInput {
 /// Immutable executable resource. Only the compiler can construct it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedScript {
+    canonical_identity: Option<CanonicalScriptIdentity>,
     pub(crate) domain: ScriptDomain,
     pub(crate) node: NodeId,
     pub(crate) seed: ScriptSeed,
@@ -850,6 +1053,9 @@ pub struct PreparedScript {
 }
 
 impl PreparedScript {
+    pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
+        self.canonical_identity
+    }
     #[cfg(test)]
     pub(crate) fn dynamic_bytes_held(&self) -> usize {
         self.inputs.capacity() * size_of::<PreparedInput>()
@@ -952,7 +1158,9 @@ impl ScriptProgram {
                 PreparedInput::Local(index) => self
                     .parameters
                     .get(usize::from(index.as_u8()))
-                    .map_or(0.0, |parameter| parameter.default.value().as_f32()),
+                    .map_or(0.0, |parameter| {
+                        self.parameter_initial(parameter).value().as_f32()
+                    }),
                 PreparedInput::Constant(constant) => constant.as_f32(),
                 PreparedInput::Parameter { slot, .. } => plan
                     .parameter_targets()
@@ -962,6 +1170,7 @@ impl ScriptProgram {
             };
         }
         Ok(PreparedScript {
+            canonical_identity: self.canonical_identity(),
             domain: self.domain,
             node: self.node(),
             seed: self.seed().for_voice(ScriptVoiceId::ZERO),
@@ -1142,5 +1351,131 @@ pub(crate) struct ScriptSignalIndex(u8);
 impl ScriptSignalIndex {
     pub(crate) const fn index(self) -> usize {
         self.0 as usize
+    }
+}
+
+#[cfg(test)]
+mod seed_tests {
+    use super::*;
+
+    #[test]
+    fn canonical_full_width_seed_and_voice_golden() {
+        let namespace = crate::logical::ProjectNamespace::from_bytes(std::array::from_fn(|i| {
+            u8::try_from(i).unwrap()
+        }));
+        let node = LogicalNodeIdentity::new(namespace, 0xfedc_ba98_7654_3210).unwrap();
+        let identity =
+            CanonicalScriptIdentity::new(node, ScriptStateId::new(0x8877_6655_4433_2211)).unwrap();
+        let project = ProjectSeed::new(0x0102_0304_0506_0708);
+        let seed = identity.seed(project);
+        assert_eq!(seed.as_u64(), 0x0ed3_4931_f292_b17e);
+        assert_eq!(
+            seed.for_voice(ScriptVoiceId::ZERO).as_u64(),
+            0x089f_8c43_de1b_2601
+        );
+        assert_eq!(
+            seed.for_voice(ScriptVoiceId::new(7)).as_u64(),
+            0xb975_b5c6_bf3f_d818
+        );
+        // Each fixed-word fold is bijective. Single-word changes cannot alias
+        // before the VM's deliberate 24-bit draw reduction.
+        for index in 0..16 {
+            let mut bytes = namespace.as_bytes();
+            bytes[index] ^= 0x80;
+            let node = LogicalNodeIdentity::new(
+                crate::logical::ProjectNamespace::from_bytes(bytes),
+                node.ordinal(),
+            )
+            .unwrap();
+            assert_ne!(
+                CanonicalScriptIdentity::new(node, identity.state())
+                    .unwrap()
+                    .seed(project),
+                seed
+            );
+        }
+        for bit in 0..64 {
+            let changed = identity.state().as_u64() ^ (1 << bit);
+            assert_ne!(
+                CanonicalScriptIdentity::new(node, ScriptStateId::new(changed))
+                    .unwrap()
+                    .seed(project),
+                seed
+            );
+            let changed_node =
+                LogicalNodeIdentity::new(namespace, node.ordinal() ^ (1 << bit)).unwrap();
+            assert_ne!(
+                CanonicalScriptIdentity::new(changed_node, identity.state())
+                    .unwrap()
+                    .seed(project),
+                seed
+            );
+        }
+    }
+
+    #[test]
+    fn experimental_seed_golden_precedes_canonical_dispatch() {
+        let program = ScriptIdentity::new(
+            NodeId::new(10),
+            ScriptStateId::new(0x8877_6655_4433_2211),
+            ProjectSeed::new(0x0102_0304_0506_0708),
+        )
+        .compile_control(
+            "out = rand(0, 1)",
+            crate::quantities::SampleRate::new(48_000.0).unwrap(),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(program.seed().as_u64(), 0x9f29_4d18_645a_2571);
+    }
+}
+
+#[cfg(test)]
+mod initial_value_tests {
+    use super::*;
+
+    #[test]
+    fn stored_base_initializes_vm_locals_and_the_central_parameter_together() {
+        use crate::{
+            compile::{RenderConfig, compile},
+            ir::{ExecutionScope, GraphIr, IrNodeKind, PortId, SignalDomain},
+            profile::HostProfile,
+            quantities::{ChannelLayout, ParameterValue, SampleRate},
+            time::FrameCount,
+        };
+        let node = NodeId::new(10);
+        let rate = SampleRate::new(48_000.0).unwrap();
+        let program = ScriptIdentity::new(node, ScriptStateId::new(1), ProjectSeed::new(2))
+            .compile_audio(
+                "param knob = 0.25 [0, 1]\nout = knob",
+                rate,
+                ChannelLayout::Mono,
+                &[],
+            )
+            .unwrap()
+            .with_initial_values(&[(ParameterId::FIRST, ParameterValue::new(0.75).unwrap())])
+            .unwrap();
+        let output = NodeId::new(100);
+        let ir = GraphIr::builder()
+            .script(program, ExecutionScope::Global)
+            .node(output, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (node, PortId::FIRST),
+                (output, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap();
+        let profile =
+            HostProfile::harness(rate, FrameCount::new(512), ChannelLayout::Mono).unwrap();
+        let plan = compile(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .unwrap();
+        assert_eq!(plan.parameter_targets().len(), 1);
+        assert_eq!(plan.parameter_targets()[0].base.as_f32(), 0.75);
+        assert_eq!(plan.prepared_scripts().len(), 1);
+        let script = &plan.prepared_scripts()[0];
+        assert_eq!(script.inputs.len(), 1);
+        assert_eq!(script.initial_sources[0], 0.75);
     }
 }

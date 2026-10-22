@@ -1,0 +1,9 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-c60b304181d65b40)
+
+running 1 test
+test stream::mixed::transfer::tests::endurance_tests::repeated_live_identity_and_credit_reuse_recovers_from_overload_with_partition_invariant_audio ... software_only=true production_qualified=false cycles=65540 frames=8389120 receipts=208921 control_overload_refusals=1025 audio_refusals=0 stale_handle_refusals=65539 last_generation=65539 available_producers=4/6 profile=48000Hz/Mono
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1145 filtered out; finished in 6.98s
+

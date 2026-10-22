@@ -569,7 +569,7 @@ independent-clock source merging, live raw observation, restart, audio capture o
 | Question | Blocking? | ADR or task |
 |---|---|---|
 | Platform clock mapping, drift law and latency evidence | Before production timing consumption and Phase 9 exit; simulated lifecycle work may proceed | ADR-0022 |
-| General compatible state and live-note migration | Accepted subsets cover compiled native continuation, global structural edits and storage relocation, plus fixed-native mixed continuation; broader changes remain gated | ADR-0010, ADR-0048; accepted subsets ADR-0009, ADR-0050, ADR-0082, ADR-0083, ADR-0085, ADR-0087, ADR-0090 |
+| General compatible state and live-note migration | Accepted subsets cover compiled native continuation, global structural edits and storage relocation, plus lineage-gated structural native mixed continuation; broader unproved state migration remains gated. ADR-0048 settles the note-obligation outcome without rebuilding a table with outstanding obligations | ADR-0010; accepted ownership ADR-0048, ADR-0009, ADR-0050, ADR-0082, ADR-0083, ADR-0085, ADR-0087, ADR-0090, ADR-0099 |
 | Complete producer capacity calibration | Before a production live adapter | ADR-0054 |
 | Backend capability and callback-quiescence proof | Before enabling that backend; unknown required bounds refuse. The [Linux output harness](#linux-output-custody-harness) proves the bounded ALSA output-custody subset under ADR-0063; input and physical clock qualification remain open; ADR-0064 covers its concurrent compiled-session queues | IO-INV-002, IO-INV-003 |
 
@@ -805,8 +805,8 @@ changed programs, capacity, stale witnesses, zero-frame custody and interruption
 `lowering::app::edit_tests` checks real saved voice/insert/return projects, repeated
 edits, lineage cancellation and reset followed by continuation. Any false identity,
 receipt or real-time claim blocks acceptance. ADR-0087 adds bounded native voice storage relocation.
-Changed voice programs remain gated. Fixed-native mixed/live continuation follows
-ADR-0090 below.
+Changed voice programs remain gated. Fixed and structural native mixed/live
+continuation follow ADR-0090 and ADR-0099 below.
 
 ### Experimental stable-voice global structural continuation
 
@@ -1497,21 +1497,37 @@ Controls are in
 and the [switch tests](../../../crates/pertylizer/src/lowering/tests/app.rs).
 
 
-## Fixed native mixed continuation
+## Native mixed continuation
 
 [ADR-0090](../decisions/ADR-0090-fixed-native-mixed-continuation.md) admits an
 in-place mixed replacement with identical native voice geometry, producer
 partition and compiled program modulo plan labels. Global Trim base changes
 follow the continuation proof. A target owned by an ADR-0093 runtime parameter
 program cannot change its base under continuation; it selects explicit reset.
-Structural changes and logical note reindexing
-remain outside this mixed path. The transfer serial, epoch and table identify
-the source owner; the DSP plan is a replaceable binding.
+That fixed entry never attempts a structural proof. A separate structural entry
+under [ADR-0099](../decisions/ADR-0099-structural-mixed-continuation.md) first tries
+the fixed law and then the authored native voice/global structural proof. Its
+caller must hold authoritative lineage. It preserves an unchanged native voice
+program across node, parameter-group and logical note reindexing. Unsupported
+Controller/NoteSource nodes, producer programs, authored sources, scripts,
+samples, sends, compensation, modulation/feedback and relocated global inputs
+into voices remain outside the structural proof. The exact-law fallback retains
+its supported unchanged producer-program scope. The transfer serial, epoch and table identify the
+source owner; the DSP plan is a replaceable binding.
 
 The actual registry, minters, generations, release holds and source frontiers
 stay in place. At the chosen quantum boundary, complete prospective validation
-precedes all retagging of actual entries, queued ingress and loop/program
-storage. Installation precedes same-boundary compiled Stop and command service.
+precedes all binding changes of actual entries, queued ingress and loop/program
+storage. Structural note and whole-parameter-group maps check authored identity,
+plan, extent and their inverse before answering. Retained producer partitions,
+compiled/live destinations, restoration groups and scoped restores must map
+bijectively with unchanged instance spans. Minters, registry, ingress, the list
+in force, capsule and loop template are covered. Redeemed end records retain
+historical labels; consumed arbiter events are retired before new publication.
+Cold and boundary record charges bound declared traversed entries before
+mutation, including actual ingress and event-list extents. They are not a CPU
+deadline or a count of every binary-search comparison. Installation precedes
+same-boundary compiled Stop and command service.
 Initial adoption must have finished. Every prepared or uncollected activation
 owner blocks continuation, including refused/cancelled receipts already taken
 from audio. One owning continuation credit serializes plan-specific operations.
@@ -1522,9 +1538,13 @@ reset-wrapper segment. A later error in that callback instead returns
 InstalledFaulted and silences the whole block. Both promote actual installed
 cold metadata; only InstalledRendered evidences successful output. Refusal
 changes no actual plan. Withdrawal and quiescent recovery retain accounted
-custody without a final callback. After a destroyed packet, recovery re-admits
-immutable metadata only and reports InstalledUnconfirmed if already installed;
-it replaces no identity authority and makes no rendered-output claim. Recovery
+custody without a final callback. Preparation moves pre-admitted successor
+control metadata into the continuation credit, charging actual capacities under
+its byte grant. Collection/cancellation returns displaced or unused metadata
+cold. After a destroyed packet, quiescent recovery exchanges already owned
+metadata without allocation, deallocation or reconstructed authority. It reports
+InstalledUnconfirmed if already installed and makes no rendered-output claim.
+One displaced metadata owner may remain until the next cold preparation. Recovery
 is public on the plain transfer, bridge and reset wrapper; the latter requires
 empty secondary custody. Unresolved or foreign custody refuses intact.
 
@@ -1560,7 +1580,7 @@ is eligible as a dormant global target. A note identity, future score/witness
 reference or parameter writer to its gate/magnitude nodes excludes preservation
 and selects explicit reset. Dormant targets may be added, retained or removed.
 Changed native voice meaning also selects reset. Exact-layout unchanged-target
-preservation is unchanged; structural mixed continuation remains refused.
+preservation is unchanged; the distinct structural mixed entry follows ADR-0099.
 
 Compiler controls actually shift the retained voice note index by adding/removing
 a global gate, preserve warm Delay history and in-progress stealing, compare
@@ -1657,10 +1677,22 @@ and restores requested playing state to the acknowledged state. It reports the
 refusal once and leaves sound unchanged; a refused loop never starts unlooped
 playback as a fallback. A declined plan edit remains pending with its previous
 audible plan; Pause, Stop, Seek, explicit loop exit
-or a newer project edit permits another attempt.
+or a newer project edit permits another attempt. A newer edit waiting behind an
+older publication is not declined by that older attempt's eventual refusal.
+A new edit deferred behind transport also clears a prior compile-decline latch.
+Without a newer edit or another explicit retry event, passive polling does not
+retry the lone declined attempt.
 
-Compatible edits use ADR-0090's owning fixed-native continuation. Changed program
-meaning or identity lineage uses an explicit whole-owner reset, including its
+Compatible edits use the owning native continuation. With no identity source,
+only ADR-0090's fixed law is permitted. Matching captured, active-owner and
+current authoritative lineage permits ADR-0099's structural entry. Permission
+is rechecked after cold preparation; a revoked lineage refuses the stale
+snapshot rather than selecting reset or reporting alignment failure.
+Unsupported plan/program, incompatible producer geometry or lineage already
+known to differ before preparation may use an explicit whole-owner reset,
+after its own resource assessment. Resource, record, allocation, binding,
+storage, busy and fault refusals keep old sound and the pending edit; their
+retry cannot implicitly authorize cutting live notes. The reset includes its
 seal, ready fence, fade receipt, source/tombstone handoff and joined old-owner
 teardown. The reset destination is a checked projection of the last actually
 adopted non-loop anchor while running, or the acknowledged stopped cursor.
@@ -1685,6 +1717,63 @@ publication, and is not audible-output evidence. A terminal failure reports cold
 destruction and failed joined settlement. CPAL processor field destruction is
 also destruction, not a fabricated owning return or native-device fence.
 
+
+## Software mixed MIDI CC
+
+[ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) defines the
+software controller lane for saved Mod Grid MIDI CC cells. It is separate from
+normalized note capture and does not attach a native MIDI endpoint or qualify
+a physical clock. The GUI's mixed-playback MIDI CC menu is its actual software
+consumer: a channel/controller selection reads retained input, and an explicit
+Send or changed seven-bit value uses the on-screen keyboard's logical source.
+Selection alone sends nothing and no saved project value changes.
+
+An armed owner stages typed controller/channel keys with its source packet and
+frontier. A command names no stale plan slot; audio resolves the channel and
+omni cells against the immutable route table of the owner in force. Preparation
+validates global MIDI CC sources, sorts the table and retains its storage cold.
+A command writes at most two entries, with no callback heap activity, lock,
+panic, I/O or logging. Its result names the command/packet; split, refusal,
+coalescing and teardown must settle custody explicitly.
+
+Coalescing may replace only the lane's latest writer of that controller number,
+with the same channel and nominal stamp. An intervening other-channel write
+shares the omni cell and cannot be reordered. A later stamp cannot inherit an
+earlier entry's time. Across both logical sources, retained cell state and fresh
+owner seeding must agree with the bridge's declared equal-stamp source order.
+After fully served, non-refused input, a reset cannot introduce a different
+value without new input. An explicitly refused/split input retains the separate
+reported replay-on-fresh-owner policy below.
+A pre-consumption refusal has no merge stamp: packet-identity exhaustion or
+a halted bridge must not fabricate one from a computed nominal time. Such valid
+input remains the newest explicitly unstamped intent. Only consumed staged,
+coalesced or split input retains the actual consumed stamp.
+
+Controller commands use ordinary command places and the credits their actual
+bound cells need, from zero to two. Arming refuses an owner whose credit budget
+cannot cover one possible change. A no-route change needs no credit. Normally
+drained queues must make progress: an impossible fixed reservation cannot wait
+forever ahead of a key-up. Protected releases, pedal lifts, Panic, Stop and
+recording finalization remain unavailable to continuous controllers.
+
+The switch retains input across transport and owner changes. A fresh owner is
+seeded cold before rendering; input staged during a sealed reset reaches the
+eventual owner. Current proofs refuse Controller nodes, and continuation also
+checks both old/prospective cell tables. Controller-plan edits therefore use
+explicit whole-owner reset, with ADR-0048's existing note-ending law. A refused
+reset keeps old sound, values and rendered metadata. This accepts no compatible
+controller-cell migration. A retained refused/split input is reported, not
+mislabelled as callback-applied or automatically retried before another input
+or fresh-owner seed.
+
+The GUI excludes CC123. The application API maps it to the existing host Panic,
+which preserves pedal state; that is not V1's pedal-clearing All Notes Off.
+CC1 feeds its MIDI CC cell; the separate Mod Matrix ModWheel macro is not wired
+by this router. CC64 feeds only its controller cells; sustain uses the separate
+normalized note-input lane. V1's host-block versus V2's quantum-rate modulation remains
+marked unrepresented. This is not a universal MIDI adapter or sample-level V1
+parity claim. The [delivery record](../reviews/phase-9-mod-grid-midi-cc.md)
+identifies the controls, independent reviews and completed verification.
 
 ## Real mixed load producers
 
@@ -1713,7 +1802,7 @@ software keyboards and existing plan taps; optional PCM input has its separate
 host attachment below.
 
 Existing keyboard normalization precedes logical performance admission and does
-not consume a bridge serial. Every admitted logical event enters raw capture
+not consume a bridge serial. Every admitted logical note event enters raw capture
 before sound staging. The original unmeasured Arrival dispatch observation and
 the sound scheduling estimate remain separate. Generated focus-loss closures
 are labelled explicitly. Renderer voice refusal never erases admitted raw input.
@@ -1774,12 +1863,52 @@ production capacity, physical devices or external PCM capture.
 [ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) defines
 `enable_mixed_with_pcm` as a software host attachment to the default-off mixed
 route. It prepares one finite input/monitor/worker pair before installation.
-Native endpoint selection and GUI controls are separate work. Input/output
+The [native input GUI](../reviews/phase-9-autonomous-completion.md#native-input-gui-frame)
+selects actual process-local device handles, preserves selection on refusal, starts a
+finite one-second take and stops input independently of playback. Start refusal
+distinguishes retained-session capacity, native shutdown, active playback and
+destroyed processor fields. Retained PCM results and previous input diagnostics
+remain visible. This does not attest physical device liveness. Input/output
 layouts must match Mono or Stereo. Under
 [ADR-0097](../decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md), each nominal
 rate independently selects 44.1/48/96/192 kHz; all sixteen pairs are admitted.
 Equal rates do not imply synchronized physical clocks. Drift controls make no
 calibrated timing claim.
+
+[ADR-0098](../decisions/ADR-0098-native-mixed-pcm-input-custody.md) adds a Linux ALSA
+attachment through `enable_mixed_with_native_pcm`, using the existing upstream CPAL dependency.
+Process-local device handles select default f32, signed-16 or signed-24 Mono/Stereo input; the existing
+nominal-rate and 4096-frame callback admission still applies. Integer conversion occurs in
+the original whole-block transport loop, with no scratch allocation. ALSA S24 uses the low
+24 bits of a 32-bit container; the transport sign-extends bit 23 and normalizes by `2^23`.
+One type selector opens the stream with the queried format's actual CPAL sample type.
+The [signed-24 controls](../reviews/phase-9-native-signed24-input.md) exercise that production
+selector and callback. Raw backend stamps are
+attached only to the first frame of each block and remain uncalibrated.
+
+The cold switch retains source lifetime, both PCM storage roots, return-ring and diagnostic
+roots until stream Drop joins the ALSA worker. Callback Drop makes one bounded terminal send
+of its stopped producer. Control releases the retention lease before identity-matching
+completion; unmatched tokens remain explicit and block another native installation. A missing
+callback destruction acknowledgement retains roots rather than claiming a native fence, exposes
+pending status and one notice, and retries completion on cold polls.
+Controller Drop requests closure and stops native input before releasing other controls.
+
+Construction, stored-period validation and play precede switch publication; synchronous failure
+leaves the previous route and publication unchanged. `RealtimeDenied` is diagnostic only.
+Reported Xrun and generic errors stop new source processing and interrupt as SourceFault;
+DeviceNotAvailable interrupts as DeviceLost, taking final-cause precedence while earlier source
+fault diagnostics remain sticky. Worker unwind or unexpected callback destruction
+also interrupts. Cold polling drives shutdown on source closure, fatal error, original-recording
+ring gap or take capacity.
+Explicit input stop before capacity can complete while mixed playback continues. Automatic
+capacity stop preserves strict existing CaptureGap behavior at the first excluded frame.
+
+The adapter reserves 16 KiB inside the existing 16-MiB PCM grant; backend/system resources
+remain host-owned. ALSA serializes the data/error closures and destroys them before joining.
+A complete take attests delivered callback data, not physical ADC continuity: upstream silent
+suspend recovery can discard data without an error callback. Neither production CPU/memory
+qualification, teardown latency, physical clock calibration nor canonical sample assets follows.
 
 The input producer owns original-recording and lossy monitor rings. Control
 polls the recording worker; audio owns the bounded nominal monitor resampler.

@@ -53,6 +53,8 @@ use thiserror::Error;
 use crate::quantities::SampleRate;
 use crate::time::PlanPosition;
 
+pub mod projection;
+
 /// Ticks in one quarter note.
 ///
 /// V1's value, and matching it is the point: Phase 4 lowers existing projects through this

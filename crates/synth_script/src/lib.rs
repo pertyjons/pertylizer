@@ -19,7 +19,10 @@ pub mod parser;
 pub mod span;
 pub mod symbols;
 
-pub use compile::{CompileOptions, CompiledProgram, SourceInput, compile};
+pub use compile::{
+    CompileOptions, CompiledProgram, PortableNoteEvaluationError, PortableNoteProgram, SourceInput,
+    compile, compile_note_portable, validate_portable_note_environment,
+};
 pub use diag::{Diagnostic, Severity};
 pub use fmt::format;
 pub use parser::parse;

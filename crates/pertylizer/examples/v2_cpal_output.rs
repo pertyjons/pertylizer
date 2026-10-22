@@ -26,7 +26,7 @@ mod device_inspect;
 mod duplex;
 #[cfg(target_os = "linux")]
 #[path = "support/v2_pcm.rs"]
-mod pcm;
+pub mod pcm;
 
 #[cfg(target_os = "linux")]
 mod linux {

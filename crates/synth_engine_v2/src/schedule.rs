@@ -690,6 +690,18 @@ impl CompiledEventScheduler {
         // explicit argument existed to catch.
         let placed = place_admitted(stream, control.anchor())?;
 
+        Self::from_stamping(control, |control| stamp_compiled_counted(control, &placed))
+    }
+
+    /// The one schedule this stream has, from a stamping performed against its control.
+    ///
+    /// Shared by the keyed and the exact preparation so both families reach the same
+    /// one-schedule rule, the same release cursor and the same hot render path; only how a
+    /// placed list is paired differs, and that is decided inside the stamping.
+    fn from_stamping(
+        control: &mut StreamControl,
+        stamp: impl FnOnce(&mut StreamControl) -> Result<StampedCounts, SchedulePrepareError>,
+    ) -> Result<Self, SchedulePrepareError> {
         let epoch = control.epoch();
         // The **compiled share**, not the per-quantum cap: ADR-0046 clause 1 partitions the
         // cap across six producers, and this producer spends its own. Carried so the audio
@@ -703,8 +715,7 @@ impl CompiledEventScheduler {
             return Err(SchedulePrepareError::SchedulerExists);
         }
 
-        let (stamped, released_after_steal, expressions_after_steal) =
-            stamp_compiled_counted(control, &placed)?;
+        let (stamped, released_after_steal, expressions_after_steal) = stamp(control)?;
         control.scheduler_prepared();
         Ok(Self {
             epoch,
@@ -769,25 +780,31 @@ pub(crate) fn place_admitted(
 ) -> Result<Vec<CompiledEvent>, SchedulePrepareError> {
     let mut placed = Vec::with_capacity(stream.events().len());
     for (event_index, event) in stream.events().iter().copied().enumerate() {
-        let time = match anchor.locate(event.position()) {
-            Located::At(time) => time,
-            Located::BeforeAnchor => {
-                return Err(SchedulePrepareError::BeforeAnchor {
-                    event_index,
-                    position: event.position(),
-                    anchor: anchor.position(),
-                });
-            }
-            Located::Unrepresentable => {
-                return Err(SchedulePrepareError::TimeUnrepresentable {
-                    event_index,
-                    position: event.position(),
-                });
-            }
-        };
+        let time = locate_admitted(anchor, event_index, event.position())?;
         placed.push(CompiledEvent::new(time, event.payload()));
     }
     Ok(placed)
+}
+
+/// One admitted position's engine time at `anchor`, or why it has none. Shared by the keyed
+/// and the exact placement so both refuse a position before the anchor by one rule.
+fn locate_admitted(
+    anchor: StreamAnchor,
+    event_index: usize,
+    position: PlanPosition,
+) -> Result<SampleTime, SchedulePrepareError> {
+    match anchor.locate(position) {
+        Located::At(time) => Ok(time),
+        Located::BeforeAnchor => Err(SchedulePrepareError::BeforeAnchor {
+            event_index,
+            position,
+            anchor: anchor.position(),
+        }),
+        Located::Unrepresentable => Err(SchedulePrepareError::TimeUnrepresentable {
+            event_index,
+            position,
+        }),
+    }
 }
 
 const fn payload_plan(payload: CompiledPayload) -> PlanId {
@@ -803,6 +820,9 @@ const fn payload_plan(payload: CompiledPayload) -> PlanId {
 
 #[path = "schedule/hot.rs"]
 mod hot;
+
+#[path = "schedule/exact.rs"]
+pub mod exact;
 
 /// Stamp a compiled list with this stream's epoch, minting an occurrence for every note-on.
 ///
@@ -842,7 +862,27 @@ pub fn stamp_compiled(
 pub(crate) fn stamp_compiled_counted(
     control: &mut StreamControl,
     events: &[CompiledEvent],
-) -> Result<(Vec<TimedEvent>, usize, usize), SchedulePrepareError> {
+) -> Result<StampedCounts, SchedulePrepareError> {
+    stamp_against_control(control, |minter, plan, epoch| {
+        stamp_all(minter, plan, epoch, events)
+    })
+}
+
+/// The stamped events, and the releases and the per-note events dropped after a steal.
+pub(crate) type StampedCounts = (Vec<TimedEvent>, usize, usize);
+
+/// Run one stamping against the control's own table, committing it only on success.
+///
+/// The keyed and the exact family both stamp through here, so the candidate refusal, the
+/// commit-or-discard copy and the outstanding record are one rule rather than two.
+fn stamp_against_control(
+    control: &mut StreamControl,
+    stamp: impl FnOnce(
+        &mut crate::identity::IdentityTable,
+        &CompiledPlan,
+        StreamEpoch,
+    ) -> Result<Stamped, SchedulePrepareError>,
+) -> Result<StampedCounts, SchedulePrepareError> {
     // Refused before anything is read: a candidate outstanding means a snapshot of this
     // minter exists that promotion will install, and any generation this stamping advanced
     // would be rewound by it.
@@ -857,7 +897,7 @@ pub(crate) fn stamp_compiled_counted(
     // hands it the authoritative one.
     let plan = std::sync::Arc::clone(control.plan_arc());
     let mut minter = control.minter_mut().working_copy();
-    let stamped = stamp_all(&mut minter, &plan, epoch, events)?;
+    let stamped = stamp(&mut minter, &plan, epoch)?;
     *control.minter_mut() = minter;
     let outstanding = stamped.outstanding;
     // What this list left live, recorded where a replacement can reach it without borrowing
@@ -881,6 +921,15 @@ pub(crate) fn stamp_compiled_counted(
 /// entry, and asks.
 ///
 /// Off the audio thread: it allocates as it grows, bounded by the producer's admitted range.
+///
+/// **The address is in the predicate, not the tag.** An entry keeps the [`NoteAddress`] its
+/// note-on carried, and every pairing question — which entry a release ends, which one a
+/// per-note event addresses, whether a stolen note awaits its release — is asked with an
+/// address. A keyed address carries no reference, so the predicate is the slot and key and
+/// pairing stays newest first, exactly as it was. An exact address carries the reference, so
+/// the same predicate names one note whatever its key shares with others. Victim selection is
+/// the policy's and never reads a reference. One admitted stream has one family, so a keyed
+/// question never meets an exact entry.
 #[derive(Debug, Clone)]
 pub(crate) struct OpenNotes<T> {
     entries: Vec<OpenNote<T>>,
@@ -895,6 +944,8 @@ pub(crate) struct OpenNotes<T> {
 pub(crate) struct OpenNote<T> {
     pub(crate) slot: crate::plan::NoteSlot,
     pub(crate) key: crate::quantities::KeyIdentity,
+    /// The exact reference its note-on carried; `None` in a keyed stream.
+    pub(crate) reference: Option<exact::ExactNoteReference>,
     pub(crate) tag: T,
     /// How far the note's edges are displaced: the fade it waited for, where it took a voice
     /// by ADR-0058's fade-then-start, and zero otherwise. Its release is displaced by the
@@ -909,6 +960,41 @@ pub(crate) struct OpenNote<T> {
     /// When its displaced release lands, once released; the voice is committed until then,
     /// and the book keeps the entry, ineligible for a steal, until then.
     pub(crate) ends: Option<u64>,
+}
+
+impl<T> OpenNote<T> {
+    /// Whether this entry is the note `address` names: the slot and key, and the reference
+    /// where the address carries one.
+    fn is_addressed_by(&self, address: NoteAddress) -> bool {
+        self.slot == address.slot && self.key == address.key && self.reference == address.reference
+    }
+}
+
+/// Which note a placed note edge names, as the pairing authority reads it.
+///
+/// A keyed edge names a slot and key and pairs newest first; an exact edge also carries the
+/// reference its note-on was given and pairs with that note alone. The slot stays on every
+/// exact edge: it is what the plan check reads, and an exact edge whose slot or key differs
+/// from its note-on's is a malformed stream that admission refuses by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NoteAddress {
+    pub(crate) slot: crate::plan::NoteSlot,
+    pub(crate) key: crate::quantities::KeyIdentity,
+    pub(crate) reference: Option<exact::ExactNoteReference>,
+}
+
+impl NoteAddress {
+    /// The address a keyed edge carries.
+    pub(crate) const fn keyed(
+        slot: crate::plan::NoteSlot,
+        key: crate::quantities::KeyIdentity,
+    ) -> Self {
+        Self {
+            slot,
+            key,
+            reference: None,
+        }
+    }
 }
 
 /// How a steal is performed, from the policy and the taken note (ADR-0058 clause 4).
@@ -969,7 +1055,7 @@ impl<T: Copy> OpenNotes<T> {
         open.starts <= now && open.ends.is_none()
     }
 
-    /// Open a note at `now`, stealing under the policy if every index is held.
+    /// Open a keyed note at `now`, stealing under the policy if every index is held.
     pub(crate) fn open(
         &mut self,
         now: u64,
@@ -977,10 +1063,22 @@ impl<T: Copy> OpenNotes<T> {
         key: crate::quantities::KeyIdentity,
         tag: T,
     ) -> Opened<T> {
+        self.open_at(now, NoteAddress::keyed(slot, key), tag)
+    }
+
+    /// Open the note `address` names at `now`, stealing under the policy if every index is
+    /// held. The victim is the policy's: a reference never decides which voice is taken.
+    pub(crate) fn open_at(&mut self, now: u64, address: NoteAddress, tag: T) -> Opened<T> {
         self.purge(now);
+        let NoteAddress {
+            slot,
+            key,
+            reference,
+        } = address;
         let entry = OpenNote {
             slot,
             key,
+            reference,
             tag,
             delay: crate::time::FrameCount::ZERO,
             opened: now,
@@ -1027,11 +1125,17 @@ impl<T: Copy> OpenNotes<T> {
         slot: crate::plan::NoteSlot,
         key: crate::quantities::KeyIdentity,
     ) -> Closed<T> {
+        self.close_at(now, NoteAddress::keyed(slot, key))
+    }
+
+    /// Release the newest open note `address` names, at `now` — for an exact address, the
+    /// one note its reference opened, or that note's steal record.
+    pub(crate) fn close_at(&mut self, now: u64, address: NoteAddress) -> Closed<T> {
         self.purge(now);
         if let Some(position) = self
             .entries
             .iter()
-            .rposition(|open| open.slot == slot && open.key == key && open.ends.is_none())
+            .rposition(|open| open.is_addressed_by(address) && open.ends.is_none())
             && let Some(open) = self.entries.get_mut(position)
         {
             open.ends = Some(now.saturating_add(open.delay.as_u64()));
@@ -1040,7 +1144,7 @@ impl<T: Copy> OpenNotes<T> {
         if let Some(position) = self
             .stolen
             .iter()
-            .position(|open| open.slot == slot && open.key == key)
+            .position(|open| open.is_addressed_by(address))
         {
             return Closed::DroppedAfterSteal(self.stolen.remove(position).tag);
         }
@@ -1055,11 +1159,17 @@ impl<T: Copy> OpenNotes<T> {
         slot: crate::plan::NoteSlot,
         key: crate::quantities::KeyIdentity,
     ) -> Option<OpenNote<T>> {
+        self.find_at(now, NoteAddress::keyed(slot, key))
+    }
+
+    /// The newest note `address` names that a per-note event may address at `now`. An exact
+    /// address finds its own entry, in its tail too, and never another note on its key.
+    pub(crate) fn find_at(&mut self, now: u64, address: NoteAddress) -> Option<OpenNote<T>> {
         self.purge(now);
         self.entries
             .iter()
             .rev()
-            .find(|open| open.slot == slot && open.key == key)
+            .find(|open| open.is_addressed_by(address))
             .copied()
     }
 
@@ -1069,9 +1179,12 @@ impl<T: Copy> OpenNotes<T> {
         slot: crate::plan::NoteSlot,
         key: crate::quantities::KeyIdentity,
     ) -> bool {
-        self.stolen
-            .iter()
-            .any(|open| open.slot == slot && open.key == key)
+        self.taken_at(NoteAddress::keyed(slot, key))
+    }
+
+    /// Whether the note `address` names was taken by a steal and awaits its release.
+    pub(crate) fn taken_at(&self, address: NoteAddress) -> bool {
+        self.stolen.iter().any(|open| open.is_addressed_by(address))
     }
 
     /// The notes open and unreleased, oldest first.
@@ -1095,6 +1208,7 @@ impl<T: Copy> OpenNotes<T> {
         self.entries.push(OpenNote {
             slot,
             key,
+            reference: None,
             tag,
             delay: crate::time::FrameCount::ZERO,
             opened: now,
@@ -1177,6 +1291,89 @@ pub fn stamp_into(
     Ok((stamped.events, stamped.outstanding))
 }
 
+/// The compiled note producer and the range its book holds, or none and zero.
+fn compiled_capacity(plan: &CompiledPlan) -> (Option<crate::identity::ProducerId>, u32) {
+    let compiled_producer = plan.compiled_note_producer();
+    let capacity = compiled_producer
+        .and_then(|producer| {
+            plan.note_producer_ranges()
+                .get(usize::from(producer.as_u16()))
+        })
+        .map_or(0, |range| range.get());
+    (compiled_producer, capacity)
+}
+
+/// A placed compiled payload as the commit walk reads it: note edges carry their address.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum StampPayload {
+    Controller(crate::controller::ControllerChange),
+    SetParameter {
+        slot: crate::plan::ParameterSlot,
+        value: crate::quantities::ParameterValue,
+    },
+    NoteOn {
+        note: NoteAddress,
+        velocity: crate::quantities::NoteVelocity,
+    },
+    NoteOff {
+        note: NoteAddress,
+    },
+    Expression {
+        note: NoteAddress,
+        expression: crate::controller::NoteExpression,
+    },
+    Bend {
+        note: NoteAddress,
+        cents: crate::quantities::Cents,
+    },
+}
+
+/// One placed event of either input family, as the commit walk reads it.
+pub(crate) trait StampSource: Copy {
+    /// The engine time the event is placed at.
+    fn stamp_time(self) -> SampleTime;
+    /// What it does, with its note address.
+    fn stamp_payload(self) -> StampPayload;
+}
+
+impl StampSource for CompiledEvent {
+    fn stamp_time(self) -> SampleTime {
+        self.time()
+    }
+
+    fn stamp_payload(self) -> StampPayload {
+        match self.payload() {
+            CompiledPayload::Controller(change) => StampPayload::Controller(change),
+            CompiledPayload::SetParameter { slot, value } => {
+                StampPayload::SetParameter { slot, value }
+            }
+            CompiledPayload::NoteOn {
+                slot,
+                key,
+                velocity,
+            } => StampPayload::NoteOn {
+                note: NoteAddress::keyed(slot, key),
+                velocity,
+            },
+            CompiledPayload::NoteOff { slot, key } => StampPayload::NoteOff {
+                note: NoteAddress::keyed(slot, key),
+            },
+            CompiledPayload::Expression {
+                slot,
+                key,
+                expression,
+            } => StampPayload::Expression {
+                note: NoteAddress::keyed(slot, key),
+                expression,
+            },
+            CompiledPayload::Bend { slot, key, cents } => StampPayload::Bend {
+                note: NoteAddress::keyed(slot, key),
+                cents,
+            },
+        }
+    }
+}
+
 /// [`stamp_into`] with the steal count kept.
 pub(crate) fn stamp_all<M: StampMinter>(
     minter: &mut M,
@@ -1185,13 +1382,7 @@ pub(crate) fn stamp_all<M: StampMinter>(
     events: &[CompiledEvent],
 ) -> Result<Stamped, SchedulePrepareError> {
     let expected = plan.id();
-    let compiled_producer = plan.compiled_note_producer();
-    let capacity = compiled_producer
-        .and_then(|producer| {
-            plan.note_producer_ranges()
-                .get(usize::from(producer.as_u16()))
-        })
-        .map_or(0, |range| range.get());
+    let (compiled_producer, capacity) = compiled_capacity(plan);
     let policy = plan.stealing();
 
     // Pass one: everything that can refuse, before a mint. A foreign **parameter** slot is
@@ -1249,6 +1440,27 @@ pub(crate) fn stamp_all<M: StampMinter>(
         }
     }
 
+    commit(minter, plan, epoch, events)
+}
+
+/// Pass two of [`stamp_all`], and the whole walk of the exact family: mint, pair, steal and
+/// displace, for a placed list of either input family.
+///
+/// **One body for both families.** The keyed list reaches it with reference-free addresses
+/// and pairs newest first by slot and key, exactly as before; the exact list reaches it with
+/// each edge's reference, and the same book then pairs that note alone. Exact admission runs
+/// this walk against a fresh partition before any stream is placed, and exact preparation
+/// runs it again against the control's working copy, so the rule a stream was admitted under
+/// is the rule it is stamped under — fade displacement and steal accounting included.
+pub(crate) fn commit<M: StampMinter, E: StampSource>(
+    minter: &mut M,
+    plan: &CompiledPlan,
+    epoch: StreamEpoch,
+    events: &[E],
+) -> Result<Stamped, SchedulePrepareError> {
+    let (compiled_producer, capacity) = compiled_capacity(plan);
+    let policy = plan.stealing();
+
     // Pass two: mint. **A release frees its index here**, which is what makes a producer's
     // declared range its *polyphony* rather than the note count of a whole piece. The
     // renderer does not see this: it keeps its own registry, written by the events in the
@@ -1271,7 +1483,8 @@ pub(crate) fn stamp_all<M: StampMinter>(
         )
     };
     for (event_index, event) in events.iter().copied().enumerate() {
-        let now = event.time().as_u64();
+        let time = event.stamp_time();
+        let now = time.as_u64();
         deferred.retain(|(ends, identity)| {
             if *ends <= now {
                 minter.release(*identity);
@@ -1280,21 +1493,15 @@ pub(crate) fn stamp_all<M: StampMinter>(
                 true
             }
         });
-        match event.payload() {
-            CompiledPayload::Controller(change) => {
-                stamped.push(stamp(event.time(), EventPayload::Controller(change)))
+        match event.stamp_payload() {
+            StampPayload::Controller(change) => {
+                stamped.push(stamp(time, EventPayload::Controller(change)))
             }
-            CompiledPayload::SetParameter { slot, value } => {
-                stamped.push(stamp(
-                    event.time(),
-                    EventPayload::SetParameter { slot, value },
-                ));
+            StampPayload::SetParameter { slot, value } => {
+                stamped.push(stamp(time, EventPayload::SetParameter { slot, value }));
             }
-            CompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity,
-            } => {
+            StampPayload::NoteOn { note, velocity } => {
+                let NoteAddress { slot, key, .. } = note;
                 let Some(producer) = compiled_producer else {
                     return Err(SchedulePrepareError::NoCompiledNoteProducer { event_index });
                 };
@@ -1310,13 +1517,13 @@ pub(crate) fn stamp_all<M: StampMinter>(
                 // taken index is the free one the mint takes: with every index held it is
                 // the only one, which is what puts the new note on the taken voice.
                 let placeholder = crate::identity::NoteIdentity::placeholder(minter.table_id());
-                match open.open(now, slot, key, placeholder) {
+                match open.open_at(now, note, placeholder) {
                     Opened::Refused | Opened::Admitted => {
                         // `Refused` is the minter's over-emission, reported with its cause.
                         let identity = mint(minter)?;
                         open.retag_newest(identity);
                         stamped.push(stamp(
-                            event.time(),
+                            time,
                             EventPayload::Note {
                                 identity,
                                 edge: NoteEdge::On {
@@ -1345,7 +1552,7 @@ pub(crate) fn stamp_all<M: StampMinter>(
                             // frame, so the envelope attacks from where it stood.
                             if retrigger {
                                 stamped.push(stamp(
-                                    event.time(),
+                                    time,
                                     EventPayload::Note {
                                         identity: victim.tag,
                                         edge: NoteEdge::Off,
@@ -1353,16 +1560,16 @@ pub(crate) fn stamp_all<M: StampMinter>(
                                 ));
                             } else {
                                 stamped.push(stamp(
-                                    event.time(),
+                                    time,
                                     EventPayload::Fade {
                                         identity: victim.tag,
                                         frames: fade,
                                     },
                                 ));
-                                stamped.push(stamp(event.time(), EventPayload::Reset { identity }));
+                                stamped.push(stamp(time, EventPayload::Reset { identity }));
                             }
                             stamped.push(stamp(
-                                event.time(),
+                                time,
                                 EventPayload::Note {
                                     identity,
                                     edge: NoteEdge::On {
@@ -1373,13 +1580,13 @@ pub(crate) fn stamp_all<M: StampMinter>(
                                 },
                             ));
                         } else {
-                            let starts = event.time().checked_add(fade).map_err(|_| {
+                            let starts = time.checked_add(fade).map_err(|_| {
                                 SchedulePrepareError::StealUnrepresentable { event_index }
                             })?;
                             // The note's release is displaced with it (see `OpenNote::delay`).
                             open.delay_newest(fade);
                             stamped.push(stamp(
-                                event.time(),
+                                time,
                                 EventPayload::Fade {
                                     identity: victim.tag,
                                     frames: fade,
@@ -1401,10 +1608,9 @@ pub(crate) fn stamp_all<M: StampMinter>(
                     }
                 }
             }
-            CompiledPayload::NoteOff { slot, key } => match open.close(now, slot, key) {
+            StampPayload::NoteOff { note } => match open.close_at(now, note) {
                 Closed::Paired(note) => {
-                    let ends = event
-                        .time()
+                    let ends = time
                         .checked_add(note.delay)
                         .map_err(|_| SchedulePrepareError::StealUnrepresentable { event_index })?;
                     deferred.push((ends.as_u64(), note.tag));
@@ -1422,8 +1628,9 @@ pub(crate) fn stamp_all<M: StampMinter>(
                 Closed::DroppedAfterSteal(_) => {
                     released_after_steal = released_after_steal.saturating_add(1);
                 }
-                // Pass one proved this pairing exists, so the branch is unreachable rather
-                // than tolerated — and it is written as a refusal anyway, because a silent
+                // Pass one proved this pairing exists — for the exact family, admission's
+                // walk of this same body did — so the branch is unreachable rather than
+                // tolerated, and it is written as a refusal anyway, because a silent
                 // `continue` would drop an event ADR-0001 clause 16 forbids dropping.
                 Closed::Unmatched => {
                     return Err(SchedulePrepareError::UnmatchedRelease { event_index });
@@ -1432,46 +1639,40 @@ pub(crate) fn stamp_all<M: StampMinter>(
             // `SOUND-INV-021`'s bend, resolved to the occurrence as a release is and displaced
             // with a note that took a voice, so it never precedes the start it moves. A bend
             // for a note a steal ended is dropped and counted with that note's release.
-            CompiledPayload::Bend { slot, key, cents } => match open.find(now, slot, key) {
-                Some(note) => {
-                    let at = event
-                        .time()
-                        .checked_add(note.delay)
+            StampPayload::Bend { note, cents } => match open.find_at(now, note) {
+                Some(found) => {
+                    let at = time
+                        .checked_add(found.delay)
                         .map_err(|_| SchedulePrepareError::StealUnrepresentable { event_index })?;
                     stamped.push(stamp(
                         at,
                         EventPayload::Bend {
-                            identity: note.tag,
+                            identity: found.tag,
                             cents,
                         },
                     ));
                 }
-                None if open.taken(slot, key) => {
+                None if open.taken_at(note) => {
                     expressions_after_steal = expressions_after_steal.saturating_add(1);
                 }
                 None => {
                     return Err(SchedulePrepareError::UnmatchedExpression { event_index });
                 }
             },
-            CompiledPayload::Expression {
-                slot,
-                key,
-                expression,
-            } => match open.find(now, slot, key) {
-                Some(note) => {
-                    let at = event
-                        .time()
-                        .checked_add(note.delay)
+            StampPayload::Expression { note, expression } => match open.find_at(now, note) {
+                Some(found) => {
+                    let at = time
+                        .checked_add(found.delay)
                         .map_err(|_| SchedulePrepareError::StealUnrepresentable { event_index })?;
                     stamped.push(stamp(
                         at,
                         EventPayload::Expression {
-                            identity: note.tag,
+                            identity: found.tag,
                             expression,
                         },
                     ));
                 }
-                None if open.taken(slot, key) => {
+                None if open.taken_at(note) => {
                     expressions_after_steal = expressions_after_steal.saturating_add(1);
                 }
                 None => {

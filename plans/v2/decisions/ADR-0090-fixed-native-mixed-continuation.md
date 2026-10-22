@@ -11,6 +11,11 @@
 | Supersedes | — |
 | Superseded by | — |
 
+[ADR-0099](ADR-0099-structural-mixed-continuation.md) adds the separately authorized
+structural entry and replaces recovery reconstruction with pre-owned metadata.
+The original fixed-law rationale below is retained; the current host specification
+contains the combined implementation law.
+
 ## Decision
 
 A mixed source owner is identified by its transfer serial, table and epoch, not

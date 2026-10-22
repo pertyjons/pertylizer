@@ -13,6 +13,9 @@
 
 ## Extension
 
+[ADR-0098](ADR-0098-native-mixed-pcm-input-custody.md) adds Linux ALSA native custody
+and a third retained lifetime holder until the native callback is fenced.
+
 [ADR-0097](ADR-0097-mixed-pcm-nominal-rate-pairs.md) extends this decision's nominal rate
 admission and monitor extents. The monitor buffer policy for equal nominal pairs and original
 capture custody below remain in force; read the historical unequal-rate refusal against that extension and the current specs.
@@ -76,9 +79,10 @@ from monitor resampling.
   input callback may finish its current bounded block; later calls refuse. Explicit input
   destruction first drops the inner producer endpoints, then publishes its report and a Release
   marker. The Acquire marker authorizes reading, not reclamation: control must also win
-  `Arc::try_unwrap` over a private input/control lifetime owner before releasing recording roots. It
-  then preserves the prefix as source-destroyed, never inventing a native fence or complete take. A
-  lingering input reference keeps every root alive. Backend destruction can retain the PCM worker
+  `Arc::try_unwrap` over a private source lifetime owner, including any native retention lease,
+  before releasing recording roots. It then preserves the prefix as source-destroyed, never inventing
+  a native fence or complete take. A lingering input reference keeps every root alive.
+  Backend destruction can retain the PCM worker
   without a final audio callback.
 - Control drains a bounded queue prefix. Input/output callbacks never allocate, reclaim final
   backing storage, block or log. Every shared mixed-host fault stops subsequent PCM admission even

@@ -100,7 +100,8 @@ complete immutable render plan prepared off-thread. Together they must provide:
 - a compact, index-based hot path without names or hash maps;
 - one parameter composition system for UI edits, automation, modulation, MIDI,
   Mod Grid, and YAMS;
-- reusable patch definitions with independent runtime instrument instances;
+- instance-owned patch definitions, independently duplicated graphs/channels,
+  and explicit shared-instance event-track bindings under STATE-INV-004;
 - explicit track, channel, bus, scope, rate, latency, and signal semantics;
 - an explicit host-I/O and clock-domain contract for audio devices, audio
   input, MIDI, monitoring, latency, drift, reconnect, and timestamp mapping;
@@ -805,11 +806,13 @@ irregular host blocks with the same total frames
 
 ### Residual obligations after Phase 3
 
-- **P03-R001 — sample-exact runtime loop wrap.** ADR-0052 remains `Proposed`.
-  Loop admission stays executable, but ADR-0055 makes
-  `CompiledEventScheduler::offer` refuse a loop activation until the
-  sample-exact mechanism exists. Any phase that wants V2 loop playback pulls
-  this obligation forward; Phase 9 cannot exit without it.
+- **P03-R001 — sample-exact runtime loop wrap.** At Phase 3 exit, ADR-0052
+  remained `Proposed` and ADR-0055 refused ordinary loop activation. ADR-0065
+  subsequently superseded ADR-0052 for the exclusive sample-exact loop owner;
+  ADR-0081 adds the disjoint compiled/live consumer. The loop-capable
+  `v2-mixed-app` application uses that law. Ordinary activation and isolated
+  `v2-lowering` still refuse unsupported loop/seek; the residual is closed for
+  the implemented loop consumers, not a promise to every scheduler or profile.
 - **P03-R002 — producer-capacity calibration.** ADR-0054 owns the staged rule.
   Each first real authored/internal producer measures before use, and Phase 9
   reselects the complete partition before enabling a production live adapter.
@@ -1435,9 +1438,14 @@ a render is a function of its event stream alone. Binds the first slice that giv
 seed — Phase 7's, under ADR-0008 — to hold a render deterministic for a fixed seed as
 `tests/determinism.rs` holds it for a fixed stream, and to state where the seed enters.
 
-**`P06-R002`, a live note across a recompilation.** Binds Phase 9's live host, with
-ADR-0050 clause 8's redemption of a live note across an activation, to route or refuse
-such a note by a stated rule rather than by the table's refusal alone.
+**`P06-R002`, a live note across a recompilation.** At Phase 6 exit this bound
+Phase 9's live host to route or refuse the note by a stated rule. It is now closed
+by [ADR-0048](decisions/ADR-0048-note-obligations-across-plan-replacement.md):
+continuation retains actual table authority; live/mixed reset explicitly ends
+notes and tombstones key-ups; isolated stopped/running owners have their scoped
+joint-retirement laws. An unsupported state inheritance refuses. Rebuilding a
+table with outstanding obligations remains refused; no stale identity is routed
+into the successor merely because its plan changed.
 
 ## Phase 7: YAMS, Mod Grid, and unified modulation
 
@@ -1799,7 +1807,6 @@ ProjectDocument                         persisted, canonical
 |-- Assets
 |   |-- Pattern
 |   |-- AutomationClip / ControlClip
-|   |-- PatchDefinition
 |   |-- NoteGraph
 |   |-- ModGraph
 |   |-- SampleAsset
@@ -1807,6 +1814,9 @@ ProjectDocument                         persisted, canonical
 |   |-- TuningDefinition
 |   `-- future Wavetable / Impulse / AudioClip assets
 |-- InstrumentInstances
+|   `-- InstrumentInstance
+|       |-- owned PatchDefinition / sound-design graph
+|       `-- owned ChannelStrip / ordered inserts
 |-- Timeline
 |   |-- Tracks
 |   |   |-- InstrumentTrack
@@ -1818,7 +1828,7 @@ ProjectDocument                         persisted, canonical
 |   |-- TimeSignatures
 |   `-- Sections / markers
 |-- MixerGraph
-|   |-- ChannelStrip
+|   |-- references to instance-owned ChannelStrip entities
 |   |-- GroupBus
 |   |-- ReturnBus
 |   `-- MasterBus
@@ -1827,7 +1837,7 @@ ProjectDocument                         persisted, canonical
 
 RuntimeSession                           never reconstructed into the document
 |-- transport/playhead and preview state
-|-- focused/selected/armed objects
+|-- transient selected/armed objects (persisted focus is EditorMetadata)
 |-- live input, monitoring, recording, and device connection state
 `-- compile and active-plan coordination
 
@@ -1853,10 +1863,11 @@ RuntimeTelemetry                         lossy observation only
 `-- observation/OSC subscriber state
 ```
 
-The Phase 0B ownership ledger decides borderline cases. Keyboard octave, preview
-glide, active selection, loop playback state, editor canvas data, render
-settings, and recording state must not remain in a project merely because the
-current save path can reach them.
+The accepted Phase 0B STATE contract and ownership ledger decide borderline
+cases. Focused instrument, authored transport loop and sequenced glide are
+project content; solo, active transport, recording state and keyboard octave
+are not. Preserve authored editor layout but omit the approved derived canvas
+size. No field stays in a project merely because a save path can reach it.
 
 ### Phase 10A: Canonical project model and stable identity
 
@@ -1880,13 +1891,17 @@ current save path can reach them.
   correctness must not depend on the prefix.
 - Define one central duplication/remapping service for copy, duplicate, import,
   template instantiate, patch fork, and project conversion. References are
-  either remapped deliberately or become explicit unresolved references with a
-  diagnostic; they never silently point at the object that later occupies a
-  reused slot.
-- Introduce `PatchDefinition` as the reusable sound-design asset. It owns the
-  authoring node graph, defaults, descriptions, interface, canonical asset
-  references/preparation intent, and patch-level shared processing.
-- Introduce `InstrumentInstance` as a project instance referencing a patch. It
+  deliberately remapped or explicitly bound under PID-INV-003. Missing required
+  bindings produce diagnostics and refuse the entire candidate before publication;
+  permitted absence is explicit. No reference silently points at the object that
+  later occupies a reused slot.
+- Introduce `PatchDefinition` as the sound-design content owned by one
+  `InstrumentInstance` under STATE-INV-004. It owns the authoring node graph,
+  defaults, descriptions, interface, canonical asset references/preparation
+  intent, and patch-level processing. Templates and independent duplication use
+  the same graph schema with fresh owned identities. Shared editable definitions
+  require a future decision; they are not introduced by this migration.
+- Introduce `InstrumentInstance` with its owned patch and one owned channel. It
   owns performance configuration such as polyphony, allocation mode, tuning,
   glide, MIDI/controller mapping, and instance parameter overrides.
 - Introduce `TuningDefinition` as authored project data with stable identity,
@@ -1899,18 +1914,23 @@ current save path can reach them.
   region, loop, gain, and selection policy; a reusable `SampleMap` groups zones.
   The initial one-sample sampler is represented as one zone rather than a
   special incompatible model.
-- Make the normal product invariant:
+- Use the accepted product ownership and binding law:
 
 ```text
-one InstrumentTrack
-    -> one InstrumentInstance
-    -> one ChannelStrip
+InstrumentTrack -- optional typed binding --> InstrumentInstance
+                                              |-- owns PatchDefinition
+                                              `-- owns ChannelStrip
 ```
 
-- Permit several tracks to share a `PatchDefinition`, but give them separate
-  runtime instances and channels by default.
-- Model advanced many-event-track-to-one-instrument routing explicitly later;
-  do not obtain it accidentally by sharing an ordinary track instrument ID.
+- Several event tracks may explicitly bind the same instance. TrackPerformanceMix
+  retains each track's volume/pan/mute before the instance channel stage, and
+  TrackSendBinding retains every track send with a typed bus target. Do not move
+  these values onto the common channel or merge the two gain stages.
+- Native documents may retain differing shared-instance track controls/sends
+  for editing. Rendering initially requires the existing LOWER equal-control/
+  equal-send subset; differing values produce explicit diagnostics until a
+  native execution law is qualified. Ordinary V1 conversion refuses unqualified
+  behavior before publication. This storage law does not qualify its rendering.
 - Split patch-level sound processing from channel inserts. Give patch output
   trim, instance trim, and channel fader distinct identities and target paths.
 - Keep patterns instrument-neutral. Placement and track binding supply source,
@@ -1925,11 +1945,18 @@ one InstrumentTrack
 - Use stable relative target references in reusable clips:
 
 ```text
-ThisTrack.Channel.Volume
+ThisTrack.PerformanceMix.Volume
+ThisTrack.Source.Channel.Volume
 ThisTrack.Source.OutputTrim
-ThisTrack.Source.Node(NodeId).Param(ParamKey)
+ThisTrack.Source.Node(NodeBindingSlotId).Param(ParamKey)
 ```
 
+- A reusable clip owns each `NodeBindingSlotId`; its relative node targets
+  reference those slots rather than concrete `NodeId` values. Each placement
+  supplies explicit slot-to-node bindings or permitted explicit absence. Slot
+  IDs participate in the owned copy closure, and destination nodes never bind by
+  equal name, local ordinal or graph position. 10A must implement/validate this
+  schema before admitting a relative-node consumer.
 - Use explicit stable targets for cross-track and project automation.
 - Make `AutomationTrack` a first-class track kind with no instrument instance or
   audio channel. It produces parameter/control events only.
@@ -1946,9 +1973,11 @@ ThisTrack.Source.Node(NodeId).Param(ParamKey)
   when they are intentional project content. Runtime sample buffers, FFT frames,
   subscriber lists, freeze snapshots, meter peaks, and OSC connection state are
   never `EditorMetadata` or graph serialization fields.
-- Give the document one content revision and an optional stable project seed.
-  Subsystem generation counters may remain caches but are not competing notions
-  of document truth.
+- Give each immutable document snapshot one Application revision and the
+  document an optional stable project seed. APP-INV-001's instance-qualified
+  revision identifies a runtime snapshot; never persist/reuse it as the next
+  open's precondition. Subsystem generation counters may remain caches but are
+  not competing notions of document truth.
 
 #### Exit gate
 
@@ -1958,7 +1987,10 @@ ThisTrack.Source.Node(NodeId).Param(ParamKey)
       name, vector position, or current engine slot.
 - [ ] An automation-only track requires no dummy instrument, channel strip, or
       meter.
-- [ ] Two tracks sharing a patch definition remain independently mixable.
+- [ ] Independent instrument duplicates own remapped patches/channels; multiple
+      tracks may explicitly bind one instance while retaining both gain stages,
+      every send and distinct track/instance automation. Differing shared-track
+      controls remain valid editing-only native data until execution is qualified.
 - [ ] A one-sample sampler and a multisample-ready map use the same zone/mapping
       model; adding a second key/velocity zone does not require a voice, project,
       or GUI data-model replacement.
@@ -2145,11 +2177,13 @@ ThisTrack.Source.Node(NodeId).Param(ParamKey)
   deferred features, but their source identity and prepared-data boundary must
   not require a new project asset taxonomy.
 - Build a one-shot current-format converter. It must:
-  - convert every current instrument into a `PatchDefinition` plus at least one
-    `InstrumentInstance`;
-  - convert each current sequencer track into an `InstrumentTrack` and channel;
-  - detect several tracks sharing one current runtime instrument and require an
-    explicit independent-instance or shared-runtime preservation choice;
+  - convert every current instrument into one `InstrumentInstance` with one
+    owned `PatchDefinition` and one owned `ChannelStrip`;
+  - convert each current sequencer track into an `InstrumentTrack` with its
+    optional typed instance binding, separate TrackPerformanceMix and all sends;
+  - preserve explicit shared-instance track bindings under STATE-INV-004; refuse
+    unqualified differing shared-track behavior or layering before publication,
+    rather than inventing independent instances or silently collapsing controls;
   - convert current pattern host-track automation into relative clip
     automation;
   - convert pinned automation into track/project automation as appropriate;
@@ -2167,7 +2201,9 @@ ThisTrack.Source.Node(NodeId).Param(ParamKey)
 
 - [ ] Every bundled example converts with an empty unexplained-loss set.
 - [ ] Load-save-load preserves the semantic project digest, asset digests,
-      stable identities, editor metadata, and unresolved-reference diagnostics.
+      stable identities, editor metadata and permitted explicit absences. Invalid
+      typed references refuse before open; valid editing-only content retains
+      authored intent and reproduces actionable compile diagnostics.
 - [ ] A newer, older, malformed, or wrongly discriminated file cannot be
       mistaken for the current format.
 - [ ] Missing, corrupt, or mismatched embedded/external assets are named before
@@ -2296,12 +2332,14 @@ implicitly.
   GUI-owned buffer into a project graph or audio module.
 - Present render/export/analysis through the shared job model with revision,
   progress, cancellation, warnings, output/receipt, and stale-result labeling.
-- Rack edits mutate `PatchDefinition` or a unique instance override through
-  transactions. Offer explicit "make unique" when editing a shared patch should
-  fork it.
+- Rack edits mutate the instance-owned `PatchDefinition` or its instance
+  override through transactions. Independent duplication remaps the complete
+  owned graph/channel closure. Shared editable patches are a future extension
+  requiring a separate decision.
 - Mixer strips represent `ChannelStrip`/`BusId`, not instruments.
 - Track headers render controls appropriate to the track kind:
-  - instrument track: source, note controls, channel state;
+  - instrument track: source binding, note controls, its TrackPerformanceMix
+    and sends, with the bound instance channel shown as a distinct stage;
   - automation track: target binding, enable/bypass, lane controls;
   - group track: bus controls;
   - audio track later: clip and input controls.
@@ -2649,8 +2687,26 @@ NodeTarget(InstrumentInstanceId, NodeId, ParamKey)
 RelativeTarget(ThisTrack/ThisTarget/ThisInstance, ...)
 ```
 
-The compiler resolves them to slots. A missing target remains a structured
-orphan/diagnostic; it must never fall through to another slot.
+Typed entity IDs in a target or placement binding must resolve to declared
+entities of the expected kind and declared owner before publication. A missing
+node, instance, clip-owned binding slot or contradictory explicit owner is an
+invalid authored reference and refuses the candidate. Parameter/port keys are
+semantic keys, not entity IDs: closed schema, key encoding and value-domain
+validation still apply, but a validated key unavailable in an owner's current
+compiled interface is a compile/binding diagnostic. Native authored intent can
+remain editing-only; it never falls through to another slot.
+
+In particular, ADR-0008's retained script identity reserves removed local
+parameter names/IDs. A reserved key with no active interface slot is diagnosed
+at compilation without silently retargeting its lane. Canonical reservation
+allocation belongs to an explicit Application source commit with ordered typed
+name intent, before runtime compilation; its history/cursor never decreases under
+undo/redo. Canonical compilation refuses unreserved names and changes no
+reservations on success or failure. The experimental Phase 7 compiler retains
+ADR-0008's staged source-edit allocation. Root persistence must retain the
+reservation history
+before a canonical script consumer is admitted; rebuilding it from current
+source order is forbidden. Unknown serialized fields are still refused.
 
 ### Multiple writers
 
@@ -2729,44 +2785,44 @@ RecordingResult    bounded engine output awaiting an application transaction
 
 ## Track, source, and channel model
 
-### Product-level default
+### Product-level ownership and bindings
+
+The accepted STATE-INV-004/ADR-0034 law governs this migration:
 
 ```text
-InstrumentTrack
-  -> one InstrumentInstance
-  -> one ChannelStrip
+InstrumentTrack A -- optional binding --+    InstrumentInstance
+                                       +--> |-- owned PatchDefinition
+InstrumentTrack B -- optional binding --+    `-- owned ChannelStrip
 ```
 
-This is a user-facing invariant, not a limitation in compiler IR. It gives the
-common workflow a clear mental model while retaining future routing flexibility.
-
-### Patch definition versus instance
+An unassigned event track and an automation-only track need no dummy source.
+Independent instrument duplication produces separate owned patches and channels;
+several event tracks may explicitly bind the same instance.
 
 ```text
 PatchDefinition:
-  reusable node graph, sound-design defaults, descriptions,
+  owned sound-design graph, defaults, descriptions, interface,
   canonical asset references and preparation intent
 
 InstrumentInstance:
-  patch reference, performance config, instance overrides, voice/runtime state
+  owned patch/channel, performance config, tuning and instance overrides
+  (voice/runtime state is separate session state)
+
+TrackPerformanceMix / TrackSendBinding:
+  track volume, pan, mute and ordered sends with typed bus targets
 
 ChannelStrip:
-  channel inserts, volume, pan, mute, solo, sends, meter identity
+  instance volume, pan, mute and ordered inserts
+  (solo and meter observations are separate runtime state)
 ```
 
-Several instrument tracks may reference one patch definition. They normally
-receive separate instances and channels.
-
-If future workflows need several event tracks to drive one instrument instance,
-model that explicitly:
-
-```text
-EventTrack A --+
-               +--> shared InstrumentInstance --> one ChannelStrip
-EventTrack B --+
-```
-
-Those event tracks are then not independent mixer channels.
+Track controls apply to their voices before the instance channel stage. Both
+stages and every authored send survive serialization and conversion. The initial
+renderable shared-instance subset requires equal track controls/send lists under
+LOWER. Native differing values remain valid editing-only content with explicit
+render diagnostics until their execution law is qualified. Ordinary V1 conversion
+refuses unqualified musical behavior before publication. Retained data is not
+rendering qualification. No shared editable patch feature is introduced here.
 
 ### Automation tracks
 
@@ -2812,15 +2868,19 @@ mixable, and compiler-validatable.
 
 ## Mixer and bus graph
 
-- A channel belongs to an audio-producing track/output, not to a patch asset.
+- The initial instance owns one ChannelStrip; tracks bind explicitly and keep
+  their separate TrackPerformanceMix/TrackSendBinding under STATE-INV-004.
 - Instrument sound-design effects may live in the patch/instance shared stage.
 - Mixing effects live in the channel, group, return, or master graph.
-- Sends originate from channel/bus outputs and target `BusId`.
+- Retain authored track sends and bus-to-bus sends with typed `BusId` targets.
+  The initial shared-instance rendering subset and future expanded tap law are
+  bounded by STATE-INV-004; storage does not qualify unsupported execution.
 - Sidechains reference an explicit channel/bus tap with pre/post position.
 - Meters are keyed by channel/bus/output identity.
 - Group, return, and master routing are compiled graph operations.
-- Solo/mute semantics are defined on channels and buses. Instrument-instance
-  enable is a source/runtime control with a distinct meaning.
+- Track/instance-channel/bus mute is authored; solo is runtime session state
+  under STATE-INV-003. Instrument enable and automation-track bypass remain
+  distinct controls with their own target kinds.
 
 ## YAMS architecture
 
@@ -2949,14 +3009,32 @@ mixable, and compiler-validatable.
   compiler slots are distinct non-persistent types.
 - Identity never derives from module type, display label, list position, graph
   schedule, or current runtime address.
-- Names and address strings are authoring syntax. The binder resolves them to
-  stable identities and then runtime slots; unresolved references remain named
-  diagnostics rather than falling through to another object.
+- Names inside authored script text are syntax, not persistent entity identity.
+  Unresolved script names are compile diagnostics; valid native authored text can
+  remain editing-only. Persisted typed entity references must resolve to declared
+  entities of the expected kind/owner before publication. Binding resolves valid
+  semantic targets to runtime slots without falling through to another object.
 - Duplication and import use one remapping mechanism that covers nested graphs,
   automation targets, sends, sidechains, mappings, editor metadata, and assets.
-- Deletion has a declared reference policy per relationship: cascade, reject,
-  clear, or retain as unresolved. Container behavior is never an accidental
-  consequence of vector removal.
+- Deletion has a declared reference policy per relationship: reject, explicit
+  typed cascade, or clear to a permitted explicit absence. Ordinary deletion
+  refuses referenced targets under APP-INV-004; a typed operation must declare
+  and validate any reference updates in the same final candidate. A diagnostic
+  cannot legalize a dangling typed entity reference. Container behavior is never
+  an accidental consequence of vector removal.
+- Relative clip stage paths such as `ThisTrack.Source.Channel.Volume` contain
+  no concrete source ID. A relative node path instead names a clip-owned binding
+  slot; each placement supplies its own explicit node binding. The slot must
+  exist and belong to that clip, and any supplied concrete node ID must resolve
+  document-wide by kind and its actual declared graph/entity owner. That entity
+  validation does not guess an owner from the track's current source binding.
+- Explicit source absence, explicit permitted slot-binding absence, or a bound
+  node whose valid declared owner does not match the placement's current source
+  context produces a compile/binding diagnostic and native editing-only intent.
+  It never excuses a missing typed entity or contradictory explicit owner.
+  Clearing/rebinding a track does not silently clear or retarget lanes or node
+  bindings. 10A must implement and test these cases in its final target schema;
+  ordinary V1 conversion still refuses unqualified musical behavior.
 
 ## Application operations, revisions, and history
 
@@ -3128,8 +3206,10 @@ The compiler:
 - Project conversion for every bundled example.
 - Stable domain identity across project round-trip, duplication, import,
   conversion, list reorder, and unrelated object deletion.
-- Reference policy for deletion and missing targets: cascade, reject, clear, or
-  diagnosed unresolved reference as declared by the relationship.
+- Reference policy for deletion: ordinary rejection, explicit typed cascade or
+  clear to permitted absence, with complete candidate validation. Missing typed
+  entities refuse publication; relative targets without an optional context
+  produce explicit compile diagnostics without retargeting authored intent.
 - State classification tests proving session, settings, transient GUI state,
   and telemetry do not change the semantic project digest.
 - Save equivalence across GUI, MCP, CLI, autosave, recovery, and rollback for
@@ -3445,9 +3525,10 @@ Controls:
 - distinguish patch definition, instrument instance, and channel in naming and
   UI;
 - make normal tracks use independent instances;
-- offer explicit linked patch editing and "make unique";
-- require an explicit converter choice for current multi-track shared runtime
-  instruments.
+- independently duplicate/remap owned patches and channels; shared editable
+  patches need a future decision;
+- preserve explicit multi-track instance bindings and refuse unqualified V1
+  shared-track behavior before conversion publication under STATE-INV-004.
 
 ## Risk: automation conflicts become more visible
 
@@ -3735,9 +3816,11 @@ is settled by a preference stated here.
    tests in Phase 9.
 10. **Compatible state migration surface (ADR-0010)** — private engine
     mechanism versus a node-declared migration hook; decide in Phase 9.
-11. **Shared current instrument conversion (ADR-0011)** — independent
-    instances versus explicit shared event routing; decide per affected
-    example in Phase 10.
+11. **Shared current instrument conversion (ADR-0011 question superseded by
+    accepted ADR-0034/STATE-INV-004)** — one owned patch/instance/channel per V1
+    instrument, explicit track bindings and both gain stages/sends retained.
+    Conversion fidelity remains a 10D qualification; unqualified shared-track
+    behavior refuses before publication, not an open choice to clone instances.
 12. **Automation conflict policy (ADR-0012)** — error versus explicit
     priorities; start strict in Phase 10.
 13. **Project/session boundary cases (ADR-0013)** — keyboard octave, preview
@@ -3823,8 +3906,10 @@ is settled by a preference stated here.
     latency is reported; decide in Phase 2/3.
 34. **Track, source, and channel ownership (ADR-0034)** — the enforced
     relationship between `InstrumentTrack`, `InstrumentInstance`,
-    `PatchDefinition`, and `ChannelStrip`, and how shared patches and layered
-    sources are expressed; decide in Phase 0B/10A.
+    `PatchDefinition`, and `ChannelStrip` is Accepted under STATE-INV-004:
+    each instance owns its patch/channel, and multiple tracks may explicitly bind
+    it with separate controls/sends. Shared editable patches and expanded routing
+    require future decisions; implementation/fidelity remain 10A/10D obligations.
 35. **Transaction and concurrency semantics (ADR-0035)** — atomicity of
     compound operations, permitted partial effects, expected-base-revision
     conflict handling, and gesture coalescing boundaries; decide in Phase

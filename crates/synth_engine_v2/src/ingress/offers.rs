@@ -204,6 +204,42 @@ impl PerformanceIngress {
         Ok(())
     }
 
+    /// Offer one live control change's controller writes, each charged to a credit of the
+    /// budget withheld from ordinary traffic, so a continuous controller never takes a
+    /// release's reserved place or an onset's room. At most one write per cell.
+    ///
+    /// Every check precedes the first write, so a refusal changes nothing, and an accepted
+    /// change moves the order fence to its stamp even when no cell of it is bound: a later
+    /// entry is never stamped before it. Returns the entries written.
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    pub(crate) fn offer_mixed_controllers(
+        &mut self,
+        time: SampleTime,
+        changes: [Option<crate::controller::ControllerChange>; 2],
+    ) -> Result<usize, IngressRefused> {
+        self.admit(time)?;
+        let written = changes.iter().flatten().count();
+        if !self.mixed_bend_credits_free(written) {
+            return Err(IngressRefused::MixedBendCredit);
+        }
+        for change in changes.iter().flatten() {
+            let slot = self.head;
+            self.enqueue_entry(time, EventPayload::Controller(*change), false);
+            if let Some(Some(entry)) = self.entries.get_mut(slot) {
+                entry.bend_credit = true;
+            }
+            self.mixed_bend_queued = self.mixed_bend_queued.saturating_add(1);
+        }
+        self.last_accepted = Some(match self.last_accepted {
+            Some(last) if last > time => last,
+            _ => time,
+        });
+        Ok(written)
+    }
+
     /// Whether `entries` more bend entries fit the bend-credit budget.
     #[cfg(any(
         all(test, feature = "simulated-ingress"),

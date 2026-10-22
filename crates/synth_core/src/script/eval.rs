@@ -8,7 +8,8 @@
 
 use crate::hash::{splitmix64, splitmix64_unit};
 use crate::script::bytecode::{
-    Builtin, CompiledScript, MAX_LOCALS, MAX_STACK, MAX_STATE, Op, finite_or_zero, safe_div,
+    Builtin, CompiledScript, MAX_LOCALS, MAX_STACK, MAX_STATE, Op, finite_or_zero, portable_max,
+    portable_min, safe_div,
 };
 use crate::{Hertz, Interpolate};
 
@@ -243,7 +244,7 @@ impl CompiledScript {
         let mut stack = Stack::new();
         let mut locals = [0.0f32; MAX_LOCALS];
         let mut out = OutCapture::default();
-        self.run(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
+        self.run::<false>(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
         finite_or_zero(stack.top())
     }
 
@@ -262,7 +263,30 @@ impl CompiledScript {
         // A note_event script runs once per event with no per-block/per-sample
         // time integration, so `dt` is 0 (time-based stateful ops simply hold).
         // The transport position is available to the script via the `tick` field.
-        self.run(sources, regs, 0.0, &mut stack, &mut locals, &mut out);
+        self.run::<false>(sources, regs, 0.0, &mut stack, &mut locals, &mut out);
+        NoteOutputs {
+            pitch: out.slots[0],
+            vel: out.slots[1],
+            dur: out.slots[2],
+            gate: out.slots[3],
+        }
+    }
+
+    /// Evaluate one native note event using pinned software transcendental math
+    /// and explicit signed-zero extrema. Compile constants with the matching
+    /// portable frontend. Sources, register reset policy and output sanitization
+    /// follow [`Self::eval_note`]; existing evaluator methods retain Host math.
+    /// This low-level entry requires nearest-even arithmetic and gradual
+    /// underflow. The opaque `synth_script::PortableNoteProgram` checks the
+    /// environment and selects this evaluator for its private compiled program.
+    /// Direct callers of this low-level method must provide portable-folded
+    /// bytecode themselves; a Host-compiled script does not satisfy that contract.
+    #[must_use]
+    pub fn eval_note_portable(&self, sources: &[f32], regs: &mut RegisterFile) -> NoteOutputs {
+        let mut stack = Stack::new();
+        let mut locals = [0.0f32; MAX_LOCALS];
+        let mut out = OutCapture::default();
+        self.run::<true>(sources, regs, 0.0, &mut stack, &mut locals, &mut out);
         NoteOutputs {
             pitch: out.slots[0],
             vel: out.slots[1],
@@ -291,7 +315,7 @@ impl CompiledScript {
         let mut stack = Stack::new();
         let mut locals = [0.0f32; MAX_LOCALS];
         let mut out = OutCapture::default();
-        self.run(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
+        self.run::<false>(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
         let mut slots = out.slots;
         if slots[0].is_none() {
             slots[0] = Some(finite_or_zero(stack.top()));
@@ -305,7 +329,7 @@ impl CompiledScript {
     /// both [`eval`](Self::eval) (per block) and [`eval_block`](Self::eval_block)
     /// (per sample) — kept in one place so the two rates can never diverge.
     /// `dt` is the seconds-per-step the time-based ops integrate over.
-    fn run(
+    fn run<const PORTABLE: bool>(
         &self,
         sources: &[f32],
         regs: &mut RegisterFile,
@@ -347,8 +371,22 @@ impl CompiledScript {
                 Op::Sub => binop(stack, |a, b| a - b),
                 Op::Mul => binop(stack, |a, b| a * b),
                 Op::Div => binop(stack, safe_div),
-                Op::Rem => binop(stack, |a, b| if b == 0.0 { 0.0 } else { a % b }),
-                Op::Pow => binop(stack, f32::powf),
+                Op::Rem => binop(stack, |a, b| {
+                    if b == 0.0 {
+                        0.0
+                    } else if PORTABLE {
+                        libm::fmodf(a, b)
+                    } else {
+                        a % b
+                    }
+                }),
+                Op::Pow => binop(stack, |a, b| {
+                    if PORTABLE {
+                        libm::powf(a, b)
+                    } else {
+                        a.powf(b)
+                    }
+                }),
 
                 Op::Neg => {
                     let a = stack.pop();
@@ -375,7 +413,7 @@ impl CompiledScript {
                     stack.push(if cond != 0.0 { then } else { els });
                 }
 
-                Op::Call(b) => apply_builtin(b, stack),
+                Op::Call(b) => apply_builtin::<PORTABLE>(b, stack),
 
                 Op::Lag(i) => {
                     let alpha = stack.pop();
@@ -390,9 +428,17 @@ impl CompiledScript {
                     let x = stack.pop();
                     let y = regs.state_get(i);
                     let ny = if x > y {
-                        (y + up * dt).min(x)
+                        if PORTABLE {
+                            portable_min(y + up * dt, x)
+                        } else {
+                            (y + up * dt).min(x)
+                        }
                     } else if x < y {
-                        (y - down * dt).max(x)
+                        if PORTABLE {
+                            portable_max(y - down * dt, x)
+                        } else {
+                            (y - down * dt).max(x)
+                        }
                     } else {
                         y
                     };
@@ -483,7 +529,12 @@ impl CompiledScript {
                     // drive the phase below 0 (the wrap only catches `>= 1.0`),
                     // letting the smoothstep output escape [0, 1) unbounded. A
                     // non-positive rate simply freezes the current segment.
-                    let rate = stack.pop().max(0.0);
+                    let raw_rate = stack.pop();
+                    let rate = if PORTABLE {
+                        portable_max(raw_rate, 0.0)
+                    } else {
+                        raw_rate.max(0.0)
+                    };
                     let c1 = i.saturating_add(1);
                     let c2 = i.saturating_add(2);
                     let mut ph = regs.state_get(i);
@@ -634,7 +685,7 @@ impl CompiledScript {
 
             stack.clear(); // reset sp only — keep the warm buffer
             let mut out = OutCapture::default();
-            self.run(sources, regs, dt, &mut stack, &mut locals, &mut out);
+            self.run::<false>(sources, regs, dt, &mut stack, &mut locals, &mut out);
 
             // Mono fallback: a bare `out = expr` leaves its value on the stack;
             // an unwritten channel (no `out.left`/`out.right`) duplicates it.
@@ -710,13 +761,17 @@ fn binop(stack: &mut Stack, f: impl Fn(f32, f32) -> f32) {
 
 /// Pop the builtin's operands (last on top) and push `Builtin::eval`. The
 /// scalar math lives in `bytecode.rs` so it is shared with the const folder.
-fn apply_builtin(b: Builtin, s: &mut Stack) {
+fn apply_builtin<const PORTABLE: bool>(b: Builtin, s: &mut Stack) {
     let n = b.arity();
     let mut args = [0.0f32; 3];
     for slot in args.iter_mut().take(n).rev() {
         *slot = s.pop();
     }
-    s.push(b.eval(&args[..n]));
+    s.push(if PORTABLE {
+        b.eval_portable(&args[..n])
+    } else {
+        b.eval(&args[..n])
+    });
 }
 
 fn b2f(cond: bool) -> f32 {

@@ -1,0 +1,700 @@
+//! Exactly identified compiled input (`P10A-S008`).
+//!
+//! The keyed compiled payload addresses a release, a bend or an expression by `(slot, key)`,
+//! newest first, so two equal-key notes whose lifetimes cross cannot be lowered faithfully
+//! through it. This family is added **beside** it: every note edge carries an
+//! [`ExactNoteReference`], and the edge pairs with the one note its reference opened.
+//!
+//! # One authority, one admission, one publication
+//!
+//! Nothing here is a second lifecycle. Pairing, `SameNote`/`Oldest` victim selection, fade
+//! displacement, tail commitment and steal accounting are the shared `OpenNotes` book with
+//! the reference in its address predicate, walked by the same commit body the keyed stamping
+//! uses. Victim selection is the policy's and never reads a reference. Preparation produces
+//! an ordinary [`CompiledEventScheduler`] with `Compiled` provenance, publishing through the
+//! stream's one arbiter on the existing hot path; no reference reaches the audio thread,
+//! [`EventPayload`](crate::render::EventPayload) or any mixed payload.
+//!
+//! # References are transient labels
+//!
+//! A reference names a note inside one admitted stream and nothing else. It is not a project
+//! identity, not a minted `NoteIdentity` — stamping still mints those from the producer's
+//! range — and never a seed: its value reaches no output, so two streams that differ only in
+//! their labels render the same samples. An [`ExactNoteIssuer`] is the one source of
+//! references for a stream: the merged builder that assigns them for every track and
+//! placement holds one issuer, so independent sources cannot alias. An issuer never reuses
+//! a reference and refuses rather than wraps when its space is spent, as the process-wide
+//! issuer space does.
+//!
+//! # Whole-artifact admission
+//!
+//! [`AdmittedExactCompiledStream::admit`] decides the reference lifecycle over the complete
+//! list before anything is placed: every reference comes from the stream's issuer, opens
+//! once, is named with its note-on's slot and key, is released at most once and only after
+//! it opened. Updates after the source release are refused, including while its displaced
+//! tail still reserves the voice: displacing such an update would orphan it after release.
+//! It then runs the commit walk itself against a fresh copy of the plan's identity
+//! partition, relative to the first plan position, so a release dropped
+//! after a steal, an update after a note has ended, an over-full producer and a steal
+//! expansion over the share are judged by the rule preparation stamps with.
+//!
+//! # Capabilities, explicitly
+//!
+//! Supported: admission, and exclusive preparation through
+//! [`CompiledEventScheduler::prepare_exact`] at an anchor no later than the stream's first
+//! position, with ordinary rendering.
+//!
+//! **Excluded by type**, never converted to keyed input: an exact stream is not an
+//! [`AdmittedCompiledStream`](super::AdmittedCompiledStream), so it cannot be an activation
+//! candidate (seek or loop), a repeating loop stream, a mixed owner's compiled stream, a
+//! structural-continuation witness, or input to `stamp_compiled`, `stamp_into` or offline
+//! rendering. A suffix is not re-derived from an exact stream either: a position before the
+//! anchor is refused as it is for keyed input. A keyed activation may still replace a
+//! running exact schedule; ADR-0050's boundary release ends the exact notes, and the
+//! candidate is walked by the keyed rules alone. Pass-varying content is outside this input:
+//! a fixed admitted list replays nothing, and this family has no loop owner.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use thiserror::Error;
+
+use super::{CompiledEventScheduler, NoteAddress, SchedulePrepareError, StampPayload, StampSource};
+use crate::admit::{AdmissionError, admit_linear};
+use crate::plan::{CompiledPlan, PlanId};
+use crate::stream::StreamControl;
+use crate::time::{PlanPosition, SampleTime, StreamEpoch};
+
+#[path = "exact/notes.rs"]
+pub mod notes;
+
+/// Which issuer an exact reference came from.
+///
+/// Issued strictly increasing and never reused within a process, refusing on exhaustion
+/// rather than wrapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
+pub struct ExactIssuerId(u64);
+
+impl ExactIssuerId {
+    /// The raw identity, for a report.
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+}
+
+impl std::fmt::Display for ExactIssuerId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "exact issuer {}", self.0)
+    }
+}
+
+static NEXT_EXACT_ISSUER_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Issue the next issuer identity, or `None` once the space is spent.
+///
+/// `try_update` leaves the counter at its ceiling, so every later call refuses too; a
+/// `fetch_add` would wrap and reissue. `Relaxed` is sufficient: the identities must differ,
+/// not order anything.
+fn issue_exact_issuer_id_from(counter: &std::sync::atomic::AtomicU64) -> Option<ExactIssuerId> {
+    use std::sync::atomic::Ordering::Relaxed;
+    counter
+        .try_update(Relaxed, Relaxed, |id| id.checked_add(1))
+        .ok()
+        .map(ExactIssuerId)
+}
+
+/// A transient label for one note in one admitted exact stream.
+///
+/// Constructed only by an [`ExactNoteIssuer`]. Its value is a label: it decides which note
+/// an edge pairs with, and nothing it holds reaches a stamped event, a rendered sample or a
+/// seed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
+pub struct ExactNoteReference {
+    issuer: ExactIssuerId,
+    ordinal: u64,
+}
+
+impl ExactNoteReference {
+    /// The issuer that issued it.
+    pub const fn issuer(self) -> ExactIssuerId {
+        self.issuer
+    }
+}
+
+/// The one source of exact references for a stream.
+///
+/// Deliberately neither `Clone` nor `Default`: two copies of one issuer would issue one
+/// reference twice, which is the aliasing its existence prevents.
+#[derive(Debug)]
+#[must_use]
+pub struct ExactNoteIssuer {
+    id: ExactIssuerId,
+    next: u64,
+}
+
+impl ExactNoteIssuer {
+    /// A fresh issuer with its own process-unique identity.
+    pub fn new() -> Result<Self, ExactReferenceError> {
+        let id = issue_exact_issuer_id_from(&NEXT_EXACT_ISSUER_ID)
+            .ok_or(ExactReferenceError::IssuerSpaceExhausted)?;
+        Ok(Self { id, next: 0 })
+    }
+
+    /// This issuer's identity.
+    pub const fn id(&self) -> ExactIssuerId {
+        self.id
+    }
+
+    /// Issue the next reference, never reusing one.
+    ///
+    /// Refuses permanently once the space is spent: the counter stays at its ceiling rather
+    /// than wrapping onto references already in use.
+    pub fn issue(&mut self) -> Result<ExactNoteReference, ExactReferenceError> {
+        let following = self
+            .next
+            .checked_add(1)
+            .ok_or(ExactReferenceError::ReferencesExhausted { issuer: self.id })?;
+        let reference = ExactNoteReference {
+            issuer: self.id,
+            ordinal: self.next,
+        };
+        self.next = following;
+        Ok(reference)
+    }
+
+    /// An issuer whose next ordinal is `next`, to reach exhaustion without spending it.
+    #[cfg(test)]
+    pub(crate) fn with_next_for_test(next: u64) -> Self {
+        let mut issuer = Self::new().expect("a test issuer identity");
+        issuer.next = next;
+        issuer
+    }
+}
+
+/// Why an exact reference could not be issued.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ExactReferenceError {
+    /// The process has issued every issuer identity it can.
+    #[error("the exact-reference issuer space is spent")]
+    IssuerSpaceExhausted,
+    /// This issuer has issued every reference it can.
+    #[error("{issuer} has issued every reference it can")]
+    ReferencesExhausted {
+        /// The exhausted issuer.
+        issuer: ExactIssuerId,
+    },
+}
+
+/// What an exact compiled event does, before preparation stamps it.
+///
+/// The counterpart of [`CompiledPayload`](super::CompiledPayload) with every note edge
+/// carrying the reference of the note it names. Release, bend and expression keep the slot
+/// and key as well: the slot is what the plan check reads, and admission refuses an edge
+/// whose slot or key differs from its note-on's rather than letting either decide pairing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub enum ExactCompiledPayload {
+    /// Replace a declared controller source's base layer, preserving automation beneath it.
+    Controller(crate::controller::ControllerChange),
+    /// Set one compiled parameter slot.
+    SetParameter {
+        /// Which compiled parameter.
+        slot: crate::plan::ParameterSlot,
+        /// The new value.
+        value: crate::quantities::ParameterValue,
+    },
+    /// Play one compiled node, as the note `note` names.
+    NoteOn {
+        /// Which node is played.
+        slot: crate::plan::NoteSlot,
+        /// The keyboard position the note names, per `SOUND-INV-021`.
+        key: crate::quantities::KeyIdentity,
+        /// How hard it was struck.
+        velocity: crate::quantities::NoteVelocity,
+        /// The reference this note is opened under.
+        note: ExactNoteReference,
+    },
+    /// Release exactly the note `note` opened.
+    NoteOff {
+        /// The node its note-on played.
+        slot: crate::plan::NoteSlot,
+        /// The key its note-on carried.
+        key: crate::quantities::KeyIdentity,
+        /// The note released.
+        note: ExactNoteReference,
+    },
+    /// A typed per-note source update for exactly the note `note` opened.
+    Expression {
+        /// The node its note-on played.
+        slot: crate::plan::NoteSlot,
+        /// The key its note-on carried.
+        key: crate::quantities::KeyIdentity,
+        /// The note updated.
+        note: ExactNoteReference,
+        /// The validated expression magnitude.
+        expression: crate::controller::NoteExpression,
+    },
+    /// Bend exactly the note `note` opened by an offset in cents.
+    Bend {
+        /// The node its note-on played.
+        slot: crate::plan::NoteSlot,
+        /// The key its note-on carried.
+        key: crate::quantities::KeyIdentity,
+        /// The note bent.
+        note: ExactNoteReference,
+        /// The offset from the frequency the key resolves to.
+        cents: crate::quantities::Cents,
+    },
+}
+
+impl ExactCompiledPayload {
+    /// The plan that issued the event's slot.
+    const fn plan(self) -> PlanId {
+        match self {
+            Self::Controller(change) => change.slot().parameter().plan(),
+            Self::SetParameter { slot, .. } => slot.plan(),
+            Self::NoteOn { slot, .. }
+            | Self::NoteOff { slot, .. }
+            | Self::Expression { slot, .. }
+            | Self::Bend { slot, .. } => slot.plan(),
+        }
+    }
+
+    /// The note a note edge names, with the slot and key it names it by.
+    const fn note(
+        self,
+    ) -> Option<(
+        ExactNoteReference,
+        crate::plan::NoteSlot,
+        crate::quantities::KeyIdentity,
+    )> {
+        match self {
+            Self::Controller(_) | Self::SetParameter { .. } => None,
+            Self::NoteOn {
+                slot, key, note, ..
+            }
+            | Self::NoteOff { slot, key, note }
+            | Self::Expression {
+                slot, key, note, ..
+            }
+            | Self::Bend {
+                slot, key, note, ..
+            } => Some((note, slot, key)),
+        }
+    }
+
+    /// The payload as the commit walk reads it, with each note edge's exact address.
+    const fn addressed(self) -> StampPayload {
+        const fn exact(
+            slot: crate::plan::NoteSlot,
+            key: crate::quantities::KeyIdentity,
+            note: ExactNoteReference,
+        ) -> NoteAddress {
+            NoteAddress {
+                slot,
+                key,
+                reference: Some(note),
+            }
+        }
+        match self {
+            Self::Controller(change) => StampPayload::Controller(change),
+            Self::SetParameter { slot, value } => StampPayload::SetParameter { slot, value },
+            Self::NoteOn {
+                slot,
+                key,
+                velocity,
+                note,
+            } => StampPayload::NoteOn {
+                note: exact(slot, key, note),
+                velocity,
+            },
+            Self::NoteOff { slot, key, note } => StampPayload::NoteOff {
+                note: exact(slot, key, note),
+            },
+            Self::Expression {
+                slot,
+                key,
+                note,
+                expression,
+            } => StampPayload::Expression {
+                note: exact(slot, key, note),
+                expression,
+            },
+            Self::Bend {
+                slot,
+                key,
+                note,
+                cents,
+            } => StampPayload::Bend {
+                note: exact(slot, key, note),
+                cents,
+            },
+        }
+    }
+}
+
+/// One exact compiled event in **plan** time, carrying no anchor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct ExactPlanEvent {
+    position: PlanPosition,
+    payload: ExactCompiledPayload,
+}
+
+impl ExactPlanEvent {
+    /// An event at a position in the plan.
+    pub const fn new(position: PlanPosition, payload: ExactCompiledPayload) -> Self {
+        Self { position, payload }
+    }
+
+    /// Where in the plan the event happens.
+    pub const fn position(self) -> PlanPosition {
+        self.position
+    }
+
+    /// What the event does.
+    pub const fn payload(self) -> ExactCompiledPayload {
+        self.payload
+    }
+}
+
+/// Why an exact compiled stream was not admitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ExactCompiledStreamError {
+    /// The stream is not monotone in plan time.
+    #[error(
+        "exact compiled event {event_index} at {position} precedes the previous event at \
+         {previous}"
+    )]
+    EventsOutOfOrder {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The preceding event's position.
+        previous: PlanPosition,
+        /// The rejected event's position.
+        position: PlanPosition,
+    },
+    /// An event carries a slot resolved against a different plan.
+    #[error(
+        "exact compiled event {event_index} carries a slot from {actual}, but the stream is \
+         {expected}"
+    )]
+    ForeignPlan {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The plan being admitted against.
+        expected: PlanId,
+        /// The plan that issued the event's slot.
+        actual: PlanId,
+    },
+    /// A note edge carries a reference another issuer issued.
+    #[error(
+        "exact compiled event {event_index} carries a reference from {actual}, but the stream \
+         is issued by {expected}"
+    )]
+    ForeignReference {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The stream's issuer.
+        expected: ExactIssuerId,
+        /// The issuer of the event's reference.
+        actual: ExactIssuerId,
+    },
+    /// A note-on opens a reference an earlier note-on already opened.
+    #[error(
+        "exact compiled event {event_index} opens the reference event {note_on_index} \
+         already opened"
+    )]
+    DuplicateNoteOn {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The note-on that first opened it.
+        note_on_index: usize,
+    },
+    /// A release or per-note event names a reference no earlier note-on opened.
+    #[error("exact compiled event {event_index} names a reference no earlier note-on opened")]
+    UnknownReference {
+        /// Position in the supplied event list.
+        event_index: usize,
+    },
+    /// A release or per-note event names its note with another slot or key.
+    #[error(
+        "exact compiled event {event_index} names its note by a slot or key other than its \
+         note-on at event {note_on_index}"
+    )]
+    AddressMismatch {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The note-on the reference names.
+        note_on_index: usize,
+    },
+    /// A release names a note an earlier release already released.
+    #[error(
+        "exact compiled event {event_index} releases the note event {first_release_index} \
+         already released"
+    )]
+    DuplicateRelease {
+        /// Position in the supplied event list.
+        event_index: usize,
+        /// The first release of the note.
+        first_release_index: usize,
+    },
+    /// Some `Q`-frame window holds more events than the compiled share admits.
+    #[error("the exact compiled stream is over its share: {0}")]
+    Window(#[from] AdmissionError),
+    /// The plan's identity partition could not be built for the lifecycle walk.
+    #[error("the exact stream's identity partition could not be built: {0}")]
+    Partition(crate::identity::IdentityError),
+    /// The lifecycle refused the stream at relative plan positions, by the rule preparation stamps
+    /// with: an update after its note ended, a note with no producer, an over-full producer,
+    /// a steal past the clock or a steal expansion over the share.
+    #[error("the exact stream's note lifecycle refuses: {0}")]
+    Lifecycle(SchedulePrepareError),
+}
+
+/// An exact compiled stream whose references and lifecycle were proven over the whole list.
+///
+/// The exact counterpart of [`AdmittedCompiledStream`](super::AdmittedCompiledStream), and a
+/// separate type on purpose: nothing that accepts the keyed type accepts this one, so no
+/// keyed walk can reinterpret an exact list. It is stored apart from keyed streams, so the
+/// keyed event size and every prepared-byte charge derived from it are unchanged; no owner
+/// that charges prepared bytes accepts this type.
+#[derive(Debug, Clone, PartialEq)]
+#[must_use]
+pub struct AdmittedExactCompiledStream {
+    plan: PlanId,
+    issuer: ExactIssuerId,
+    events: Vec<ExactPlanEvent>,
+}
+
+/// Where each reference stands in the admission walk.
+struct Lifetime {
+    note_on_index: usize,
+    slot: crate::plan::NoteSlot,
+    key: crate::quantities::KeyIdentity,
+    released: Option<usize>,
+}
+
+/// An exact plan event read relative to the first event, for admission's lifecycle walk.
+///
+/// The walk's verdict depends only on distances between positions, which placement at any
+/// anchor preserves, and its steal-expansion check is phase-independent. Only a fade that
+/// would end past the last representable sample can still differ, and preparation refuses
+/// that with nothing committed.
+#[derive(Clone, Copy)]
+struct AtPlanTime {
+    event: ExactPlanEvent,
+    origin: PlanPosition,
+}
+
+impl StampSource for AtPlanTime {
+    fn stamp_time(self) -> SampleTime {
+        // Admission has already proved monotone positions, so every event is at or
+        // after the first. The minimum relative placement avoids rejecting a valid
+        // engine placement solely because the authored plan coordinates are large.
+        SampleTime::new(self.event.position().as_u64() - self.origin.as_u64())
+    }
+
+    fn stamp_payload(self) -> StampPayload {
+        self.event.payload().addressed()
+    }
+}
+
+impl AdmittedExactCompiledStream {
+    /// Admit `events` as `plan`'s exact compiled stream, issued by `issuer`.
+    ///
+    /// Refuses before anything is placed or minted: order and plan as the keyed admission
+    /// does; then over the **whole** list every reference's issuer, a single note-on per
+    /// reference, the note-on's slot and key on every later edge, release only after the
+    /// note-on and at most once; the sliding-window share; and finally the commit walk at
+    /// relative plan positions against a fresh partition, so no later partial walk can judge a
+    /// reference by a different rule.
+    pub fn admit(
+        plan: &CompiledPlan,
+        issuer: &ExactNoteIssuer,
+        events: &[ExactPlanEvent],
+    ) -> Result<Self, ExactCompiledStreamError> {
+        let expected = plan.id();
+        let issued_by = issuer.id();
+        let mut previous: Option<PlanPosition> = None;
+        let mut positions = Vec::with_capacity(events.len());
+        let mut lifetimes: HashMap<ExactNoteReference, Lifetime> = HashMap::new();
+
+        for (event_index, event) in events.iter().copied().enumerate() {
+            if let Some(previous) = previous
+                && event.position() < previous
+            {
+                return Err(ExactCompiledStreamError::EventsOutOfOrder {
+                    event_index,
+                    previous,
+                    position: event.position(),
+                });
+            }
+            previous = Some(event.position());
+
+            let actual = event.payload().plan();
+            if actual != expected {
+                return Err(ExactCompiledStreamError::ForeignPlan {
+                    event_index,
+                    expected,
+                    actual,
+                });
+            }
+
+            if let Some((note, slot, key)) = event.payload().note() {
+                if note.issuer() != issued_by {
+                    return Err(ExactCompiledStreamError::ForeignReference {
+                        event_index,
+                        expected: issued_by,
+                        actual: note.issuer(),
+                    });
+                }
+                if matches!(event.payload(), ExactCompiledPayload::NoteOn { .. }) {
+                    match lifetimes.entry(note) {
+                        Entry::Occupied(first) => {
+                            return Err(ExactCompiledStreamError::DuplicateNoteOn {
+                                event_index,
+                                note_on_index: first.get().note_on_index,
+                            });
+                        }
+                        Entry::Vacant(vacant) => {
+                            vacant.insert(Lifetime {
+                                note_on_index: event_index,
+                                slot,
+                                key,
+                                released: None,
+                            });
+                        }
+                    }
+                } else {
+                    let Some(lifetime) = lifetimes.get_mut(&note) else {
+                        return Err(ExactCompiledStreamError::UnknownReference { event_index });
+                    };
+                    if lifetime.slot != slot || lifetime.key != key {
+                        return Err(ExactCompiledStreamError::AddressMismatch {
+                            event_index,
+                            note_on_index: lifetime.note_on_index,
+                        });
+                    }
+                    if matches!(event.payload(), ExactCompiledPayload::NoteOff { .. }) {
+                        if let Some(first_release_index) = lifetime.released {
+                            return Err(ExactCompiledStreamError::DuplicateRelease {
+                                event_index,
+                                first_release_index,
+                            });
+                        }
+                        lifetime.released = Some(event_index);
+                    } else if lifetime.released.is_some() {
+                        // A displaced release keeps the voice reserved, not the source
+                        // note open. Displacing a later update by the same fade would
+                        // place it after the rendered release and silently orphan it.
+                        return Err(ExactCompiledStreamError::Lifecycle(
+                            SchedulePrepareError::UnmatchedExpression { event_index },
+                        ));
+                    }
+                }
+            }
+            positions.push(event.position());
+        }
+
+        admit_linear(&positions, plan.compiled_event_share())?;
+
+        // The lifecycle, by the commit body itself rather than a description of it. A fresh
+        // partition is what a first schedule stamps against; its stamped output is
+        // discarded, so the epoch it carries names nothing.
+        let mut partition =
+            crate::identity::IdentityTable::from_admitted_ranges(plan.note_producer_ranges())
+                .map_err(ExactCompiledStreamError::Partition)?;
+        let origin = events.first().map_or(PlanPosition::ZERO, |e| e.position());
+        let walk: Vec<AtPlanTime> = events
+            .iter()
+            .copied()
+            .map(|event| AtPlanTime { event, origin })
+            .collect();
+        super::commit(&mut partition, plan, StreamEpoch::from_raw(0), &walk)
+            .map_err(ExactCompiledStreamError::Lifecycle)?;
+
+        Ok(Self {
+            plan: expected,
+            issuer: issued_by,
+            events: events.to_vec(),
+        })
+    }
+
+    /// The plan this stream was admitted against.
+    pub const fn plan(&self) -> PlanId {
+        self.plan
+    }
+
+    /// The issuer whose references the stream carries.
+    pub const fn issuer(&self) -> ExactIssuerId {
+        self.issuer
+    }
+
+    /// The admitted events, in ascending plan order.
+    pub fn events(&self) -> &[ExactPlanEvent] {
+        &self.events
+    }
+}
+
+/// An exact event placed at an engine time, for preparation's commit walk.
+#[derive(Clone, Copy)]
+struct PlacedExactEvent {
+    time: SampleTime,
+    payload: ExactCompiledPayload,
+}
+
+impl StampSource for PlacedExactEvent {
+    fn stamp_time(self) -> SampleTime {
+        self.time
+    }
+
+    fn stamp_payload(self) -> StampPayload {
+        self.payload.addressed()
+    }
+}
+
+impl CompiledEventScheduler {
+    /// Place an admitted exact stream at the transport's anchor and stamp it.
+    ///
+    /// The exact counterpart of [`Self::prepare`], with the same refusals in the same order
+    /// — a foreign stream, a position before the anchor or unrepresentable, an existing
+    /// schedule, an outstanding candidate, a minter refusal — and the same commit-or-discard
+    /// copy, so a refused preparation leaves the minter as it found it. The result is an
+    /// ordinary schedule: it renders, publishes and counts steal drops exactly as a keyed
+    /// one does, because after stamping it is one.
+    pub fn prepare_exact(
+        control: &mut StreamControl,
+        stream: &AdmittedExactCompiledStream,
+    ) -> Result<Self, SchedulePrepareError> {
+        let expected = control.plan_id();
+        if stream.plan() != expected {
+            return Err(SchedulePrepareError::ForeignStream {
+                expected,
+                actual: stream.plan(),
+            });
+        }
+
+        let anchor = control.anchor();
+        let mut placed = Vec::with_capacity(stream.events().len());
+        for (event_index, event) in stream.events().iter().copied().enumerate() {
+            let time = super::locate_admitted(anchor, event_index, event.position())?;
+            placed.push(PlacedExactEvent {
+                time,
+                payload: event.payload(),
+            });
+        }
+
+        Self::from_stamping(control, |control| {
+            super::stamp_against_control(control, |minter, plan, epoch| {
+                super::commit(minter, plan, epoch, &placed)
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "exact_tests.rs"]
+mod tests;

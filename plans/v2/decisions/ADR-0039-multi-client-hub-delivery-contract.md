@@ -3,10 +3,10 @@
 | Field | Value |
 |-------|-------|
 | ID | ADR-0039 |
-| Status | Proposed |
+| Status | Accepted |
 | Phase | 0A/10E |
 | Created | 2026-08-15 |
-| Last reviewed | 2026-08-15 |
+| Last reviewed | 2026-10-21 |
 | Related | ADR-0030, ADR-0038, CAP-0017, LIMIT-0017, Phase 10E, EVD-0005 |
 | Supersedes | ADR-0038's `LIMIT-0017`-specific applications: the part 1 seven-entry table row; part 4's paragraphs assigning `Lossy retention/presentation budget`, `Protocol contract`, and `Investigating`; and the matching consequences and follow-up clauses saying no decision owns the row. ADR-0038's general condition 4 remains unchanged |
 | Superseded by | — |
@@ -95,3 +95,13 @@ disconnection.
 ## Revisit condition
 
 Before Phase 10E implementation begins, or before any earlier Core V2 change introduces a multi-client event hub.
+
+## Maintainer acceptance — 2026-10-21
+
+0B-09 explicitly approved omitting the unused engine hub from the initial V2
+public surface without compatibility shims. ADR-0101 and the capability ledger
+record that exact disposition. This accepts the initial omission, not a choice
+among future per-client delivery policies above. Any future 10E multi-client
+service must first resolve and test authoritative/custodial delivery; ordinary
+lossy telemetry remains bounded by ADR-0027/0038. No shipping API is removed by
+this documentation change.

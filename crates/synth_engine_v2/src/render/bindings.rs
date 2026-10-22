@@ -2,9 +2,9 @@
 use super::ScopedParameterRestore;
 #[cfg(feature = "mixed-transfer-rehearsal")]
 impl ScopedParameterRestore {
-    pub(crate) fn apply_plan_bindings(
+    pub(crate) fn apply_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
         &mut self,
-        bindings: crate::plan::binding::FixedPlanBindings,
+        bindings: B,
     ) {
         self.slot = bindings.parameter(self.slot);
     }

@@ -31,7 +31,8 @@
 //! offset through a normalized curve over their descriptor range. An envelope as a *source*
 //! is refused because `SOUND-INV-027`'s source rule excludes a kind with an input port, and
 //! the slice that lifts that rule owns it. Controller and note macros lower since `P07-S004`; a scripted
-//! slot is `P07-S005`'s.
+//! slot is `P07-S005`'s. A Mod Grid MIDI CC source lowers since Phase 9 to a global controller
+//! node per cell of V1's live CC state; [`super::midi_cc`] routes live input into it.
 //!
 //! # What is inert in V1 and lowers to nothing
 //!
@@ -68,6 +69,8 @@ pub(super) enum ModulationSource {
     Grid(NodeId),
     /// One of V1's named note/controller macros.
     Macro(synth_core::MacroSource),
+    /// A controller node the Mod Grid lowering adds for one cell of V1's live CC state.
+    GridController(NodeId),
 }
 
 /// One modulation edge before its endpoints are addressed.
@@ -97,7 +100,8 @@ pub(super) struct ModulationRoute {
 #[derive(Debug, Default)]
 #[must_use]
 pub struct SongModulators {
-    /// Nodes to add to the plan, in the global scope: one per hosted LFO some route reads.
+    /// Nodes to add to the plan, in the global scope: one per hosted LFO some route reads,
+    /// and one controller per live CC cell some route reads.
     pub(super) nodes: Vec<(NodeId, IrNodeKind)>,
     /// The edges, one per Mod Grid target that acts on this instrument.
     pub(super) routes: Vec<ModulationRoute>,
@@ -221,6 +225,35 @@ pub(super) fn grid_node_address(graph: ModGraphId, node: ModNodeId) -> Option<No
         return None;
     }
     Some(NodeId::new(GRID | (graph.0 << 16) | node.0))
+}
+
+/// The graph field [`grid_node_address`] never issues, which holds the live CC controllers.
+const GRID_CONTROLLERS: u32 = 0x8000_0000 | (0x7FFF << 16);
+
+/// The plan address of the controller node that one cell of V1's live CC state lowers to.
+///
+/// Keyed by the cell rather than by a Mod Grid node, because V1 keys the state that way: every
+/// source naming one controller on one channel — or on omni — reads one value, so it lowers
+/// to one node, whichever graphs and nodes name it. The cell is a protocol address, not a
+/// project entity (`IDN-0038`), and the address is never persisted. The low sixteen bits
+/// hold the channel (zero for omni, else one to sixteen) above the controller number, so
+/// [`grid_controller_selector`] inverts it exactly.
+pub(super) fn grid_controller_address(selector: super::midi_cc::MidiCcSelector) -> NodeId {
+    let channel = selector
+        .channel()
+        .map_or(0, |channel| u32::from(channel.as_u8()));
+    NodeId::new(GRID_CONTROLLERS | (channel << 7) | u32::from(selector.controller().as_u8()))
+}
+
+/// The cell a [`grid_controller_address`] names, or `None` for any other address.
+pub(super) fn grid_controller_selector(node: NodeId) -> Option<super::midi_cc::MidiCcSelector> {
+    let raw = node.as_raw();
+    if raw & 0xFFFF_0000 != GRID_CONTROLLERS || raw & 0xFFFF > (16 << 7 | 0x7F) {
+        return None;
+    }
+    let channel = u8::try_from((raw >> 7) & 0x1F).ok()?;
+    let controller = u8::try_from(raw & 0x7F).ok()?;
+    super::midi_cc::MidiCcSelector::from_saved(controller, channel.checked_sub(1))
 }
 
 /// The V2 node an LFO's V1-typed settings lower to, or the refusal that stops it.
@@ -636,12 +669,13 @@ pub(super) fn lower_mod_matrix(
 /// writes — and its hosted modules are the modules V1 built, read back through their own
 /// parameters rather than through the pool's saved map.
 ///
-/// A global instance whose hosted LFOs feed module-backed targets on this instrument lowers
-/// to global-scope LFO nodes and edges; a target on another instrument is that instrument's
-/// and lowers to nothing here, as its notes do. A track-scoped instance, a track, master or
-/// channel-level target, a macro, transport, MIDI CC or audio-tap source, an injection into a
-/// hosted module, a cable into one, and a hosted module other than an LFO are each refused by
-/// name. A target with no source is the `continue` V1 takes for it.
+/// A global instance whose hosted LFOs or MIDI CC sources feed module-backed targets on this
+/// instrument lowers to global-scope LFO or controller nodes and edges; a target on another
+/// instrument is that instrument's and lowers to nothing here, as its notes do. A
+/// track-scoped instance, a track, master or channel-level target, a macro, transport or
+/// audio-tap source, an injection into a hosted module, a cable into one, and a hosted module
+/// other than an LFO are each refused by name. A target with no source is the `continue` V1
+/// takes for it.
 pub fn lower_mod_grid(
     song: &synth_sequencer::Song,
     instrument: InstrumentId,
@@ -803,11 +837,14 @@ pub fn lower_mod_grid(
                     );
                     continue;
                 }
-                ModSource::MidiCc { .. } => {
-                    lowered.refuse(
+                ModSource::MidiCc { cc, channel } => {
+                    lower_midi_cc(
+                        &mut lowered,
+                        *cc,
+                        *channel,
+                        &address,
+                        target.amount,
                         subject(),
-                        "a Mod Grid MIDI CC source, which reads the live controller state",
-                        "Phase 9, with live ingress",
                     );
                     continue;
                 }
@@ -881,6 +918,72 @@ pub fn lower_mod_grid(
         }
     }
     lowered
+}
+
+/// A Mod Grid MIDI CC source into a module target on this instrument (Phase 9).
+///
+/// V1's pre-pass reads `MidiCcState::get(cc, channel)` once per host block — the value last
+/// received for that controller on that channel, or on any channel for omni, as `byte / 127`,
+/// and zero until one arrives — and hands `value × amount` to the target's `set_mod_offset`
+/// exactly as it does an LFO's output. So the source is a unipolar controller node, global
+/// because V1's CC state is the engine's rather than an instrument's, whose value the live
+/// router replaces; its declared resting value is V1's zero. The edge is the LFO's:
+/// `amount × V1's scale`, in the target law's units.
+///
+/// A saved channel outside MIDI's sixteen is refused rather than read: V1 clamps it into the
+/// sixteenth, a channel the project never named.
+fn lower_midi_cc(
+    lowered: &mut SongModulators,
+    cc: u8,
+    channel: Option<u8>,
+    address: &DestAddr,
+    amount: f32,
+    subject: ProjectSubject,
+) {
+    let Some(selector) = super::midi_cc::MidiCcSelector::from_saved(cc, channel) else {
+        lowered.diagnostics.push(LoweringDiagnostic::refused(
+            subject,
+            LoweringReason::UnsupportedParameterValue {
+                value: format!(
+                    "a MIDI CC {cc} source on channel index {channel:?}, outside MIDI's sixteen \
+                     channels, which V1 clamps into the sixteenth"
+                ),
+            },
+        ));
+        lowered.refused = true;
+        return;
+    };
+    let lowered_target = match modulation_target(address.module_type, address.param.as_str()) {
+        Ok(lowered_target) => lowered_target,
+        Err(capability) => {
+            lowered.refuse(subject, capability, "Phase 7");
+            return;
+        }
+    };
+    let Some(depth) = quantity(
+        ModulationDepth::new(lowered_target.unit, amount * lowered_target.scale),
+        subject.clone(),
+        &mut lowered.diagnostics,
+    ) else {
+        lowered.refused = true;
+        return;
+    };
+    let node = grid_controller_address(selector);
+    if !lowered.nodes.iter().any(|(id, _)| *id == node) {
+        lowered.nodes.push((
+            node,
+            IrNodeKind::Controller {
+                kind: synth_engine_v2::controller::ControllerKind::MidiCc(selector.controller()),
+            },
+        ));
+    }
+    lowered.routes.push(ModulationRoute {
+        source: ModulationSource::GridController(node),
+        target: ModuleId::new(address.module_type, address.instance),
+        parameter: lowered_target.parameter,
+        depth,
+        subject,
+    });
 }
 
 /// The node a hosted LFO lowers to, read from the module V1 built.

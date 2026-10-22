@@ -13,6 +13,10 @@ name = "evd_0016_cpal_timestamps"
 test = true
 
 [[example]]
+name = "evd_0016_midi_timestamps"
+test = true
+
+[[example]]
 name = "v2_cpal_output"
 test = true
 
@@ -165,6 +169,14 @@ hound = { workspace = true }
 # in its CPAL artifact. Dev-only, so neither reaches the delivered dependency
 # graph. `crate_boundary` names the exception and pins the permitted harnesses.
 synth_engine_v2 = { path = "../synth_engine_v2" }
+
+# EVD-0016's isolated MIDI observation probe reads the ALSA queue that midir's
+# input owns and attributes a CLOCK_MONOTONIC observer through the existing safe
+# APIs of these already-resolved crates. Linux-only and dev-only: no shipping
+# edge, and nothing reaches the experimental crate's simulator closure.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+alsa = { workspace = true }
+rustix = { workspace = true }
 
 [[bin]]
 name = "pertylizer"

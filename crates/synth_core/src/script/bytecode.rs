@@ -74,6 +74,58 @@ pub enum Builtin {
 }
 
 impl Builtin {
+    /// Pinned software math for portable, off-thread native note preparation.
+    /// Uses workspace-pinned libm 0.2.16 with `force-soft-floats`. Extrema choose
+    /// negative zero for min and positive zero for max, independently of order.
+    /// Requires nearest-even arithmetic and gradual underflow.
+    /// Existing evaluator entry points continue to use `eval` and Host math.
+    #[must_use]
+    pub fn eval_portable(self, args: &[f32]) -> f32 {
+        let a = args.first().copied().unwrap_or(0.0);
+        let b = args.get(1).copied().unwrap_or(0.0);
+        match self {
+            Self::Min => portable_min(a, b),
+            Self::Max => portable_max(a, b),
+            Self::Pow => libm::powf(a, b),
+            Self::Sqrt => {
+                if a < 0.0 {
+                    0.0
+                } else {
+                    libm::sqrtf(a)
+                }
+            }
+            Self::Exp => libm::expf(a),
+            Self::Log => {
+                if a <= 0.0 {
+                    0.0
+                } else {
+                    libm::logf(a)
+                }
+            }
+            Self::Sin => libm::sinf(a),
+            Self::Cos => libm::cosf(a),
+            Self::Tan => libm::tanf(a),
+            Self::Atan => libm::atanf(a),
+            Self::Atan2 => libm::atan2f(a, b),
+            Self::Tanh => libm::tanhf(a),
+            Self::Sigmoid => 1.0 / (1.0 + libm::expf(-a)),
+            Self::Gauss => libm::expf(-a * a),
+            Self::Semis => libm::exp2f(a / 12.0),
+            Self::Mtof => 440.0 * libm::exp2f((a - 69.0) / 12.0),
+            Self::Abs
+            | Self::Sign
+            | Self::Clamp
+            | Self::Floor
+            | Self::Ceil
+            | Self::Round
+            | Self::Trunc
+            | Self::Quantize
+            | Self::Lerp
+            | Self::Smoothstep
+            | Self::Unipolar
+            | Self::Bipolar => self.eval(args),
+        }
+    }
     /// Number of operands this function consumes from the stack.
     #[must_use]
     pub fn arity(self) -> usize {
@@ -170,6 +222,34 @@ impl Builtin {
             Self::Unipolar => a * 0.5 + 0.5,
             Self::Bipolar => a * 2.0 - 1.0,
         }
+    }
+}
+
+// Portable extrema ignore one NaN, canonicalize two NaNs, and resolve equal
+// signed zeros explicitly. Host `f32::min/max` may choose either zero operand.
+pub(crate) fn portable_min(a: f32, b: f32) -> f32 {
+    if a.is_nan() {
+        return if b.is_nan() { f32::NAN } else { b };
+    }
+    if b.is_nan() || a < b {
+        a
+    } else if a == b && a == 0.0 {
+        f32::from_bits(a.to_bits() | b.to_bits())
+    } else {
+        b
+    }
+}
+
+pub(crate) fn portable_max(a: f32, b: f32) -> f32 {
+    if a.is_nan() {
+        return if b.is_nan() { f32::NAN } else { b };
+    }
+    if b.is_nan() || a > b {
+        a
+    } else if a == b && a == 0.0 {
+        f32::from_bits(a.to_bits() & b.to_bits())
+    } else {
+        b
     }
 }
 

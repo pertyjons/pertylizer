@@ -4,7 +4,8 @@
 //! source ([`SrcAddr`](synth_core::SrcAddr) — a macro or a module output/param) scaled by a bipolar
 //! amount into a destination ([`DestAddr`](synth_core::DestAddr) — any
 //! modulatable param on any module), plus an enabled flag. A routing with no
-//! source or destination is inactive.
+//! destination is inactive. A scalar routing also needs a source; an attached
+//! Script can instead supply the routing value.
 //!
 //! This module only stores the routing configuration (a no-op `process()`); the
 //! `Voice` reads it via [`PolyModule::mod_routings`], resolves each source, and
@@ -87,7 +88,10 @@ impl Describable for ModMatrix {
                 "Grid Size".to_string(),
                 ModMatrixGridSize::to_choices(),
             )
-            .description("Number of modulation slots (grid dimensions)".to_string()),
+            .description(
+                "Number of visible positions (grid dimensions; all 16 routings are retained)"
+                    .to_string(),
+            ),
         );
 
         // Add parameters for each slot (source, destination, amount)

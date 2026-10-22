@@ -80,6 +80,11 @@ pub use transfer::continuation::{
     all(test, feature = "simulated-ingress"),
     feature = "mixed-transfer-rehearsal"
 ))]
+mod controller;
+#[cfg(any(
+    all(test, feature = "simulated-ingress"),
+    feature = "mixed-transfer-rehearsal"
+))]
 mod occurrence;
 // Stage 7's whole-owner reset. Each owner carries its own endpoint: the private
 // rehearsal's own rings, or, through the transfer rehearsal's public wrapper, the audio
@@ -92,6 +97,8 @@ mod reset;
 #[cfg(feature = "mixed-transfer-rehearsal")]
 mod transfer;
 
+#[cfg(feature = "mixed-transfer-rehearsal")]
+pub use controller::MixedControllerWrite;
 #[cfg(any(
     all(test, feature = "simulated-ingress"),
     feature = "mixed-transfer-rehearsal"
@@ -120,18 +127,19 @@ pub use transfer::{
     MixedKeyUpHandle, MixedKeyUpRetired, MixedOnsetRefusal, MixedPublication,
     MixedPublicationFault, MixedPublicationGate, MixedPublicationPublishError,
     MixedPublicationReceiver, MixedPublicationRefusal, MixedPublicationSender, MixedPumpStep,
-    MixedRetiredHandle, MixedSourceBend, MixedSourceCustody, MixedSourceFault, MixedSourceHandoff,
-    MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId, MixedSourcePacketIdError, MixedSplit,
-    MixedStaged, MixedTransferArmError, MixedTransferArmRefusal, MixedTransferArmed,
-    MixedTransferAudio, MixedTransferAudioPort, MixedTransferBendApplied, MixedTransferBendRefused,
-    MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,
-    MixedTransferControl, MixedTransferControlPort, MixedTransferCustody, MixedTransferFault,
-    MixedTransferFence, MixedTransferHandleState, MixedTransferHeldCount, MixedTransferJoinError,
-    MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome,
-    MixedTransferOwnerRefusal, MixedTransferPanicEnd, MixedTransferPanicRefused,
-    MixedTransferPanicState, MixedTransferPanicked, MixedTransferPedalDown,
-    MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
-    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferRefusal,
+    MixedRetiredHandle, MixedSourceBend, MixedSourceController, MixedSourceCustody,
+    MixedSourceFault, MixedSourceHandoff, MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId,
+    MixedSourcePacketIdError, MixedSplit, MixedStaged, MixedTransferArmError,
+    MixedTransferArmRefusal, MixedTransferArmed, MixedTransferAudio, MixedTransferAudioPort,
+    MixedTransferBendApplied, MixedTransferBendRefused, MixedTransferCollectError,
+    MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer, MixedTransferControl,
+    MixedTransferControlPort, MixedTransferControllerApplied, MixedTransferControllerRefused,
+    MixedTransferCustody, MixedTransferFault, MixedTransferFence, MixedTransferHandleState,
+    MixedTransferHeldCount, MixedTransferJoinError, MixedTransferJoinParts,
+    MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome, MixedTransferOwnerRefusal,
+    MixedTransferPanicEnd, MixedTransferPanicRefused, MixedTransferPanicState,
+    MixedTransferPanicked, MixedTransferPedalDown, MixedTransferPedalRefused, MixedTransferPlaces,
+    MixedTransferProducer, MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferRefusal,
     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,
     MixedTransferScopeCount, MixedTransferSnapshotFault, MixedTransferSources,
     MixedTransferSourcesError, MixedTransferStreamFault, MixedTransferSubmitError,
@@ -689,6 +697,24 @@ pub(crate) enum MixedOneShotArmError {
     ))]
     #[error("{holds} live holds exceed the {group}-member sustain lift group")]
     SustainGroupCapacity { holds: EventCount, group: usize },
+    /// One live control change can write a bound channel cell and a bound omni cell, each
+    /// charged to a credit of the budget the store withholds from ordinary traffic; a
+    /// budget smaller than the largest such change would leave that change waiting for
+    /// credits that can never exist, and every later message of its source behind it.
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    #[error(
+        "mixed bend-credit budget {budget} cannot cover a live control change of {fanout} \
+         bound cells",
+        budget = .budget.get(),
+        fanout = .fanout.get()
+    )]
+    ControllerCreditCapacity {
+        budget: EventCount,
+        fanout: EventCount,
+    },
     /// Defensive check: the prepared ingress store has no place, or its depth plus the
     /// live hold entitlement cannot be represented as an occurrence-table width.
     #[cfg(any(
@@ -1913,6 +1939,13 @@ enum MixedIngressRequest {
         at: SampleTime,
         cents: Cents,
     },
+    /// A live control change. It names no plan slot: audio resolves its two cells
+    /// against the controller table of the plan in force.
+    Controller {
+        origin: MixedIngressOriginId,
+        at: SampleTime,
+        write: controller::MixedControllerWrite,
+    },
 }
 
 #[cfg(any(
@@ -1968,6 +2001,8 @@ enum MixedIngressOutcome {
     Panic(MixedPanicResult),
     /// How the bend wrote each member, or a refusal that changed nothing.
     Bend(MixedBendResult),
+    /// The controller entries the change wrote, or a refusal that changed nothing.
+    Controller(Result<controller::MixedControllerApplied, controller::MixedControllerRefused>),
 }
 
 /// What the merger did with one pedal edge.
@@ -2036,6 +2071,9 @@ impl MixedIngressResult {
             ) | (
                 MixedIngressRequest::Bend { .. },
                 MixedIngressOutcome::Bend(_)
+            ) | (
+                MixedIngressRequest::Controller { .. },
+                MixedIngressOutcome::Controller(_)
             )
         )
     }
@@ -2761,6 +2799,14 @@ impl MixedOneShotControl {
                 self.occurrence_ledger
                     .can_report_bend(scope, at, expected.bend_credits, &bent)
             }
+            // At most its two cells, each charged to a credit the command carried.
+            (
+                MixedIngressRequest::Controller { .. },
+                MixedIngressOutcome::Controller(Ok(applied)),
+            ) => {
+                applied.written <= controller::CONTROLLER_CREDITS.as_usize()
+                    && applied.written <= expected.bend_credits.as_usize()
+            }
             _ => true,
         }
     }
@@ -2868,7 +2914,8 @@ impl MixedOneShotControl {
                     | MixedIngressOutcome::PedalDown(_)
                     | MixedIngressOutcome::Lift(_)
                     | MixedIngressOutcome::Panic(_)
-                    | MixedIngressOutcome::Bend(_) => None,
+                    | MixedIngressOutcome::Bend(_)
+                    | MixedIngressOutcome::Controller(_) => None,
                 };
                 if self
                     .occurrence_ledger
@@ -2921,6 +2968,9 @@ impl MixedOneShotControl {
                 }
             }
             MixedIngressRequest::Panic { .. } => {}
+            // A control change holds no ledger entry: its command place is the whole of
+            // what it reserved here, and audio returns its credits.
+            MixedIngressRequest::Controller { .. } => {}
         }
         Ok(Some(result))
     }
@@ -3287,7 +3337,24 @@ pub struct MixedStreamControl {
     compiled_producer: ProducerId,
     compiled_span: Range,
     compiled_slots: Vec<NoteSlot>,
+    /// The live destination bound with this plan; audio's copy is authoritative for
+    /// rendering, and continuation checks both against the successor binding.
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    live_slot: NoteSlot,
     partition: Arc<MixedInstancePartition>,
+    /// The live controller cells bound with this plan; audio shares the same table.
+    #[cfg_attr(
+        not(feature = "mixed-transfer-rehearsal"),
+        allow(
+            dead_code,
+            reason = "only a rehearsal continuation reads control's copy"
+        )
+    )]
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    controllers: Arc<[crate::host::mixed_targets::MixedControllerRoute]>,
 }
 
 /// Audio-side custody and renderer for a split-born mixed stream: both range minters
@@ -3303,6 +3370,12 @@ pub struct MixedStreamAudio {
     compiled_tokens: Vec<MixedCompiledTokenState>,
     note: NoteSlot,
     partition: Arc<MixedInstancePartition>,
+    /// The live controller cells of the plan in force, sorted by cell.
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    controllers: Arc<[crate::host::mixed_targets::MixedControllerRoute]>,
     compiled_ended: Vec<Option<crate::identity::EndedNote>>,
 }
 
@@ -4135,6 +4208,19 @@ impl MixedStreamControl {
         if !renderer.bind_mixed_partition(Arc::clone(binding.partition_arc())) {
             return Err(Box::new((MixedStreamOpenError::Partition, binding)));
         }
+        // A fresh owner starts each seeded live controller where the host's retained
+        // state stands, cold and before any callback; nothing is charged to a quantum.
+        for route in binding.controllers() {
+            let Some(seed) = route.seed() else {
+                continue;
+            };
+            let seeded = crate::controller::BipolarLevel::new(seed.as_f32())
+                .and_then(|level| route.slot().change(Some(level)))
+                .is_ok_and(|change| renderer.seed_controller(change));
+            if !seeded {
+                return Err(Box::new((MixedStreamOpenError::Partition, binding)));
+            }
+        }
         let parts = binding.into_parts();
         let audio_partition = Arc::clone(&parts.partition);
         let compiled_ended = vec![None; compiled_span.indices().len()];
@@ -4149,7 +4235,14 @@ impl MixedStreamControl {
                 compiled_producer: compiled.producer(),
                 compiled_span,
                 compiled_slots: parts.compiled_slots,
+                #[cfg(feature = "mixed-transfer-rehearsal")]
+                live_slot: parts.live_slot,
                 partition: parts.partition,
+                #[cfg(any(
+                    all(test, feature = "simulated-ingress"),
+                    feature = "mixed-transfer-rehearsal"
+                ))]
+                controllers: Arc::clone(&parts.controllers),
             },
             MixedStreamAudio {
                 renderer,
@@ -4158,6 +4251,11 @@ impl MixedStreamControl {
                 compiled_tokens,
                 note: parts.live_slot,
                 partition: audio_partition,
+                #[cfg(any(
+                    all(test, feature = "simulated-ingress"),
+                    feature = "mixed-transfer-rehearsal"
+                ))]
+                controllers: parts.controllers,
                 compiled_ended,
             },
         ))
@@ -4632,6 +4730,27 @@ impl MixedJoinedPrepared {
             feature = "mixed-transfer-rehearsal"
         ))]
         let bend_credit_budget = MixedIngressQueueCount(test_ingress.mixed_bend_budget());
+        // Every live control change reserves its bound cells' credits before it is
+        // minted; the budget must cover the largest one this plan's table allows.
+        #[cfg(any(
+            all(test, feature = "simulated-ingress"),
+            feature = "mixed-transfer-rehearsal"
+        ))]
+        {
+            let fanout = controller::largest_fanout(&control.controllers);
+            if fanout > bend_credit_budget.as_usize() {
+                let count =
+                    |value: usize| EventCount::measured(u32::try_from(value).unwrap_or(u32::MAX));
+                return Err(Box::new(MixedOneShotArmRefusal {
+                    reason: MixedOneShotArmError::ControllerCreditCapacity {
+                        budget: count(bend_credit_budget.as_usize()),
+                        fanout: count(fanout),
+                    },
+                    owner: self,
+                    candidate,
+                }));
+            }
+        }
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"

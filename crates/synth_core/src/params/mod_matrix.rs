@@ -1,9 +1,9 @@
 //! Mod Matrix parameter types.
 //!
 //! The mod matrix provides up to 16 modulation slots arranged in a grid.
-//! Grid size is selectable (1x1, 2x2, 3x3, 4x4) giving 1, 4, 9, or 16 slots.
+//! Grid size selects 1, 4, 9, or 16 visible positions; all 16 routings are retained.
 //! Each slot routes a source to a destination with a bipolar amount control.
-//! A slot with Source=None is effectively inactive.
+//! A scalar slot needs a source; a Script can supply its value without one.
 
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +33,7 @@ pub enum ModMatrixGridSize {
 impl ModMatrixGridSize {
     pub const ALL: [Self; 4] = [Self::Grid1x1, Self::Grid2x2, Self::Grid3x3, Self::Grid4x4];
 
-    /// Number of active slots for this grid size.
+    /// Number of visible positions for this display grid size.
     #[must_use]
     pub const fn slot_count(self) -> usize {
         match self {
@@ -70,10 +70,10 @@ impl ModMatrixGridSize {
     #[must_use]
     pub const fn description(self) -> &'static str {
         match self {
-            Self::Grid1x1 => "1\u{d7}1 grid — 1 modulation slot.",
-            Self::Grid2x2 => "2\u{d7}2 grid — 4 modulation slots.",
-            Self::Grid3x3 => "3\u{d7}3 grid — 9 modulation slots.",
-            Self::Grid4x4 => "4\u{d7}4 grid — 16 modulation slots.",
+            Self::Grid1x1 => "1\u{d7}1 grid — 1 visible position.",
+            Self::Grid2x2 => "2\u{d7}2 grid — 4 visible positions.",
+            Self::Grid3x3 => "3\u{d7}3 grid — 9 visible positions.",
+            Self::Grid4x4 => "4\u{d7}4 grid — 16 visible positions.",
         }
     }
 
@@ -119,7 +119,7 @@ impl ModMatrixGridSize {
 /// Modulation source for a mod matrix slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum ModSource {
-    /// No source (slot inactive).
+    /// No scalar source; an attached Script can still supply the routing value.
     #[default]
     None,
     /// LFO output (index 0-based).
@@ -198,7 +198,7 @@ impl ModSource {
     /// One-line description for tooltips, JSON schema, and MCP discovery.
     pub fn description(&self) -> &'static str {
         match self {
-            Self::None => "No source — the slot is inactive.",
+            Self::None => "No scalar source; an attached Script can still supply a value.",
             Self::Lfo(_) => "Low-frequency oscillator output.",
             Self::Envelope(_) => "Envelope generator output.",
             Self::Velocity => "Note-on velocity — how hard the key was struck.",
@@ -858,7 +858,7 @@ pub(super) const SLOT_NAMES_ENABLED: [&str; 16] = [
 /// Mod matrix parameter with typed value.
 ///
 /// Each slot (0-15) has source, destination, amount, and enabled flag.
-/// `GridSize` controls how many slots are visible and processed.
+/// `GridSize` controls visibility. The voice considers all 16 routing positions.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum ModMatrixParam {
     /// Grid size selector.

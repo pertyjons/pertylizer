@@ -578,11 +578,16 @@ impl PreparedRenderer {
                 }
                 EventPayload::SetParameter { slot, .. } => slot.plan() != self.plan.id(),
                 EventPayload::ScopedRestore(restore) => self.scoped_target(restore).is_none(),
-                // A note edge's provenance is its **identity's table**, not a node address:
-                // `SOUND-INV-017` removes the node from the release, so there is no slot to
-                // compare. An identity from another table is the same class of stale as a
-                // foreign slot and is filtered here for the same reason.
-                EventPayload::Note { identity, .. }
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On { slot, .. },
+                } => identity.table() != self.live_notes.id() || slot.plan() != self.plan.id(),
+                // Releases and expression carry identity alone. A note-on also carries
+                // a prospective target, whose plan must agree before registry admission.
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::Off,
+                }
                 | EventPayload::Fade { identity, .. }
                 | EventPayload::Reset { identity }
                 | EventPayload::Expression { identity, .. }

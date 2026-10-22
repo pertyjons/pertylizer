@@ -1,0 +1,71 @@
+//! Shared authored cases, including values outside initial V1 execution subsets.
+use serde_json::{Value, json};
+use synth_core::params::{
+    DelayMode, DistortionMode, FilterMode, FilterModel, LfoWaveform, NoiseType, WavetableSelect,
+};
+pub fn cases() -> Vec<(&'static str, Value)> {
+    let segments:Vec<_>=(0..16).map(|slot|json!({"slot":slot,"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})).collect();
+    vec![
+        ("audio_input", json!({"level":0.25})),
+        (
+            "chorus",
+            json!({"rate":0.25,"depth":0.75,"mix":0.5,"voices":9}),
+        ),
+        (
+            "compressor",
+            json!({"threshold":-18.5,"ratio":64.0,"attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"sidechain_enabled":true,"sidechain_filter":173.5}),
+        ),
+        (
+            "delay",
+            json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut_position":0.625,"tempo_sync":true,"sync_division":0.0625}),
+        ),
+        (
+            "distortion",
+            json!({"mode":DistortionMode::default(),"drive":0.125,"tone":0.375,"mix":0.75,"bit_depth":12.75}),
+        ),
+        (
+            "envelope",
+            json!({"attack":0.0,"decay":0.125,"sustain":0.625,"release":0.25,"time_scale":0.005,"attack_curve":-0.875,"decay_curve":0.125,"release_curve":0.75,"velocity_sensitivity":0.375}),
+        ),
+        (
+            "eq",
+            json!({"low_frequency":90.5,"low_gain":-7.25,"mid_frequency":1234.5,"mid_gain":2.25,"mid_q":2.5,"high_frequency":12345.5,"high_gain":-1.75,"mix":0.875}),
+        ),
+        (
+            "filter",
+            json!({"mode":FilterMode::default(),"cutoff":1234.5,"resonance":0.625,"key_tracking":0.375,"drive":1.75,"envelope_amount":-0.875,"cutoff_mod":0.125,"model":FilterModel::default(),"morph":0.75}),
+        ),
+        (
+            "lfo",
+            json!({"waveform":LfoWaveform::default(),"rate":0.0,"depth":0.625,"phase":0.875,"tempo_sync":true,"sync_division":8.0,"retrigger":false}),
+        ),
+        (
+            "limiter",
+            json!({"ceiling":-2.25,"look_ahead":8.5,"release":0.0,"mix":0.875}),
+        ),
+        (
+            "mixer",
+            json!({"input_levels":[-1.5,-0.25,0.0,0.125,0.25,0.5,1.0,3.0],"master":2.5,"mute":true,"limiter_enabled":false}),
+        ),
+        (
+            "mseg",
+            json!({"active_count":2,"sustain_segment":15,"loop_start":15,"loop_end":0,"loop_enabled":true,"time_scale":32.0,"segments":segments}),
+        ),
+        (
+            "noise",
+            json!({"noise_type":NoiseType::default(),"level":0.375}),
+        ),
+        (
+            "reverb",
+            json!({"room_size":0.125,"pre_delay":0.0625,"damping":0.25,"width":0.375,"mix":0.5,"decay":0.625,"diffusion":0.75,"low_cut":123.5}),
+        ),
+        (
+            "stereo_output",
+            json!({"level":0.875,"pan":-0.375,"mute":true,"limiter_enabled":false,"dither":true}),
+        ),
+        (
+            "wavetable_oscillator",
+            json!({"table":WavetableSelect::default(),"position":0.875,"detune":-0.0,"octave":7,"level":0.625,"glide_time":0.375}),
+        ),
+    ]
+}

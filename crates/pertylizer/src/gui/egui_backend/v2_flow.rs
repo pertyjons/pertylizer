@@ -8,6 +8,12 @@ use super::SynthApp;
 use crate::lowering::app::{PlaybackView, SongSwitch};
 use synth_engine::EngineCommand;
 
+#[cfg(feature = "v2-mixed-app")]
+mod controller_input;
+
+#[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+mod native_input;
+
 /// The parts of the project revision that change what V2 plays. Canvas layout and focus
 /// are left out: they change constantly and never reach the lowering. The UI revision stays
 /// for GUI-owned edits; a purely cosmetic edit may also rebuild, which is conservative.
@@ -63,6 +69,10 @@ pub(super) struct V2State {
     view: Option<PlaybackView>,
     #[cfg(feature = "mcp")]
     publication_failure: Option<String>,
+    #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+    native_input: native_input::InputSelection,
+    #[cfg(feature = "v2-mixed-app")]
+    controller_input: controller_input::InputControl,
 }
 
 impl V2State {
@@ -74,6 +84,10 @@ impl V2State {
             view: None,
             #[cfg(feature = "mcp")]
             publication_failure: None,
+            #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+            native_input: native_input::InputSelection::default(),
+            #[cfg(feature = "v2-mixed-app")]
+            controller_input: controller_input::InputControl::default(),
         }
     }
 }
@@ -270,6 +284,8 @@ impl SynthApp {
     pub(super) fn render_v2_toggle(&mut self, ui: &mut egui::Ui) {
         use egui_remixicon::icons as ri;
         let active = self.v2_active();
+        #[cfg(all(feature = "v2-mixed-app", target_os = "linux"))]
+        self.render_native_input(ui);
         #[cfg(feature = "v2-mixed-app")]
         if let Some(switch) = &mut self.v2.switch {
             let retained = switch.retired_mixed_recordings().len();
@@ -383,6 +399,8 @@ impl SynthApp {
                 }
             }
         }
+        #[cfg(feature = "v2-mixed-app")]
+        self.render_software_controller(ui);
         let playing = self.v2.switch.as_ref().is_some_and(SongSwitch::is_playing);
         let (icon, hover) = if playing {
             (ri::PAUSE_FILL, "Pause V2 playback")

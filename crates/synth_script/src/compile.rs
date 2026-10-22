@@ -14,7 +14,7 @@ use crate::ast::{
 };
 use crate::diag::Diagnostic;
 use crate::lexer::DurationUnit;
-use crate::parser::parse;
+use crate::parser::{parse, parse_bounded_note};
 use crate::span::Span;
 use crate::symbols::{
     self, Context, FnKind, Macro, Stateful, audio_in_channel, constant_value, context_from_name,
@@ -65,6 +65,69 @@ pub struct CompiledProgram {
     /// User-declared `param` knobs (empty for a program with none). Carried onto
     /// the [`BoundScript`] so the host module builds its descriptor + knob store.
     pub params: Vec<ScriptParamDecl>,
+}
+
+/// A native note program whose bytecode cannot be passed accidentally to the
+/// Host evaluator. Construction is private to the portable compiler.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct PortableNoteProgram(CompiledProgram);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PortableNoteEvaluationError {
+    #[error("native note math requires nearest-even arithmetic with gradual underflow")]
+    FloatingPointEnvironment,
+}
+
+/// Check the arithmetic precondition shared by native note preparation.
+/// Refuses altered rounding or denormal modes without writing CPU registers.
+/// This also permits callers without an active Script to use the same profile.
+pub fn validate_portable_note_environment() -> Result<(), PortableNoteEvaluationError> {
+    if portable_environment() {
+        Ok(())
+    } else {
+        Err(PortableNoteEvaluationError::FloatingPointEnvironment)
+    }
+}
+
+impl PortableNoteProgram {
+    pub fn inputs(&self) -> &[SourceInput] {
+        &self.0.inputs
+    }
+    pub fn code(&self) -> &[Op] {
+        self.0.script.code()
+    }
+    pub fn constants(&self) -> &[f32] {
+        self.0.script.constants()
+    }
+
+    /// Evaluate with the same software profile used for folding. Refuse altered
+    /// rounding/denormal environments before touching the supplied registers.
+    pub fn eval_note(
+        &self,
+        sources: &[f32],
+        registers: &mut synth_core::script::RegisterFile,
+    ) -> Result<synth_core::script::NoteOutputs, PortableNoteEvaluationError> {
+        validate_portable_note_environment()?;
+        Ok(self.0.script.eval_note_portable(sources, registers))
+    }
+}
+
+// Runtime probes use opaque operands, so optimization cannot precompute them.
+// No control-register access or unsafe code: a caller with a changed FP mode
+// gets a refusal, rather than a silent cross-platform change to saved meaning.
+fn portable_environment() -> bool {
+    use std::hint::black_box;
+    let normal = black_box(f32::MIN_POSITIVE);
+    let subnormal = black_box(f32::from_bits(1));
+    let half = black_box(0.5_f32);
+    let one = black_box(1.0_f32);
+    let half_ulp = black_box(f32::from_bits(0x3380_0000));
+    (normal * half).to_bits() == 0x0040_0000
+        && (subnormal * black_box(8_388_608.0_f32)).to_bits() == f32::MIN_POSITIVE.to_bits()
+        && (one + half_ulp).to_bits() == 1.0_f32.to_bits()
+        && (black_box(f32::from_bits(0x3f80_0001)) + half_ulp).to_bits() == 0x3f80_0002
+        && (-one - half_ulp).to_bits() == (-1.0_f32).to_bits()
 }
 
 impl CompiledProgram {
@@ -199,12 +262,62 @@ fn compile_with_note_params(
     opts: &CompileOptions,
     note_params: bool,
 ) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    let (program, diags) = parse(src);
+    compile_profile(src, opts, note_params, false)
+}
+
+/// Compile the bounded native note transform profile with software scalar math.
+/// Unlike Host compilation, parser descent is capped at 64 and every AST
+/// subtree at 32 levels, including constants. No engine or parameter dialect
+/// is enabled. Evaluate through [`PortableNoteProgram::eval_note`], which also
+/// checks the required floating-point environment.
+#[must_use]
+pub fn compile_note_portable(src: &str) -> (Option<PortableNoteProgram>, Vec<Diagnostic>) {
+    let opts = CompileOptions {
+        note_event: true,
+        ..CompileOptions::default()
+    };
+    if !portable_environment() {
+        return (
+            None,
+            vec![Diagnostic::error(
+                Span::new(0, 0),
+                PortableNoteEvaluationError::FloatingPointEnvironment.to_string(),
+            )],
+        );
+    }
+    let (program, diagnostics) = compile_profile(src, &opts, false, true);
+    (program.map(PortableNoteProgram), diagnostics)
+}
+
+fn compile_profile(
+    src: &str,
+    opts: &CompileOptions,
+    note_params: bool,
+    portable: bool,
+) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
+    if portable && src.len() > MAX_SOURCE_LEN {
+        return (
+            None,
+            vec![Diagnostic::error(
+                Span::new(0, 0),
+                format!(
+                    "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
+                    src.len()
+                ),
+            )],
+        );
+    }
+    let (program, diags) = if portable {
+        parse_bounded_note(src)
+    } else {
+        parse(src)
+    };
     let mut compiler = Compiler {
         control_rate: opts.control_rate,
         audio_rate: opts.audio_rate,
         note_event: opts.note_event,
         note_params,
+        portable,
         control_ports: opts.control_ports,
         code: Vec::new(),
         constants: Vec::new(),
@@ -258,6 +371,7 @@ struct Compiler {
     audio_rate: bool,
     note_event: bool,
     note_params: bool,
+    portable: bool,
     control_ports: bool,
     code: Vec<Op>,
     constants: Vec<f32>,
@@ -370,7 +484,7 @@ impl Compiler {
     fn register_state(&mut self, s: &StateDecl) {
         let name = &s.name.name;
         self.check_unique_name(name, s.name.span);
-        match const_eval(&s.init) {
+        match self.const_eval(&s.init) {
             Some(0.0) => {}
             Some(_) => self.error(
                 s.init.span(),
@@ -406,12 +520,12 @@ impl Compiler {
             return;
         }
         // The default (and optional range bounds) must fold to constants.
-        let Some(default) = const_eval(&p.default) else {
+        let Some(default) = self.const_eval(&p.default) else {
             self.error(p.default.span(), "param default must be a constant");
             return;
         };
         let (min, max) = match &p.range {
-            Some((lo, hi)) => match (const_eval(lo), const_eval(hi)) {
+            Some((lo, hi)) => match (self.const_eval(lo), self.const_eval(hi)) {
                 (Some(lo), Some(hi)) => (lo, hi),
                 _ => {
                     self.error(p.span, "param range bounds must be constants");
@@ -470,7 +584,7 @@ impl Compiler {
         // Fold each element to a constant and bake it contiguously into the pool.
         let base = self.constants.len() as u16;
         for el in &a.elements {
-            let Some(v) = const_eval(el) else {
+            let Some(v) = self.const_eval(el) else {
                 self.error(el.span(), "array elements must be constant");
                 self.constants.push(0.0);
                 continue;
@@ -653,7 +767,7 @@ impl Compiler {
             self.emit_const(0.0);
             return;
         }
-        if let Some(v) = const_eval(e) {
+        if let Some(v) = self.const_eval(e) {
             self.emit_const(v);
             return;
         }
@@ -855,7 +969,7 @@ impl Compiler {
         // an author mistake. Only indices `const_eval` can fold are checked here;
         // `len(t)`, sources, and other dynamic indices fall back to the safe
         // runtime clamp.
-        if let Some(i) = const_eval(index).map(f32::floor)
+        if let Some(i) = self.const_eval(index).map(f32::floor)
             && (i < 0.0 || i >= f32::from(len))
         {
             let last = len.saturating_sub(1);
@@ -1065,7 +1179,7 @@ impl Compiler {
                 // makes `% 1` permanently 0 (one fire, never re-armed), and
                 // `0`/fractional divisors degenerate the same way. Reject those
                 // when the divisor is a constant rather than fail silently.
-                if let Some(v) = const_eval(&args[0])
+                if let Some(v) = self.const_eval(&args[0])
                     && !(v >= 2.0 && (v - v.floor()).abs() < f32::EPSILON)
                 {
                     self.error(
@@ -1098,7 +1212,7 @@ impl Compiler {
     /// instead would make an audio-rate `smooth(x, 5ms)` smooth one *block size*
     /// too fast (~80 µs at 48 kHz / 64-sample blocks).
     fn emit_lag_alpha(&mut self, time: &Expr, depth: usize) {
-        if let Some(t) = const_eval(time) {
+        if let Some(t) = self.const_eval(time) {
             if !self.audio_rate {
                 self.emit_const(self.lag_alpha(t));
                 return;
@@ -1137,11 +1251,21 @@ impl Compiler {
         self.code.push(Op::Add); // 1 - exp(...)
     }
 
+    fn const_eval(&self, expr: &Expr) -> Option<f32> {
+        const_eval(expr, self.portable)
+    }
+
     fn lag_alpha(&self, t_seconds: f32) -> f32 {
         if self.control_rate <= 0.0 || t_seconds <= 0.0 {
             return 1.0;
         }
-        (1.0 - (-1.0 / (self.control_rate * t_seconds)).exp()).clamp(0.0, 1.0)
+        let exponent = -1.0 / (self.control_rate * t_seconds);
+        let decay = if self.portable {
+            libm::expf(exponent)
+        } else {
+            exponent.exp()
+        };
+        (1.0 - decay).clamp(0.0, 1.0)
     }
 
     // ---- emit helpers -----------------------------------------------------
@@ -1152,11 +1276,13 @@ impl Compiler {
     }
 
     fn intern_const(&mut self, v: f32) -> u16 {
-        if let Some(i) = self
-            .constants
-            .iter()
-            .position(|&c| c == v || (c.is_nan() && v.is_nan()))
-        {
+        if let Some(i) = self.constants.iter().position(|&c| {
+            if self.portable {
+                c.to_bits() == v.to_bits()
+            } else {
+                c == v || (c.is_nan() && v.is_nan())
+            }
+        }) {
             return i as u16;
         }
         self.constants.push(v);
@@ -1192,28 +1318,28 @@ impl Compiler {
 
 // ---- constant folding (shared scalar math via Builtin::eval) ---------------
 
-fn const_eval(e: &Expr) -> Option<f32> {
+fn const_eval(e: &Expr, portable: bool) -> Option<f32> {
     match e {
         Expr::Number { value, unit, .. } => Some(fold_duration(*value, *unit)),
         Expr::Var { name, .. } => constant_value(name),
         Expr::Unary { op, rhs, .. } => {
-            let v = const_eval(rhs)?;
+            let v = const_eval(rhs, portable)?;
             Some(match op {
                 UnaryOp::Neg => -v,
                 UnaryOp::Not => b2f(v == 0.0),
             })
         }
         Expr::Binary { op, lhs, rhs, .. } => {
-            let a = const_eval(lhs)?;
-            let b = const_eval(rhs)?;
-            Some(fold_binary(*op, a, b))
+            let a = const_eval(lhs, portable)?;
+            let b = const_eval(rhs, portable)?;
+            Some(fold_binary(*op, a, b, portable))
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            let c = const_eval(cond)?;
-            let t = const_eval(then)?;
-            let f = const_eval(els)?;
+            let c = const_eval(cond, portable)?;
+            let t = const_eval(then, portable)?;
+            let f = const_eval(els, portable)?;
             Some(if c != 0.0 { t } else { f })
         }
         Expr::Call { name, args, .. } => {
@@ -1226,9 +1352,13 @@ fn const_eval(e: &Expr) -> Option<f32> {
             }
             let mut vals = [0.0f32; 3];
             for (k, arg) in args.iter().enumerate() {
-                vals[k] = const_eval(arg)?;
+                vals[k] = const_eval(arg, portable)?;
             }
-            Some(builtin.eval(&vals[..args.len()]))
+            Some(if portable {
+                builtin.eval_portable(&vals[..args.len()])
+            } else {
+                builtin.eval(&vals[..args.len()])
+            })
         }
         // Indexing needs the compiler's array registry (the constant pool), which
         // a free function cannot see — it is lowered to `IndexConst`, not folded.
@@ -1244,7 +1374,7 @@ fn fold_duration(value: f64, unit: Option<DurationUnit>) -> f32 {
     seconds as f32
 }
 
-fn fold_binary(op: BinaryOp, a: f32, b: f32) -> f32 {
+fn fold_binary(op: BinaryOp, a: f32, b: f32, portable: bool) -> f32 {
     match op {
         BinaryOp::Add => a + b,
         BinaryOp::Sub => a - b,
@@ -1253,11 +1383,19 @@ fn fold_binary(op: BinaryOp, a: f32, b: f32) -> f32 {
         BinaryOp::Rem => {
             if b == 0.0 {
                 0.0
+            } else if portable {
+                libm::fmodf(a, b)
             } else {
                 a % b
             }
         }
-        BinaryOp::Pow => a.powf(b),
+        BinaryOp::Pow => {
+            if portable {
+                libm::powf(a, b)
+            } else {
+                a.powf(b)
+            }
+        }
         BinaryOp::Eq => b2f(a == b),
         BinaryOp::Ne => b2f(a != b),
         BinaryOp::Lt => b2f(a < b),

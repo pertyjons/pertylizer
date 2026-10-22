@@ -10,6 +10,15 @@ The four initial inventories are:
 - [capabilities.md](capabilities.md) — product, protocol, format, module, and external-consumer coverage (Phase 0B);
 - [identities.md](identities.md) — domain identities and cross-boundary references (Phase 0B).
 
+The [public re-export annex](public-exports.md) extends CAP-0046 using CAP identifiers
+allocated by the main capability ledger. It records declarations; parent visibility,
+feature gates and actual consumers determine their API reachability.
+
+The fast documentation gate checks registered capability names and MCP annotations
+against the capability ledger. Its bounded census does not replace the semantic GUI,
+public API, format and protocol audit. Presence in that census is not classification
+or implemented migration.
+
 The resource-limit audit is separated because `HostProfile` and admission control depend on it before any V2 code
 renders. The other three gate Phase 10 and may be completed while Phases 1-4 run.
 

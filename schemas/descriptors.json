@@ -5162,28 +5162,28 @@
         "grid_size": {
           "choices": [
             {
-              "description": "1×1 grid — 1 modulation slot.",
+              "description": "1×1 grid — 1 visible position.",
               "id": "1x1",
               "name": "1×1"
             },
             {
-              "description": "2×2 grid — 4 modulation slots.",
+              "description": "2×2 grid — 4 visible positions.",
               "id": "2x2",
               "name": "2×2"
             },
             {
-              "description": "3×3 grid — 9 modulation slots.",
+              "description": "3×3 grid — 9 visible positions.",
               "id": "3x3",
               "name": "3×3"
             },
             {
-              "description": "4×4 grid — 16 modulation slots.",
+              "description": "4×4 grid — 16 visible positions.",
               "id": "4x4",
               "name": "4×4"
             }
           ],
           "default": "2x2",
-          "description": "Number of modulation slots (grid dimensions)",
+          "description": "Number of visible positions (grid dimensions; all 16 routings are retained)",
           "modulatable": false,
           "name": "Grid Size",
           "unit": "none",

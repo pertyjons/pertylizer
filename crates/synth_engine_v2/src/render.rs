@@ -1198,6 +1198,30 @@ impl PreparedRenderer {
         true
     }
 
+    /// Write `change` into its controller source's layer before this renderer reaches
+    /// an audio callback, exactly as a controller event at the first quantum would.
+    /// `false`, changing nothing, for a source of another plan or a rendered renderer.
+    pub(crate) fn seed_controller(&mut self, change: crate::controller::ControllerChange) -> bool {
+        let slot = change.slot().parameter();
+        let Some(target) = self.plan.parameter_targets().get(slot.index()) else {
+            return false;
+        };
+        let rows = slot.index()..slot.index().saturating_add(target.instances.get() as usize);
+        if slot.plan() != self.plan.id()
+            || !target.controller
+            || self.clock != self.anchor.time()
+            || self.parameter_slots.get(rows.clone()).is_none()
+        {
+            return false;
+        }
+        for row in rows {
+            if let Some(composed) = self.parameter_slots.get_mut(row) {
+                let _ = composed.control(change.value());
+            }
+        }
+        true
+    }
+
     /// Parameter rows whose next write would still be a seeded step.
     #[cfg(test)]
     pub(crate) fn seeded_row_count(&self) -> usize {

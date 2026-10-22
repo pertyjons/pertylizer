@@ -1,0 +1,568 @@
+//! Memory-only Project I/O asset verification, outside ProjectDocument.
+//!
+//! All bytes are canonical authored assets, never prepared DSP buffers. External
+//! readers must enforce trusted streaming/read/allocation budgets before owning
+//! these bytes. This module does not read files, extract archives or relink paths.
+
+use std::{
+    collections::BTreeMap,
+    fmt,
+    num::{NonZeroU32, NonZeroU64},
+    str::FromStr,
+    sync::Arc,
+};
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use sha2::{Digest, Sha256};
+use synth_core::audio::DeviceSampleRate;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum AssetError {
+    #[error("an asset ID must be sha256: followed by 64 lowercase hexadecimal digits")]
+    InvalidId,
+    #[error("canonical PCM has an invalid or truncated PTYPCM2 header")]
+    InvalidHeader,
+    #[error("PCM sample rate, channel count and frame count must be positive")]
+    EmptyShape,
+    #[error("canonical PCM byte-length arithmetic overflowed")]
+    LengthOverflow,
+    #[error("canonical PCM length mismatch: expected {expected}, found {actual}")]
+    LengthMismatch { expected: u64, actual: u64 },
+    #[error("canonical PCM contains a non-finite value at interleaved sample {index}")]
+    NonFinitePcm { index: usize },
+    #[error("asset {0} is missing")]
+    Missing(AssetId),
+    #[error("asset {id} has encoding {actual:?}, expected {expected:?}")]
+    EncodingMismatch {
+        id: AssetId,
+        expected: AssetEncoding,
+        actual: AssetEncoding,
+    },
+    #[error("equal asset digest {0} has unequal canonical bytes")]
+    DigestCollision(AssetId),
+    #[error("canonical bytes do not match claimed asset ID {0}")]
+    DigestMismatch(AssetId),
+    #[error("cannot reserve canonical PCM byte storage: {0}")]
+    Allocation(#[from] std::collections::TryReserveError),
+}
+
+/// Digest identity of exact uncompressed canonical bytes, not an entity ordinal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub struct AssetId([u8; 32]);
+
+impl AssetId {
+    fn of(bytes: &[u8]) -> Self {
+        Self(Sha256::digest(bytes).into())
+    }
+}
+
+impl fmt::Display for AssetId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("sha256:")?;
+        for byte in self.0 {
+            write!(formatter, "{byte:02x}")?;
+        }
+        Ok(())
+    }
+}
+
+impl FromStr for AssetId {
+    type Err = AssetError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let text = value.strip_prefix("sha256:").ok_or(AssetError::InvalidId)?;
+        if text.len() != 64 {
+            return Err(AssetError::InvalidId);
+        }
+        let nibble = |byte| match byte {
+            b'0'..=b'9' => Ok(byte - b'0'),
+            b'a'..=b'f' => Ok(byte - b'a' + 10),
+            _ => Err(AssetError::InvalidId),
+        };
+        let mut digest = [0; 32];
+        for (pair, destination) in text.as_bytes().as_chunks::<2>().0.iter().zip(&mut digest) {
+            *destination = nibble(pair[0])? * 16 + nibble(pair[1])?;
+        }
+        Ok(Self(digest))
+    }
+}
+
+impl Serialize for AssetId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for AssetId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer)?
+            .parse()
+            .map_err(de::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AssetEncoding {
+    #[serde(rename = "pcm-f32le-v1")]
+    PcmF32LeV1,
+    #[serde(rename = "source-bytes-v1")]
+    SourceBytesV1,
+}
+
+/// Positive source sample rate. The device unit is reused without its host
+/// engine ceiling: canonical audio is not limited by one renderer's rate range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SourceSampleRate(DeviceSampleRate);
+
+impl TryFrom<DeviceSampleRate> for SourceSampleRate {
+    type Error = AssetError;
+    fn try_from(value: DeviceSampleRate) -> Result<Self, Self::Error> {
+        if value.as_u32() == 0 {
+            return Err(AssetError::EmptyShape);
+        }
+        Ok(Self(value))
+    }
+}
+
+impl SourceSampleRate {
+    pub const fn as_device_rate(self) -> DeviceSampleRate {
+        self.0
+    }
+}
+
+/// Source channel count, not a hardware device's smaller channel representation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SourceChannelCount(NonZeroU32);
+
+impl TryFrom<u32> for SourceChannelCount {
+    type Error = AssetError;
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        NonZeroU32::new(value)
+            .map(Self)
+            .ok_or(AssetError::EmptyShape)
+    }
+}
+
+impl SourceChannelCount {
+    pub const fn as_u32(self) -> u32 {
+        self.0.get()
+    }
+}
+
+/// Positive frames in canonical source audio, independent of address-space size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SourceFrameCount(NonZeroU64);
+
+impl TryFrom<u64> for SourceFrameCount {
+    type Error = AssetError;
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        NonZeroU64::new(value)
+            .map(Self)
+            .ok_or(AssetError::EmptyShape)
+    }
+}
+
+impl SourceFrameCount {
+    pub const fn as_u64(self) -> u64 {
+        self.0.get()
+    }
+}
+
+/// Positive typed PCM shape, checked against bytes when constructing an asset.
+/// An asset's shape is derived from its header, never a second saved header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct PcmShape {
+    rate: SourceSampleRate,
+    channels: SourceChannelCount,
+    frames: SourceFrameCount,
+}
+
+impl PcmShape {
+    pub const fn new(
+        rate: SourceSampleRate,
+        channels: SourceChannelCount,
+        frames: SourceFrameCount,
+    ) -> Self {
+        Self {
+            rate,
+            channels,
+            frames,
+        }
+    }
+    pub const fn rate(self) -> SourceSampleRate {
+        self.rate
+    }
+    pub const fn channels(self) -> SourceChannelCount {
+        self.channels
+    }
+    pub const fn frames(self) -> SourceFrameCount {
+        self.frames
+    }
+
+    fn byte_length(self) -> Result<u64, AssetError> {
+        self.frames
+            .as_u64()
+            .checked_mul(u64::from(self.channels.as_u32()))
+            .and_then(|samples| samples.checked_mul(4))
+            .and_then(|payload| payload.checked_add(24))
+            .ok_or(AssetError::LengthOverflow)
+    }
+}
+
+/// Immutable verified asset. No mutable byte accessor and no path authority.
+#[must_use]
+pub struct CanonicalAsset {
+    id: AssetId,
+    encoding: AssetEncoding,
+    bytes: Box<[u8]>,
+    pcm_shape: Option<PcmShape>,
+}
+
+impl fmt::Debug for CanonicalAsset {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CanonicalAsset")
+            .field("id", &self.id)
+            .field("encoding", &self.encoding)
+            .field("byte_length", &self.bytes.len())
+            .field("pcm_shape", &self.pcm_shape)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CanonicalAsset {
+    /// Validate already-owned memory. External read limits must be applied
+    /// before that memory is allocated; this is not a bounded archive reader.
+    pub fn from_bytes(encoding: AssetEncoding, bytes: Box<[u8]>) -> Result<Self, AssetError> {
+        let pcm_shape = match encoding {
+            AssetEncoding::PcmF32LeV1 => Some(validate_pcm(&bytes)?),
+            AssetEncoding::SourceBytesV1 => None,
+        };
+        Ok(Self {
+            id: AssetId::of(&bytes),
+            encoding,
+            bytes,
+            pcm_shape,
+        })
+    }
+
+    pub fn from_claimed_bytes(
+        id: AssetId,
+        encoding: AssetEncoding,
+        bytes: Box<[u8]>,
+    ) -> Result<Self, AssetError> {
+        let asset = Self::from_bytes(encoding, bytes)?;
+        if asset.id != id {
+            return Err(AssetError::DigestMismatch(id));
+        }
+        Ok(asset)
+    }
+
+    /// Canonicalize frame-major interleaved PCM off-thread (L0,R0,L1,R1 for
+    /// stereo), retaining every finite bit including signed zero. The caller
+    /// supplies that layout; a count alone cannot distinguish planar input.
+    /// Shape, interleaved sample count and length must agree.
+    pub fn from_pcm(shape: PcmShape, samples: &[f32]) -> Result<Self, AssetError> {
+        let expected = shape.byte_length()?;
+        let actual = u64::try_from(samples.len())
+            .ok()
+            .and_then(|count| count.checked_mul(4))
+            .and_then(|payload| payload.checked_add(24))
+            .ok_or(AssetError::LengthOverflow)?;
+        if expected != actual {
+            return Err(AssetError::LengthMismatch { expected, actual });
+        }
+        for (index, sample) in samples.iter().enumerate() {
+            if !sample.is_finite() {
+                return Err(AssetError::NonFinitePcm { index });
+            }
+        }
+        let length = usize::try_from(expected).map_err(|_| AssetError::LengthOverflow)?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(length)?;
+        bytes.extend_from_slice(b"PTYPCM2\0");
+        bytes.extend_from_slice(&shape.rate.as_device_rate().as_u32().to_le_bytes());
+        bytes.extend_from_slice(&shape.channels.as_u32().to_le_bytes());
+        bytes.extend_from_slice(&shape.frames.as_u64().to_le_bytes());
+        for sample in samples {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        Self::from_bytes(AssetEncoding::PcmF32LeV1, bytes.into_boxed_slice())
+    }
+
+    pub const fn id(&self) -> AssetId {
+        self.id
+    }
+    pub const fn encoding(&self) -> AssetEncoding {
+        self.encoding
+    }
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+    pub const fn pcm_shape(&self) -> Option<PcmShape> {
+        self.pcm_shape
+    }
+}
+
+fn validate_pcm(bytes: &[u8]) -> Result<PcmShape, AssetError> {
+    let header = bytes.get(..24).ok_or(AssetError::InvalidHeader)?;
+    if header.get(..8) != Some(b"PTYPCM2\0") {
+        return Err(AssetError::InvalidHeader);
+    }
+    let rate = u32::from_le_bytes(
+        header
+            .get(8..12)
+            .and_then(|b| b.try_into().ok())
+            .ok_or(AssetError::InvalidHeader)?,
+    );
+    let channels = u32::from_le_bytes(
+        header
+            .get(12..16)
+            .and_then(|b| b.try_into().ok())
+            .ok_or(AssetError::InvalidHeader)?,
+    );
+    let frames = u64::from_le_bytes(
+        header
+            .get(16..24)
+            .and_then(|b| b.try_into().ok())
+            .ok_or(AssetError::InvalidHeader)?,
+    );
+    let shape = PcmShape::new(
+        SourceSampleRate::try_from(DeviceSampleRate::new(rate))?,
+        SourceChannelCount::try_from(channels)?,
+        SourceFrameCount::try_from(frames)?,
+    );
+    let expected = shape.byte_length()?;
+    let actual = u64::try_from(bytes.len()).map_err(|_| AssetError::LengthOverflow)?;
+    if actual != expected {
+        return Err(AssetError::LengthMismatch { expected, actual });
+    }
+    // Exact length is 24 + a multiple of four; no trailing bytes can be ignored.
+    let payload = bytes.get(24..).ok_or(AssetError::InvalidHeader)?;
+    for (index, chunk) in payload.as_chunks::<4>().0.iter().enumerate() {
+        if !f32::from_le_bytes(*chunk).is_finite() {
+            return Err(AssetError::NonFinitePcm { index });
+        }
+    }
+    Ok(shape)
+}
+
+/// Snapshot/lease store for canonical bytes. This is external to the document;
+/// immutable Arc leases can outlive removal from a newer store snapshot.
+#[derive(Clone, Default)]
+#[must_use]
+pub struct CanonicalAssets {
+    assets: BTreeMap<AssetId, Arc<CanonicalAsset>>,
+}
+
+impl fmt::Debug for CanonicalAssets {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CanonicalAssets")
+            .field("asset_count", &self.assets.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Immutable single-asset lease, separate from a complete store snapshot.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct CanonicalAssetLease(Arc<CanonicalAsset>);
+
+impl CanonicalAssetLease {
+    pub fn asset(&self) -> &CanonicalAsset {
+        &self.0
+    }
+}
+
+impl CanonicalAssets {
+    /// Stage complete asset admission on a new snapshot. A failed item drops
+    /// the candidate and leaves this store unchanged. Application must publish
+    /// this together with its document/allocation candidate under its revision.
+    #[must_use = "publish the admitted snapshot together with its validated document candidate"]
+    pub fn admit_batch(
+        &self,
+        assets: impl IntoIterator<Item = CanonicalAsset>,
+    ) -> Result<Self, AssetError> {
+        let mut candidate = self.clone();
+        for asset in assets {
+            let _inserted_id = candidate.insert(asset)?;
+        }
+        Ok(candidate)
+    }
+
+    /// Verify before insertion. Failure leaves the previous store unchanged.
+    /// Equal digest entries still compare bytes; hashes never prove equality.
+    pub fn insert(&mut self, asset: CanonicalAsset) -> Result<AssetId, AssetError> {
+        let id = asset.id;
+        if let Some(existing) = self.assets.get(&id) {
+            if existing.bytes != asset.bytes {
+                return Err(AssetError::DigestCollision(id));
+            }
+            if existing.encoding != asset.encoding {
+                return Err(AssetError::EncodingMismatch {
+                    id,
+                    expected: existing.encoding,
+                    actual: asset.encoding,
+                });
+            }
+            return Ok(id);
+        }
+        self.assets.insert(id, Arc::new(asset));
+        Ok(id)
+    }
+
+    pub fn get(&self, id: AssetId, expected: AssetEncoding) -> Result<&CanonicalAsset, AssetError> {
+        let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+        if asset.encoding != expected {
+            return Err(AssetError::EncodingMismatch {
+                id,
+                expected,
+                actual: asset.encoding,
+            });
+        }
+        Ok(asset)
+    }
+
+    pub fn lease(
+        &self,
+        id: AssetId,
+        expected: AssetEncoding,
+    ) -> Result<CanonicalAssetLease, AssetError> {
+        let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+        if asset.encoding != expected {
+            return Err(AssetError::EncodingMismatch {
+                id,
+                expected,
+                actual: asset.encoding,
+            });
+        }
+        Ok(CanonicalAssetLease(Arc::clone(asset)))
+    }
+
+    /// Application capture of exactly the referenced canonical payload leases.
+    pub(crate) fn referenced_snapshot(
+        &self,
+        references: impl IntoIterator<Item = (AssetId, AssetEncoding)>,
+    ) -> Result<Self, AssetError> {
+        let mut selected = BTreeMap::new();
+        for (id, expected) in references {
+            let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+            if asset.encoding != expected {
+                return Err(AssetError::EncodingMismatch {
+                    id,
+                    expected,
+                    actual: asset.encoding,
+                });
+            }
+            // Repeated references select the same immutable Arc by construction.
+            selected.insert(id, Arc::clone(asset));
+        }
+        Ok(Self { assets: selected })
+    }
+
+    /// Keep owner-lifetime collision evidence, including no-longer-referenced bytes.
+    pub(crate) fn retain_admitted(&self, incoming: &Self) -> Result<Self, AssetError> {
+        let mut candidate = self.clone();
+        for (id, asset) in &incoming.assets {
+            match candidate.assets.entry(*id) {
+                std::collections::btree_map::Entry::Occupied(existing) => {
+                    // Shared immutable payloads already prove exact bytes/encoding;
+                    // independently admitted objects must still compare both.
+                    if Arc::ptr_eq(existing.get(), asset) {
+                        continue;
+                    }
+                    if existing.get().bytes != asset.bytes {
+                        return Err(AssetError::DigestCollision(*id));
+                    }
+                    if existing.get().encoding != asset.encoding {
+                        return Err(AssetError::EncodingMismatch {
+                            id: *id,
+                            expected: existing.get().encoding,
+                            actual: asset.encoding,
+                        });
+                    }
+                }
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(Arc::clone(asset));
+                }
+            }
+        }
+        Ok(candidate)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &CanonicalAsset> {
+        self.assets.values().map(AsRef::as_ref)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lifetime_reconciliation_keeps_collision_evidence_after_reference_removal() {
+        let mut initial = CanonicalAssets::default();
+        let original = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            b"original".to_vec().into_boxed_slice(),
+        )
+        .unwrap();
+        let id = initial.insert(original).unwrap();
+        let current = initial.referenced_snapshot([]).unwrap();
+        assert_eq!(current.iter().count(), 0);
+        let lifetime = initial.retain_admitted(&current).unwrap();
+        let collision = CanonicalAsset {
+            id,
+            encoding: AssetEncoding::SourceBytesV1,
+            bytes: b"collision".to_vec().into_boxed_slice(),
+            pcm_shape: None,
+        };
+        let incoming = CanonicalAssets {
+            assets: BTreeMap::from([(id, Arc::new(collision))]),
+        };
+        assert!(
+            matches!(lifetime.retain_admitted(&incoming),Err(AssetError::DigestCollision(found)) if found==id)
+        );
+        assert_eq!(
+            lifetime
+                .get(id, AssetEncoding::SourceBytesV1)
+                .unwrap()
+                .bytes(),
+            b"original"
+        );
+    }
+
+    #[test]
+    fn simulated_digest_collision_cannot_replace_existing_bytes() {
+        let mut store = CanonicalAssets::default();
+        let original = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            b"original".to_vec().into_boxed_slice(),
+        )
+        .unwrap();
+        let id = store.insert(original).unwrap();
+        // Private fixture models a colliding digest result, without exposing a
+        // production bypass around canonical byte/hash validation.
+        let collision = CanonicalAsset {
+            id,
+            encoding: AssetEncoding::SourceBytesV1,
+            bytes: b"collision".to_vec().into_boxed_slice(),
+            pcm_shape: None,
+        };
+        assert!(
+            matches!(store.insert(collision), Err(AssetError::DigestCollision(found)) if found == id)
+        );
+        assert_eq!(
+            store.get(id, AssetEncoding::SourceBytesV1).unwrap().bytes(),
+            b"original"
+        );
+        assert_eq!(store.iter().count(), 1);
+    }
+}

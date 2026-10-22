@@ -47,6 +47,25 @@ pub(super) fn two_instrument_song(second: u64) -> synth_sequencer::Song {
     song
 }
 
+/// `song` with every track muted whose instrument is not among `instruments`.
+///
+/// What "one instrument alone" means for a song that also places another instrument's notes.
+/// Rendering the song against a project that lacks that instrument does not mean it: V1 plays
+/// a track naming an absent instrument on its first instrument, so the lowering refuses that
+/// reference (`render::missing_instrument_refusals`). A muted track sounds nothing in V1.
+pub(super) fn heard_by(
+    song: &synth_sequencer::Song,
+    instruments: &[crate::patch::InstrumentState],
+) -> synth_sequencer::Song {
+    let mut song = song.clone();
+    for track in song.tracks_mut() {
+        if !instruments.iter().any(|saved| saved.id == track.instrument) {
+            track.mute = true;
+        }
+    }
+    song
+}
+
 /// The harness profile with eight times the engine's default event partition.
 ///
 /// ADR-0051's catch-up charges one row per parameter address in the plan, and the engine's
@@ -143,8 +162,18 @@ fn two_instruments_on_one_patch_are_two_channels_summed_exactly() {
         OutputPolicy::Headroom,
     );
     assert!(both.is_audible(), "{:?}", both.diagnostics);
-    let alone_first = render(&[first], &song, &global, OutputPolicy::Headroom);
-    let alone_second = render(&[second], &song, &global, OutputPolicy::Headroom);
+    let alone_first = render(
+        std::slice::from_ref(&first),
+        &heard_by(&song, std::slice::from_ref(&first)),
+        &global,
+        OutputPolicy::Headroom,
+    );
+    let alone_second = render(
+        std::slice::from_ref(&second),
+        &heard_by(&song, std::slice::from_ref(&second)),
+        &global,
+        OutputPolicy::Headroom,
+    );
     assert!(alone_first.is_audible() && alone_second.is_audible());
     assert_eq!(both.samples.len(), alone_first.samples.len());
     assert_eq!(both.samples.len(), alone_second.samples.len());
@@ -187,7 +216,7 @@ fn an_instrument_soloed_elsewhere_silences_this_one() {
     second.solo = false;
     let alone_second = render(
         std::slice::from_ref(&second),
-        &song,
+        &heard_by(&song, std::slice::from_ref(&second)),
         &global,
         OutputPolicy::Parity,
     );
@@ -551,9 +580,14 @@ fn instruments_out_of_identity_order_are_marked_at_three() {
 /// another's addresses.
 #[test]
 fn an_instrument_beyond_the_address_space_is_refused_by_name() {
+    // The track names the project's one instrument, so the refusal is the address's alone.
+    let mut song = four_note_song();
+    for track in song.tracks_mut() {
+        track.instrument = synth_engine::instrument::InstrumentId::new(127);
+    }
     let rendered = render(
         &[instrument_with(127, 1.0)],
-        &four_note_song(),
+        &song,
         &unity_master(),
         OutputPolicy::Parity,
     );

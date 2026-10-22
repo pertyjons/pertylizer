@@ -12,6 +12,24 @@
 | Supersedes | ADR-0075's software-boundary deferral only; its complete production qualification remains deferred |
 | Superseded by | — |
 
+## Current transition outcome — 2026-10-21
+
+[ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) now settles
+note obligations for the implemented plan-replacement owners. Historical open-
+status references below describe this record's original boundary. Continuation
+retains actual table authority; reset uses its scoped outgoing-owner retirement.
+The refusal of in-place rebuilding with outstanding obligations remains.
+Current specifications state the coherent implementation contract.
+
+## Software controller expansion — 2026-10-21
+
+[ADR-0100](ADR-0100-software-midi-cc-mixed-owner.md) records the software MIDI CC
+expansion of this record's original boundary, which had no live parameter writer.
+Its packet/cell credit law, causal coalescing and reset seeding are stated
+together in the current host specification. The historical body below does
+not describe the later application/GUI consumer; ADR-0100 admits no
+controller-cell migration.
+
 ## Boundary
 
 [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) adds a separately

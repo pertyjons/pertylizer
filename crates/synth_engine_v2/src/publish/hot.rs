@@ -41,6 +41,30 @@ impl PublicationArbiter {
         }
     }
 
+    /// Forget an already rendered window before a plan continuation installs. Those
+    /// events were applied under the outgoing plan; this makes their non-authority hold
+    /// at the install itself rather than only at the next `open`.
+    #[cfg(feature = "mixed-transfer-rehearsal")]
+    pub(crate) fn retire_consumed_window(&mut self) {
+        // Exhaustive: only `events` holds plan-relative slots; the rest are counts,
+        // shares, marks and the window origin, none of which names a plan.
+        let Self {
+            events: _,
+            len: _,
+            ledger: _,
+            totals: _,
+            high_water: _,
+            high_water_external_total: _,
+            start: _,
+            shares: _,
+            max_events_per_quantum: _,
+            max_quanta_per_callback: _,
+            open_quanta: _,
+            id: _,
+        } = self;
+        self.len = 0;
+    }
+
     /// Open a window of `quanta` quanta whose first row is `start`'s quantum.
     ///
     /// Clearing is bounded work over the prepared ledger and touches no allocation. The

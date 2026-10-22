@@ -1195,6 +1195,12 @@ impl Default for PlanDeclarations {
 /// An IR that could not be assembled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IrError {
+    #[error("{first} and {second} claim the same canonical Script node {identity:?}")]
+    DuplicateLogicalScript {
+        identity: crate::logical::LogicalNodeIdentity,
+        first: NodeId,
+        second: NodeId,
+    },
     #[error("{node} script resource does not belong to its authored node")]
     ScriptResource { node: NodeId },
     #[error("{node} script source at {span:?}: {reason}")]
@@ -2358,6 +2364,18 @@ impl GraphIrBuilder {
         for node in &self.nodes {
             if kinds.insert(node.id(), node.kind()).is_some() {
                 return Err(IrError::DuplicateNode { id: node.id() });
+            }
+        }
+        let mut logical_scripts = std::collections::BTreeMap::new();
+        for program in &self.scripts {
+            if let Some(identity) = program.canonical_identity()
+                && let Some(first) = logical_scripts.insert(identity.node(), program.node())
+            {
+                return Err(IrError::DuplicateLogicalScript {
+                    identity: identity.node(),
+                    first,
+                    second: program.node(),
+                });
             }
         }
         for node in &self.nodes {

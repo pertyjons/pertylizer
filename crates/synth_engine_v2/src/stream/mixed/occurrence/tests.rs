@@ -681,5 +681,6 @@ fn teardown_classifies_every_held_handle_by_its_audio_state() {
 
 mod bend;
 mod bend_places;
+mod controller;
 mod panic;
 mod sustain;

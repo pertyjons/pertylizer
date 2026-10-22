@@ -1,0 +1,170 @@
+# SPEC: Application Operations and Revisions
+
+| Field | Value |
+|---|---|
+| Status | Current |
+| Phase | 0B/10A/10B/10C/10E |
+| Created | 2026-10-21 |
+| Last reviewed | 2026-10-22 |
+| Based on | ADR-0035, ADR-0013, ADR-0014 |
+| Invariant prefix | APP |
+| Supersedes | — |
+| Superseded by | — |
+
+## Scope
+
+Canonical mutation preconditions, revision identity, atomic publication, truthful results and save/open boundaries.
+
+## Non-goals
+
+No concrete per-tool wire schema, retry deduplication, history-storage algorithm or shared streaming-job
+implementation. ADR-0028/P04-R004 gates those jobs.
+
+## Terminology and accepted decisions
+
+OpenInstanceId identifies one admitted application document lifetime. ProjectRevision identifies an immutable
+snapshot in that lifetime. OperationId identifies one admitted operation independently of entities or audio
+sequence numbers.
+
+The accepted ADRs in Based on own rationale; this specification owns the current
+contract. Acceptance of a specification is not implementation qualification.
+
+## Invariants
+
+1. **APP-INV-001** — ProjectRevision is (OpenInstanceId, RevisionOrdinal).
+   OpenInstanceId is an application-minted random 128-bit token registered without
+   collision among admitted and retained lifetimes; use at most eight attempts,
+   fail on entropy/collision exhaustion. Reload and concurrent opens always mint
+   new instance tokens even for identical project namespaces. RevisionOrdinal is
+   a checked unsigned 64-bit counter starting at zero, increasing once per
+   canonical commit. Never persist/reuse it as the next open's precondition.
+   Equality identifies the same immutable snapshot within the application lifetime;
+   stale/foreign tokens never gain allocation authority. External token encoding
+   uses 32 lowercase hex instance digits, `:`, canonical decimal ordinal.
+2. **APP-INV-002** — Ordinary mutation requests contain an application-admitted
+   OperationId, instance-qualified ExpectedRevision, closed operation kind and
+   typed payload. OperationId is (OpenInstanceId, checked operation ordinal), a
+   separate newtype/counter starting at one. Validate service authority before
+   admitting a request; malformed/unauthorized requests are boundary rejections,
+   not fabricated document results. For admitted requests serialize expected-base
+   comparison, complete validation and publication. Stage content, allocation,
+   immutable assets and a history effect together; stale/invalid/exhausted work
+   changes none of the published state. Do not infer idempotence or retry safety.
+3. **APP-INV-003** — Every admitted mutation result has OperationId, actual base
+   and result revisions, effect Complete/Partial/None, ordered diagnostics,
+   compile impact None/Controls/Plan, created references and a deterministic unique
+   affected-reference list. Lists are explicitly empty when empty. Item results
+   exist only for an explicitly non-atomic bulk coordinator. Atomic operations
+   yield Complete on actual change or None on failure/no-op, never Partial.
+   Diagnostic severity does not erase a committed effect. No-op publishes no
+   history or IDs. Plan dominates Controls; editor-only changes have None impact.
+4. **APP-INV-004** — A compound document operation validates its complete final
+   candidate and commits one revision/history unit or nothing. Every payload
+   schema must declare typed targets, expected ownership, validated values,
+   reference/asset/ID effects, compile-impact classification and history effect.
+   Creation returns committed IDs; ordinary deletion refuses referenced targets;
+   explicit typed cascades declare and validate affected content. References
+   include editor focus, group membership and exposed ports. A typed deletion
+   operation may explicitly clear/update those editor references atomically with
+   its history effect; ordinary deletion has no silent editor-reference exception.
+   Connection preview/admission share rules for unchanged state. 10B must supply
+   each concrete operation's payload schema and conformance tests before use.
+   Session commands, performance events and jobs are separate operation classes.
+5. **APP-INV-005** — Runtime activation is a separately observed result tied to
+   document instance/revision and runtime session: pending, active, compile-failed,
+   admission-refused or session-ended. An enqueue/commit does not claim audible
+   activation. Failed compilation keeps authored content plus a visible failure
+   and that same document instance's last valid running plan. For opening, first
+   validate the complete authored content and assets. Malformed/invalid input
+   refuses without replacing the active project. Valid authored content may open
+   editing-only when compilation/admission fails: return explicit diagnostics,
+   disable playback and allow repair/save. Before publishing the new instance,
+   mint/reserve the new instance and all required resources, stage the complete
+   document/result and acquire a serialized old-instance/revision commit reservation.
+   Capture compilation/admission outcomes during preparation; their failure
+   selects the editing-only outcome above rather than aborting valid content open.
+   Content/token/storage failure or a stale precondition leaves the old runtime
+   untouched. Only then end the previous runtime owner through the host lifecycle; a new document
+   never inherits old-project audio. If no new plan is available, its runtime
+   has no active plan and produces silence until an admitted plan is activated.
+   No fallible allocation, token minting or content publication remains after
+   successful retirement; publish the prepared instance with a no-fail state swap.
+   Failure of a post-commit notification reports its actual committed effect.
+   Failed host transition preserves the old authored document and reports any
+   interruption under the I/O contract. Opening is a document-lifecycle operation,
+   not an ordinary within-instance mutation; 10D/10E must declare its old-instance
+   precondition and new-instance/result diagnostics before exposing it.
+6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
+   shared saved-revision marker only after successful atomic persistence of that
+   captured revision. Later edits stay dirty. Save As rebinds path only on success;
+   Export Copy changes neither active path nor saved marker. A failed save keeps
+   the previous valid file/path/marker. Serialize active-document save publication
+   in request order per document, preventing an older in-flight save from replacing
+   a newer successful save. Capture is immutable even while editing continues.
+7. **APP-INV-007** — Optional non-atomic bulk jobs declare stop/continue policy
+   and return ordered item outcomes, initial/final revisions and all committed IDs.
+   Their Partial effect means at least one actual commit and at least one failed
+   item; all-no-op is None. They cannot claim reconstruction rollback is atomic.
+   Initially expose atomic compound mutations; a bulk consumer must specify its
+   concurrency/interleaving and revision policy before introduction.
+
+## Types and ownership
+
+Application Core owns OpenInstanceId, RevisionOrdinal, OperationId, OperationEffect, CompileImpact and
+DomainRef/Diagnostic. Canonical content uses Project Core newtypes. Token strings are boundary serialization,
+not primitive domain parameters. 10C history records a committed change unit with base/result, affected
+identity closure and retained assets; inverse-vs-snapshot storage remains its own choice.
+
+## Lifecycle and timing
+
+Validate/admit off audio, stage, publish once, then schedule control/compile work. Output diagnostics are
+deterministic in validation traversal order. Session identity is checked separately from document identity.
+Undo/redo restores declared content/IDs as a new canonical revision without decreasing allocation high-water.
+Canonical Script name reservations are also non-decreasing allocation history:
+retain committed names, local IDs and cursor across content restoration, including
+while a node is absent from current content or its ScriptStateId changes.
+Conflicting histories refuse rather than renumber. An explicit Script source
+commit stages source text
+and ordered typed `reserve_names` authoring intent together before publication;
+runtime compilation never allocates saved parameter identities. Source-commit
+preparation may derive the explicit names deterministically from the submitted
+source text alone, independently of host/graph state. A parser used for that
+preparation must not publish partial name discovery on failure; preserve the
+text for editing and require explicit name intent or leave it unreserved until a
+later source commit. A canonical compiler reads that published history and
+refuses an unreserved name,
+without writing back a second document revision. Source text may remain valid
+editing-only content when syntax, resource limits or bindings prevent compilation.
+External adapters observe one revision stream.
+
+## Failure and diagnostics
+
+StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ResourceLimit and CounterExhausted return
+None after admission with the actual unchanged revision. Pre-admission syntax/auth failures use separate
+boundary diagnostics. Compiler/host failures remain explicit runtime observations. No success result may hide
+ignored I/O or sends.
+
+## Real-time and resource constraints
+
+Canonical work and history allocate only off audio under explicit application budgets. Prepared activation
+uses existing host limits and retirement. A document commit never waits for audio to take a blocking lock.
+Bounded operation record retention must precede any future retry deduplication promise.
+
+## Conformance tests
+
+| Invariant | Named test obligation and first consumer |
+|---|---|
+| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; specified conformance, not an executed V2 claim |
+| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; specified conformance, not an executed V2 claim |
+| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; specified conformance, not an executed V2 claim |
+| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; specified conformance, not an executed V2 claim |
+| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; specified conformance, not an executed V2 claim |
+| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; specified conformance, not an executed V2 claim |
+| APP-INV-007 | bulk_exact_item_effect_and_revision_reporting; required before first non-atomic 10B consumer; specified conformance, not an executed V2 claim |
+
+## Unresolved questions
+
+10B defines concrete operations and any optional bulk interleaving contract before use; 10C chooses history
+representation; 10E defines exact protocol schemas and obtains approval for existing protocol breaks. These
+are consumer tasks, not holes in the initial result/revision contract. No shared streaming-job surface
+proceeds before ADR-0028 acceptance.

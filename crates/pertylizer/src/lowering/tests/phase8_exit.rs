@@ -111,7 +111,8 @@ fn phase8_corpus_inputs_render_deterministically_or_refuse_with_named_diagnostic
 #[test]
 fn two_channels_on_one_patch_keep_independent_insert_state_and_tails() {
     use super::phase8::{
-        corpus_with_inserts, instrument_with, project_profile, two_instrument_song, unity_master,
+        corpus_with_inserts, heard_by, instrument_with, project_profile, two_instrument_song,
+        unity_master,
     };
     let template = corpus_with_inserts(&["dst-1", "dly-1"]);
     let patch = template.instruments[0].patch.clone();
@@ -120,10 +121,12 @@ fn two_channels_on_one_patch_keep_independent_insert_state_and_tails() {
     let mut second = instrument_with(1, 0.4);
     second.patch = patch;
     let song = two_instrument_song(1);
+    // Each instrument "alone" hears only its own track: the other's is muted, which V1 plays
+    // as silence, rather than left naming an instrument the project lacks.
     let render = |instruments: &[crate::patch::InstrumentState]| {
         let result = smoke_render_project(
             instruments,
-            &song,
+            &heard_by(&song, instruments),
             &unity_master(),
             project_profile(),
             FrameCount::new(96_000),

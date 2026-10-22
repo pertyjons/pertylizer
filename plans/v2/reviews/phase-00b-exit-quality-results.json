@@ -1,0 +1,206 @@
+{
+  "code_input_revision": "13d7cafc57550e20194e1fb8b0414c3faf9ea368",
+  "document_sha256": {
+    "plans/v2/ADR.md": "d3b2a60d54c8f81fe79eb15b0f1087f53cf1fc79ff016ce82c87a825ccb0599d",
+    "plans/v2/decisions/ADR-0013-project-session-settings-boundaries.md": "52de5081d3997455d0fd32a22a30bbc4f99a1faa9f529437514041552930705c",
+    "plans/v2/decisions/ADR-0014-persistent-id-generation-and-encoding.md": "65fe5975ef0b4d7d728a6f2dddae653883bd99776326a858af3dd798550f68c9",
+    "plans/v2/decisions/ADR-0016-strict-versioned-project-envelope.md": "b931ef644296e6cadd46b96d23341354fdfc5fbd8d4b94edab0be1fb502685a5",
+    "plans/v2/decisions/ADR-0017-canonical-embedded-assets.md": "1db559f83cdc277f60e393eb041064646670f6ac09e6ec77b217b93c77be6e57",
+    "plans/v2/decisions/ADR-0018-editor-metadata-persistence.md": "3beaa419fc31b4fd86523c38789f585087fff8fe44d5031d0d6bf496044cecc4",
+    "plans/v2/decisions/ADR-0034-track-source-channel-ownership.md": "fa2b7990a7dd41b20af015996c654ddadb146160f1b97d7854223648939c5df6",
+    "plans/v2/decisions/ADR-0035-atomic-application-operations.md": "232e954bf3c7c4da303aee8d678f3f88d32b702af1e39d74b6c68a470d244db5",
+    "plans/v2/decisions/ADR-0039-multi-client-hub-delivery-contract.md": "ca4ff4bc0dc26329b5a88e413baf1ad18763cad07b03a1a6c95f780494be15de",
+    "plans/v2/decisions/ADR-0101-phase-00b-migration-scope.md": "b05defe3a4dcec43b864c90313fccb9a463a066fdf5ccb208e01be27dd953ddd",
+    "plans/v2/inventories/capabilities.md": "f565edfe3fdb3ea36e3539e22661d47d13092efda7226c939c9bd148c9fc2adf",
+    "plans/v2/inventories/identities.md": "7abe596df960d1c8751e7619833965eb4271254db0dd475930bf4f6345aab7e1",
+    "plans/v2/inventories/public-exports.md": "768bdba3fd338b1dda1e7a2f105f1b4b951f5ac8ed049ca00abc8a90ca92ab9f",
+    "plans/v2/inventories/resource-limits.md": "b0bcd71c60de2b041c42e6bfef3274135acab33409b3ce9b03c9badd490b5e6d",
+    "plans/v2/inventories/state-ownership.md": "123cc95518b05f4f505165277a474afc79955ac47b61566fd678fd7dbc9625b5",
+    "plans/v2/phase-00b-decisions.md": "dcec5e6a6daa482e2df2fdfd08b78d3d4aade824803b3369ebfb8155fdb4f2c4",
+    "plans/v2/reviews/phase-00b-disposition-closure.md": "d8ffc168030af35f081c8095a16b76b14e0634d3004a85a4f609e1bdb8aad836",
+    "plans/v2/specs/README.md": "5562a1313d00a26e67dd1d915d9d703c2bf9cc079d9bef286920dada0cb9238d",
+    "plans/v2/specs/spec-application-operations.md": "0a0774b26e326cd8cbec961419ba43f83bf59f59ea90ca039a1934631f5c5343",
+    "plans/v2/specs/spec-project-format-envelope.md": "0c029b6ed4f3730155eb87c1b68763841cbdd47b9e9369db54072a57265c4ce5",
+    "plans/v2/specs/spec-project-lowering-and-fidelity.md": "0279b5817d522bff24997967fb6930839bc769bbdfe7a887c232d0108d976f8a",
+    "plans/v2/specs/spec-project-stable-identity.md": "c2114de09e988c490f4265e716a621eb8565da4c61a2013bacc0fcf1d3f28ce4",
+    "plans/v2/specs/spec-project-state-boundaries.md": "08a7859f4edfac4f8f450970161e7fcd8a15858d681c53bd8cdd1201913b625f"
+  },
+  "gate_reuse": "Complete gate repeated after the supplemental opening-policy repair. Subsequent conversion/open ordering and prose clarifications change only plans; final evidence/documentation controls cover the final normative inputs. Final acceptance/index status updates receive the fast documentation gate before commit.",
+  "independent_review": "Fresh read-only Claude; initial uncommitted semantic review plus focused rereads of boundary-sensitive repairs; no remaining blocking defects, no waiver or delegation",
+  "inspected_v1_source_revision": "064cd8bc337589ffe49dd52f625448cac4a03759",
+  "inventory_counts": {
+    "cap_members": 1233,
+    "dispositions": {
+      "Compatibility adapter": 23,
+      "Defer": 113,
+      "Migrate": 876,
+      "Remove": 27,
+      "Replace": 194
+    },
+    "identity_entries": 42,
+    "state_entries": 65
+  },
+  "limitations": "Classified is source-backed migration planning, not implemented V2 migration; canonical schema/payload/codecs and consumer conformance remain Phase 10 work; no hardware/platform qualification is claimed.",
+  "results": [
+    {
+      "command": "cargo fmt --check",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 3.81
+    },
+    {
+      "command": "cargo build --workspace",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 84.28
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 54.24
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 11.81
+    },
+    {
+      "command": "cargo test --workspace",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 215.11
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 56.98
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 27.34
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 12.73
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 34.86
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 70.78
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 1.33
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 18.13
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 37.51
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 24.26
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 19.86
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 32.12
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 24.27
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 8.37
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 19.35
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 67.57
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 35.14
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "compiler_warnings": 0,
+      "exit_code": 0,
+      "seconds": 0.45
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 76.22
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.31
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.07
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 3.08
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.03
+    }
+  ],
+  "schema": "pertylizer.phase-00b-exit-quality/1",
+  "scope": "Documentation-only Phase 0B contract/disposition exit; no production Rust or manifests changed",
+  "status": "passed"
+}

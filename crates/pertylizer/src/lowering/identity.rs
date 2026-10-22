@@ -40,6 +40,8 @@
 //! A [`NodeId`] is thirty-two bits, laid out so that no two lowered objects can meet:
 //!
 //! - bit 31 set is a **Mod Grid node**, global to the song (`modulation::grid_node_address`);
+//!   the graph field `0x7FFF`, which no grid node is issued, holds one **live CC controller**
+//!   per cell of V1's CC state that a grid source reads (`modulation::grid_controller_address`);
 //! - bits 24–30 are the **instrument slot**, the instrument's persisted identity itself,
 //!   which must therefore be below [`InstrumentSlot::BUS`] — a project naming a higher
 //!   identity is refused by name rather than folded into another's addresses;

@@ -11,6 +11,15 @@
 | Supersedes | ADR-0082's reset-only application selection for the bounded compatible case |
 | Superseded by | ADR-0085 adds bounded global structural edits with unchanged physical voices |
 
+## Current transition outcome — 2026-10-21
+
+[ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) now settles
+note obligations for the implemented plan-replacement owners. Historical open-
+status references below describe this record's original boundary. Continuation
+retains actual table authority; reset uses its scoped outgoing-owner retirement.
+The refusal of in-place rebuilding with outstanding obligations remains.
+Current specifications state the coherent implementation contract.
+
 ## Boundary and decision
 
 The first sounding-state consumer is an internal native compiled-session mechanism,

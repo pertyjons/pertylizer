@@ -65,7 +65,10 @@ class DocumentationCheckerTests(unittest.TestCase):
             "check_evidence_harnesses",
             "check_clock_observability",
             "check_clock_interval_fit",
+            "check_software_qualification_controls",
             "check_evidence_dependency_pins",
+            "check_midi_evidence_controls",
+            "check_midi_evidence_dependencies",
             "check_spec_prefixes",
             "check_inventory_coverage",
             "check_active_document_width",
@@ -104,6 +107,21 @@ class DocumentationCheckerTests(unittest.TestCase):
         CHECKER.check_clock_observability(errors)
         self.assertEqual(len(errors), 2)
         self.assertTrue(all("required clock observability control is missing" in e for e in errors))
+
+    def test_software_qualification_controls_are_mandatory_and_run_the_named_suite(self) -> None:
+        errors: list[str] = []
+        CHECKER.check_software_qualification_controls(errors)
+        self.assertEqual(len(errors), 2)
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        for name in ("run_v2_software_qualification.py", "test_run_v2_software_qualification.py"):
+            (scripts / name).write_text("", encoding="utf-8")
+        for code, summary in ((0, "Ran 10 tests\nOK"), (1, "failure"), (0, "Ran 0 tests")):
+            errors = []
+            with mock.patch.object(CHECKER.subprocess, "run", return_value=subprocess.CompletedProcess([], code, "", summary)) as run:
+                CHECKER.check_software_qualification_controls(errors)
+            self.assertIn("scripts.test_run_v2_software_qualification", run.call_args.args[0])
+            self.assertEqual(bool(errors), code != 0 or summary.startswith("Ran 0 tests"))
 
     def test_interval_fit_controls_are_required_and_use_their_own_nonempty_suite(self) -> None:
         errors: list[str] = []
@@ -209,6 +227,19 @@ class DocumentationCheckerTests(unittest.TestCase):
         self.assertEqual(errors, ["identity coverage failed: changed declaration"])
         self.assertTrue(any("scripts/test_check_identity_coverage.py" in call.args[0]
                             for call in run.call_args_list))
+
+    def test_capability_failures_reach_gate_and_controls_precede_baseline(self) -> None:
+        def completed(command, **kwargs):
+            failed = command[-1] == "scripts/check_capability_coverage.py"
+            return subprocess.CompletedProcess(command, int(failed), "", "uncovered registration" if failed else "")
+
+        with mock.patch.object(CHECKER.subprocess, "run", side_effect=completed) as run:
+            errors: list[str] = []
+            CHECKER.check_inventory_coverage(errors)
+        self.assertEqual(errors, ["registered capability census failed: uncovered registration"])
+        commands = [call.args[0][-1] for call in run.call_args_list]
+        self.assertLess(commands.index("scripts/test_check_capability_coverage.py"),
+                        commands.index("scripts/check_capability_coverage.py"))
 
     def test_same_document_fragments_are_checked(self) -> None:
         self.write(
@@ -739,6 +770,141 @@ class DocumentationCheckerTests(unittest.TestCase):
             ],
         )
 
+
+    MIDI_SUMMARY = "EVD-0016 MIDI analyzer controls passed (52 controls, 0 skipped)."
+
+    def write_midi_controls(self, analyzer: str) -> None:
+        self.write("evidence/phase-03/evd_0016_midi_analyse.py", analyzer)
+        self.write("evidence/phase-03/evd_0016_midi_synthetic_fixture.jsonl", "{}\n")
+        self.write("evidence/phase-03/evd_0016_midi_synthetic_handler_panic_fixture.jsonl", "{}\n")
+        self.write("evidence/phase-03/evd_0016_midi_synthetic_pre_binding_panic_fixture.jsonl", "{}\n")
+
+    def test_midi_controls_are_mandatory_and_not_vacuous(self) -> None:
+        errors: list[str] = []
+        CHECKER.check_midi_evidence_controls(errors)
+        self.assertEqual(
+            errors,
+            [
+                f"{CHECKER.EVD_0016_MIDI_ANALYZER}: required MIDI evidence control input is missing",
+                f"{CHECKER.EVD_0016_MIDI_FIXTURE}: required MIDI evidence control input is missing",
+                f"{CHECKER.EVD_0016_MIDI_HANDLER_PANIC_FIXTURE}: "
+                "required MIDI evidence control input is missing",
+                f"{CHECKER.EVD_0016_MIDI_PRE_BINDING_PANIC_FIXTURE}: "
+                "required MIDI evidence control input is missing",
+            ],
+        )
+
+    def test_midi_controls_accept_only_the_declared_passing_summary(self) -> None:
+        cases = (
+            (f"print({self.MIDI_SUMMARY!r})\n", None),
+            ("import sys\nprint('mutation survived', file=sys.stderr)\nraise SystemExit(1)\n",
+             "self-test failed: mutation survived"),
+            ("print('all good')\n", "omitted its control summary"),
+            (f"print({self.MIDI_SUMMARY.replace('52', '51')!r})\n", "omitted its control summary"),
+            (f"print({self.MIDI_SUMMARY.replace('0 skipped', '1 skipped')!r})\n",
+             "omitted its control summary"),
+        )
+        for analyzer, expected in cases:
+            with self.subTest(expected=expected):
+                self.write_midi_controls(analyzer)
+                errors: list[str] = []
+                CHECKER.check_midi_evidence_controls(errors)
+                if expected is None:
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertEqual(len(errors), 1)
+                    self.assertIn(expected, errors[0])
+
+    def write_midi_dependency_inputs(
+        self,
+        lock_midir: str = "0.11.0",
+        probe_alsa: str = "0.11.0",
+        analyzer_rustix: str = "1.1.4",
+        member_tables: str = '[target.\'cfg(target_os = "linux")\'.dev-dependencies]\n'
+        'alsa = { workspace = true }\nrustix = { workspace = true }\n',
+        v2_tables: str = "[dev-dependencies]\nsha2 = { workspace = true }\n",
+    ) -> None:
+        crates = self.root / "crates"
+        (crates / "synth_engine_v2").mkdir(parents=True, exist_ok=True)
+        (crates / "synth_engine_v2/Cargo.toml").write_text(v2_tables, encoding="utf-8")
+        (crates / "pertylizer").mkdir(parents=True, exist_ok=True)
+        (crates / "pertylizer/Cargo.toml").write_text(
+            "[dependencies]\nmidir = { workspace = true }\n" + member_tables, encoding="utf-8"
+        )
+        (self.root / "Cargo.lock").write_text(
+            f'[[package]]\nname = "midir"\nversion = "{lock_midir}"\n\n'
+            '[[package]]\nname = "alsa"\nversion = "0.11.0"\n\n'
+            '[[package]]\nname = "rustix"\nversion = "0.38.44"\n\n'
+            '[[package]]\nname = "rustix"\nversion = "1.1.4"\n\n'
+            '[[package]]\nname = "pertylizer"\nversion = "0.1.0"\n'
+            'dependencies = [\n "alsa",\n "midir",\n "rustix 1.1.4",\n]\n',
+            encoding="utf-8",
+        )
+        model = self.root / CHECKER.EVD_0016_MIDI_MODEL
+        model.parent.mkdir(parents=True, exist_ok=True)
+        model.write_text(
+            'pub(crate) const REVIEWED_MIDIR: &str = "0.11.0";\n'
+            f'pub(crate) const REVIEWED_ALSA: &str = "{probe_alsa}";\n'
+            'pub(crate) const REVIEWED_RUSTIX: &str = "1.1.4";\n',
+            encoding="utf-8",
+        )
+        self.write(
+            "evidence/phase-03/evd_0016_midi_analyse.py",
+            'REVIEWED_LIBRARIES = {"midir": "0.11.0", "alsa": "0.11.0", '
+            f'"rustix": "{analyzer_rustix}"}}\n',
+        )
+
+    def test_midi_dependency_versions_agree_and_edges_stay_dev_only(self) -> None:
+        self.write_midi_dependency_inputs()
+        errors: list[str] = []
+        CHECKER.check_midi_evidence_dependencies(errors)
+        self.assertEqual(errors, [])
+
+    def test_midi_dependency_drift_is_reported_per_source(self) -> None:
+        for arguments, fragment in (
+            ({"lock_midir": "0.11.1"}, "midir versions disagree: resolved=0.11.1, probe=0.11.0"),
+            ({"probe_alsa": "0.10.0"}, "alsa versions disagree: resolved=0.11.0, probe=0.10.0"),
+            ({"analyzer_rustix": "1.1.5"}, "rustix versions disagree"),
+        ):
+            with self.subTest(arguments=arguments):
+                self.write_midi_dependency_inputs(**arguments)
+                errors: list[str] = []
+                CHECKER.check_midi_evidence_dependencies(errors)
+                self.assertEqual(len(errors), 1)
+                self.assertIn(fragment, errors[0])
+
+    def test_native_midi_edges_cannot_reach_the_experimental_crate_or_ship(self) -> None:
+        for arguments, fragment in (
+            ({"v2_tables": "[dev-dependencies]\nalsa = \"0.11.0\"\n"},
+             "synth_engine_v2/Cargo.toml: [dev-dependencies] names alsa"),
+            ({"v2_tables": "[target.'cfg(unix)'.dev-dependencies]\nmidir = \"0.11.0\"\n"},
+             "[target.cfg(unix).dev-dependencies] names midir"),
+            ({"v2_tables": "[build-dependencies]\nrustix = \"1.1.4\"\n"},
+             "[build-dependencies] names rustix"),
+            ({"member_tables": "alsa = { workspace = true }\n"},
+             "pertylizer/Cargo.toml: [dependencies] names alsa"),
+            ({"member_tables": "[dev-dependencies]\nrustix = { workspace = true }\n"},
+             "[dev-dependencies] names rustix"),
+        ):
+            with self.subTest(fragment=fragment):
+                self.write_midi_dependency_inputs(**arguments)
+                errors: list[str] = []
+                CHECKER.check_midi_evidence_dependencies(errors)
+                self.assertTrue(any(fragment in error for error in errors), errors)
+
+    def test_missing_midi_version_declarations_are_reported(self) -> None:
+        self.write_midi_dependency_inputs()
+        (self.root / CHECKER.EVD_0016_MIDI_MODEL).write_text("", encoding="utf-8")
+        self.write("evidence/phase-03/evd_0016_midi_analyse.py", "")
+        errors: list[str] = []
+        CHECKER.check_midi_evidence_dependencies(errors)
+        self.assertEqual(
+            errors,
+            [
+                f"{CHECKER.EVD_0016_MIDI_MODEL}: expected one reviewed version per MIDI dependency",
+                f"{CHECKER.EVD_0016_MIDI_ANALYZER}: expected one reviewed MIDI dependency table",
+            ],
+        )
 
 if __name__ == "__main__":
     unittest.main()
