@@ -1,4 +1,6 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
+#[path = "owned_patch_application.rs"]
+mod application;
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
 use serde_json::json;

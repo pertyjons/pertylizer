@@ -4,7 +4,8 @@
 //! faster than realtime. Progress is reported via atomic counters
 //! so the GUI can display a progress bar without blocking.
 
-use std::path::PathBuf;
+use std::io::{BufWriter, Seek, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -181,31 +182,10 @@ pub fn start_export(
     let spawn_result = std::thread::Builder::new()
         .name("wav-export".to_string())
         .spawn(move || {
-            match render_to_wav(&project, &sample_library, &config, &progress_clone) {
-                Ok(warnings) => {
-                    if !warnings.is_empty() {
-                        let msg =
-                            format!("Export completed with warnings: {}", warnings.join("; "));
-                        let mut err = progress_clone
-                            .error
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner());
-                        *err = Some(msg);
-                    }
-                }
-                Err(ExportError::Cancelled) => {
-                    // Clean up partial file on cancel
-                    let _ = std::fs::remove_file(&config.path);
-                }
-                Err(e) => {
-                    let mut err = progress_clone
-                        .error
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    *err = Some(e.to_string());
-                }
-            }
-            progress_clone.completed.store(true, Ordering::Release);
+            complete_export(
+                &progress_clone,
+                render_to_wav(&project, &sample_library, &config, &progress_clone),
+            );
         });
 
     if let Err(e) = spawn_result {
@@ -215,6 +195,25 @@ pub fn start_export(
     }
 
     progress
+}
+
+/// Publish the existing GUI completion record only after its diagnostic exists.
+/// Cancellation is an explicit unsuccessful completion, not an empty error slot
+/// that the dialog would interpret as a successful WAV export.
+fn complete_export(progress: &ExportProgress, result: Result<Vec<String>, ExportError>) {
+    let message = match result {
+        Ok(warnings) if warnings.is_empty() => None,
+        Ok(warnings) => Some(format!(
+            "Export completed with warnings: {}",
+            warnings.join("; ")
+        )),
+        Err(error) => Some(error.to_string()),
+    };
+    *progress
+        .error
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = message;
+    progress.completed.store(true, Ordering::Release);
 }
 
 /// Build a fresh offline engine with the *entire* project loaded and ready to
@@ -347,6 +346,10 @@ fn render_to_wav(
     config: &ExportConfig,
     progress: &ExportProgress,
 ) -> Result<Vec<String>, ExportError> {
+    if progress.cancelled.load(Ordering::Acquire) {
+        return Err(ExportError::Cancelled);
+    }
+
     // Flush denormals (FTZ/DAZ) for the whole export, matching the real-time
     // audio callback so the rendered WAV agrees with live playback and avoids
     // denormal slowdowns on decaying filter tails. Restored on return by RAII.
@@ -378,52 +381,79 @@ fn render_to_wav(
     };
     engine.process(&mut buffer, &warmup_context);
 
-    // 9. Create WAV writer
     let spec = config.format.spec(channels as u16, config.sample_rate);
+    write_export_stream(&config.path, spec, progress, |writer| {
+        // 10. Render loop
+        let total_frames = config.total_frames();
+        let mut frames_written: u64 = 0;
 
-    let mut writer = hound::WavWriter::create(&config.path, spec)?;
+        while frames_written < total_frames {
+            // Check cancellation
+            if progress.cancelled.load(Ordering::Relaxed) {
+                return Err(ExportError::Cancelled);
+            }
 
-    // 10. Render loop
-    let total_frames = config.total_frames();
-    let mut frames_written: u64 = 0;
+            let remaining = (total_frames - frames_written) as usize;
+            let this_buffer = remaining.min(buffer_size);
+            let sample_count = this_buffer * channels;
 
-    while frames_written < total_frames {
-        // Check cancellation
-        if progress.cancelled.load(Ordering::Relaxed) {
-            // Finalize the writer so the file is valid (or we can delete it)
-            drop(writer);
-            return Err(ExportError::Cancelled);
+            buffer.fill(0.0);
+
+            let context = AudioCallbackContext {
+                sample_rate: device_sample_rate,
+                frames: this_buffer,
+                channels: channels as u16,
+                stream_time: frames_written as f64 / f64::from(config.sample_rate),
+                sample_position: frames_written,
+                output_latency: synth_core::Seconds::ZERO,
+            };
+
+            engine.process(&mut buffer[..sample_count], &context);
+
+            write_samples(writer, &buffer[..sample_count], config.format)?;
+
+            frames_written += this_buffer as u64;
+            progress
+                .frames_rendered
+                .store(frames_written, Ordering::Relaxed);
         }
 
-        let remaining = (total_frames - frames_written) as usize;
-        let this_buffer = remaining.min(buffer_size);
-        let sample_count = this_buffer * channels;
-
-        buffer.fill(0.0);
-
-        let context = AudioCallbackContext {
-            sample_rate: device_sample_rate,
-            frames: this_buffer,
-            channels: channels as u16,
-            stream_time: frames_written as f64 / f64::from(config.sample_rate),
-            sample_position: frames_written,
-            output_latency: synth_core::Seconds::ZERO,
-        };
-
-        engine.process(&mut buffer[..sample_count], &context);
-
-        write_samples(&mut writer, &buffer[..sample_count], config.format)?;
-
-        frames_written += this_buffer as u64;
-        progress
-            .frames_rendered
-            .store(frames_written, Ordering::Relaxed);
-    }
-
-    // 11. Finalize WAV file
-    writer.finalize()?;
+        Ok(())
+    })?;
 
     Ok(warnings)
+}
+
+/// Stream into the existing atomic writer. The destination is replaced only
+/// after rendering, explicit WAV finalization and the final cooperative cancel
+/// check succeed. A later cancellation request cannot undo a published output.
+fn write_export_stream(
+    path: &Path,
+    spec: hound::WavSpec,
+    progress: &ExportProgress,
+    write: impl FnOnce(&mut hound::WavWriter<BufWriter<&mut std::fs::File>>) -> Result<(), ExportError>,
+) -> Result<(), ExportError> {
+    if progress.cancelled.load(Ordering::Acquire) {
+        return Err(ExportError::Cancelled);
+    }
+    crate::io::atomic::write_with(path, |file| {
+        let mut writer = hound::WavWriter::new(BufWriter::new(file), spec)?;
+        write(&mut writer)?;
+        finalize_export_writer(writer, progress)
+    })
+}
+
+fn finalize_export_writer<W: Write + Seek>(
+    writer: hound::WavWriter<W>,
+    progress: &ExportProgress,
+) -> Result<(), ExportError> {
+    // Drop cannot report a header/flush failure, so successful rendering must
+    // explicitly finalize before the atomic output writer may publish it.
+    writer.finalize()?;
+    if progress.cancelled.load(Ordering::Acquire) {
+        return Err(ExportError::Cancelled);
+    }
+    Ok(())
 }
 
 /// Load a `ProjectFile` into a fresh engine through the canonical project
@@ -739,5 +769,179 @@ mod tests {
             osc_count, N as usize,
             "all {N} oscillators must load; dropped commands would leave fewer"
         );
+    }
+
+    fn assert_only_previous_destination(dir: &Path, destination: &Path, previous: Option<&[u8]>) {
+        match previous {
+            Some(bytes) => assert_eq!(std::fs::read(destination).unwrap(), bytes),
+            None => assert!(!destination.exists()),
+        }
+        let entries: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(
+            entries.len(),
+            usize::from(previous.is_some()),
+            "temporary output leaked: {entries:?}"
+        );
+    }
+
+    #[test]
+    fn cancelled_real_render_preserves_previous_output_and_reports_cancelled_completion() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("existing.wav");
+        let previous = b"last successful export";
+        std::fs::write(&destination, previous).unwrap();
+        let project = ProjectFile::new(
+            vec![],
+            0,
+            None,
+            Song::new("Cancelled export"),
+            GlobalProjectState::default(),
+        );
+        let library: SharedSampleLibrary =
+            Arc::new(std::sync::RwLock::new(SampleLibrary::default()));
+        let config = ExportConfig {
+            path: destination.clone(),
+            sample_rate: 8_000,
+            format: WavFormat::Float32,
+            duration_seconds: 0.01,
+            tail_seconds: 0.0,
+        };
+        let progress = ExportProgress::new(config.total_frames());
+        progress.cancel();
+        let result = render_to_wav(&project, &library, &config, &progress);
+        assert!(matches!(&result, Err(ExportError::Cancelled)));
+        complete_export(&progress, result);
+        assert!(progress.is_completed());
+        assert_eq!(
+            progress.error_message().as_deref(),
+            Some("export cancelled")
+        );
+        assert_only_previous_destination(dir.path(), &destination, Some(previous));
+    }
+
+    #[test]
+    fn cancellation_during_or_after_streaming_discards_only_owned_temporary_output() {
+        for had_previous in [false, true] {
+            for cancel_before_finalize in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let destination = dir.path().join("export.wav");
+                let previous: Option<&[u8]> =
+                    had_previous.then_some(b"keep earlier audio".as_slice());
+                if let Some(bytes) = previous {
+                    std::fs::write(&destination, bytes).unwrap();
+                }
+                let progress = ExportProgress::new(1);
+                let result = write_export_stream(
+                    &destination,
+                    WavFormat::Float32.spec(2, 8_000),
+                    &progress,
+                    |writer| {
+                        writer.write_sample(0.25_f32)?;
+                        writer.write_sample(-0.25_f32)?;
+                        progress.cancel();
+                        if cancel_before_finalize {
+                            Err(ExportError::Cancelled)
+                        } else {
+                            Ok(())
+                        }
+                    },
+                );
+                assert!(matches!(result, Err(ExportError::Cancelled)));
+                assert_only_previous_destination(dir.path(), &destination, previous);
+            }
+        }
+    }
+
+    #[test]
+    fn real_wav_finalize_failure_preserves_previous_output_and_reaches_completion_diagnostic() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("export.wav");
+        let previous = b"prior valid output";
+        std::fs::write(&destination, previous).unwrap();
+        let progress = ExportProgress::new(1);
+        // One sample cannot finish a two-channel frame; Hound accepts its write
+        // and returns UnfinishedSample only from the real finalize operation.
+        let result = write_export_stream(
+            &destination,
+            WavFormat::Float32.spec(2, 8_000),
+            &progress,
+            |writer| {
+                writer.write_sample(0.5_f32)?;
+                Ok(())
+            },
+        );
+        assert!(matches!(&result, Err(ExportError::Wav(_))));
+        complete_export(&progress, result.map(|()| vec![]));
+        assert!(progress.is_completed());
+        assert!(
+            progress
+                .error_message()
+                .is_some_and(|message| message.starts_with("WAV write error:"))
+        );
+        assert_only_previous_destination(dir.path(), &destination, Some(previous));
+    }
+
+    #[test]
+    fn output_replacement_failure_is_reported_after_successful_wav_finalize() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("occupied-directory");
+        std::fs::create_dir(&destination).unwrap();
+        let progress = ExportProgress::new(1);
+        let result = write_export_stream(
+            &destination,
+            WavFormat::Float32.spec(2, 8_000),
+            &progress,
+            |writer| {
+                writer.write_sample(0.25_f32)?;
+                writer.write_sample(-0.25_f32)?;
+                Ok(())
+            },
+        );
+        assert!(matches!(&result, Err(ExportError::Io(_))));
+        complete_export(&progress, result.map(|()| vec![]));
+        assert!(progress.is_completed());
+        assert!(
+            progress
+                .error_message()
+                .is_some_and(|message| message.contains("Cannot replace"))
+        );
+        assert!(destination.is_dir());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn successful_stream_replaces_destination_only_after_finalization() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("export.wav");
+        let previous = b"previous export";
+        std::fs::write(&destination, previous).unwrap();
+        let progress = ExportProgress::new(1);
+        let result = write_export_stream(
+            &destination,
+            WavFormat::Float32.spec(2, 8_000),
+            &progress,
+            |writer| {
+                writer.write_sample(0.25_f32)?;
+                writer.write_sample(-0.25_f32)?;
+                assert_eq!(std::fs::read(&destination).unwrap(), previous);
+                Ok(())
+            },
+        );
+        complete_export(&progress, result.map(|()| vec![]));
+        assert!(progress.is_completed());
+        assert!(progress.error_message().is_none());
+        let mut reader = hound::WavReader::open(&destination).unwrap();
+        assert_eq!(reader.spec(), WavFormat::Float32.spec(2, 8_000));
+        assert_eq!(
+            reader
+                .samples::<f32>()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
+            vec![0.25, -0.25]
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

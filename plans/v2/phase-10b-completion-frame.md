@@ -1,0 +1,57 @@
+# Phase 10B completion frame
+
+Status: active implementation from `1c4c8557`; no whole-phase acceptance.
+
+## Objective and authorities
+
+Complete every work item and all eight exits in the
+[Phase 10B master plan](master-plan.md#phase-10b-application-operations-and-transactions).
+The accepted 10B-1 transaction core is the starting point, not the finish line.
+Current APP, TAKE, PCM, PID and STATE specifications remain binding. The later
+10C history representation, 10D product file codec and 10E external protocol
+migration are not silently claimed by this phase.
+
+## Work and falsifiers
+
+| Stream | Required result | Observable failure that blocks it |
+|---|---|---|
+| Operations | Domain-intent edits for graph connections, parameters, timeline, automation, routing, assets and independent forks; shared atomic validation and truthful results | Dropped input, stale overwrite, reused committed identity, mismatching preview/admission, dangling reference or partial atomic publication |
+| Compilation | One coordinator distinguishes editing, queued, compiling, prepared, installing, rejected and actually audible revisions within a named runtime session | Enqueue called audible; stale compile installed; compile/admission failure silences the same instance's previous valid plan; old session changes new session state |
+| Read/adapters | Immutable canonical reads plus separately named runtime telemetry; direct/MCP/CLI/import/test paths reach the same operation service | Different document or diagnostic for the same admitted intent; a read hides which authored and audible revisions it names |
+| Coexistence | Narrow V1 projection below the application API | Engine command escapes the application operation vocabulary or projection loses supported authored intent without diagnostics |
+| Recording | Real arm snapshot/target/epoch, custody and mapping; atomic note/audio commit with replace/overdub, retained quality diagnostics and bounded recording-specific retry identity | Retargeted or unmapped take committed; duplicate commit after lost acknowledgement; refused attempt consumes project IDs or clears required quality/custody evidence |
+| Jobs | Accepted ADR-0028 first; revision/asset-pinned render/export/analysis/conversion with progress, cancellation and retrievable truthful terminal results | An edit changes a running job's input, cancellation destroys previous output, result is relabeled as a newer revision, or a disconnected caller's result is silently lost |
+| Symbolic domain | Analysis/composition consume canonical domain inputs and produce domain results/proposed operations | MCP DTO, GUI state or audio-engine state imported into the domain implementation |
+| Acceptance | Full gate and independent review inspect the final scope and evidence | A work item or exit is missing, weakly evidenced or falsely checked |
+
+A false claim, contradiction or contract hole blocks acceptance; optional
+implementation detail does not. A narrow component verification does not close
+an unrelated stream or phase checkbox.
+
+## Safety and authorization boundaries
+
+No new manifest/shipping dependency edge, existing persisted meaning, supported
+wire contract or unsafe code is changed under the standing Rust API approval.
+Concrete dependency/protocol proposals must be made reviewable before requesting
+specific approval. Useful implementation continues on existing experimental and
+development seams while those choices are prepared.
+
+ADR-0028 is still Deferred. Its external-client evidence and output-publication
+race require explicit resolution before shared job/render/progress APIs begin.
+The recording custody/retry seam and unresolved job asymmetries require fresh
+independent design consultation before those seams are implemented. The reader
+must not author their constraints or delegate its review.
+
+The coordinator's pure control-side revision tracking follows APP-INV-005. A
+compiler result is preparation, not audible acknowledgement. Only an actual
+host acknowledgement may advance its audible revision. Host integration must
+exercise the existing real plan transfer/retirement machinery and rendered audio;
+pure tracker tests alone cannot prove the audible exit.
+
+## Verification
+
+Run the complete repository gate for final features/integration, with explicit
+new operation, compilation, recording and job witnesses. Retain exact source
+hashes, terminal command results and review findings/dispositions. Boundary
+repairs receive focused independent rereads and affected checks. Only a final
+requirement-by-requirement exit audit can accept the whole phase.

@@ -22,8 +22,11 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
 [10B-1 transaction core](phase-10b-work.md) is complete under the
 [verified receipt](reviews/phase-10b-1-quality-results.json).
-Next: select the next operation or compilation coordination slice from the
-[10B work list](master-plan.md#phase-10b-application-operations-and-transactions).
+Active goal: finish the entire phase under the
+[completion frame](phase-10b-completion-frame.md). Operations, compilation,
+recording and job-contract streams are in progress. ADR-0028 acceptance and
+specific approval for any new shipping dependency or wire edge remain required
+before their dependent integration begins.
 
 ## Phase 10A — complete
 

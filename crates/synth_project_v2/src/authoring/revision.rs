@@ -225,6 +225,9 @@ pub struct ProjectSnapshot {
     owner: Arc<()>,
 }
 impl ProjectSnapshot {
+    pub(super) fn shares_lifetime(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.owner, &other.owner)
+    }
     pub(super) fn encoded_length(&self) -> usize {
         self.content.encoded.len()
     }
@@ -295,6 +298,9 @@ impl OpenInstanceRegistry {
     }
 }
 impl DocumentRevisionOwner {
+    pub(super) fn admitted_assets(&self) -> &CanonicalAssets {
+        &self.admitted_assets
+    }
     #[cfg(test)]
     pub(super) fn exhaust_revision_for_test(&mut self) {
         self.current.revision.ordinal = RevisionOrdinal(u64::MAX);
@@ -430,6 +436,9 @@ pub struct PreparedDocumentSnapshot {
     admitted_assets: CanonicalAssets,
 }
 impl PreparedDocumentSnapshot {
+    pub(super) fn admitted_assets(&self) -> &CanonicalAssets {
+        &self.admitted_assets
+    }
     pub(super) fn effect(&self) -> SnapshotEffect {
         if self.next.is_some() {
             SnapshotEffect::Published

@@ -437,6 +437,7 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             PROJECT_CONFORMANCE_SOURCE.to_owned(),
             "tests/sampler_runtime_bridge.rs".to_owned(),
             "tests/support/owned_patch.rs".to_owned(),
+            "tests/support/owned_patch_application.rs".to_owned(),
             "tests/support/owned_patch_cases.rs".to_owned(),
             "tests/support/owned_patch_distortion_cases.rs".to_owned(),
             "tests/support/owned_patch_effect_cases.rs".to_owned(),
@@ -1346,6 +1347,7 @@ fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_
         sources,
         [
             "tests/native_project_parameters.rs",
+            "tests/support/application_v2_coexistence.rs",
             "tests/support/fresh_legacy_open.rs",
             "tests/support/legacy_editor_groups.rs",
             "tests/support/mod_grid_reference_import.rs",
@@ -1353,11 +1355,12 @@ fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_
         ]
     );
     for support in [
+        "application_v2_coexistence.rs",
         "fresh_legacy_open.rs",
         "mod_grid_reference_import.rs",
         "mod_grid_sampler_import.rs",
     ] {
-        let include = format!("/tests/support/{support}");
+        let include = format!("support/{support}");
         let includes: Vec<_> = rust_sources(&application)
             .into_iter()
             .filter(|path| read(path).contains(&include))

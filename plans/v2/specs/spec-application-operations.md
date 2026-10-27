@@ -139,13 +139,16 @@ External adapters observe one revision stream.
 
 ## Failure and diagnostics
 
-StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ResourceLimit, CounterExhausted and
-InternalFailure return None after admission with the actual unchanged revision. ReferenceMissing means
+StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ReferenceInUse, ResourceLimit,
+CounterExhausted and InternalFailure return None after admission with the actual unchanged revision.
+ReferenceMissing means
 the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
 another kind or an entity lacking the required role or owner. Use the requested typed target as its
-diagnostic path. InternalFailure identifies preparation, encoding or capability failures which do not
-represent invalid caller intent. The initial closed edit vocabulary cannot supply declarations or
-declaration owners, so a declaration census failure is internal; user-supplied reference failures remain
+diagnostic path. ReferenceInUse identifies a retained dependency that prevents an explicitly requested
+ordinary deletion; its path names that target, and the refusal publishes no part of the edit.
+InternalFailure identifies preparation, encoding or capability failures which do not represent invalid
+caller intent. Declaration identities and ownership are prepared by the service rather than supplied
+by callers, so a declaration census failure is internal; user-supplied reference failures remain
 reference diagnostics. Pre-admission syntax/auth failures use separate boundary diagnostics.
 Compiler/host failures remain explicit runtime observations. No success result may hide ignored I/O or
 sends.

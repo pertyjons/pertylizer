@@ -5,6 +5,19 @@
 //! The initial vocabulary is deliberately closed; additions need payload and
 //! conformance definitions. Compilation/activation and undo/redo are separate.
 
+mod audit;
+mod edits;
+mod fork;
+mod samples;
+pub use edits::{
+    AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
+    GraphConnection, GraphEdit, RoutingEdit, TrackEdit,
+};
+pub use fork::ForkInstrument;
+pub use samples::{
+    OneZoneMapDraft, PcmSampleImport, SampleImportError, SampleImportMetadata, SampleMapTarget,
+};
+
 use std::collections::BTreeSet;
 use thiserror::Error;
 
@@ -18,12 +31,13 @@ use super::{
 use crate::{
     automation::{SongTick, TargetOwner},
     document::{
-        AutomationTrack, InstrumentTrack, ProjectCandidate, Track, TrackMetadata,
+        AutomationTrack, InstrumentTrack, ProjectCandidate, ProjectDocument, Track, TrackMetadata,
         TrackPerformanceMix, TrackSendBinding,
     },
     graph::NodeDefinition,
     identity::{
-        AllocationError, ClipId, GraphId, InstrumentId, NodeId, PatternId, PlacementId, TrackId,
+        AllocationError, AutomationLaneId, BusId, ChannelId, ClipId, EdgeId, GraphId, InstrumentId,
+        NodeId, NoteId, PatchId, PatternId, PlacementId, TrackId,
     },
     identity_table::{EntityIdentity, IdentityTableError},
     notes::TickSpan,
@@ -51,14 +65,38 @@ count!(HistoryUnitCount);
 count!(DocumentByteCount);
 count!(OperationPosition);
 
-/// Logical admission limits, not an allocator/RSS or OS-OOM guarantee. Assets
-/// are immutable and cannot be imported by this vocabulary. History retains at
-/// most `history_units` before/after captures, each within `document_bytes`.
+macro_rules! byte_count {
+    ($name:ident) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[must_use]
+        pub struct $name(u64);
+        impl $name {
+            pub const fn new(value: u64) -> Self {
+                Self(value)
+            }
+            pub const fn as_u64(self) -> u64 {
+                self.0
+            }
+        }
+    };
+}
+byte_count!(RetainedAssetByteCount);
+byte_count!(PreparationByteCount);
+
+/// Logical payload limits, not allocator/RSS or OS-OOM guarantees. Retained
+/// assets include all owner-lifetime admitted payloads, including history-only
+/// assets. Preparation counts encoded before/candidate documents and incoming
+/// request payload bytes; forks additionally count their source capture and
+/// intermediate copy document. History retains at most `history_units` captures.
 #[derive(Debug, Clone, Copy)]
 pub struct ApplicationLimits {
     pub operations: OperationCount,
     pub document_bytes: DocumentByteCount,
     pub history_units: HistoryUnitCount,
+    pub retained_asset_bytes: RetainedAssetByteCount,
+    pub preparation_bytes: PreparationByteCount,
+    pub copy_entities: super::copy::CopyEntityCount,
+    pub copy_choices: super::copy::CopyChoiceCount,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +189,23 @@ pub enum ProjectOperation {
         value: ParameterBaseValue,
     },
     PlaceClip(PlaceClip),
+    SetNotePitch {
+        pattern: PatternId,
+        note: NoteId,
+        pitch: synth_core::MidiNote,
+    },
+    Graph(GraphEdit),
+    Track(TrackEdit),
+    Routing(RoutingEdit),
+    Automation(AutomationEdit),
+    Delete(DeleteEntity),
+    ImportPcmSample(PcmSampleImport),
+    ForkInstrument(ForkInstrument),
+    BindSamplerMap {
+        graph: GraphId,
+        node: NodeId,
+        map: SampleMapTarget,
+    },
 }
 
 /// One ordered final-candidate transaction; no partial mode or per-item results.
@@ -190,6 +245,7 @@ pub enum DiagnosticCode {
     ForeignInstance,
     InvalidOperation,
     ReferenceMissing,
+    ReferenceInUse,
     ResourceLimit,
     CounterExhausted,
     InternalFailure,
@@ -286,6 +342,8 @@ pub enum OperationAdmissionError {
     CounterExhausted,
     #[error("initial snapshot exceeds the application document-byte limit")]
     InitialDocumentLimit,
+    #[error("initial owner assets exceed the application retained-asset limit")]
+    InitialAssetLimit,
 }
 
 /// Owns the sole mutable publication capability. One host owns this facade and
@@ -307,6 +365,11 @@ impl ApplicationCore {
     ) -> Result<Self, OperationAdmissionError> {
         if owner.snapshot().encoded_length() > limits.document_bytes.get() {
             return Err(OperationAdmissionError::InitialDocumentLimit);
+        }
+        if asset_byte_length(owner.admitted_assets())
+            .is_none_or(|bytes| bytes > limits.retained_asset_bytes.as_u64())
+        {
+            return Err(OperationAdmissionError::InitialAssetLimit);
         }
         Ok(Self {
             owner,
@@ -384,32 +447,48 @@ impl ApplicationCore {
             ));
         }
         let mut candidate = before.document().candidate();
+        let mut state = OperationState {
+            created: vec![],
+            touched: BTreeSet::new(),
+            tracks: vec![],
+            samples: samples::SampleState::new(self.owner.admitted_assets().clone()),
+            additional_preparation_bytes: 0,
+        };
+        let operations = match edit.0.as_slice() {
+            [ProjectOperation::ForkInstrument(request)] => {
+                candidate = fork::prepare(&self.owner, &before, request, self.limits, &mut state)?;
+                vec![]
+            }
+            _ => edit.0,
+        };
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
-        let mut created = Vec::new();
-        let mut touched = BTreeSet::new();
-        let mut tracks = Vec::with_capacity(edit.0.len());
-        for (position, operation) in edit.0.into_iter().enumerate() {
+        for (position, operation) in operations.into_iter().enumerate() {
             let path = DiagnosticPath::Operation(OperationPosition::new(position));
             let new_track = apply_operation(
                 &mut candidate,
-                &before.document().data().tracks,
+                before.document(),
                 &mut batch,
                 operation,
-                &tracks,
-                &mut created,
-                &mut touched,
+                &mut state,
             )
             .map_err(|error| error.at(path))?;
-            tracks.push(new_track);
+            state.tracks.push(new_track);
+            state.samples.finish_step();
         }
         candidate.allocation = batch
             .candidate_snapshot(&authority)
             .map_err(|error| EditError::Allocation(error).at(DiagnosticPath::Candidate))?;
+        let removed: BTreeSet<_> = state
+            .touched
+            .iter()
+            .filter(|entity| entity.removed(&candidate))
+            .map(|entity| entity.identity())
+            .collect();
         let prepared = self
             .owner
-            .prepare(expected, candidate, before.assets().clone())
-            .map_err(revision_diagnostic)?;
+            .prepare(expected, candidate, state.samples.assets)
+            .map_err(|error| deletion_diagnostic(error, &removed))?;
         if prepared.encoded_length() > self.limits.document_bytes.get() {
             return Err(diagnostic(
                 DiagnosticCode::ResourceLimit,
@@ -417,14 +496,39 @@ impl ApplicationCore {
                 "candidate exceeds the document-byte limit",
             ));
         }
+        let preparation_bytes =
+            u64::try_from(before.encoded_length())
+                .ok()
+                .and_then(|before_bytes| {
+                    u64::try_from(prepared.encoded_length())
+                        .ok()
+                        .and_then(|after_bytes| {
+                            before_bytes
+                                .checked_add(after_bytes)?
+                                .checked_add(state.samples.incoming_bytes)?
+                                .checked_add(state.additional_preparation_bytes)
+                        })
+                });
+        if asset_byte_length(prepared.admitted_assets())
+            .is_none_or(|bytes| bytes > self.limits.retained_asset_bytes.as_u64())
+            || preparation_bytes.is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
+        {
+            return Err(diagnostic(
+                DiagnosticCode::ResourceLimit,
+                DiagnosticPath::Candidate,
+                "candidate exceeds the retained-asset or logical preparation-byte limit",
+            ));
+        }
         let old = before.document().data();
         let new = prepared.candidate().data();
-        let changes: Vec<_> = touched
-            .into_iter()
-            .filter(|entity: &EditedEntity| entity.changed(old, new))
-            .collect();
-        let mut affected: Vec<_> = changes.iter().map(|entity| entity.identity()).collect();
-        affected.sort();
+        let observed = audit::detect(
+            before.document(),
+            prepared.candidate(),
+            &state.created,
+            &state.touched,
+        )?;
+        let changes = observed.changes;
+        let affected = observed.affected;
         // Check the publication primitive's encoded effect as well as the typed
         // semantic diff. Disagreement is an internal refusal, never a false
         // success or a silently dropped canonical change in release builds.
@@ -453,11 +557,14 @@ impl ApplicationCore {
                 "cannot reserve a committed history unit",
             )
         })?;
-        let compile_impact = changes
+        let mut compile_impact = changes
             .iter()
-            .map(EditedEntity::compile_impact)
+            .map(|entity| entity.compile_impact(old, new))
             .max()
             .unwrap_or(CompileImpact::None);
+        if !state.created.is_empty() {
+            compile_impact = CompileImpact::Plan;
+        }
         // Stage history and every result allocation before the publication point.
         let mut change = CommittedChange {
             operation: result.id,
@@ -477,7 +584,7 @@ impl ApplicationCore {
         change.after = publication.snapshot().clone();
         result.result = change.after.revision();
         result.effect = OperationEffect::Complete;
-        result.created = created;
+        result.created = state.created;
         result.affected = affected;
         result.compile_impact = compile_impact;
         self.history.push(change); // capacity reserved before publication
@@ -493,6 +600,20 @@ enum EditedEntity {
     Track(TrackId),
     Placement(PlacementId),
     Node(NodeId),
+    Graph(GraphId),
+    Edge(EdgeId),
+    Lane(AutomationLaneId),
+    Note(NoteId),
+    Pattern(PatternId),
+    Clip(ClipId),
+    Instrument(InstrumentId),
+    Patch(PatchId),
+    Channel(ChannelId),
+    Bus(BusId),
+    Layout(crate::identity::EditorLayoutId),
+    Sample(crate::identity::SampleId),
+    SampleMap(crate::identity::SampleMapId),
+    SampleZone(crate::identity::SampleZoneId),
 }
 impl EditedEntity {
     fn identity(self) -> EntityIdentity {
@@ -500,27 +621,30 @@ impl EditedEntity {
             Self::Track(id) => EntityIdentity::of(id),
             Self::Placement(id) => EntityIdentity::of(id),
             Self::Node(id) => EntityIdentity::of(id),
+            Self::Graph(id) => EntityIdentity::of(id),
+            Self::Edge(id) => EntityIdentity::of(id),
+            Self::Lane(id) => EntityIdentity::of(id),
+            Self::Note(id) => EntityIdentity::of(id),
+            Self::Pattern(id) => EntityIdentity::of(id),
+            Self::Clip(id) => EntityIdentity::of(id),
+            Self::Instrument(id) => EntityIdentity::of(id),
+            Self::Patch(id) => EntityIdentity::of(id),
+            Self::Channel(id) => EntityIdentity::of(id),
+            Self::Bus(id) => EntityIdentity::of(id),
+            Self::Layout(id) => EntityIdentity::of(id),
+            Self::Sample(id) => EntityIdentity::of(id),
+            Self::SampleMap(id) => EntityIdentity::of(id),
+            Self::SampleZone(id) => EntityIdentity::of(id),
         }
     }
     fn changed(self, old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
-        match self {
-            Self::Track(id) => {
-                old.tracks.iter().find(|t| t.id() == id) != new.tracks.iter().find(|t| t.id() == id)
-            }
-            Self::Placement(id) => {
-                old.placements.iter().find(|p| p.id() == id)
-                    != new.placements.iter().find(|p| p.id() == id)
-            }
-            Self::Node(id) => {
-                old.dsp_nodes().find(|n| n.id == id) != new.dsp_nodes().find(|n| n.id == id)
-            }
-        }
+        edits::changed(self, old, new)
     }
-    fn compile_impact(&self) -> CompileImpact {
-        match self {
-            Self::Track(_) | Self::Placement(_) => CompileImpact::Plan,
-            Self::Node(_) => CompileImpact::Controls,
-        }
+    fn removed(&self, new: &ProjectCandidate) -> bool {
+        !edits::present(*self, new)
+    }
+    fn compile_impact(&self, old: &ProjectCandidate, new: &ProjectCandidate) -> CompileImpact {
+        edits::compile_impact(*self, old, new)
     }
 }
 
@@ -534,6 +658,8 @@ enum EditError {
     ParameterKind,
     #[error("track dependency must name an earlier CreateTrack in this atomic edit")]
     TrackDependency,
+    #[error("{0}")]
+    Invalid(&'static str),
 }
 impl EditError {
     fn at(self, path: DiagnosticPath) -> OperationDiagnostic {
@@ -550,23 +676,78 @@ impl EditError {
                 DiagnosticCode::ReferenceMissing,
                 DiagnosticPath::Entity(*id),
             ),
-            Self::ParameterKind | Self::TrackDependency => (DiagnosticCode::InvalidOperation, path),
+            Self::ParameterKind | Self::TrackDependency | Self::Invalid(_) => {
+                (DiagnosticCode::InvalidOperation, path)
+            }
         };
         diagnostic(code, path, self.to_string())
     }
 }
 
+struct OperationState {
+    created: Vec<EntityIdentity>,
+    touched: BTreeSet<EditedEntity>,
+    tracks: Vec<Option<TrackId>>,
+    samples: samples::SampleState,
+    additional_preparation_bytes: u64,
+}
+
 fn apply_operation(
     candidate: &mut ProjectCandidate,
-    existing_tracks: &[Track],
+    base: &ProjectDocument,
     batch: &mut AllocationBatch,
     operation: ProjectOperation,
-    tracks: &[Option<TrackId>],
-    created: &mut Vec<EntityIdentity>,
-    touched: &mut BTreeSet<EditedEntity>,
+    state: &mut OperationState,
 ) -> Result<Option<TrackId>, EditError> {
+    let OperationState {
+        created,
+        touched,
+        tracks,
+        samples,
+        ..
+    } = state;
     match operation {
+        ProjectOperation::ForkInstrument(_) => Err(EditError::Invalid(
+            "instrument fork must be the sole atomic operation",
+        )),
+        ProjectOperation::ImportPcmSample(import) => {
+            samples.import(candidate, batch, import, created, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::BindSamplerMap { graph, node, map } => {
+            samples.bind(candidate, base, graph, node, map, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::SetNotePitch {
+            pattern,
+            note,
+            pitch,
+        } => {
+            edits::note_pitch(candidate, base, pattern, note, pitch, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Graph(edit) => {
+            edits::graph(candidate, base, batch, edit, created, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Track(edit) => {
+            edits::track(candidate, base, edit, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Routing(edit) => {
+            edits::routing(candidate, base, edit, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Automation(edit) => {
+            edits::automation(candidate, base, batch, edit, tracks, created, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Delete(edit) => {
+            edits::delete(candidate, base, edit, touched)?;
+            Ok(None)
+        }
         ProjectOperation::CreateTrack(draft) => {
+            edits::validate_track_draft(base, &draft)?;
             let id = batch.allocate()?;
             let track = match draft {
                 CreateTrack::Instrument {
@@ -628,7 +809,7 @@ fn apply_operation(
         ProjectOperation::PlaceClip(draft) => {
             let track = match draft.track {
                 TrackTarget::Existing(id) => {
-                    if !existing_tracks.iter().any(|track| track.id() == id) {
+                    if !base.data().tracks.iter().any(|track| track.id() == id) {
                         return Err(EditError::Missing(EntityIdentity::of(id)));
                     }
                     id
@@ -680,6 +861,39 @@ fn apply_operation(
     }
 }
 
+fn deletion_diagnostic(
+    error: RevisionError,
+    removed: &BTreeSet<EntityIdentity>,
+) -> OperationDiagnostic {
+    use crate::{document::DocumentError, sampling::SamplingError};
+    let missing = match &error {
+        RevisionError::Document(document) => match document.as_ref() {
+            DocumentError::Reference {
+                error: IdentityTableError::Missing(target),
+                ..
+            }
+            | DocumentError::Sampling(SamplingError::Identity(IdentityTableError::Missing(
+                target,
+            ))) => Some(*target),
+            DocumentError::Sampling(SamplingError::MissingSample(id)) => {
+                Some(EntityIdentity::of(*id))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(target) = missing
+        && removed.contains(&target)
+    {
+        return diagnostic(
+            DiagnosticCode::ReferenceInUse,
+            DiagnosticPath::Entity(target),
+            format!("deletion leaves a retained reference: {error}"),
+        );
+    }
+    revision_diagnostic(error)
+}
+
 fn diagnostic(
     code: DiagnosticCode,
     path: DiagnosticPath,
@@ -727,8 +941,8 @@ fn revision_diagnostic(error: RevisionError) -> OperationDiagnostic {
 fn document_diagnostic(error: &crate::document::DocumentError) -> OperationDiagnostic {
     use crate::document::DocumentError;
     let (code, path) = match error {
-        // This vocabulary cannot submit declarations or their owners. A failed
-        // declaration census is therefore a preparation defect, not bad intent.
+        // Declaration identities and ownership are prepared by the service.
+        // A failed declaration census is a preparation defect, not bad intent.
         DocumentError::Identity(cause) => (
             DiagnosticCode::InternalFailure,
             DiagnosticPath::Entity(identity_error_target(cause)),
@@ -771,3 +985,9 @@ fn identity_error_target(error: &IdentityTableError) -> EntityIdentity {
 #[cfg(test)]
 #[path = "operations_tests.rs"]
 mod tests;
+
+fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<u64> {
+    assets.iter().try_fold(0_u64, |total, asset| {
+        total.checked_add(u64::try_from(asset.bytes().len()).ok()?)
+    })
+}

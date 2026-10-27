@@ -20,7 +20,8 @@
 //!
 //! Until step 5 the destination is untouched, so *any* failure before it leaves
 //! the previous file exactly as it was — there is nothing to roll back. The
-//! temporary file is removed when the [`NamedTempFile`] drops.
+//! temporary file is explicitly closed and removed on failure. A removal failure
+//! reports both the original error and the temporary path requiring cleanup.
 //!
 //! # Replacing an open file is a platform difference
 //!
@@ -46,7 +47,7 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
 /// Prefix for the temporary file created next to the destination. Visible in a
-/// directory listing only if the process dies between creation and replacement.
+/// directory listing if the process dies or explicitly reported cleanup fails.
 const TEMP_PREFIX: &str = ".pertylizer-save-";
 
 /// A failure in the write-temp-then-replace sequence.
@@ -56,6 +57,18 @@ const TEMP_PREFIX: &str = ".pertylizer-save-";
 /// mid-flight, which `rename` itself performs atomically.
 #[derive(Debug, thiserror::Error)]
 pub enum AtomicWriteError {
+    /// The original operation failed and its owned temporary could not be removed.
+    #[error("{prior}; cannot remove temporary file {temporary} for {path}: {source}")]
+    Cleanup {
+        /// The destination, which was not replaced.
+        path: PathBuf,
+        /// The temporary path whose removal failed; it may still exist.
+        temporary: PathBuf,
+        /// The original payload, flush, sync or replacement diagnostic.
+        prior: String,
+        /// The removal error.
+        source: std::io::Error,
+    },
     /// The destination path has no parent directory to place the temp file in.
     #[error("Cannot resolve parent directory of {path}")]
     NoParent {
@@ -120,7 +133,8 @@ pub fn write(path: &Path, contents: &[u8]) -> Result<(), AtomicWriteError> {
 /// Use this instead of [`write()`] when the payload is streamed rather than held
 /// in one buffer — [`crate::bundle::save_bundle`] hands the handle to a ZIP
 /// writer. The destination keeps its previous contents if `write_contents`
-/// fails, and its error is returned unchanged.
+/// fails. Its error is returned unchanged when temporary cleanup succeeds;
+/// otherwise a combined diagnostic also names the failed cleanup path.
 ///
 /// # Errors
 ///
@@ -132,7 +146,18 @@ pub fn write_with<T, E>(
     write_contents: impl FnOnce(&mut File) -> Result<T, E>,
 ) -> Result<T, E>
 where
-    E: From<AtomicWriteError>,
+    E: From<AtomicWriteError> + std::fmt::Display,
+{
+    write_with_cleanup(path, write_contents, NamedTempFile::close)
+}
+
+fn write_with_cleanup<T, E>(
+    path: &Path,
+    write_contents: impl FnOnce(&mut File) -> Result<T, E>,
+    cleanup: impl FnOnce(NamedTempFile) -> std::io::Result<()>,
+) -> Result<T, E>
+where
+    E: From<AtomicWriteError> + std::fmt::Display,
 {
     let dir = path.parent().ok_or_else(|| AtomicWriteError::NoParent {
         path: path.to_path_buf(),
@@ -152,30 +177,59 @@ where
         }
     })?;
 
-    // The payload's own error wins: it says what actually went wrong (bad
-    // serialization, a WAV that would not encode), and the half-written temp
-    // file is discarded on drop either way.
-    let value = write_contents(temp.as_file_mut())?;
+    let value = match write_contents(temp.as_file_mut()) {
+        Ok(value) => value,
+        Err(error) => return Err(cleanup_error(path, temp, error, cleanup)),
+    };
 
-    temp.flush().map_err(|source| AtomicWriteError::Flush {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    temp.as_file()
-        .sync_all()
-        .map_err(|source| AtomicWriteError::Sync {
+    if let Err(source) = temp.flush() {
+        let error = AtomicWriteError::Flush {
             path: path.to_path_buf(),
             source,
-        })?;
+        };
+        return Err(cleanup_error(path, temp, E::from(error), cleanup));
+    }
+    if let Err(source) = temp.as_file().sync_all() {
+        let error = AtomicWriteError::Sync {
+            path: path.to_path_buf(),
+            source,
+        };
+        return Err(cleanup_error(path, temp, E::from(error), cleanup));
+    }
 
     inherit_permissions(&temp, path);
 
-    temp.persist(path).map_err(|e| AtomicWriteError::Replace {
-        path: path.to_path_buf(),
-        source: e.error,
-    })?;
+    if let Err(error) = temp.persist(path) {
+        let primary = AtomicWriteError::Replace {
+            path: path.to_path_buf(),
+            source: error.error,
+        };
+        return Err(cleanup_error(path, error.file, E::from(primary), cleanup));
+    }
 
     Ok(value)
+}
+
+fn cleanup_error<E>(
+    path: &Path,
+    temp: NamedTempFile,
+    primary: E,
+    cleanup: impl FnOnce(NamedTempFile) -> std::io::Result<()>,
+) -> E
+where
+    E: From<AtomicWriteError> + std::fmt::Display,
+{
+    let temporary = temp.path().to_path_buf();
+    match cleanup(temp) {
+        Ok(()) => primary,
+        Err(source) => AtomicWriteError::Cleanup {
+            path: path.to_path_buf(),
+            temporary,
+            prior: primary.to_string(),
+            source,
+        }
+        .into(),
+    }
 }
 
 /// Give the temporary file the permissions the destination already has, so
@@ -214,6 +268,83 @@ fn inherit_permissions(_temp: &NamedTempFile, _destination: &Path) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_payload_and_replacement_failures_report_failed_cleanup_and_surviving_temp() {
+        use crate::audio::export::ExportError;
+
+        for failure in 0..3 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("output.wav");
+            if failure == 2 {
+                std::fs::create_dir(&path).unwrap();
+            } else {
+                std::fs::write(&path, b"previous output").unwrap();
+            }
+            let mut surviving = None;
+            let result: Result<(), ExportError> = write_with_cleanup(
+                &path,
+                |file| {
+                    if failure == 1 {
+                        let mut wav = hound::WavWriter::new(
+                            file,
+                            hound::WavSpec {
+                                channels: 2,
+                                sample_rate: 44_100,
+                                bits_per_sample: 32,
+                                sample_format: hound::SampleFormat::Float,
+                            },
+                        )?;
+                        wav.write_sample(0.25_f32)?;
+                        // A real incomplete stereo frame fails during finalize.
+                        wav.finalize()?;
+                        Ok(())
+                    } else {
+                        file.write_all(b"partial new output")?;
+                        if failure == 0 {
+                            Err(ExportError::Cancelled)
+                        } else {
+                            Ok(())
+                        }
+                    }
+                },
+                |mut temp| {
+                    surviving = Some(temp.path().to_path_buf());
+                    // Inject an unsuccessful removal while preserving the real
+                    // partial file. Disable Drop cleanup so it cannot hide the
+                    // surviving artifact or make the injected result untrue.
+                    temp.disable_cleanup(true);
+                    drop(temp);
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "injected temporary removal failure",
+                    ))
+                },
+            );
+            let error = result.unwrap_err();
+            assert!(!matches!(error, ExportError::Cancelled));
+            let diagnostic = error.to_string();
+            let primary = ["export cancelled", "WAV write error", "Cannot replace"][failure];
+            assert!(diagnostic.contains(primary), "{diagnostic}");
+            assert!(
+                diagnostic.contains("injected temporary removal failure"),
+                "{diagnostic}"
+            );
+            let surviving = surviving.unwrap();
+            assert!(
+                diagnostic.contains(&surviving.display().to_string()),
+                "{diagnostic}"
+            );
+            assert!(surviving.is_file());
+            assert!(!std::fs::read(&surviving).unwrap().is_empty());
+            if failure == 2 {
+                assert!(path.is_dir());
+            } else {
+                assert_eq!(std::fs::read(&path).unwrap(), b"previous output");
+            }
+            std::fs::remove_file(surviving).unwrap();
+        }
+    }
 
     /// The base case: a file that does not exist yet is created with the
     /// contents.
