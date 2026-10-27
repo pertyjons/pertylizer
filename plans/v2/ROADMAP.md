@@ -36,7 +36,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [9](master-plan.md#phase-9-live-integration-and-immutable-plan-swapping) | Live integration and immutable plan swapping | Active | 8 |
 | [9A](master-plan.md#phase-9a-engine-gate) | Simulated live-engine gate inside Phase 9; not a Phase 9 exit | Complete | 8 |
 | [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
-| [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Not started | 10A |
+| [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Active | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Not started | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
 | [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |

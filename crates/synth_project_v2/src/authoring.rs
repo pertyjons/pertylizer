@@ -183,6 +183,9 @@ pub mod script;
 /// Application document-instance and revision ownership, never serialized content.
 pub mod revision;
 
+/// Typed atomic application mutations over one privately owned document lifetime.
+pub mod operations;
+
 /// Snapshot-bound staged identity mapping for the central duplication service.
 pub mod copy;
 

@@ -18,6 +18,13 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
+## Phase 10B — active
+
+[10B-1 transaction core](phase-10b-work.md) is complete under the
+[verified receipt](reviews/phase-10b-1-quality-results.json).
+Next: select the next operation or compilation coordination slice from the
+[10B work list](master-plan.md#phase-10b-application-operations-and-transactions).
+
 ## Phase 10A — complete
 
 Accepted [REV-P10A](reviews/phase-10a-exit-review.md) closes the canonical native

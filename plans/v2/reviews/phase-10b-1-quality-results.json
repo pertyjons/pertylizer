@@ -1,0 +1,786 @@
+{
+  "scope": "10B-1: typed transaction core with CreateTrack, SetParameterBase and PlaceClip; not whole Phase 10B acceptance",
+  "status": "10B-1 complete and verified; full Phase 10B remains active and unaccepted.",
+  "base_revision": "fb408fa9dec82496d1905fba1daea32d5097d748",
+  "gate": "Complete repository gate plus whitespace and two explicit slice witness commands; all 31 terminal results clean",
+  "commands": [
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.01,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/01.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "terminal_summary": []
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test operations",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 5.81,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/02.log",
+      "log_sha256": "4fc2674bc3be5dc84f7dff373f91c5be24271605212983bcfcfb84ae9398b487",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 5.78s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --lib authoring::operations::tests",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 4.17,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/03.log",
+      "log_sha256": "a47f931a08307da780251a94be48843f0db8a227bf03654f1889a24d6f7d566f",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 4.14s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 13.86,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/04.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+      "terminal_summary": [
+        "Core V2 documentation and evidence checks passed."
+      ]
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.27,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/05.log",
+      "log_sha256": "9ed95bc2b0ab60e214f8c511b73877694f2343599c8c1ae65dbd6e5d24195ad4",
+      "terminal_summary": [
+        "Ran 52 tests in 0.145s",
+        "OK"
+      ]
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 5.06,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/06.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "terminal_summary": []
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 8.1,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/07.log",
+      "log_sha256": "2e0d887590b1007eb1bd885363665b39f53b3d9d5ea9dc2b401f174d2c9864c6",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 8.04s"
+      ]
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 8.79,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/08.log",
+      "log_sha256": "a0875a82c9af3dfe2d8e0a695e2fbe0aa5ef30c94e96c973b7e29e45799919b2",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 8.64s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 5.31,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/09.log",
+      "log_sha256": "6413ee3d9bba5f5377807995cb55fbfaec1afd4bbbee622f12f86f7746cd387f",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 5.19s"
+      ]
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 87.47,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/10.log",
+      "log_sha256": "373e0e4fe4122fa994fffb276f20730a7a7e2163f644e76f0e11f7934d7ecf5c",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 31.59s",
+        "test result: ok. 989 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 1.86s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s",
+        "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+        "test result: ok. 201 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 259 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 1102 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.32s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s",
+        "test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 367 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s",
+        "test result: ok. 164 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s",
+        "test result: ok. 331 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.65s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 88 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.70s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 152 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 283 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.42,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/11.log",
+      "log_sha256": "a29c173513b5cea8df95d67c8532a6f01933a526f9cfc0487f001dbe51cb7fde",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 2.38s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 796 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 3.81,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/12.log",
+      "log_sha256": "1688cc697556aa65f3e115138369994aaddf6c82d22e4e1b1d63b857973680d3",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 3.75s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 999 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.14,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/13.log",
+      "log_sha256": "1f341b599f480cf32872e15cc890a82df684667fca014b39a2328b24105c33d0",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 0.11s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 25.64,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/14.log",
+      "log_sha256": "16e758ff3d97bceb05d7c7ae21c8f2544b659cfe24247c58a1b85095a76ceb2f",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 0.11s",
+        "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.50s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 8.58,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/15.log",
+      "log_sha256": "9d5197269abfc7c48f12c87801d81cac42e5678df7db665e6ac498950824e9b0",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s",
+        "test result: ok. 1247 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 8.46s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 1.24,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/16.log",
+      "log_sha256": "1a25dd1274cca664d160e3b403955e4399c5b9b83cf9049b7b19fb781e6c122e",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 0.09s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.21,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/17.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.14s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.16,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/18.log",
+      "log_sha256": "849d82884a621066f72fda3529d5fb064e1cf1d927b706e5298734aded88a7f0",
+      "terminal_summary": [
+        "    Finished `release` profile [optimized] target(s) in 0.13s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 13.17,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/19.log",
+      "log_sha256": "5b811c7d872860576bbdc1c8e9db1fa74d5172b638747240cb70d0e92bce1a8c",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 13.13s",
+        "   Generated /home/per/github/pertylizer/target/doc/pertylizer/index.html and 18 other files"
+      ]
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 4.03,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/20.log",
+      "log_sha256": "29a9731d91d5cdb14f2f1f7acfd15065f2f2ee884c375e0104ac36805dc08d21",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 3.91s"
+      ]
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 5.48,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/21.log",
+      "log_sha256": "2f5cdb0cdd189b2d9278fd4970a777ce35c817b7dbef80a8e5950a7c34a09681",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 5.27s"
+      ]
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.21,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/22.log",
+      "log_sha256": "40e55e29391a96a4a86e8b74c06532cb741159ac1f1b0c91c522ab07d12c6f8a",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.18s"
+      ]
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 0.18,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/23.log",
+      "log_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.15s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 3.84,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/24.log",
+      "log_sha256": "a2b2fd2926da13d113d284e7646517211936b655243e244e6299b4686a33337f",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 3.73s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 32.58,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/25.log",
+      "log_sha256": "eb218089ff856fc9941035213d4914b4210dbf5c378afa91f2dbf605e8523699",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 3.10s",
+        "test result: ok. 402 passed; 0 failed; 3 ignored; 0 measured; 534 filtered out; finished in 29.42s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 4.4,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/26.log",
+      "log_sha256": "94977309ca026964253cf9f9729f3559e21721b11b838e865a2374d1f665c2fa",
+      "terminal_summary": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 4.34s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1137 filtered out; finished in 0.01s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.79,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/27.log",
+      "log_sha256": "43c7871ca54e5615c4b7849adb6fa9b5b5455687168286696008542b86bda8c6",
+      "terminal_summary": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 2.74s"
+      ]
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.3,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/28.log",
+      "log_sha256": "d03f4d8248141217cb01a628e1bbab8872906abb455088cf2973a9313a4a5463",
+      "terminal_summary": [
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.25s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.78,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/29.log",
+      "log_sha256": "a59e800924018e055ee728411ab375812c9ccf07b10b5169a9c19dee9b464078",
+      "terminal_summary": [
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.76s"
+      ]
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.68,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/30.log",
+      "log_sha256": "ad9b0400b20d05dca98afe1a6183786b542a9a65052682ad2737af683b00005c",
+      "terminal_summary": [
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.64s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "warnings": false,
+      "seconds": 2.54,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/31.log",
+      "log_sha256": "8e142f0d1029180832d5108f14251c2bab57660135e479f97e8c397db997954a",
+      "terminal_summary": [
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.51s"
+      ]
+    }
+  ],
+  "witnesses": {
+    "real_operations_and_compound_fresh_references": "crates/synth_project_v2/tests/operations.rs::three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids",
+    "result_compile_impact": "crates/synth_project_v2/tests/operations.rs::parameter_only_and_existing_track_placement_have_distinct_compile_impacts",
+    "atomic_final_candidate_failure": "crates/synth_project_v2/tests/operations.rs::invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids",
+    "optimistic_concurrency": "crates/synth_project_v2/tests/operations.rs::stale_and_foreign_preconditions_report_actual_revision_without_publication",
+    "noops_and_history_refusal": "crates/synth_project_v2/tests/operations.rs::empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work",
+    "typed_targets_and_dependencies": "crates/synth_project_v2/tests/operations.rs::missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse",
+    "automation_roles": "crates/synth_project_v2/tests/operations.rs::automation_track_and_clip_commit_without_instrument_or_audio_state",
+    "operation_and_domain_limits": "crates/synth_project_v2/tests/operations.rs::logical_limits_and_domain_id_exhaustion_leave_everything_unpublished",
+    "document_byte_limits": "crates/synth_project_v2/tests/operations.rs::initial_and_candidate_document_byte_limits_refuse_without_consuming_domain_ids",
+    "independent_open_and_equivalent_results": "crates/synth_project_v2/tests/operations.rs::a_reopened_identical_document_has_foreign_preconditions_and_separate_operation_ids",
+    "net_changes_and_unique_affected_list": "crates/synth_project_v2/tests/operations.rs::repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids",
+    "source_binding_and_time_validation": "crates/synth_project_v2/tests/operations.rs::final_candidate_validation_rejects_missing_source_extra_binding_and_end_overflow",
+    "operation_counter_exhaustion": "crates/synth_project_v2/src/authoring/operations_tests.rs::exhausted_operation_counter_rejects_before_admission_without_wrapping",
+    "revision_counter_exhaustion": "crates/synth_project_v2/src/authoring/operations_tests.rs::revision_exhaustion_rolls_back_fresh_domain_ids_but_allows_noop",
+    "real_history_reservation_failure": "crates/synth_project_v2/src/authoring/operations_tests.rs::returned_history_reservation_failure_is_atomic_and_retryable",
+    "predicted_identity_refusal": "crates/synth_project_v2/tests/operations.rs::guessed_new_track_id_cannot_bypass_the_compound_creation_reference",
+    "forward_dependency_refusal": "crates/synth_project_v2/tests/operations.rs::forward_creation_reference_refuses_before_allocating_any_domain_id",
+    "required_bindings_and_explicit_null": "crates/synth_project_v2/tests/operations.rs::declared_source_slots_require_explicit_bindings_and_accept_explicit_null",
+    "consistent_missing_reference_diagnostics": "crates/synth_project_v2/tests/operations.rs::missing_entities_have_consistent_codes_and_object_paths_across_validation_stages",
+    "exact_parameter_owner_and_frequency_edit": "crates/synth_project_v2/tests/operations.rs::parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph",
+    "internal_diagnostics": "crates/synth_project_v2/src/authoring/operations_tests.rs::internal_preparation_failures_are_distinct_from_invalid_user_operations",
+    "declaration_and_qualified_reference_diagnostics": "crates/synth_project_v2/src/authoring/operations_tests.rs::declaration_defects_are_internal_and_unavailable_qualified_references_are_missing",
+    "required_graph_and_node_roles": "crates/synth_project_v2/src/authoring/operations_tests.rs::unavailable_graph_and_node_roles_are_missing_qualified_targets",
+    "send_and_track_target_roles": "crates/synth_project_v2/tests/operations.rs::unavailable_send_and_pattern_track_roles_report_missing_qualified_targets"
+  },
+  "boundary": "Same experimental crate, private mutable owner, immutable reads, no new manifest/dependency, persisted/wire contract, unsafe code or shipping consumer. In-memory snapshot history is provisional for 10C.",
+  "remaining_phase_work": [
+    "Broader operation vocabulary and frontend adapters",
+    "Compile coordination and audible revision tracking",
+    "Coexistence runtime adapter",
+    "Recording transactions",
+    "Revision-pinned jobs under ADR-0028",
+    "10C undo/redo and durable history"
+  ],
+  "delivery": "Uncommitted worktree implementation; no commit, merge or push.",
+  "initial_review": {
+    "reader": "Fresh Claude Code CLI, Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration, no delegation",
+    "exit_code": 0,
+    "findings": "I found one blocking defect and four non-blocking ones. I did the review myself with read-only tools. I did not build or run any gate command, so nothing here comes from compiling or running tests.\n\n## Blocking: contract hole\n\n**1. A placement can reach a track created in the same edit by guessing its ID.** `operations.rs:589-599`\n- **What the frame says:** \"Callers cannot supply created IDs.\" A placement names either an existing track or an earlier `CreateTrack` by its position in the edit (`TrackTarget::CreatedBy`).\n- **What the code does:** `TrackTarget::Existing(id)` is checked against the working candidate (`candidate.tracks.iter().any(...)`). That candidate already holds tracks created earlier in the same edit.\n- **How to reproduce:** submit `[create_track(), placement(Existing(TrackId(floor + 1)))]`. It succeeds, and the new ID is easy to predict: `three_real_edits_commit_one_revision\u2026` itself asserts `floor + 1`. So caller-supplied knowledge of a fresh ID is accepted, and position-based reference is not the only path.\n- **Why it matters:** the same request fails with `ReferenceMissing` wherever the floor differs, for example after a refused edit by another client. Whether it succeeds depends on how IDs happen to be allocated, not on what the edit means.\n- **What closes it:** check `Existing` against `before.document().data().tracks`, plus a rejection test.\n\n## Non-blocking defects\n\n**2. Compile impact has three levels where the master plan has six.**\n- The master plan's 10B result contract lists none, parameter/control, timeline rebuild, graph compile, asset preparation and full plan compile.\n- `CompileImpact` has only `None`, `Controls` and `Plan`, so a placement change reports `Plan` rather than a timeline rebuild.\n- That is conservative, not false. But `phase-10b-work.md` doesn't say the set was narrowed, and its \"Subsequent 10B work\" list doesn't carry the missing levels. Nothing ensures the full vocabulary gets built.\n\n**3. The same kind of failure gets different codes and paths.**\n- A missing graph, node or existing track found during the edit gives `ReferenceMissing` at `Operation(i)`.\n- A missing pattern, clip, instrument or send target found by final validation gives `InvalidOperation` at `Candidate` (`revision_diagnostic`'s `_` arm, `operations.rs:660`).\n- Internal failures that are not invalid operations (`Encoding`, `Asset`, `Script`, `ForeignNamespace`, `ForeignPreparation`) also fall into `InvalidOperation`.\n- These codes are not false under the frame, but they aren't stable across equivalent failures, and the master plan asks for object paths.\n\n**4. Whether a change is reported depends on two checks that are assumed, not enforced, to agree.**\n- `operations.rs:462` uses `debug_assert_eq!(publication.effect(), Published)`. In a release build, an `Unchanged` commit would still report `Complete` and push a history unit where before equals after.\n- Today this can't happen: a non-empty `affected` list implies the encoded document changed.\n- But that rests on `PartialEq` and the serialized bytes agreeing. `changed()` also returns `false` for any other entity kind (`_ => false`, `:494`). A future operation touching another kind would therefore be reported as a silent no-op rather than refused.\n- Checking `prepared.next` before the commit through a `pub(super)` accessor, and making the match exhaustive, would close both.\n\n**5. One test name overstates what it covers.**\n- `final_candidate_validation_rejects_missing_source_binding_and_end_overflow` tests a missing source clip, an end overflow and an extra binding.\n- It never tests a declared source slot with no binding, so nothing in this slice covers the frame's \"All source slots require explicit bindings\" claim.\n- The rule is enforced by `timeline.rs:214-218`; only the test is missing.\n\n## Checked and consistent\n\n- **Counters:** the operation counter refuses before admission and never wraps. Refused edits consume only their operation ordinal.\n- **Domain IDs:** they roll back on refusal because the allocation floor lives in the document.\n- **Revision checks:** stale and foreign revisions are refused before anything is built.\n- **History:** space is reserved before publication, and the push after commit doesn't allocate. When history is full, empty and equal-value edits still succeed and real changes are refused.\n- **Snapshots:** captured snapshots stay unchanged.\n- **Ownership:** the node's graph must match, and the parameter type must match the node kind.\n- **Self-references:** self and non-creation `CreatedBy` references are refused. A forward reference is handled in code but not tested.\n- **Other code:** `dsp_graphs_mut` and `dsp_nodes` cover the same set of graphs. There is no `unwrap` in production code and no new dependency or persisted shape.\n- **Documents:** the `NOW.md` and `ROADMAP.md` edits match the frame.\n",
+    "disposition": {
+      "1": "Fixed: Existing is restricted to base tracks; predicted new IDs refuse with an unchanged document/allocation/history. CreatedBy succeeds in the healthy retry.",
+      "2": "Clarified: current SPEC APP-INV-003 defines None/Controls/Plan and supersedes the historical six descriptions in the master plan. The frame follows that authority.",
+      "3": "Fixed: missing references use ReferenceMissing and typed entity paths across edit/final validation; internal errors are distinct from invalid user operations.",
+      "4": "Fixed: exhaustive EditedEntity comparison/impact and pre-publication encoded-effect checks replace the release-only assumption and catch-all no-op.",
+      "5": "Fixed: declared missing bindings refuse; explicit null bindings succeed; duplicate binding, forward reference and exact graph-owner witnesses added."
+    },
+    "network_attempt": "Initial sandboxed attempt exited 1 with EAI_AGAIN. It is not independent review evidence. The requested network retry was interrupted before execution; the resumed read exited 0."
+  },
+  "repair_review": {
+    "reader": "Fresh read-only Claude Code CLI; focused on admission/identity, diagnostics, effect agreement, tests and frame authority",
+    "exit_code": 0,
+    "findings": "I found one blocking defect, a narrow false claim, and two non-blocking notes. Everything else you asked me to check holds. I reviewed with Read, Grep and Glob only and delegated nothing. I didn't build or run any tests, so none of these points has been confirmed by running anything.\n\n## Blocking: false claim\n\n**1. A typed reference whose ordinal belongs to another kind gets different codes at the two stages.**\n- **What the frame says:** `phase-10b-work.md:47-49` says missing entities get `ReferenceMissing` with the same typed `Entity` path \"whether caught during an edit or by final-candidate validation.\"\n- **During the edit:** a track or node is looked up by its typed ID, so a wrong-kind ordinal simply isn't found. `TrackTarget::Existing(TrackId(n))` with `n` being a node ordinal gives `ReferenceMissing` at `Entity(TrackId(n))` (`operations.rs:630-633`).\n- **During final validation:** `IdentityTable::find` (`identity_table.rs:281-291`) returns `KindMismatch` when the ordinal exists under another kind. `document_diagnostic` maps that to `InvalidOperation` at `Entity(expected)` (`operations.rs:727-729`). So `PatternId(n)`, `ClipId(n)`, `InstrumentId(n)` or a send `BusId(n)`, where `n` is the track's ordinal, gives `InvalidOperation`.\n- **Why it counts as missing:** `identity_table.rs:233` says lookup resolves \"by both ordinal and declared kind, never by ordinal alone\". By that rule, a pattern with ordinal `n` does not exist.\n- **Effect:** the path agrees between stages but the code doesn't, which is exactly the consistency this repair was meant to establish. No test covers it: `missing_entities_have_consistent_codes_and_object_paths_across_validation_stages` only uses ordinal 1_000_000, which is undeclared.\n- **What would close it:** either map `KindMismatch` to `ReferenceMissing` (the `expected` identity is already the right path), or narrow the frame's claim to undeclared ordinals and define the wrong-kind case. Then add a test.\n\n## Non-blocking\n\n**2. The diagnostic codes go beyond what the spec lists.**\n- The spec's failure section (`spec-application-operations.md:142`) lists StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ResourceLimit and CounterExhausted. It doesn't include `InternalFailure`.\n- The list isn't stated to be closed, so this isn't a contradiction. But the spec owns that vocabulary (line 114), and only the frame records the new code.\n\n**3. Some internal-only failures are still reported as caller errors.**\n- In this vocabulary, callers can't supply declarations or owners. Any `Duplicate`, `BeyondHighWater` or `OwnershipCycle` error, or a missing-owner `Missing` from `DocumentError::Identity`, can therefore only come from an internal defect.\n- These still map to `InvalidOperation` or `ReferenceMissing` (`operations.rs:724-738`).\n- They can't be reached today, and the frame's \"ownership failures\" wording plausibly means `ForeignNamespace` and `ForeignPreparation`. Tightening either the wording or the mapping would remove the ambiguity.\n\n## Verified as claimed\n\n- **`Existing` reads only the base snapshot:** it is checked against `before.document().data().tracks` (`:396`, `:631`). The guessed-ID test refuses `floor + 1` with `ReferenceMissing` at its typed path, and the retry through `CreatedBy(0)` then mints that same ID. `CreatedBy` still resolves only through earlier creation slots.\n- **Forward references** refuse at `Operation(0)` before any allocation (`forward_creation_reference_refuses_before_allocating_any_domain_id`). Self and non-creation references are still covered.\n- **Missing references found during the edit** report graph or node at `Entity` paths. Validation runs the reference census (`document.rs:627`) before the structural check (`:629`), so missing pattern, clip, instrument or send targets reach `Reference{Missing}` rather than `TimelineError::Source`.\n- **Internal errors are distinct:** `Encoding`, `Script`, `Mint`, `ForeignNamespace`, `ForeignPreparation` and any other `Asset` error map to `InternalFailure`. Asset allocation failure maps to `ResourceLimit`, and a missing asset to `ReferenceMissing` at its `Asset` path. A unit test covers each.\n- **The matches are exhaustive:** `EditedEntity` has no wildcard in `identity`, `changed` or `compile_impact`.\n- **The effects are compared in release builds:** the `prepared.effect()` and `affected.is_empty()` match (`:431-441`) runs before the history checks and before `commit`. Both disagreement directions refuse with `InternalFailure`. `effect()` reads `next`, and `next` comes from comparing the encoded bytes (`revision.rs:353-356`). The `debug_assert` is gone.\n- **Nothing allocates after publication:** `ProjectSnapshot` holds only `Arc` fields, so the clone after commit doesn't allocate, which matches the \"staged before publication\" comment.\n- **Source-binding tests are real:**\n  - An undeclared slot refuses, an explicit `node: None` commits, and a duplicate slot refuses. The binding is the only difference between the refused and committed placements, so the pair discriminates.\n  - The renamed `\u2026_missing_source_extra_binding_and_end_overflow` test now describes what it covers.\n- **Graph ownership is exact:** an oscillator owned by a return bus but addressed through the master graph refuses with `ReferenceMissing` at its node path. Through its own graph it commits with `Controls` impact, and master stays unchanged. `dsp_graphs_mut` covers the same graphs as `dsp_graph_captures`.\n- **Prior finding 2 is resolved:** APP-INV-003 (`spec-application-operations.md:55`, `:60`) does define None/Controls/Plan, and the frame (`:33-39`) now cites it accurately without inventing a six-level contract.\n\nThis covers only the boundary repairs you named, not Phase 10B acceptance.\n",
+    "disposition": {
+      "1": "Fixed: unavailable requested kinds, owners or roles consistently return ReferenceMissing at the requested typed target. Real transaction tests cover both absent ordinals and ordinals already declared as Tuning, plus a binding slot owned by another existing clip.",
+      "2": "Fixed: InternalFailure and the qualified-reference meaning of ReferenceMissing are recorded in the current operations specification.",
+      "3": "Fixed: declaration-census failures map to InternalFailure; reference-census failures remain requested-target diagnostics. Tests distinguish both contexts."
+    }
+  },
+  "final_diagnostic_review": {
+    "reader": "Fresh read-only Claude Code CLI; focused on the last diagnostic repair and current spec/frame",
+    "exit_code": 0,
+    "findings": "I found one blocking contradiction in this focused reread. Everything else in scope holds. I used only Read, Grep and Glob, delegated nothing, and built or ran nothing.\n\n## Blocking: the spec promises `ReferenceMissing` for wrong-role targets, but two reachable cases return `InvalidOperation`\n\n**The claim.** `spec-application-operations.md:143-146` says ReferenceMissing covers \"an entity lacking the required role or owner\", with the requested typed target as the path. `phase-10b-work.md:47-50` says the same for \"unavailable required roles or owners\". `phase-10b-work.md:26` also lists \"role\" among the things full validation checks.\n\n**What the code does.** `document_diagnostic` sends only `GraphRole` and `NodeRole` to ReferenceMissing (`operations.rs:741-744`). Callers can reach two other role failures with the current edit types:\n\n1. **A send to the master bus.**\n   - `CreateTrack::Instrument { sends: [target: master.id] }` gets past the reference check, because the master is declared as a `BusId` (`document.rs:555`, `:804`).\n   - It then fails as `DocumentError::SendRole` (`document.rs:882-883`): \"send target must be a return bus\". This is a target that exists but lacks the required return role.\n   - It maps to **InvalidOperation** at `Entity(bus)` (`operations.rs:745-748`).\n2. **A pattern placed on an automation track.**\n   - `PlaceClip { source: Pattern, track: Existing(automation track) }` passes the edit-time check, which only tests that the track exists (`operations.rs:631`). The same goes for `CreatedBy` pointing at a `CreateTrack::Automation`.\n   - It then fails as `TimelineError::TrackKind` (`timeline.rs:185-190`): \"pattern placement requires an instrument track\".\n   - It goes through the `_` arm (`operations.rs:749`) to **InvalidOperation** at `Candidate`. That is neither the promised code nor a typed entity path.\n\n**Why these count as roles.** The codebase itself uses that word for them: the variant is named `SendRole`, and `ModGridTapRole` says a track \"has another role\" when it isn't an instrument track (`document.rs:47`). So \"required role\" in the new text reads as covering both cases. No test covers either one, so nothing caught the mismatch.\n\n**What would close it** (left for the author to choose):\n- either narrow the spec and frame wording to the graph/node role checks done during the reference census, and state that send-target and track-kind failures stay InvalidOperation;\n- or map both to ReferenceMissing at the requested `BusId` or `TrackId` path and add tests.\n\n## Checked and consistent\n\n- **`identity_error_target` returns the path the caller asked for.**\n  - `KindMismatch` gives `expected`, which `IdentityTable::find` builds from the caller's typed identity (`identity_table.rs:286-289`).\n  - `OwnerMismatch` gives `entity`, the requested identity (`:247-251`).\n  - `Missing` gives the requested identity.\n- **Reference failures:** `Missing`, `KindMismatch` and `OwnerMismatch` give ReferenceMissing. `Duplicate`, `BeyondHighWater` and `OwnershipCycle` give InternalFailure.\n- **Declaration-census failures are internal.** All of `DocumentError::Identity` maps to InternalFailure. That is sound: the edit types only add root declarations with minted IDs (tracks with `automation: vec![]`, placements), so callers can't supply declarations or owners. The one other way to produce `Identity` is the `owner_of(...)?` call at `document.rs:274`, which can't fail right after `require_erased` succeeds. The unit test at `operations_tests.rs:134-175` covers every variant.\n- **Edit-time and validation-time lookups agree.**\n  - A node addressed through the wrong graph gives `Missing(node)` during the edit (`operations.rs:607-611`).\n  - The validation-time equivalent, `OwnerMismatch`, gives the same code and the same `Entity(node)` path.\n  - A graph that isn't a DSP graph gives `Missing(graph)` during the edit, which matches the `GraphRole` mapping.\n- **The cross-stage test exercises both cases.** `tests/operations.rs:776-856` runs ordinal 1_000_000 and the default-tuning ordinal.\n  - The tuning ordinal is really declared under kind Tuning, because `document.rs:741` references it and a valid base must resolve it. So the second pass does produce `KindMismatch` for the pattern, clip, instrument and send cases, and edit-time misses for the track and node cases.\n  - None of the six requested kinds is Tuning.\n  - Each run asserts the code, severity, `Entity` path, an unchanged snapshot and empty history.\n- **The wrong-owner slot test works as described.** A binding to `other_slot`, owned by `other_clip`, goes through `owned_reference(slot, Entity(clip))` (`timeline.rs:163-167`). That gives `OwnerMismatch`, and the test asserts ReferenceMissing at `Entity(other_slot)`. The `Bindings` error the clip's own unbound slot would raise can't hide this, because the reference census runs before structural validation.\n- **InternalFailure in the spec:** it now appears in the failure list (`spec:142-143`), and the description at `:146-149` matches `revision_diagnostic`'s internal arm and the declaration-census mapping. The two documents' wording agrees except for the role clause above.\n\nThis covers only the narrow diagnostic repair, not Phase 10B acceptance.\n",
+    "disposition": "Fixed: sends targeting master now return ReferenceMissing at the bus identity; pattern placements require an Instrument track before allocation and return ReferenceMissing at the requested track identity for both existing and locally created automation tracks."
+  },
+  "superseded_runs": "The initial full gate passed before the first review found the creation-reference hole. The first repair gate completed clean but overlapped the final diagnostic repair; it is superseded and is not final-source evidence. The second diagnostic repair gate also overlapped a later role-diagnostic fix and is superseded. Only the final3 command records and exact input hashes below qualify this source.",
+  "final_role_review": {
+    "reader": "Fresh read-only Claude Code CLI; focused on send/track role diagnostics and preservation of final-candidate rollback coverage",
+    "exit_code": 0,
+    "findings": "I found no blocking defects. The two repairs close the earlier contradiction, keep compound edits atomic and introduce no consequential defects. I used only Read, Grep and Glob, delegated nothing, and didn't build or run anything.\n\n## Repair 1: a send to the master bus\n- **Mapping.** `DocumentError::SendRole(id)` now returns ReferenceMissing with path `Entity(EntityIdentity::of(id))` (`operations.rs:751-754`).\n- **The code is reachable and the path is the master.** A new instrument track's send to `master.id` passes the reference check, because the master is a declared `BusId`. It then fails at `document.rs:882-883` with `send.target`, which is the requested master `BusId`.\n- **Sends with more than one fault.**\n  - A duplicate send to the master still reports SendRole. The first send passes the duplicate check and fails the return-bus check before the second send is reached.\n  - The bus-to-bus path at `document.rs:923` maps the same way. No edit in this vocabulary can reach it.\n- **Test** (`tests/operations.rs:952-978`):\n  - It asserts the code and the `Entity(master)` path.\n  - `assert_unchanged` checks revision, document equality, effect, `created`, `affected` and compile impact. Document equality covers `allocation`, so the ID floor is covered too.\n  - It asserts that history is empty.\n\n## Repair 2: a pattern placed on a track that isn't an instrument track\n- **The check comes before any ID is allocated.** It runs at `operations.rs:642-647`, before `batch.allocate()` at `:648`.\n  - It searches `candidate.tracks`, which holds both base tracks and tracks staged earlier in the same edit. So `Existing(automation track)` and `CreatedBy(automation creation)` both fail.\n  - Both give `EditError::Missing(track)`, which maps to ReferenceMissing at `Entity(requested TrackId)` (`:549-552`).\n  - `CreatedBy` still resolves the position first, so a bad dependency still reports TrackDependency.\n- **Automation placements keep working.** They have no track-kind check in `timeline.rs:198-209`, so the new check correctly applies only to pattern sources.\n- **The old validation-time failure can no longer occur.** No edit in this vocabulary removes or retypes a track. After the edit-time check, `TimelineError::TrackKind` can't fire, so its old route through the `_` arm to InvalidOperation is dead for these edits.\n- **Atomicity holds.** The error leaves `apply` through `?` before `candidate_snapshot`, `prepare` or `commit`. The allocation batch is local and is dropped. The owner and history are untouched.\n- **Test** (`tests/operations.rs:979-1029`):\n  - `prospective` is `high_water + 1`. It is the staged automation `TrackId` in the refused compound edit.\n  - The refusal is asserted with the expected code and path, an unchanged snapshot and empty history.\n  - The later valid creation receives exactly `prospective`. That proves the staged ID was never committed.\n  - The `Existing(prospective)` case asserts the same code and path, an unchanged snapshot, and history length 1.\n\n## The revised invalid-last-item test (`tests/operations.rs:216-248`)\n- **Both IDs are staged before the failure.** The order is `create_track` (an instrument track), then the parameter edit, then the placement with `start = SongTick::new(u64::MAX)`. Because the track is an instrument track, the new check passes, and both the track ID and the placement ID are allocated.\n- **The failure is the end overflow.** `SongTick::new` is a plain constructor. `validate_structure` checks `EndOverflow` before `Bindings`, which gives InvalidOperation through the `_` arm. The same placement with start 1920 succeeds in the three-edit test, so the overflowing start is the only thing that can cause the refusal.\n- **Rollback is proven.** The retry is operation ordinal 2 and receives `high_water + 1`, which shows that no ID was committed.\n\n## Consistency with the spec and work plan\n- The spec's role-qualified ReferenceMissing wording (`spec-application-operations.md:143-146`) and `phase-10b-work.md:47-50` now match the code for every role failure this vocabulary can reach: graph, node, send target and pattern track.\n- No other role-type `DocumentError` can be reached by these edits:\n  - `ModGridTapRole` can't occur, because no edit adds Mod Grid nodes or retypes tracks.\n  - `EditorNodeScope` can't occur, because no edit touches editor layouts.\n  - Automation-track targets use only plain references or `dsp_node_reference`, so their failures are already covered.\n\nOne optional point, not a defect: when the new check fires, the free-text message comes from `EditError::Missing` (\"target is not declared under its requested owner\"). For a track that exists but has the wrong kind, a role-specific message would be more accurate. The code and path are correct.\n\nThis covers only the two diagnostic repairs and the revised test, not Phase 10B acceptance.\n"
+  },
+  "witness_count": 24,
+  "complete_gate_input_sha256": {
+    "crates/synth_project_v2/src/authoring.rs": "419f5e6d49b1e510708163430609cfafc093fc0a27c032ae61acab5444af22f5",
+    "crates/synth_project_v2/src/authoring/operations.rs": "759e97fd04429d2f72dd87001b68512e91fa84a2073316ab93dedb73d3a8677a",
+    "crates/synth_project_v2/src/authoring/operations_tests.rs": "9a698d2e758c63ed45a052cd5d19fa1f0c6b08011252a5f2ddf8ed5c87379455",
+    "crates/synth_project_v2/src/authoring/revision.rs": "aa9b9eee9479a4b2736ff0ad238767bb2aebff196dee6ccba6e5d2eb855ddc4c",
+    "crates/synth_project_v2/src/document.rs": "721d4f432c7ebf6b4771646d712490453990a6428688d05ab741145305575621",
+    "crates/synth_project_v2/src/lib.rs": "2874af9f0f36abf39ee3629eff20245f434988c1ae9d025e433235a55addf543",
+    "crates/synth_project_v2/tests/operations.rs": "15ef574228b34ba938b21901b4a3982bfe10282a2ad528b707be9bd8f942842e",
+    "plans/v2/NOW.md": "35d0e544cc3a1a6019ce9ca0febb64cb0257fd236fa76ff3ed3b6faac7412c79",
+    "plans/v2/ROADMAP.md": "1cefbfebd9be0c262566e4f400c3bab00bb56cead7652f1604312468db381dcf",
+    "plans/v2/phase-10b-work.md": "006658813f6015afbd377bfd45700aec9f0b288d89ed25fb5aa0f5a14710aaa4",
+    "plans/v2/specs/spec-application-operations.md": "9fba1b0644cb2363fda51ea17b11a0fbe156a2ebc2c0eee57bd78ceda5c6f9e3"
+  },
+  "verified_implementation_sha256": {
+    "crates/synth_project_v2/src/authoring.rs": "419f5e6d49b1e510708163430609cfafc093fc0a27c032ae61acab5444af22f5",
+    "crates/synth_project_v2/src/authoring/operations.rs": "759e97fd04429d2f72dd87001b68512e91fa84a2073316ab93dedb73d3a8677a",
+    "crates/synth_project_v2/src/authoring/operations_tests.rs": "9a698d2e758c63ed45a052cd5d19fa1f0c6b08011252a5f2ddf8ed5c87379455",
+    "crates/synth_project_v2/src/authoring/revision.rs": "aa9b9eee9479a4b2736ff0ad238767bb2aebff196dee6ccba6e5d2eb855ddc4c",
+    "crates/synth_project_v2/src/document.rs": "721d4f432c7ebf6b4771646d712490453990a6428688d05ab741145305575621",
+    "crates/synth_project_v2/src/lib.rs": "2874af9f0f36abf39ee3629eff20245f434988c1ae9d025e433235a55addf543",
+    "crates/synth_project_v2/tests/operations.rs": "15ef574228b34ba938b21901b4a3982bfe10282a2ad528b707be9bd8f942842e"
+  },
+  "post_gate_document_updates": {
+    "plans/v2/NOW.md": "a49fe8a97a7baa1f6e2bd49b998bce65e1ce5db9f90bac153d0b7402c913ebe6",
+    "plans/v2/master-plan.md": "f484b9b6bcace0efb1ecc66fd23a4fa31c85383184e6e18f0f22c8531c0e314e",
+    "plans/v2/phase-10b-work.md": "a941ee768935341aaaddd46e2c785ee465288a6af0d326e4c9b8e9e47e16783a"
+  },
+  "post_gate_document_scope": "Reconcile the master plan copy to current APP-INV-003, link accepted evidence and record bounded 10B-1 completion. No code or evidence-method change.",
+  "author_audit_after_role_review": "Applied the reader's optional diagnostic-wording observation: Missing now says the requested kind, role or owner is unavailable. Stable code, path and behavior are unchanged. This wording-only repair is author-audited and covered by the final complete gate.",
+  "scope_test_count": {
+    "public_api": 18,
+    "private_failure_controls": 6,
+    "total": 24
+  },
+  "bounded_conformance_traceability": {
+    "APP-INV-001": "Reopened/foreign revision and operation-identity witnesses reuse the 10A registry/revision authority; no new full lifetime qualification.",
+    "APP-INV-002": [
+      "optimistic_concurrency",
+      "atomic_final_candidate_failure",
+      "operation_and_domain_limits",
+      "operation_counter_exhaustion",
+      "revision_counter_exhaustion",
+      "real_history_reservation_failure",
+      "predicted_identity_refusal",
+      "forward_dependency_refusal"
+    ],
+    "APP-INV-003": [
+      "real_operations_and_compound_fresh_references",
+      "result_compile_impact",
+      "noops_and_history_refusal",
+      "independent_open_and_equivalent_results",
+      "net_changes_and_unique_affected_list",
+      "consistent_missing_reference_diagnostics",
+      "internal_diagnostics",
+      "declaration_and_qualified_reference_diagnostics",
+      "required_graph_and_node_roles",
+      "send_and_track_target_roles"
+    ],
+    "APP-INV-004": [
+      "typed_targets_and_dependencies",
+      "automation_roles",
+      "source_binding_and_time_validation",
+      "required_bindings_and_explicit_null",
+      "exact_parameter_owner_and_frequency_edit",
+      "send_and_track_target_roles"
+    ],
+    "qualification": "Witness keys above establish the bounded closed vocabulary only. The specification table retains full named conformance obligations. Compile-failure effect/severity independence, frontend adapter equivalence, save, lifecycle and non-atomic bulk qualification remain their later consumers; this receipt does not claim full APP certification."
+  },
+  "receipt_review_note_disposition": {
+    "older_master_partial_effect_contradiction": "Corrected the non-authoritative master copy to current APP-INV-003/005/007: a stored atomic source edit has Complete effect; compile failure is a separate runtime observation, and Partial is reserved for explicit non-atomic bulk work.",
+    "nonempty_history_capacity_test": "No dedicated positive-capacity eviction test is claimed. The actual zero-capacity refusal and committed-unit tests plus source inspection support the bounded retention claim: the full-history guard refuses before publication and no path removes a retained unit. This was explicitly non-blocking in the receipt read.",
+    "untracked_whitespace": "Additional non-mutating git diff --no-index --check controls cover every new intended file, without staging.",
+    "full_spec_conformance_table": "Preserved the table as full named obligations and added bounded witness-key traceability here; independent compile error/severity and adapter claims remain outside 10B-1."
+  },
+  "untracked_whitespace_checks": [
+    {
+      "command": [
+        "git",
+        "diff",
+        "--no-index",
+        "--check",
+        "--",
+        "/dev/null",
+        "crates/synth_project_v2/src/authoring/operations.rs"
+      ],
+      "exit_code": 1,
+      "whitespace_clean": true,
+      "note": "Exit 1 denotes the expected difference from /dev/null; the whitespace report is empty."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--no-index",
+        "--check",
+        "--",
+        "/dev/null",
+        "crates/synth_project_v2/src/authoring/operations_tests.rs"
+      ],
+      "exit_code": 1,
+      "whitespace_clean": true,
+      "note": "Exit 1 denotes the expected difference from /dev/null; the whitespace report is empty."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--no-index",
+        "--check",
+        "--",
+        "/dev/null",
+        "crates/synth_project_v2/tests/operations.rs"
+      ],
+      "exit_code": 1,
+      "whitespace_clean": true,
+      "note": "Exit 1 denotes the expected difference from /dev/null; the whitespace report is empty."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--no-index",
+        "--check",
+        "--",
+        "/dev/null",
+        "plans/v2/phase-10b-work.md"
+      ],
+      "exit_code": 1,
+      "whitespace_clean": true,
+      "note": "Exit 1 denotes the expected difference from /dev/null; the whitespace report is empty."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--no-index",
+        "--check",
+        "--",
+        "/dev/null",
+        "plans/v2/reviews/phase-10b-1-quality-results.json"
+      ],
+      "exit_code": 1,
+      "whitespace_clean": true,
+      "note": "Exit 1 denotes the expected difference from /dev/null; the whitespace report is empty."
+    }
+  ],
+  "final_document_correction_review": {
+    "reader": "Fresh read-only Claude Code CLI; focused on master/spec reconciliation and bounded conformance/whitespace bookkeeping, without delegation",
+    "exit_code": 0,
+    "findings": "I found no consequential defects or false claims in these final corrections. I didn't touch the accepted code or the gate review, and only used Read, Grep and Glob, with no delegation and no fixes.\n\n**1. The master-plan correction (`master-plan.md:2045-2053`) matches the spec**\n- **Complete effect when the text is stored.** This matches APP-INV-003 (`spec-application-operations.md:57-59`): atomic operations give Complete on an actual change and None on a failure or no-op, never Partial. The spec also says \"Diagnostic severity does not erase a committed effect.\"\n- **Compile failure as a separate observation tied to a revision.** This matches APP-INV-005 (`:73-77`): activation is reported separately, tied to the document instance, revision and runtime session. A failed compilation keeps the authored content, shows the failure, and keeps the last valid running plan.\n- **Partial only for explicitly non-atomic bulk work.** This matches APP-INV-003 (item results exist only for a non-atomic bulk coordinator) and APP-INV-007 (`:104-109`).\n- **Compile impact `None`/`Controls`/`Plan`.** This matches APP-INV-003 line 55. `phase-10b-work.md:37` correctly says the master plan now uses the same terms.\n- **Calling the master plan a \"non-authoritative master copy\" is accurate.** Under `master-plan.md:39-43`, only Part I's exit gates are authoritative. The Work bullet that was corrected is not.\n\n**2. `bounded_conformance_traceability` is accurate**\n- **Every key resolves.** All 23 witness keys it lists appear in `witnesses` (`:531-555`), and each one points to a test function that exists:\n  - 18 in `tests/operations.rs`;\n  - 6 in `operations_tests.rs`, at lines 42, 63, 86, 107, 135 and 178.\n- **Counts agree.** That is 24 witnesses including `document_byte_limits`, which matches `witness_count: 24` and `scope_test_count`.\n- **The scope limits are explicit.** APP-INV-001 is marked as relying on the existing 10A authority with no new lifetime qualification. The `qualification` field disclaims full APP certification, compile-failure effect/severity independence, adapter equivalence, save, lifecycle and bulk work. The spec's conformance table (`:163-169`) still lists every row as \"specified conformance, not an executed V2 claim,\" so nothing is contradicted.\n\n**3. `receipt_review_note_disposition` is accurate**\n- **No eviction test is claimed.** The `nonempty_history_capacity_test` entry claims no positive-capacity eviction test. Its \"no path removes a retained unit\" claim fits the source: `operations.rs` contains no `remove`, `pop`, `pop_front`, `drain`, `truncate`, `clear` or `retain` on history.\n- **Exit status 1 is expected.** With `--no-index`, `git diff` exits 1 when the files differ, so 1 is the right result for `/dev/null` against a non-empty file. The five checked paths are exactly the five untracked files in the status block.\n- **Independent whitespace check.** I searched `phase-10b-work.md`, the receipt JSON and `master-plan.md` for trailing whitespace and found none. I did not re-run `--check` for its other cases, such as a space before a tab or a blank line at end of file.\n\n**Optional, does not block acceptance:** an older sentence, `master-plan.md:2057` (\"Permit explicitly partial import/conversion operations\u2026\"), now reads under the new rule that Partial is only for non-atomic bulk work. Read together with APP-INV-003 and the exit gate at `:2096` (\"No operation reports complete effect when a requested object, field, or asset was dropped\"), an opt-in partial import can only be a non-atomic bulk job under APP-INV-007, never a single-revision atomic operation. That is consistent, but the sentence doesn't say so itself. It was not part of this correction, and the spec (the authority for current contracts) settles the question.\n\nThis read accepts only these final corrections. It does not accept the rest of Phase 10B.\n"
+  },
+  "evidence_receipt_review": {
+    "reader": "Fresh read-only Claude Code CLI; focused on receipt conclusions and plan/spec reconciliation, without delegation",
+    "exit_code": 0,
+    "findings": "I found no blocking defect in the 10B-1 claims. The receipt, the verification section and the compile-impact reconciliation all match final3 and the current source. The one contradiction is older text left next to the reconciled bullet, and you may want to fix it before committing.\n\n## Contradiction in the reconciled section (older text, not part of this change)\n\n- `plans/v2/master-plan.md:2049-2051` still says a script source stored while compilation fails \"is a partial effect with an error\".\n- That conflicts with:\n  - APP-INV-003: atomic operations never return Partial, and a diagnostic's severity doesn't cancel a committed effect;\n  - APP-INV-007: Partial is only for non-atomic bulk jobs;\n  - APP-INV-005: a compile failure is a separate runtime observation;\n  - the frame's \"Atomic results never use Partial\" (`phase-10b-work.md:33`).\n- The repair fixed the compile-impact bullet two lines above and left this one.\n- The new claim is limited to \"compile-impact descriptions\", so it is still true, and no 10B-1 claim depends on this text. But the master plan's 10B result contract now contradicts both the spec and the frame. Fixing it in the same post-gate document change would be cheap.\n\n## Non-blocking evidence gaps\n\n1. **\"Full history refuses actual changes without eviction\" has no test that could catch eviction.** The only test that fills history (`empty_equal_and_net_zero_edits_\u2026`) uses `HistoryUnitCount::new(0)`, where there is nothing to evict. Reading the code supports the claim: `operations.rs:442-448` refuses when `len >= limit` and never removes a unit. A test that fills a capacity of 1 and then sees the retained unit unchanged would close the gap.\n2. **The \"plus whitespace\" gate entry doesn't cover the untracked files.** `git diff --check` skips untracked paths. That leaves out `operations.rs`, `operations_tests.rs`, `tests/operations.rs`, `phase-10b-work.md` and the receipt. `cargo fmt` covers the Rust files but not the Markdown or JSON. `git diff --cached --check` after staging will cover them, and the receipt already defers that check.\n3. **The spec's conformance table is stale.** In `spec-application-operations.md:164-165`, the APP-INV-002 and APP-INV-003 rows still name `stale_invalid_last_item_and_exhaustion_publish_nothing` and `effect_severity_and_noop_result_consistency` and say \"not an executed V2 claim\". Nothing maps the 24 witnesses to those obligations. This is a traceability gap, not a false statement. The \"severity\" half can't be exercised yet anyway, because `DiagnosticSeverity` has only `Error`.\n\n## Checked and consistent\n\n- **Commands:** the receipt has 31 entries, each with exit 0 and `warnings: false`. Commands, exit codes and seconds match `final3/results.json` row for row. The count is 28 core and complete-gate commands, plus `git diff --check`, plus the two witness commands, which matches `run_gate.py`. The `^warning` lines in the logs are test names only.\n- **Witness logs:**\n  - `02.log` has 18 passed and `03.log` has 6 passed with 39 filtered out.\n  - All 24 named witnesses appear in those logs: 18 in `tests/operations.rs` and 6 in `operations_tests.rs`.\n  - `10.log` also runs both binaries in the workspace run (18 tests, and 45 = 6 + 39).\n- **Inputs and timing:**\n  - The 11 hashes in `complete_gate_input_sha256` match `inputs.json` exactly, and `make_receipt.py` asserts the files on disk match them.\n  - File modification times run in this order: role reread, then `operations.rs`, then `inputs.json` and logs `01`\u2013`31`, then the receipt draft, then `master-plan.md`, `phase-10b-work.md` and the receipt.\n  - So the gate ran after the wording-only edit, and the document changes came after the gate. The new `Missing` text is in the source (`operations.rs:531`), and the code, path and behaviour are unchanged.\n  - `master-plan.md` is correctly not a gate input; it was unchanged from HEAD when the gate ran.\n- **Superseded runs and dispositions:** the receipt and `superseded_runs` agree that only final3 qualifies the source. Every blocking finding in the review chain has a disposition, and the last focused reread closes the previous one. The optional point from the role reread is handled in `author_audit_after_role_review`.\n- **Compile-impact reconciliation:**\n  - `master-plan.md:2045-2048` now says None/Controls/Plan, which matches APP-INV-003 (`spec:55`), `phase-00b-contract-proposals.md:31` and the `CompileImpact` enum.\n  - \"Compile coordinator\" is an existing master-plan concept (`:2064`, `:3091`).\n  - No other plan text still uses the six-level vocabulary.\n- **Milestone claims:**\n  - Three edit families: track creation, the level parameter with placement, and oscillator frequency.\n  - Compound atomicity: invalid last item, revision exhaustion and history-reservation failure.\n  - Truthful results: the history unit's operation, before/after, affected list and impact equal the result (`tests/operations.rs:162-170`), and IDs are sorted and unique.\n  - Stale/foreign conflicts and no-ops that publish nothing.\n  - Bounded history.\n  - The verification section matches the receipt.\n\nI couldn't recompute the SHA-256 values with read-only tools. That they match rests on the script's assertions and the timestamp order.\n"
+  },
+  "completion_audit": {
+    "all_24_current_witnesses_have_named_passing_results": true,
+    "all_31_final_commands_clean": true,
+    "implementation_hashes_unchanged_since_full_gate": true,
+    "independent_implementation_and_receipt_reads_complete": true,
+    "whole_phase_10b_accepted": false
+  },
+  "post_receipt_checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/post-receipt-1.log",
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/post-receipt-2.log",
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.150s\n\nOK\n"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10b1-qualification/final3/post-receipt-3.log",
+      "output": ""
+    }
+  ]
+}

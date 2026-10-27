@@ -687,7 +687,7 @@ impl ProjectCandidate {
                 order: Some(&bus.effect_order),
             }))
     }
-    fn dsp_graphs_mut(&mut self) -> impl Iterator<Item = &mut GraphDefinition> {
+    pub(crate) fn dsp_graphs_mut(&mut self) -> impl Iterator<Item = &mut GraphDefinition> {
         self.instruments
             .iter_mut()
             .flat_map(|instance| [&mut instance.patch.graph, &mut instance.channel.inserts])

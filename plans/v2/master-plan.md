@@ -2042,11 +2042,15 @@ Whole-project V1 sound/timing/seed parity is not a 10A acceptance criterion.
   - effect: `complete`, `partial`, or `none`;
   - diagnostics with stable codes, severity, and object paths;
   - created and affected domain IDs where applicable;
-  - compile impact: none, parameter/control update, timeline rebuild, graph
-    compile, asset preparation, or full plan compile.
-- Keep effect and error verdict independent. A script source may be stored while
-  compilation fails; that is a partial effect with an error, not either total
-  success or no effect.
+  - compile impact: `None`, `Controls`, or `Plan`, following
+    [APP-INV-003](specs/spec-application-operations.md#invariants). The compile
+    coordinator selects detailed timeline, graph, asset or full-plan preparation
+    within `Plan`.
+- Keep committed effect and compilation outcome independent. An atomic Script
+  source edit that stores the text has complete effect even if later compilation
+  fails; report that failure as a separate revision-bound runtime observation.
+  Reserve partial effect for explicitly non-atomic bulk work, following
+  [APP-INV-003/005/007](specs/spec-application-operations.md#invariants).
 - Make multi-object edits atomic by default. An operation validates against one
   input revision, constructs a candidate document, checks invariants, and then
   publishes one resulting revision.

@@ -5,7 +5,7 @@
 | Status | Current |
 | Phase | 0B/10A/10B/10C/10E |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-22 |
+| Last reviewed | 2026-10-27 |
 | Based on | ADR-0035, ADR-0013, ADR-0014 |
 | Invariant prefix | APP |
 | Supersedes | — |
@@ -139,10 +139,16 @@ External adapters observe one revision stream.
 
 ## Failure and diagnostics
 
-StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ResourceLimit and CounterExhausted return
-None after admission with the actual unchanged revision. Pre-admission syntax/auth failures use separate
-boundary diagnostics. Compiler/host failures remain explicit runtime observations. No success result may hide
-ignored I/O or sends.
+StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ResourceLimit, CounterExhausted and
+InternalFailure return None after admission with the actual unchanged revision. ReferenceMissing means
+the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
+another kind or an entity lacking the required role or owner. Use the requested typed target as its
+diagnostic path. InternalFailure identifies preparation, encoding or capability failures which do not
+represent invalid caller intent. The initial closed edit vocabulary cannot supply declarations or
+declaration owners, so a declaration census failure is internal; user-supplied reference failures remain
+reference diagnostics. Pre-admission syntax/auth failures use separate boundary diagnostics.
+Compiler/host failures remain explicit runtime observations. No success result may hide ignored I/O or
+sends.
 
 ## Real-time and resource constraints
 

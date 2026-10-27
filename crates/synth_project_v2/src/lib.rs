@@ -5,6 +5,9 @@
 //! Application services, packaged files and the product V1 converter are separate
 //! later-phase consumers of these plain authored snapshots.
 
+#[cfg(test)]
+extern crate self as synth_project_v2;
+
 pub mod assets;
 pub mod authoring;
 pub mod automation;

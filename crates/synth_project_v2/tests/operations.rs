@@ -1,0 +1,1030 @@
+//! Public Application Core exercised without a GUI, engine or frontend adapter.
+#[path = "support/note_rack_fixture.rs"]
+mod canonical_fixture;
+
+use synth_core::Gain;
+use synth_project_v2::{
+    authoring::{
+        AllocationAuthority,
+        operations::*,
+        revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
+    },
+    automation::SongTick,
+    document::{ProjectCandidate, Track, TrackMetadata, TrackPerformanceMix},
+    graph::{AmplifierDefinition, GraphNode, NodeDefinition},
+    identity::*,
+    identity_table::EntityIdentity,
+    patterns::ClipLength,
+    sampling::UnitValue,
+    timeline::{AutomationClip, LoopMode},
+    values::{LinearGain, Pan, ProjectColor, Transpose},
+};
+
+fn limits() -> ApplicationLimits {
+    ApplicationLimits {
+        operations: OperationCount::new(16),
+        document_bytes: DocumentByteCount::new(1_000_000),
+        history_units: HistoryUnitCount::new(8),
+    }
+}
+fn fixture() -> (
+    ProjectCandidate,
+    synth_project_v2::assets::CanonicalAssets,
+    NodeId,
+    ClipId,
+) {
+    let (mut candidate, assets) = canonical_fixture::fixture();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let node = batch.allocate().unwrap();
+    let clip = batch.allocate().unwrap();
+    candidate.master.effects.nodes.push(GraphNode {
+        id: node,
+        description: "Amplifier".into(),
+        definition: NodeDefinition::Amplifier(AmplifierDefinition {
+            level: LinearGain::try_from(Gain::UNITY).unwrap(),
+            pan: Pan::try_from(0.0).unwrap(),
+            cv_bipolar: false,
+        }),
+    });
+    candidate.master.effect_order.push(node);
+    candidate.automation_clips.push(AutomationClip {
+        id: clip,
+        name: "Relative mix".into(),
+        description: String::new(),
+        length: ClipLength::try_from(960).unwrap(),
+        node_slots: vec![],
+        lanes: vec![],
+    });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+    (candidate, assets, node, clip)
+}
+fn core(custom: ApplicationLimits) -> (ApplicationCore, NodeId, ClipId) {
+    let (candidate, assets, node, clip) = fixture();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(4));
+    let owner = registry.open(candidate, assets).unwrap();
+    (ApplicationCore::new(owner, custom).unwrap(), node, clip)
+}
+fn metadata() -> TrackMetadata {
+    TrackMetadata {
+        name: "New track".into(),
+        description: "Authored intent".into(),
+        color: ProjectColor::new([1, 2, 3, 255]),
+    }
+}
+fn create_track() -> ProjectOperation {
+    ProjectOperation::CreateTrack(CreateTrack::Instrument {
+        metadata: metadata(),
+        instrument: None,
+        mix: TrackPerformanceMix {
+            volume: UnitValue::try_from(0.75).unwrap(),
+            pan: Pan::try_from(-0.25).unwrap(),
+            mute: false,
+        },
+        sends: vec![],
+    })
+}
+fn level(snapshot: &ProjectSnapshot, node: NodeId, gain: f32) -> ProjectOperation {
+    ProjectOperation::SetParameterBase {
+        graph: snapshot.document().data().master.effects.id,
+        node,
+        value: ParameterBaseValue::AmplifierLevel(LinearGain::try_from(Gain::from(gain)).unwrap()),
+    }
+}
+fn placement(snapshot: &ProjectSnapshot, track: TrackTarget) -> ProjectOperation {
+    ProjectOperation::PlaceClip(PlaceClip {
+        source: ClipSource::Pattern {
+            pattern: snapshot.document().data().patterns[0].id,
+            transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+            gain: LinearGain::try_from(Gain::UNITY).unwrap(),
+        },
+        track,
+        start: SongTick::new(1920),
+        length_override: None,
+        loop_mode: LoopMode::Clip,
+        node_bindings: vec![],
+    })
+}
+fn assert_unchanged(core: &ApplicationCore, before: &ProjectSnapshot, result: &OperationResult) {
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.snapshot().document(), before.document());
+    assert_eq!(result.base_revision(), before.revision());
+    assert_eq!(result.result_revision(), before.revision());
+    assert_eq!(result.effect(), OperationEffect::None);
+    assert!(result.created().is_empty());
+    assert!(result.affected().is_empty());
+    assert_eq!(result.compile_impact(), CompileImpact::None);
+}
+
+#[test]
+fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    let floor = before.document().data().allocation.high_water().as_u64();
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create_track(),
+                level(&before, node, 0.5),
+                placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
+            ]),
+        )
+        .unwrap();
+    let after = core.snapshot();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert!(result.diagnostics().is_empty());
+    assert_eq!(result.base_revision(), before.revision());
+    assert_eq!(result.result_revision(), after.revision());
+    assert_eq!(after.revision().ordinal().as_u64(), 1);
+    assert_eq!(result.id().ordinal().as_u64(), 1);
+    assert_eq!(result.id().instance(), before.revision().instance());
+    let track = after.document().data().tracks.last().unwrap();
+    assert_eq!(track.id().ordinal().as_u64(), floor + 1);
+    let placement = after.document().data().placements.last().unwrap();
+    assert_eq!(placement.id().ordinal().as_u64(), floor + 2);
+    assert_eq!(placement.track(), track.id());
+    assert_eq!(
+        result.created(),
+        &[
+            EntityIdentity::of(track.id()),
+            EntityIdentity::of(placement.id())
+        ]
+    );
+    let mut affected = vec![
+        EntityIdentity::of(node),
+        EntityIdentity::of(track.id()),
+        EntityIdentity::of(placement.id()),
+    ];
+    affected.sort();
+    assert_eq!(result.affected(), affected);
+    assert_eq!(result.compile_impact(), CompileImpact::Plan);
+    assert_eq!(core.history().len(), 1);
+    let history = &core.history()[0];
+    assert_eq!(history.operation(), result.id());
+    assert_eq!(history.before().revision(), before.revision());
+    assert_eq!(history.after().revision(), after.revision());
+    assert_eq!(history.before().document(), before.document());
+    assert_eq!(history.after().document(), after.document());
+    assert_eq!(history.affected(), result.affected());
+    assert_eq!(history.compile_impact(), result.compile_impact());
+    assert_eq!(before.document().data().tracks.len(), 1);
+    let NodeDefinition::Amplifier(config) =
+        &before.document().data().master.effects.nodes[0].definition
+    else {
+        panic!()
+    };
+    assert_eq!(config.level.as_gain(), Gain::UNITY);
+    let NodeDefinition::Amplifier(config) =
+        &after.document().data().master.effects.nodes[0].definition
+    else {
+        panic!()
+    };
+    assert_eq!(config.level.as_gain(), Gain::from(0.5));
+}
+
+#[test]
+fn parameter_only_and_existing_track_placement_have_distinct_compile_impacts() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    let changed = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(level(&before, node, 0.25)),
+        )
+        .unwrap();
+    assert_eq!(changed.compile_impact(), CompileImpact::Controls);
+    assert_eq!(changed.affected(), &[EntityIdentity::of(node)]);
+    assert!(changed.created().is_empty());
+    let next = core.snapshot();
+    let placed = core
+        .execute(
+            next.revision().expected(),
+            AtomicEdit::single(placement(
+                &next,
+                TrackTarget::Existing(next.document().data().tracks[0].id()),
+            )),
+        )
+        .unwrap();
+    assert_eq!(placed.effect(), OperationEffect::Complete);
+    assert_eq!(placed.compile_impact(), CompileImpact::Plan);
+    assert_eq!(placed.created().len(), 1);
+    assert_eq!(core.history().len(), 2);
+}
+
+#[test]
+fn invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    // Both fresh track and placement IDs are staged before the final timeline
+    // validation rejects an overflowing end, after the parameter edit too.
+    let mut invalid = placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0)));
+    if let ProjectOperation::PlaceClip(draft) = &mut invalid {
+        draft.start = SongTick::new(u64::MAX);
+    }
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![create_track(), level(&before, node, 0.5), invalid]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &result);
+    assert_eq!(
+        result.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
+    assert!(core.history().is_empty());
+    let retry = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_eq!(retry.id().ordinal().as_u64(), 2);
+    assert_eq!(
+        retry.created()[0].ordinal().as_u64(),
+        before.document().data().allocation.high_water().as_u64() + 1
+    );
+}
+
+#[test]
+fn stale_and_foreign_preconditions_report_actual_revision_without_publication() {
+    let (mut core, node, _) = core(limits());
+    let initial = core.snapshot();
+    let committed = core
+        .execute(
+            initial.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_eq!(committed.effect(), OperationEffect::Complete);
+    let current = core.snapshot();
+    let stale = core
+        .execute(
+            initial.revision().expected(),
+            AtomicEdit::single(level(&initial, node, 0.5)),
+        )
+        .unwrap();
+    assert_unchanged(&core, &current, &stale);
+    assert_eq!(stale.diagnostics()[0].code, DiagnosticCode::StaleRevision);
+    let (other, _, _) = self::core(limits());
+    let foreign = core
+        .execute(
+            other.snapshot().revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_unchanged(&core, &current, &foreign);
+    assert_eq!(
+        foreign.diagnostics()[0].code,
+        DiagnosticCode::ForeignInstance
+    );
+    assert_eq!(core.history().len(), 1);
+}
+
+#[test]
+fn empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work() {
+    let (mut core, node, _) = core(ApplicationLimits {
+        history_units: HistoryUnitCount::new(0),
+        ..limits()
+    });
+    let before = core.snapshot();
+    for edit in [
+        AtomicEdit::new(vec![]),
+        AtomicEdit::single(level(&before, node, 1.0)),
+        AtomicEdit::new(vec![level(&before, node, 0.5), level(&before, node, 1.0)]),
+    ] {
+        let result = core.execute(before.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &before, &result);
+        assert!(result.diagnostics().is_empty());
+    }
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(refused.diagnostics()[0].path, DiagnosticPath::History);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    let graph = before.document().data().master.effects.id;
+    let mut missing = level(&before, NodeId::try_from(1_000_000).unwrap(), 0.5);
+    let bad = [
+        missing.clone(),
+        {
+            if let ProjectOperation::SetParameterBase { graph, .. } = &mut missing {
+                *graph = GraphId::try_from(999_999).unwrap();
+            }
+            missing
+        },
+        ProjectOperation::SetParameterBase {
+            graph,
+            node,
+            value: ParameterBaseValue::OscillatorFrequency(
+                synth_project_v2::values::Frequency::try_from(synth_core::Hertz::A4).unwrap(),
+            ),
+        },
+        placement(&before, TrackTarget::CreatedBy(OperationPosition::new(1))),
+    ];
+    for (index, operation) in bad.into_iter().enumerate() {
+        let result = core
+            .execute(
+                before.revision().expected(),
+                AtomicEdit::new(vec![create_track(), operation]),
+            )
+            .unwrap();
+        assert_unchanged(&core, &before, &result);
+        assert_eq!(
+            result.diagnostics()[0].path,
+            match index {
+                0 =>
+                    DiagnosticPath::Entity(EntityIdentity::of(NodeId::try_from(1_000_000).unwrap())),
+                1 =>
+                    DiagnosticPath::Entity(EntityIdentity::of(GraphId::try_from(999_999).unwrap())),
+                _ => DiagnosticPath::Operation(OperationPosition::new(1)),
+            }
+        );
+        assert_eq!(
+            result.diagnostics()[0].code,
+            if index < 2 {
+                DiagnosticCode::ReferenceMissing
+            } else {
+                DiagnosticCode::InvalidOperation
+            }
+        );
+    }
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                level(&before, node, 0.5),
+                placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &result);
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn automation_track_and_clip_commit_without_instrument_or_audio_state() {
+    let (mut core, _, clip) = core(limits());
+    let before = core.snapshot();
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateTrack(CreateTrack::Automation {
+                    metadata: metadata(),
+                    enabled: false,
+                    target: None,
+                }),
+                ProjectOperation::PlaceClip(PlaceClip {
+                    source: ClipSource::Automation(clip),
+                    track: TrackTarget::CreatedBy(OperationPosition::new(0)),
+                    start: SongTick::new(0),
+                    length_override: None,
+                    loop_mode: LoopMode::Repeat,
+                    node_bindings: vec![],
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert!(result.diagnostics().is_empty());
+    assert!(matches!(
+        core.snapshot().document().data().tracks.last(),
+        Some(Track::Automation(_))
+    ));
+    assert!(core.snapshot().document().data().instruments.is_empty());
+}
+
+#[test]
+fn logical_limits_and_domain_id_exhaustion_leave_everything_unpublished() {
+    let (mut core, _, _) = core(ApplicationLimits {
+        operations: OperationCount::new(0),
+        ..limits()
+    });
+    let before = core.snapshot();
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &result);
+    assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    let (mut candidate, assets, _, _) = fixture();
+    candidate.allocation = serde_json::from_value(serde_json::json!({
+        "namespace": candidate.allocation.namespace(), "high_water": u64::MAX.to_string()
+    }))
+    .unwrap();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    let owner = registry.open(candidate, assets).unwrap();
+    let mut exhausted = ApplicationCore::new(owner, limits()).unwrap();
+    let before = exhausted.snapshot();
+    let result = exhausted
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_unchanged(&exhausted, &before, &result);
+    assert_eq!(
+        result.diagnostics()[0].code,
+        DiagnosticCode::CounterExhausted
+    );
+    assert!(exhausted.history().is_empty());
+}
+
+#[test]
+fn initial_and_candidate_document_byte_limits_refuse_without_consuming_domain_ids() {
+    let (candidate, assets, _, _) = fixture();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
+    let owner = registry.open(candidate.clone(), assets.clone()).unwrap();
+    assert!(matches!(
+        ApplicationCore::new(
+            owner,
+            ApplicationLimits {
+                document_bytes: DocumentByteCount::new(0),
+                ..limits()
+            }
+        ),
+        Err(OperationAdmissionError::InitialDocumentLimit)
+    ));
+    let owner = registry.open(candidate, assets).unwrap();
+    let bytes = serde_json::to_vec(owner.snapshot().document())
+        .unwrap()
+        .len();
+    let mut core = ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            document_bytes: DocumentByteCount::new(bytes),
+            ..limits()
+        },
+    )
+    .unwrap();
+    let before = core.snapshot();
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(refused.diagnostics()[0].path, DiagnosticPath::Candidate);
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn a_reopened_identical_document_has_foreign_preconditions_and_separate_operation_ids() {
+    let (mut first, _, _) = core(limits());
+    let captured = first.snapshot();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    let owner = registry
+        .open(captured.document().candidate(), captured.assets().clone())
+        .unwrap();
+    let mut reopened = ApplicationCore::new(owner, limits()).unwrap();
+    let foreign = reopened
+        .execute(
+            captured.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_eq!(foreign.effect(), OperationEffect::None);
+    assert_eq!(
+        foreign.diagnostics()[0].code,
+        DiagnosticCode::ForeignInstance
+    );
+    let one = first
+        .execute(
+            captured.revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    let two = reopened
+        .execute(
+            reopened.snapshot().revision().expected(),
+            AtomicEdit::single(create_track()),
+        )
+        .unwrap();
+    assert_eq!(one.effect(), OperationEffect::Complete);
+    assert_eq!(two.effect(), OperationEffect::Complete);
+    assert_eq!(first.snapshot().document(), reopened.snapshot().document());
+    assert_eq!(one.created(), two.created());
+    assert_eq!(one.affected(), two.affected());
+    assert_eq!(one.diagnostics(), two.diagnostics());
+    assert_ne!(one.id().instance(), two.id().instance());
+}
+
+#[test]
+fn repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    let graph = before.document().data().master.effects.id;
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                level(&before, node, 0.5),
+                ProjectOperation::SetParameterBase {
+                    graph,
+                    node,
+                    value: ParameterBaseValue::AmplifierPan(Pan::try_from(0.25).unwrap()),
+                },
+                level(&before, node, 1.0),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(result.affected(), &[EntityIdentity::of(node)]);
+    assert_eq!(result.compile_impact(), CompileImpact::Controls);
+    let after = core.snapshot();
+    let NodeDefinition::Amplifier(config) =
+        &after.document().data().master.effects.nodes[0].definition
+    else {
+        panic!()
+    };
+    assert_eq!(config.level.as_gain(), Gain::UNITY);
+    assert_eq!(config.pan, Pan::try_from(0.25).unwrap());
+}
+
+#[test]
+fn final_candidate_validation_rejects_missing_source_extra_binding_and_end_overflow() {
+    let (mut core, node, _) = core(limits());
+    let before = core.snapshot();
+    let track = TrackTarget::Existing(before.document().data().tracks[0].id());
+    let mut missing = placement(&before, track);
+    let mut overflow = placement(&before, track);
+    let mut unexpected_binding = placement(&before, track);
+    if let ProjectOperation::PlaceClip(draft) = &mut missing {
+        draft.source = ClipSource::Automation(ClipId::try_from(1_000_000).unwrap());
+    }
+    if let ProjectOperation::PlaceClip(draft) = &mut overflow {
+        draft.start = SongTick::new(u64::MAX);
+    }
+    if let ProjectOperation::PlaceClip(draft) = &mut unexpected_binding {
+        draft
+            .node_bindings
+            .push(synth_project_v2::timeline::NodeBinding {
+                slot: NodeBindingSlotId::try_from(1_000_000).unwrap(),
+                node: Some(node),
+            });
+    }
+    for operation in [missing, overflow, unexpected_binding] {
+        let result = core
+            .execute(
+                before.revision().expected(),
+                AtomicEdit::new(vec![create_track(), operation]),
+            )
+            .unwrap();
+        assert_unchanged(&core, &before, &result);
+        assert!(!result.diagnostics().is_empty());
+        assert!(core.history().is_empty());
+    }
+}
+
+#[test]
+fn guessed_new_track_id_cannot_bypass_the_compound_creation_reference() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let guessed =
+        TrackId::try_from(before.document().data().allocation.high_water().as_u64() + 1).unwrap();
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create_track(),
+                placement(&before, TrackTarget::Existing(guessed)),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(guessed))
+    );
+    assert!(core.history().is_empty());
+    let retry = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create_track(),
+                placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(retry.effect(), OperationEffect::Complete);
+    assert_eq!(retry.created()[0], EntityIdentity::of(guessed));
+    assert_eq!(core.history().len(), 1);
+}
+
+#[test]
+fn forward_creation_reference_refuses_before_allocating_any_domain_id() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                placement(&before, TrackTarget::CreatedBy(OperationPosition::new(1))),
+                create_track(),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Operation(OperationPosition::new(0))
+    );
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn declared_source_slots_require_explicit_bindings_and_accept_explicit_null() {
+    let (mut candidate, assets, _, clip) = fixture();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let slot = batch.allocate().unwrap();
+    let other_slot = batch.allocate().unwrap();
+    let other_clip = batch.allocate().unwrap();
+    candidate.automation_clips.push(AutomationClip {
+        id: other_clip,
+        name: "Other source".into(),
+        description: String::new(),
+        length: ClipLength::try_from(960).unwrap(),
+        node_slots: vec![synth_project_v2::timeline::NodeBindingSlot {
+            id: other_slot,
+            name: "Other owner's slot".into(),
+        }],
+        lanes: vec![],
+    });
+    candidate.automation_clips[0]
+        .node_slots
+        .push(synth_project_v2::timeline::NodeBindingSlot {
+            id: slot,
+            name: "Unbound native target".into(),
+        });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let before = core.snapshot();
+    let mut intent = PlaceClip {
+        source: ClipSource::Automation(clip),
+        track: TrackTarget::Existing(before.document().data().tracks[0].id()),
+        start: SongTick::new(960),
+        length_override: None,
+        loop_mode: LoopMode::Clip,
+        node_bindings: vec![],
+    };
+    let missing = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::PlaceClip(intent.clone())),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &missing);
+    assert_eq!(
+        missing.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
+    assert!(core.history().is_empty());
+    let mut wrong_owner = intent.clone();
+    wrong_owner
+        .node_bindings
+        .push(synth_project_v2::timeline::NodeBinding {
+            slot: other_slot,
+            node: None,
+        });
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::PlaceClip(wrong_owner)),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(other_slot))
+    );
+    intent
+        .node_bindings
+        .push(synth_project_v2::timeline::NodeBinding { slot, node: None });
+    let present = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::PlaceClip(intent.clone())),
+        )
+        .unwrap();
+    assert_eq!(present.effect(), OperationEffect::Complete);
+    assert!(present.diagnostics().is_empty());
+    let after = core.snapshot();
+    assert_eq!(
+        after
+            .document()
+            .data()
+            .placements
+            .last()
+            .unwrap()
+            .bindings(),
+        intent.node_bindings
+    );
+    intent
+        .node_bindings
+        .push(synth_project_v2::timeline::NodeBinding { slot, node: None });
+    let duplicate = core
+        .execute(
+            after.revision().expected(),
+            AtomicEdit::single(ProjectOperation::PlaceClip(intent)),
+        )
+        .unwrap();
+    assert_unchanged(&core, &after, &duplicate);
+    assert_eq!(
+        duplicate.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
+    assert_eq!(core.history().len(), 1);
+}
+
+#[test]
+fn missing_entities_have_consistent_codes_and_object_paths_across_validation_stages() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let track = TrackTarget::Existing(before.document().data().tracks[0].id());
+    // Every requested kind differs from Tuning, so this tests both absent
+    // ordinals and present ordinals which do not declare the requested kind.
+    for id in [
+        1_000_000,
+        before.document().data().default_tuning.ordinal().as_u64(),
+    ] {
+        let mut missing_pattern = placement(&before, track);
+        if let ProjectOperation::PlaceClip(draft) = &mut missing_pattern {
+            let ClipSource::Pattern { pattern, .. } = &mut draft.source else {
+                panic!()
+            };
+            *pattern = PatternId::try_from(id).unwrap();
+        }
+        let mut missing_clip = placement(&before, track);
+        if let ProjectOperation::PlaceClip(draft) = &mut missing_clip {
+            draft.source = ClipSource::Automation(ClipId::try_from(id).unwrap());
+        }
+        let mut missing_instrument = create_track();
+        if let ProjectOperation::CreateTrack(CreateTrack::Instrument { instrument, .. }) =
+            &mut missing_instrument
+        {
+            *instrument = Some(InstrumentId::try_from(id).unwrap());
+        }
+        let mut missing_send = create_track();
+        if let ProjectOperation::CreateTrack(CreateTrack::Instrument { sends, .. }) =
+            &mut missing_send
+        {
+            sends.push(synth_project_v2::document::TrackSendBinding {
+                target: BusId::try_from(id).unwrap(),
+                level: UnitValue::try_from(0.5).unwrap(),
+                pre_fader: false,
+                enabled: true,
+            });
+        }
+        for (operation, entity) in [
+            (
+                level(&before, NodeId::try_from(id).unwrap(), 0.5),
+                EntityIdentity::of(NodeId::try_from(id).unwrap()),
+            ),
+            (
+                placement(
+                    &before,
+                    TrackTarget::Existing(TrackId::try_from(id).unwrap()),
+                ),
+                EntityIdentity::of(TrackId::try_from(id).unwrap()),
+            ),
+            (
+                missing_pattern,
+                EntityIdentity::of(PatternId::try_from(id).unwrap()),
+            ),
+            (
+                missing_clip,
+                EntityIdentity::of(ClipId::try_from(id).unwrap()),
+            ),
+            (
+                missing_instrument,
+                EntityIdentity::of(InstrumentId::try_from(id).unwrap()),
+            ),
+            (
+                missing_send,
+                EntityIdentity::of(BusId::try_from(id).unwrap()),
+            ),
+        ] {
+            let result = core
+                .execute(before.revision().expected(), AtomicEdit::single(operation))
+                .unwrap();
+            assert_unchanged(&core, &before, &result);
+            assert_eq!(
+                result.diagnostics()[0].code,
+                DiagnosticCode::ReferenceMissing
+            );
+            assert_eq!(result.diagnostics()[0].severity, DiagnosticSeverity::Error);
+            assert_eq!(result.diagnostics()[0].path, DiagnosticPath::Entity(entity));
+            assert!(core.history().is_empty());
+        }
+    }
+}
+
+#[test]
+fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() {
+    let (mut candidate, assets, _, _) = fixture();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let bus = batch.allocate().unwrap();
+    let graph = batch.allocate().unwrap();
+    let oscillator = batch.allocate().unwrap();
+    let definition = serde_json::from_value(serde_json::json!({"oscillator": {
+        "waveform": synth_core::params::Waveform::Sine, "frequency":440.0, "detune":0.0,
+        "octave":0.0, "pulse_width":0.5, "level":1.0, "phase":0.0,
+        "fm_mode":synth_core::params::FmMode::default(), "fm_amount":0.0,
+        "unison_voices":1, "unison_detune":0.0, "unison_spread":0.0,
+        "unison_phase_random":0.0, "cross_mod_amount":0.0,
+        "anti_alias":synth_core::params::AntiAliasMode::default(), "glide_time":0.0
+    }}))
+    .unwrap();
+    let Track::Instrument(track) = &candidate.tracks[0] else {
+        panic!()
+    };
+    candidate
+        .returns
+        .push(synth_project_v2::document::ReturnBus {
+            id: bus,
+            metadata: metadata(),
+            mix: track.mix.clone(),
+            effects: synth_project_v2::graph::GraphDefinition {
+                id: graph,
+                nodes: vec![GraphNode {
+                    id: oscillator,
+                    description: "Owned oscillator".into(),
+                    definition,
+                }],
+                edges: vec![],
+                output: None,
+            },
+            effect_order: vec![oscillator],
+            sends: vec![],
+        });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let before = core.snapshot();
+    let frequency =
+        synth_project_v2::values::Frequency::try_from(synth_core::Hertz::from(880.0)).unwrap();
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetParameterBase {
+                graph: before.document().data().master.effects.id,
+                node: oscillator,
+                value: ParameterBaseValue::OscillatorFrequency(frequency),
+            }),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(oscillator))
+    );
+    let committed = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetParameterBase {
+                graph,
+                node: oscillator,
+                value: ParameterBaseValue::OscillatorFrequency(frequency),
+            }),
+        )
+        .unwrap();
+    assert_eq!(committed.effect(), OperationEffect::Complete);
+    assert_eq!(committed.compile_impact(), CompileImpact::Controls);
+    assert_eq!(committed.affected(), &[EntityIdentity::of(oscillator)]);
+    let after = core.snapshot();
+    let NodeDefinition::Oscillator(config) =
+        &after.document().data().returns[0].effects.nodes[0].definition
+    else {
+        panic!()
+    };
+    assert_eq!(config.frequency, frequency);
+    assert_eq!(
+        after.document().data().master,
+        before.document().data().master
+    );
+    assert_eq!(core.history().len(), 1);
+}
+
+#[test]
+fn unavailable_send_and_pattern_track_roles_report_missing_qualified_targets() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let master = before.document().data().master.id;
+    let mut send_to_master = create_track();
+    if let ProjectOperation::CreateTrack(CreateTrack::Instrument { sends, .. }) =
+        &mut send_to_master
+    {
+        sends.push(synth_project_v2::document::TrackSendBinding {
+            target: master,
+            level: UnitValue::try_from(0.5).unwrap(),
+            pre_fader: false,
+            enabled: true,
+        });
+    }
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(send_to_master),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(master))
+    );
+    assert!(core.history().is_empty());
+    let create_automation = ProjectOperation::CreateTrack(CreateTrack::Automation {
+        metadata: metadata(),
+        enabled: true,
+        target: None,
+    });
+    let prospective =
+        TrackId::try_from(before.document().data().allocation.high_water().as_u64() + 1).unwrap();
+    let refused = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create_automation.clone(),
+                placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(prospective))
+    );
+    assert!(core.history().is_empty());
+    let created = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(create_automation),
+        )
+        .unwrap();
+    assert_eq!(created.effect(), OperationEffect::Complete);
+    assert_eq!(created.created(), &[EntityIdentity::of(prospective)]);
+    let current = core.snapshot();
+    let refused = core
+        .execute(
+            current.revision().expected(),
+            AtomicEdit::single(placement(&current, TrackTarget::Existing(prospective))),
+        )
+        .unwrap();
+    assert_unchanged(&core, &current, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+    assert_eq!(
+        refused.diagnostics()[0].path,
+        DiagnosticPath::Entity(EntityIdentity::of(prospective))
+    );
+    assert_eq!(core.history().len(), 1);
+}

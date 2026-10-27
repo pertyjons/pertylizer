@@ -295,6 +295,11 @@ impl OpenInstanceRegistry {
     }
 }
 impl DocumentRevisionOwner {
+    #[cfg(test)]
+    pub(super) fn exhaust_revision_for_test(&mut self) {
+        self.current.revision.ordinal = RevisionOrdinal(u64::MAX);
+    }
+
     pub fn snapshot(&self) -> ProjectSnapshot {
         self.current.clone()
     }
@@ -425,6 +430,13 @@ pub struct PreparedDocumentSnapshot {
     admitted_assets: CanonicalAssets,
 }
 impl PreparedDocumentSnapshot {
+    pub(super) fn effect(&self) -> SnapshotEffect {
+        if self.next.is_some() {
+            SnapshotEffect::Published
+        } else {
+            SnapshotEffect::Unchanged
+        }
+    }
     pub(super) fn encoded_length(&self) -> usize {
         self.content.encoded.len()
     }
