@@ -459,6 +459,53 @@ pub enum IrNodeKind {
         /// The dry/wet mix, `0` dry through `1` wet.
         mix: NormalizedLevel,
     },
+    /// V1 HardClipDistortion with its own fixed processing law.
+    HardClipDistortion {
+        /// The drive, `0` clean through `1` at `51×` gain.
+        drive: NormalizedLevel,
+        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
+        tone: NormalizedLevel,
+        /// The dry/wet mix, `0` dry through `1` wet.
+        mix: NormalizedLevel,
+    },
+    /// V1 TubeDistortion with its own fixed processing law.
+    TubeDistortion {
+        /// The drive, `0` clean through `1` at `51×` gain.
+        drive: NormalizedLevel,
+        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
+        tone: NormalizedLevel,
+        /// The dry/wet mix, `0` dry through `1` wet.
+        mix: NormalizedLevel,
+    },
+    /// V1 FoldbackDistortion with its own fixed processing law.
+    FoldbackDistortion {
+        /// The drive, `0` clean through `1` at `51×` gain.
+        drive: NormalizedLevel,
+        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
+        tone: NormalizedLevel,
+        /// The dry/wet mix, `0` dry through `1` wet.
+        mix: NormalizedLevel,
+    },
+    /// V1 BitcrushDistortion with its own fixed processing law.
+    BitcrushDistortion {
+        /// The drive, `0` clean through `1` at `51×` gain.
+        drive: NormalizedLevel,
+        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
+        tone: NormalizedLevel,
+        /// The dry/wet mix, `0` dry through `1` wet.
+        mix: NormalizedLevel,
+        /// Continuous, checked authored precision; changing it requires a new plan.
+        bit_depth: crate::quantities::BitDepth,
+    },
+    /// V1 VariableDistortion with its own fixed processing law.
+    VariableDistortion {
+        /// The drive, `0` clean through `1` at `51×` gain.
+        drive: NormalizedLevel,
+        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
+        tone: NormalizedLevel,
+        /// The dry/wet mix, `0` dry through `1` wet.
+        mix: NormalizedLevel,
+    },
     /// V1's delay insert in its mono mode as an explicit node (`P08-S003`, `SOUND-INV-033`):
     /// one line per side, `2 s` long at the stream's rate, read at each side's own time by
     /// V1's two-tap interpolation, fed back through a one-pole high cut at `200 + tone × 19800`
@@ -511,6 +558,8 @@ pub enum IrNodeKind {
     /// under its own sensitivity — so it is never a note's address and one scope still
     /// holds one playable node.
     Sampler {
+        pitch_tracking: crate::sample::PitchTracking,
+        fine_tune: crate::quantities::Cents,
         /// Which of the plan's sample maps it plays.
         map: SampleMapRef,
         /// The level it emits at, V1's `level`; quantum-rate and authored.
@@ -858,15 +907,33 @@ pub struct IrNode {
     id: NodeId,
     kind: IrNodeKind,
     scope: ExecutionScope,
+    logical_identity: Option<crate::logical::LogicalNodeIdentity>,
+    derived_identity: Option<crate::logical::DerivedNodeIdentity>,
 }
 
 impl IrNode {
     /// A node.
     pub const fn new(id: NodeId, kind: IrNodeKind, scope: ExecutionScope) -> Self {
-        Self { id, kind, scope }
+        Self {
+            id,
+            kind,
+            scope,
+            logical_identity: None,
+            derived_identity: None,
+        }
     }
 
-    /// This node's stable identity.
+    /// The full authored identity, where this is an explicitly canonical node.
+    pub const fn logical_identity(&self) -> Option<crate::logical::LogicalNodeIdentity> {
+        self.logical_identity
+    }
+
+    /// Full compiler-created stage identity, separate from authored Node identity.
+    pub const fn derived_identity(&self) -> Option<crate::logical::DerivedNodeIdentity> {
+        self.derived_identity
+    }
+
+    /// This node's compact execution address.
     pub const fn id(&self) -> NodeId {
         self.id
     }
@@ -1201,6 +1268,14 @@ pub enum IrError {
         first: NodeId,
         second: NodeId,
     },
+    #[error("{first} and {second} claim the same canonical node {identity:?}")]
+    DuplicateLogicalNode {
+        identity: crate::logical::LogicalNodeIdentity,
+        first: NodeId,
+        second: NodeId,
+    },
+    #[error("{first} and {second} claim the same derived processing-stage identity")]
+    DuplicateDerivedNode { first: NodeId, second: NodeId },
     #[error("{node} script resource does not belong to its authored node")]
     ScriptResource { node: NodeId },
     #[error("{node} script source at {span:?}: {reason}")]
@@ -1493,6 +1568,44 @@ impl GraphIr {
         }
     }
 
+    /// Original declaration plus a separate installed initial value for Script knobs.
+    ///
+    /// Native defaults describe their kind, not the authored IR base. Script
+    /// declaration defaults remain distinct from their installed initial values.
+    /// This is discovery, not proof that the parameter has an admitted plan slot.
+    pub fn parameter_description(
+        &self,
+        node: NodeId,
+        parameter: ParameterId,
+    ) -> Option<crate::node::InstalledParameterDescription> {
+        let kind = self.node(node)?.kind();
+        let mut declaration = self
+            .descriptor(kind)?
+            .controls
+            .iter()
+            .find(|control| control.parameter == parameter)?
+            .description();
+        let script_initial = match kind {
+            IrNodeKind::Script { program }
+            | IrNodeKind::AudioScript { program }
+            | IrNodeKind::NoteScript { program } => {
+                let initial = declaration.default.as_parameter_value();
+                let original = self
+                    .script_program(program)?
+                    .parameters()
+                    .iter()
+                    .find(|declared| declared.id == parameter)?;
+                declaration.default = crate::node::ParameterDefault::ScriptScalar(original.default);
+                Some(initial)
+            }
+            _ => None,
+        };
+        Some(crate::node::InstalledParameterDescription {
+            declaration,
+            script_initial,
+        })
+    }
+
     /// The interface of one installed node, including program-specific script parameters.
     pub fn ports_of(
         &self,
@@ -1531,6 +1644,13 @@ impl GraphIr {
     #[must_use]
     pub fn scope_of(&self, id: NodeId) -> Option<ExecutionScope> {
         self.node(id).map(IrNode::scope)
+    }
+
+    /// Exact full derived identity lookup in this immutable IR.
+    pub fn derived_node(&self, identity: crate::logical::DerivedNodeIdentity) -> Option<&IrNode> {
+        self.nodes
+            .iter()
+            .find(|node| node.derived_identity() == Some(identity))
     }
 
     /// How many modulation edges land on a voice-scope parameter: each is one Mod Matrix
@@ -1716,7 +1836,9 @@ impl GraphIr {
     /// sample, compared by content, plus one slot per sampler node. A sample no sampler
     /// reaches is never prepared into the plan and is not charged.
     /// `the_reported_sample_charge_is_what_the_plan_holds` ties this figure to the table the
-    /// compiled plan carries.
+    /// compiled plan carries. The per-node SampleSlot now resides in the prepared zone;
+    /// sampler_map_bytes subtracts that existing attribution from its additional charge,
+    /// so the combined figure counts the actual zone address exactly once.
     pub fn sample_bytes(&self) -> u64 {
         let mut distinct: Vec<&PreparedSample> = Vec::new();
         let mut references = 0_u64;
@@ -1744,6 +1866,22 @@ impl GraphIr {
             .saturating_add(references.saturating_mul(size_of::<crate::plan::SampleSlot>() as u64))
     }
 
+    /// Additional logical map/zone storage beyond the existing sample-address attribution.
+    pub(crate) fn sampler_map_bytes(&self) -> PreparedBytes {
+        let mut bytes = 0_u64;
+        for node in &self.nodes {
+            if let IrNodeKind::Sampler { map, .. } = node.kind() {
+                bytes = bytes.saturating_add(
+                    crate::sample::prepared::PreparedSamplerMap::additional_bytes(
+                        self.maps.get(map.index()),
+                    )
+                    .get(),
+                );
+            }
+        }
+        PreparedBytes::measured(bytes)
+    }
+
     /// The most control writes one of this plan's note-ons can expand to, gate included.
     ///
     /// `SOUND-INV-021`'s cardinality change, as the resource report needs it: the control
@@ -1759,6 +1897,21 @@ impl GraphIr {
     ///
     /// Never below one: a plan with no playable node still writes a gate per note event it
     /// could never receive, and a scratch of zero would be a buffer nothing can be put in.
+    pub(crate) fn sampler_requires_context(&self, node: NodeId) -> bool {
+        self.nodes
+            .iter()
+            .find(|entry| entry.id() == node)
+            .is_some_and(|entry| {
+                if let IrNodeKind::Sampler { map, .. } = entry.kind() {
+                    self.map_of(map).is_some_and(|map| {
+                        map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch
+                    })
+                } else {
+                    false
+                }
+            })
+    }
+
     pub fn max_writes_per_note(&self) -> WritesPerNote {
         self.island_summaries()
             .into_iter()
@@ -1877,6 +2030,9 @@ impl GraphIr {
             };
             if descriptor.note_control.is_some() {
                 summary.playable = true;
+            }
+            if self.sampler_requires_context(node.id()) {
+                summary.magnitudes = summary.magnitudes.saturating_add(1);
             }
             for spec in &descriptor.controls {
                 match spec.magnitude {
@@ -2226,7 +2382,7 @@ impl GraphIrBuilder {
     pub fn script(mut self, program: crate::script::ScriptProgram, scope: ExecutionScope) -> Self {
         let reference = crate::script::ScriptRef::new(self.scripts.len());
         let id = program.node();
-        self.nodes.push(IrNode::new(
+        let mut node = IrNode::new(
             id,
             match program.domain() {
                 crate::script::ScriptDomain::Control => IrNodeKind::Script { program: reference },
@@ -2236,7 +2392,11 @@ impl GraphIrBuilder {
                 }
             },
             scope,
-        ));
+        );
+        node.logical_identity = program
+            .canonical_identity()
+            .map(crate::script::CanonicalScriptIdentity::node);
+        self.nodes.push(node);
         for (port, (source, source_port, domain, _)) in program.signals().enumerate() {
             self = self.connect(
                 (source, source_port),
@@ -2251,6 +2411,35 @@ impl GraphIrBuilder {
     /// Add a node.
     pub fn node(mut self, id: NodeId, kind: IrNodeKind, scope: ExecutionScope) -> Self {
         self.nodes.push(IrNode::new(id, kind, scope));
+        self
+    }
+
+    /// Install an authored node with its full identity, independently of its IR address.
+    pub fn logical_node(
+        mut self,
+        id: NodeId,
+        identity: crate::logical::LogicalNodeIdentity,
+        kind: IrNodeKind,
+        scope: ExecutionScope,
+    ) -> Self {
+        let mut node = IrNode::new(id, kind, scope);
+        node.logical_identity = Some(identity);
+        self.nodes.push(node);
+        self
+    }
+
+    /// Install a compiler-created stage with explicit full owner/role identity.
+    /// This label does not qualify its kernel, scope, owner role or parameter law.
+    pub fn derived_node(
+        mut self,
+        id: NodeId,
+        identity: crate::logical::DerivedNodeIdentity,
+        kind: IrNodeKind,
+        scope: ExecutionScope,
+    ) -> Self {
+        let mut node = IrNode::new(id, kind, scope);
+        node.derived_identity = Some(identity);
+        self.nodes.push(node);
         self
     }
 
@@ -2378,12 +2567,39 @@ impl GraphIrBuilder {
                 });
             }
         }
+        let mut derived_nodes = std::collections::BTreeMap::new();
+        for node in &self.nodes {
+            if let Some(identity) = node.derived_identity()
+                && let Some(first) = derived_nodes.insert(identity, node.id())
+            {
+                return Err(IrError::DuplicateDerivedNode {
+                    first,
+                    second: node.id(),
+                });
+            }
+        }
+        let mut logical_nodes = std::collections::BTreeMap::new();
+        for node in &self.nodes {
+            if let Some(identity) = node.logical_identity()
+                && let Some(first) = logical_nodes.insert(identity, node.id())
+            {
+                return Err(IrError::DuplicateLogicalNode {
+                    identity,
+                    first,
+                    second: node.id(),
+                });
+            }
+        }
         for node in &self.nodes {
             if let IrNodeKind::Script { program }
             | IrNodeKind::AudioScript { program }
             | IrNodeKind::NoteScript { program } = node.kind()
                 && !self.scripts.get(program.index()).is_some_and(|program| {
                     program.node() == node.id()
+                        && program
+                            .canonical_identity()
+                            .map(crate::script::CanonicalScriptIdentity::node)
+                            == node.logical_identity()
                         && matches!(
                             (node.kind(), program.domain()),
                             (

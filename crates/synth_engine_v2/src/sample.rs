@@ -27,6 +27,12 @@
 use crate::quantities::{
     Cents, ChannelLayout, GainFactor, KeyIdentity, NoteVelocity, QuantityError, SampleRate,
 };
+pub(crate) mod preparation;
+/// Plan-owned generic map storage and owner-checked voice cursors.
+pub mod prepared;
+/// FirstMatch selection preparation; the compiler separately admits host limits.
+pub mod selection;
+
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -582,6 +588,24 @@ impl SampleZone {
     }
 }
 
+/// Whether played pitch follows the note or the zone runs at its fine-tune-only rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[must_use]
+pub enum PitchTracking {
+    #[default]
+    Follow,
+    Fixed,
+}
+
+/// Explicit runtime selection law. Legacy inputs retain singleton semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[must_use]
+pub enum SampleSelectionPolicy {
+    #[default]
+    Singleton,
+    FirstMatch,
+}
+
 /// An ordered list of zones — ADR-0026 clause 1.
 ///
 /// Phase 6 admits a map of exactly one zone and refuses a longer one by name; the type
@@ -589,13 +613,29 @@ impl SampleZone {
 #[derive(Debug, Clone, PartialEq, Default)]
 #[must_use]
 pub struct SampleMap {
+    policy: SampleSelectionPolicy,
     zones: Vec<SampleZone>,
 }
 
 impl SampleMap {
     /// A map holding these zones, in this order.
     pub fn new(zones: Vec<SampleZone>) -> Self {
-        Self { zones }
+        Self {
+            zones,
+            policy: SampleSelectionPolicy::Singleton,
+        }
+    }
+
+    /// An explicitly selected ordered first-match map; admission requires host opt-in.
+    pub fn first_match(zones: Vec<SampleZone>) -> Self {
+        Self {
+            zones,
+            policy: SampleSelectionPolicy::FirstMatch,
+        }
+    }
+
+    pub const fn selection_policy(&self) -> SampleSelectionPolicy {
+        self.policy
     }
 
     /// The zones, in order.

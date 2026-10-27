@@ -354,6 +354,8 @@ pub struct ScriptProgram {
     pub(crate) code: synth_core::script::CompiledScript,
     pub(crate) inputs: Vec<ProgramInput>,
     pub(crate) spans: Vec<synth_script::span::Span>,
+    /// Off-thread provenance aligned with compiled inputs; absent on numeric-only programs.
+    logical_inputs: Vec<Option<crate::logical::LogicalSourceClaim>>,
     parameters: Vec<ScriptParameter>,
     /// Checked initial bases; absent active keys use source defaults. Off-thread only.
     initial_values: BTreeMap<ParameterId, ScriptDefault>,
@@ -410,11 +412,71 @@ impl ScriptIdentity {
         bindings: &[ScriptBinding],
         domain: ScriptDomain,
     ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
-        use synth_script::{
-            compile::{CompileOptions, SourceInput},
-            diag::Diagnostic,
-            span::Span,
-        };
+        PreparedScriptSource::prepare(source, rate, domain)?.bind(self, bindings)
+    }
+}
+
+/// Immutable off-thread compilation awaiting identity and binding admission.
+///
+/// Resolvers inspect these exact inputs; bind consumes the same bytecode, AST,
+/// source and rate. Output-layout diagnostics are retained until binding so the
+/// existing compile wrappers still report all errors together. This object is
+/// not admitted executable state and is never serialized.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct PreparedScriptSource {
+    source: String,
+    rate: crate::quantities::SampleRate,
+    domain: ScriptDomain,
+    compiled: synth_script::compile::CompiledProgram,
+    ast: synth_script::ast::Program,
+    diagnostics: Vec<synth_script::diag::Diagnostic>,
+}
+impl PreparedScriptSource {
+    pub fn control(
+        source: &str,
+        rate: crate::quantities::SampleRate,
+    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
+        Self::prepare(source, rate, ScriptDomain::Control)
+    }
+    pub fn audio(
+        source: &str,
+        rate: crate::quantities::SampleRate,
+        layout: crate::quantities::ChannelLayout,
+    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
+        Self::prepare(source, rate, ScriptDomain::Audio(layout))
+    }
+    pub fn inputs(&self) -> &[synth_script::compile::SourceInput] {
+        &self.compiled.inputs
+    }
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    pub const fn domain(&self) -> ScriptDomain {
+        self.domain
+    }
+    pub const fn sample_rate(&self) -> crate::quantities::SampleRate {
+        self.rate
+    }
+    pub fn diagnostics(&self) -> &[synth_script::diag::Diagnostic] {
+        &self.diagnostics
+    }
+    /// Only members of this compilation have provenance in this source.
+    pub fn input_span(
+        &self,
+        input: &synth_script::compile::SourceInput,
+    ) -> Option<synth_script::span::Span> {
+        self.compiled
+            .inputs
+            .contains(input)
+            .then(|| source_span(&self.ast, input))
+    }
+    fn prepare(
+        source: &str,
+        rate: crate::quantities::SampleRate,
+        domain: ScriptDomain,
+    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
+        use synth_script::{compile::CompileOptions, diag::Diagnostic, span::Span};
         if source.len() > synth_core::script::MAX_SOURCE_LEN {
             return Err(vec![Diagnostic::error(
                 Span::new(0, 0),
@@ -452,7 +514,96 @@ impl ScriptIdentity {
             ));
         }
         let (ast, _) = synth_script::parser::parse(source);
-        let mut staged = self.clone();
+        Ok(Self {
+            source: source.to_owned(),
+            rate,
+            domain,
+            compiled,
+            ast,
+            diagnostics,
+        })
+    }
+    /// Bind numeric constants and checked logical sources together.
+    ///
+    /// Logical claims remain in the program and must match the final installed
+    /// graph before admission; copying a compact address cannot rebind a claim.
+    pub fn bind_with_logical(
+        self,
+        identity: &mut ScriptIdentity,
+        bindings: &[ScriptBinding],
+        logical_bindings: &[crate::logical::LogicalScriptBinding],
+    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+        let unchecked: Vec<_> = bindings
+            .iter()
+            .filter(|binding| !matches!(binding.source, ScriptSource::Constant(_)))
+            .map(|binding| {
+                synth_script::diag::Diagnostic::error(
+                    self.input_span(&binding.input)
+                        .unwrap_or(synth_script::span::Span::new(0, 0)),
+                    "nonconstant sources require a checked logical binding",
+                )
+            })
+            .collect();
+        let logical_inputs = self
+            .inputs()
+            .iter()
+            .map(|input| {
+                logical_bindings
+                    .iter()
+                    .find(|binding| &binding.input == input)
+                    .map(|binding| binding.source.claim)
+            })
+            .collect();
+        let mut combined = bindings.to_vec();
+        combined.extend(logical_bindings.iter().map(|binding| ScriptBinding {
+            input: binding.input.clone(),
+            source: binding.source.source,
+        }));
+        let mut staged = identity.clone();
+        match self.bind(&mut staged, &combined) {
+            Err(mut diagnostics) => {
+                diagnostics.extend(unchecked);
+                Err(diagnostics)
+            }
+            Ok(mut program) => {
+                if !unchecked.is_empty() {
+                    let mut diagnostics = program.warnings;
+                    diagnostics.extend(unchecked);
+                    return Err(diagnostics);
+                }
+                // Keep the ordinary wrappers' representation unchanged without claims.
+                if !logical_bindings.is_empty() {
+                    program.logical_inputs = logical_inputs;
+                }
+                *identity = staged;
+                Ok(program)
+            }
+        }
+    }
+
+    /// Transactional identity allocation. Failure leaves the supplied identity
+    /// untouched; success returns the only executable form of this compilation.
+    pub fn bind(
+        self,
+        identity: &mut ScriptIdentity,
+        bindings: &[ScriptBinding],
+    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+        use synth_script::{compile::SourceInput, diag::Diagnostic, span::Span};
+        let Self {
+            source,
+            rate,
+            domain,
+            compiled,
+            ast,
+            mut diagnostics,
+        } = self;
+        if domain == ScriptDomain::Note && identity.canonical_identity().is_some() {
+            return Err(vec![Diagnostic::error(
+                Span::new(0, 0),
+                "canonical Note programs require the authored occurrence seed owner",
+            )]);
+        }
+        let mut staged = identity.clone();
         let mut parameters = Vec::new();
         for declaration in &compiled.params {
             let span = ast
@@ -560,7 +711,7 @@ impl ScriptIdentity {
         if diagnostics.iter().any(Diagnostic::is_error) {
             return Err(diagnostics);
         }
-        let work = program_work(self.node, &compiled.script, &ast);
+        let work = program_work(identity.node, &compiled.script, &ast);
         let layout = ast
             .states
             .iter()
@@ -577,15 +728,16 @@ impl ScriptIdentity {
             code: compiled.script,
             inputs,
             spans,
+            logical_inputs: Vec::new(),
             parameters,
             initial_values: BTreeMap::new(),
-            source: source.to_owned(),
+            source,
             rate,
             work,
             warnings: diagnostics,
             layout,
         };
-        *self = staged;
+        *identity = staged;
         Ok(program)
     }
 }
@@ -1204,6 +1356,16 @@ pub enum ScriptBindingFault {
         source_node: NodeId,
         parameter: ParameterId,
     },
+    #[error("source {source_node} does not match required logical identity {expected:?}")]
+    LogicalIdentity {
+        source_node: NodeId,
+        expected: LogicalNodeIdentity,
+    },
+    #[error("source {source_node} does not match required semantic node kind {expected:?}")]
+    LogicalKind {
+        source_node: NodeId,
+        expected: crate::node::NodeKindId,
+    },
     #[error("source {source_node} cannot be read from this scope")]
     Scope { source_node: NodeId },
     #[error("the evaluation rate is invalid")]
@@ -1235,7 +1397,7 @@ impl ScriptProgram {
             });
         }
 
-        for (input, span) in self.inputs.iter().zip(&self.spans) {
+        for (index, (input, span)) in self.inputs.iter().zip(&self.spans).enumerate() {
             let ProgramInput::External(binding) = *input else {
                 continue;
             };
@@ -1308,6 +1470,23 @@ impl ScriptProgram {
                 }
                 ScriptSource::Constant(_) => continue,
             };
+            if let Some(expected) = self.logical_inputs.get(index).copied().flatten() {
+                let source = ir.node(source_node);
+                let actual = source.and_then(crate::ir::IrNode::logical_identity);
+                if actual != Some(expected.identity) {
+                    return Err(fault(ScriptBindingFault::LogicalIdentity {
+                        source_node,
+                        expected: expected.identity,
+                    }));
+                }
+                if source.and_then(|node| crate::node::kind_id(node.kind())) != Some(expected.kind)
+                {
+                    return Err(fault(ScriptBindingFault::LogicalKind {
+                        source_node,
+                        expected: expected.kind,
+                    }));
+                }
+            }
             if let (Some(source), Some(target)) =
                 (ir.scope_of(source_node), ir.scope_of(self.node()))
                 && crate::validate::scope_depth(source) > crate::validate::scope_depth(target)

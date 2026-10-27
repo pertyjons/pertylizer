@@ -12,18 +12,24 @@ All code, comments, UI strings, documentation, and commit messages are in
 
 ### Project phase and compatibility
 
-Pertylizer is in active development. Backward compatibility is **not promised**,
-but breaking an existing API, persisted format, manifest, wire contract, or
-protocol requires the user's **explicit approval for that break**.
+Pertylizer is in active development. Backward compatibility is **not promised**.
+The user's 2026-10-26 standing approval permits clean breaks to internal and
+public code APIs throughout the repository when they improve code structure,
+simplicity or functionality. Update all affected repository-local consumers in
+the same change. Compatibility shims are not required unless requested.
 
-`synth_engine_v2` is an explicitly unstable experimental boundary until a
-production dependency or supported external consumer is declared. The user's
-2026-09-01 process-reset approval pre-approves clean breaks to its Rust API when
-the diff is confined to that crate and repository-local development or test
-consumers. Update every such consumer in the same change. This standing approval
-does not cover persisted data, wire or protocol contracts, manifests, a shipping
-dependency edge, an external consumer, or `unsafe` code; each still requires
-specific approval.
+This approval does not cover changing an existing persisted format or native
+serialized meaning, manifest, wire contract, protocol, shipping dependency edge,
+a separately declared supported external-consumer contract, or introducing
+`unsafe` code; those still require specific approval. The user separately
+approved best-effort V1-project-to-V2 conversion on 2026-10-26:
+conversion differences and omissions must be reported, and native V2 is not
+required to reproduce V1 execution behavior. This does not authorize silent loss
+or reinterpretation in native V2 files.
+
+`synth_engine_v2` remains an explicitly unstable experimental boundary until a
+production dependency or supported external consumer is declared. Its existing
+2026-09-01 API-break approval is included in the broader standing approval above.
 
 After approval, make the break cleanly; compatibility shims and migrations are
 not required unless the user asks for them. For persisted and wire contracts,
@@ -132,6 +138,10 @@ cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mix
 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
 cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
 cargo +1.98.0 check --workspace
+cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
+cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
 ```
 
 `--workspace` is required. The workspace has
@@ -150,7 +160,9 @@ concurrency, or real-time path use the core Rust gate.
 The complete gate mirrors `.github/workflows/quality.yml`: the core gate plus
 the configuration, mixed application and MSRV commands above. The `v2-lowering` and `v2-mixed-app` checks cover their respective
 headless experimental application configurations without default GUI features. The MSRV
-command requires the Rust 1.98 toolchain.
+commands require the Rust 1.98 toolchain. The standalone serialization consumer
+has its own workspace, so its explicit Clippy and MSRV commands are required in
+addition to `--workspace` coverage.
 
 The only pre-approved Clippy exceptions are `too_many_lines` for large
 `process()` functions, `cast_precision_loss` for `usize` to `f32` conversion in

@@ -1,0 +1,817 @@
+{
+  "scope": "Isolated unapproved required ModGrid root/census/copy proposal aligned with current parameter-field evidence and canonical note-rack authoring. Not applied to main worktree.",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "proposal_worktree": "/tmp/pertylizer-10a-root-proposal",
+  "target_dir": "/home/per/github/pertylizer/target/10a-root-proposal-private",
+  "approval_status": "Pending specific user approval for required ProjectCandidate.mod_grids Rust/persisted unversioned prototype break: explicit [] required; old input fails; no default or migration; native envelope/version remains Phase 10D. Separate Script version-2 approval is not implied.",
+  "patch": {
+    "path": "plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch",
+    "sha256": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+    "apply_check_exit_code": 0,
+    "files": {
+      "crates/synth_project_v2/src/document.rs": {
+        "baseline_sha256": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+        "proposal_sha256": "d16e69ad82eb3b5f22822d43f6181954972d3825e0cfab18299ec92ecdc6ee8b"
+      },
+      "crates/synth_project_v2/src/graph.rs": {
+        "baseline_sha256": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+        "proposal_sha256": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1"
+      },
+      "crates/synth_project_v2/src/mod_grid.rs": {
+        "baseline_sha256": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+        "proposal_sha256": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d"
+      },
+      "crates/synth_project_v2/src/note_grid.rs": {
+        "baseline_sha256": "8198c576fd24945365cf29fb58f4765797caed4e343fde6b77011341920c608e",
+        "proposal_sha256": "1f81abd22c14f00ca0f9dd97d571a713a882dc2613a07643e36162fffb950bbb"
+      },
+      "crates/synth_project_v2/src/patterns.rs": {
+        "baseline_sha256": "29c795f208f3e99ba1d55be5ce193a865796c9129e3192dbc90347467c429312",
+        "proposal_sha256": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c"
+      },
+      "crates/synth_project_v2/src/authoring/copy.rs": {
+        "baseline_sha256": "2f666987e34684d0ed2ceff1ad71dafacfb8aa62bcef2b334dd738dfdc8dea68",
+        "proposal_sha256": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0"
+      },
+      "crates/synth_project_v2/src/authoring/copy/graph.rs": {
+        "baseline_sha256": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+        "proposal_sha256": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6"
+      },
+      "crates/synth_project_v2/src/authoring/copy/timeline.rs": {
+        "baseline_sha256": "c7ad5b231c478a5e16def96a028d48f96437dfed8b93d36e5c0d1d805b6cc431",
+        "proposal_sha256": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613"
+      },
+      "crates/synth_project_v2/src/authoring/copy/model.rs": {
+        "baseline_sha256": "78d2a7b53d5183014654f43899fa4122e76f1daeb143b78dd8454656c08b1def",
+        "proposal_sha256": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33"
+      },
+      "crates/synth_project_v2/src/authoring/copy/composite.rs": {
+        "baseline_sha256": "c39fdf34cf389f8938f682144e5038aa04ede311c46d0759e871d96928757e04",
+        "proposal_sha256": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f"
+      },
+      "crates/synth_project_v2/src/authoring/copy/independent.rs": {
+        "baseline_sha256": "ca5596696ea597901d0660732ae15468d5dd4f85b2445e740cf5a2a157af2d49",
+        "proposal_sha256": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691"
+      },
+      "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": {
+        "baseline_sha256": null,
+        "proposal_sha256": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c"
+      },
+      "crates/synth_project_v2/tests/document.rs": {
+        "baseline_sha256": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+        "proposal_sha256": "00c46590648e058587133cce46201c68b29203785a627e7622e2d9e18d17254a"
+      },
+      "crates/synth_project_v2/tests/support/note_rack_fixture.rs": {
+        "baseline_sha256": "51a2e8f35ccdef767212d19eda0f0f5ad0b95a603f60493d3f2aa20b44a2b4ab",
+        "proposal_sha256": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6"
+      }
+    }
+  },
+  "source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+    "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+    "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+    "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+    "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+    "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+    "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+    "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "d16e69ad82eb3b5f22822d43f6181954972d3825e0cfab18299ec92ecdc6ee8b",
+    "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+    "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+    "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/note_grid.rs": "1f81abd22c14f00ca0f9dd97d571a713a882dc2613a07643e36162fffb950bbb",
+    "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "00c46590648e058587133cce46201c68b29203785a627e7622e2d9e18d17254a",
+    "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+    "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+    "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+    "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "source_guard": "All 41 changed Rust plus fourteen evidence/checker/schema inputs hashed after every one of 27 complete repository gate commands. Exact final path set verified. Private target; no imported artifacts. This describes the recorded full-gate snapshot; the subsequent prose-only correction and current evidence hashes are separately recorded below.",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 14.852495728999202,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.25465509600326186,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/02-attempt-1.log",
+      "log_sha256": "9ed95bc2b0ab60e214f8c511b73877694f2343599c8c1ae65dbd6e5d24195ad4"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 4.009153085004073,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 0.19990640100149903,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/04-attempt-1.log",
+      "log_sha256": "7c958b867acc0452a58e559b4310ee00280193f2a5a46105e10217dafec5332c"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 0.5806087170058163,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/05-attempt-1.log",
+      "log_sha256": "0a33d1b046c805c1aee00fe8a7aa323ba9c04af787a7f786789c331f928d56a4"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.5226226119993953,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/06-attempt-1.log",
+      "log_sha256": "a9070204fff92e14ecbd56f3cce97001b246e3d6bd26c6bc36b364aa4039b58e"
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 77.4808000760022,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/07-attempt-1.log",
+      "log_sha256": "19aafce22c8110315ea74338e8a3758a999377b2aff4e82636724b37d1575ae9"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 0.2726391450050869,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/08-attempt-1.log",
+      "log_sha256": "febdc361d211a7832ba61f57b112fc5991377ef95aa40b0c96a1d316d15c549e"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.28245516800234327,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/09-attempt-1.log",
+      "log_sha256": "5030e3d1c922c9c0baf07cba8f985829d9c7c153cf22a79e62f649c26aa39b54"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.1417514420027146,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/10-attempt-1.log",
+      "log_sha256": "8cd5a949a6f5f30b2de3f00d8fa4a4bbc1215189898ec9a94e362994a19750e7"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.651358884999354,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/11-attempt-1.log",
+      "log_sha256": "7e5bdcb2889a5d563bb68f0ad1a387e24df606427a6e92d087b3ff9c288e6de4"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 5.520840519995545,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/12-attempt-1.log",
+      "log_sha256": "f3b5d2074ed87c5db378a9b45d3af29e05eb011ac4f1dc48b21c5652b03b7dc1"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.1947381159989163,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/13-attempt-1.log",
+      "log_sha256": "be40f0d19f0c0593cbbadbbcb3142e69c8942c870e862044b1ab8879a7cb6558"
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.19907872799376491,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/14-attempt-1.log",
+      "log_sha256": "620ae4b070d5a601829b34c181477f730fd55326be84fa7e4544d8380efc14db"
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.15780161000293447,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/15-attempt-1.log",
+      "log_sha256": "62455498311a06785af02383a3ce6cddf3269b3c8c1c6fbb543609ba9ae10890"
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 2.5281695219964604,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/16-attempt-1.log",
+      "log_sha256": "7a6417c28dddb52b90fd4f9396c3ea1f83ae217765aa3ef821d036744c668829"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 0.5018951849997393,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/17-attempt-1.log",
+      "log_sha256": "0a33d1b046c805c1aee00fe8a7aa323ba9c04af787a7f786789c331f928d56a4"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 0.49514204500155756,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/18-attempt-1.log",
+      "log_sha256": "0755528172d92d0ee8873a11d23fd80df1339e1a9d0941bc0bc4783252131ebf"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.17484866499580676,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/19-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.17642843999783508,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/20-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.3480713620010647,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/21-attempt-1.log",
+      "log_sha256": "aa179da453f2230bd1e15aba94758186419c7da32c7b3f7ddab1d233e484c0b8"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 29.424586280001677,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/22-attempt-1.log",
+      "log_sha256": "fc22c10c3f5265c8e37c77b33219a6fe4081e07b5c65889ddbf9b63e649ec42b"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.26086295300046913,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/23-attempt-1.log",
+      "log_sha256": "c7eaf40c937ec3ede642ba808646db7710ff814396282e901527b50e5fc36f42"
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 0.32811400500213495,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/24-attempt-1.log",
+      "log_sha256": "abaa91ca2b8a858bf11bc44b1937b3cd71ab41dcf2820a9bf5b30fb2529586ca"
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 1.7720142539983499,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 3.081433747000119,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/26-attempt-1.log",
+      "log_sha256": "88b436705729f90cce1d6389099ed628c2d53911840429f5d21abf5c5d9ceb8d"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.0372587800011388,
+      "log": "/tmp/pertylizer-10a-project-fields-final-root/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reused_independent_reviews": [
+    {
+      "reader": "Claude Code, fresh independent context; no delegation; Read/Grep/Glob only, slash commands disabled and MCP disabled",
+      "scope": "Initial root/census/copy proposal: two blocking role widenings, reported before repair.",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-root-proposal-review.txt",
+      "log_sha256": "843ce0e6abeba29c2e5b3cbdc5058c1e89a25d1d7d3e689aab9408fdd8e177f1",
+      "findings": "Two blocking defects. The proposal shouldn't be accepted as it stands. Both are reference roles that the new Mod Grid pool silently widens, so existing fields accept targets they never meant, and no test covers either case.\n\n## Blocking\n\n**1. Every Mod Grid node now counts as a DSP node, which widens two existing reference fields.**\n- `mod_grid.rs:207-210` registers all six node kinds as DSP nodes: hosted modules through the shared walker (`graph.rs:174`), and Macro, Transport, MidiCc, AudioTap and Target directly.\n- Two existing fields only check that their target is a registered DSP node:\n  - `TargetOwner::Node` (`automation.rs:90`)\n  - placement `NodeBinding.node` (`timeline.rs:168`)\n- The checks in `DocumentWalk::validate` (`document.rs:200`) and `Placement::validate_structure` (`timeline.rs:172-219`) add nothing more.\n- These now validate when pointed at a Mod Grid node:\n  - project automation lanes, track lanes and automation-track targets\n  - placement node bindings\n  - a Mod Grid's own absolute targets. A Target sink can target itself, or another grid's Target, Tap, Transport or MidiCc node, none of which have parameters.\n- Before this change, the role meant nodes in patch, channel, master or return graphs. The project's own ModMatrix record keeps child Scripts out of exactly this role (\"cannot be \u2026 generic DSP automation targets\", `phase-10a-work.md:5257`). Nothing classifies Mod Grid control nodes as valid automation or node-slot targets.\n- This gives existing serialized fields (`AbsoluteTarget`'s Node owner, `NodeBinding.node`) a wider meaning without saying so.\n- The only related test, `registering_control_nodes_does_not_allow_script_bindings_to_escape_their_dsp_graph`, covers just the graph-local Script binding path. No test rejects (or deliberately admits) an automation target or placement binding that points at a Mod Grid node.\n\n**2. A pattern can now name a Mod Grid as its Note Grid.**\n- `pattern.note_graph` and `note.note_graph` (`patterns.rs:74,80`) check only that the target is a `GraphId` owned by the Document. Until now that implicitly meant \"a Note Grid\", because DSP graphs are owned by their patch, channel or bus.\n- Mod Grids are now Document-owned roots (`mod_grid.rs:197`), so they pass this check.\n- Nothing else checks the role: `Pattern::validate_structure` and `ProjectCandidate::validate_structure` don't. The mistake would only surface later, as `NotNoteGraph` in `note_grid/analysis.rs:219` or `NodeOwner` in `occurrence.rs:248-254`.\n- Copying keeps the bad reference too, since `copy_pattern` resolves it through `required`.\n- No test covers this.\n\n## Non-blocking test weaknesses\n- In `selected_graph_copy_requires_deliberate_bindings\u2026`, the first refusal only asserts `is_err()`. The claim that explicit bindings are required \"even for equal ordinals in another namespace\" is never matched against `MissingBinding`, so any unrelated failure would also pass.\n- `independent_copy_rebinds_every_pool_reference\u2026` checks the copied layout only by `layout.nodes.len()`. That the editor references really point into the new namespace rests on the document validating, not on a direct check.\n\n## Checked, no defect found\n- **Identity census:** the root pool is required and rejects input missing `mod_grids`; all graph, node and edge IDs join the global census; duplicate IDs across grids are rejected.\n- **External references:** assignments (including inactive ones under Global scope), both tap owner variants, all absolute target owners and hosted sampler maps are checked even when unused. The TrackSourceChannel tap requires an instrument track, while an instrument track with no instrument bound stays valid as editing data.\n- **Editor:** layout nodes, groups and exposed ports are checked against exact Mod Grid ownership.\n- **Copying:**\n  - Hosted Script and ModMatrix modules are refused both locally and on copy.\n  - Copy covers every field, partial selections fail with `ModGridCoverage`, and an unselected layout fails with `LayoutNotSelected`.\n  - The binding-use audit flows through `materialize`. Independent copy uses the same materializer. Seed, scalar, port and name values stay exact in the serialization oracle.\n- **Refactors:** the walker extraction in `graph.rs` and the `pub(super)` reuse in the graph and timeline copy helpers don't change behavior.\n- **Claims:** the records make no runtime or V1 fidelity claim.\n\nI could only read and search the code, so I haven't confirmed the stated test and Clippy results.\n"
+    },
+    {
+      "reader": "Claude Code, fresh independent context; no delegation; Read/Grep/Glob only, slash commands disabled and MCP disabled",
+      "scope": "Focused independent reread of generic DSP and Note Grid role repairs and copy/layout tests.",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-root-proposal-rereview.txt",
+      "log_sha256": "5b73e0c4121413ac7333ed1371b08d649dcb61d13b4efefc83973b4e00c95374",
+      "findings": "The repairs hold, and I found no blocking defect in the reviewed scope. There is one stale status record, which is a defect, plus one stale sentence in the work record. I only read and searched the code; I didn't run the gate or the tests.\n\n## Defect\n\n**`plans/v2/NOW.md:366-372` describes the source as it was before the repair.** It still says \"Five new root conformance tests and all Project tests pass; Project Clippy is clean\". It doesn't mention the two blocking findings, the repair, the seven root tests, or the fresh gate and reread now running. `phase-10a-work.md:6708-6710` itself marks those results as describing the superseded proposal. So this active status file claims a passing state for source that no longer exists. It is a record-only fix.\n\n**Minor wording:** `phase-10a-work.md:6714` still says the findings \"are being repaired\". The repair paragraph at 6726-6739 follows it, so this doesn't contradict anything, but it is stale.\n\n## Checked, no defect\n\n**Blocking finding 1 (DSP roles):**\n- `ModGridDefinition::walk` (`mod_grid.rs:191-251`) never calls `register_dsp_node`. Hosted modules go through `NodeDefinition::walk` (`graph.rs:173-203`), which only declares ownership and retained references.\n- Only `GraphDefinition::walk` (`graph.rs:146`) registers DSP nodes, so only nodes in patch, channel, master and return graphs carry that role.\n- All three DSP-role reference sites still use `dsp_node_reference`: `automation.rs:90`, `timeline.rs:168` and `mod_matrix.rs:218`.\n- The test `mod_grid_nodes_cannot_widen_existing_automation_or_placement_roles` checks all 14 nodes against five contexts:\n  - the root automation lane\n  - a track lane\n  - an automation-track target\n  - a placement node binding\n  - a Mod Grid absolute target, including one that targets itself\n\n  Every case must fail with `NodeRole` naming that exact node. The fixture's `local_target` now points at the patch sampler. Both copy tests assert the remapped external sampler, and the serialization oracle remaps it through its `node` key.\n\n**Blocking finding 2 (Note Grid role):**\n- `NoteGrid::walk` registers each Note Grid (`note_grid.rs:435`).\n- Both pattern sites (`patterns.rs:74,80`) use `note_graph_reference`. `DocumentWalk::validate` checks existence and Document ownership first, then the role (`document.rs:216-238`), so the existing `Reference` errors for DSP graphs are unchanged.\n- No other `GraphId` reference with Document ownership exists; `layout.graph` deliberately accepts any graph.\n- The test `mod_grids_cannot_fill_pattern_or_note_grid_reference_roles` matches `GraphRole` with the exact field name and target for both sites.\n\n**Shared copy:**\n- `prepare_copy` sends the materialized candidate through `self.prepare` (`composite.rs:68`), and that runs full document validation. A copy therefore can't bind a node target or a Note Grid reference into a Mod Grid without the same role refusal.\n- `copy_mod_grids` still rewrites every field and checks coverage both ways, which catches partial selections and extra output.\n- Relative targets outside the two admitted variants refuse during copy as well as locally.\n\n**The two test weaknesses:**\n- The first selected-copy refusal now matches `MissingBinding` for `data.tracks[0]`. That is deterministic: with `KeepDestination` policies, the first `required()` call that runs is the assigned track.\n- Independent copy now checks each layout entry's node against the copied node and its preserved position against the original node at the same index.\n\n**Records:** the frame in `phase-10a-work.md` adds both role widenings as falsifiers. The repair paragraph correctly lists seven root tests, 14 nodes and five contexts. It says Mod Grid node targeting remains unqualified, that the interrupted gate doesn't count, and that no approval is inferred. It makes no runtime, fidelity or whole-phase claim.\n\nNot a defect: no test points a copy binding into the wrong role. Shared final validation covers that path, and no record claims such a test exists.\n"
+    }
+  ],
+  "additional_independent_review": {
+    "reader": "Claude Code, independent fresh context, Read/Grep/Glob only; slash commands and MCP disabled, no delegation",
+    "scope": "Canonical rack authoring identity/revision/data-preservation/order scope. No code defect; stopping-rule and pending-results wording repaired by author audit.",
+    "exit_code": 0,
+    "verification_log": "/tmp/pertylizer-10a-note-rack-review.txt",
+    "log_sha256": "dc7cc546d75d6e2cae7166bdfe7e02b6bcb2b56fb9d904fecac611b649879b6d",
+    "findings": "I found no code defects in the rack operation, its tests or the fixture. There are two defects, both in the record in `plans/v2/phase-10a-work.md`. I reviewed by reading the code only; I couldn't run anything with the tools I had, so the gate and test results in the record are unverified.\n\n## Defects\n\n**1. The frame has falsifiers but no stopping rule** (`plans/v2/phase-10a-work.md:6844\u20136879`). The falsifier paragraph is concrete. But unlike the earlier frames in this file (e.g. the native-LFO frame's \"Acceptance stops on a false translation or contract hole\u2026\"), this one never says which findings block acceptance and which don't. Review protocol item 7 requires that, and your checklist asks for it. One sentence would fix it, for example: a false identity, custody or order claim, or a contract hole, blocks; optional converter or compiler detail does not.\n\n**2. The results paragraph reports pending work as done** (`plans/v2/phase-10a-work.md:6897`). \"The complete gate and independent review cover the identity/revision scope\" reads as if both had already happened. This review is that review, and the complete gate result isn't recorded anywhere. An earlier NOW.md sentence was flagged for the same pending/completed ambiguity. It should say both are still required.\n\n## Checked with no defect found\n\n- **Identity allocation:** the graph, each node and each edge between consecutive nodes come from one private batch. That batch is opened at the captured snapshot's own allocation state. Two stages raise the high-water mark by exactly 4. Ownership in the identity table (document owns graph, graph owns nodes and edges) is asserted.\n- **Snapshot, foreign and stale checks:** `check_expected` runs before the snapshot is read, and `owner.prepare` repeats it. Commit checks both the owner pointer and the revision. Tests cover a foreign instance, a foreign preparation, a stale expected revision and two competing preparations.\n- **Allocation custody:** the batch is never committed. Its candidate allocation goes into the candidate, `owner.prepare` raises it to at least the current high-water mark, and only `owner.commit` publishes.\n- **Retention after restore:** `owner.prepare` keeps the higher of the candidate's and the current snapshot's high-water marks. The test restores content from before the graph existed and then gets a fresh, larger graph ID.\n- **No truncation or skipped stages:** every stage is allocated, or the whole call fails. Any non-rack kind refuses at its position before allocation. Running out of IDs part-way through a build publishes nothing, and the empty-rack retry lands on the expected ID.\n- **Caller graph budgets:** `validate_draft` mirrors `analyze`'s node and edge checks exactly and runs before allocation. The analysis then runs again on the validated document.\n- **Existing intent:** a pattern that already has a graph is refused, not overwritten. Per-note graph bindings, other patterns and other graphs are untouched; the non-first-pattern test checks this by full equality.\n- **Chain order:** links run from each stage to the next as notes-to-notes edges, and the graph output is the last stage. Analysis forbids fan-out and duplicate writers, and none of the four rack kinds reads the final stream. So these chains can't form a cycle.\n- **The order test doesn't pass by sorting:** after relabelling and reversing, both declaration order and ascending-ID order would run Quantize then Chord (61). Only the chain order gives 60, and the test asserts the chain's first ID is larger than its second.\n- **No V1 importer, fidelity or runtime admission claim:** the module docs, the frame and the results all disclaim these.\n- **No changes outside the new code:** nothing beyond the new module and its declaration changes a signature, root or wire field, dependency or shipping edge. The new operation inputs have no serde derives. There is no `unwrap`, no discarded `Result`, and the position type is a `#[must_use]` newtype with a private field.\n\n## Note (not a defect)\n\nV1 forces a fixed stage order: `chain_stage()` ranks quantize, chord, arpeggiator, then humanize, and `add_processor` inserts by that rank (`synth_sequencer/src/note_processor.rs:1155\u20131166`, `1840\u20131846`). This operation instead follows whatever order the caller gives, and the order test uses Chord before Quantize, which V1's `add_processor` would never produce. Because the record disclaims V1 conversion, this is fine here. A future STATE-0040 converter will still have to apply V1's fixed order or refuse.\n"
+  },
+  "alignment": "Aligned all current field-address controls and typed witnesses. Original 14-path required-ModGrid model delta is byte-identical; root approval remains pending.",
+  "previous_proposal_record_sha256": "38598115eaa2920e263a0b3fe89df3a97d6f8c041dc8b8771f107592787b0e08",
+  "previous_proposal_record_backup": "/tmp/pertylizer-10a-root-proposal-before-note-rack-quality-results.json",
+  "limits": [
+    "Mod Grid nodes, including hosted modules, remain outside generic DSP automation/placement roles. Targeting their parameters requires a separately qualified law.",
+    "No compiler/VM, descriptor resolution, actual source/tap semantics or render qualification.",
+    "Patch depends on the already uncommitted baseline, including the separately unapproved Script version-2 proposal; applying it does not approve that break.",
+    "All whole-phase exit criteria remain open.",
+    "V1 Chord full interval bank/raw active count still lack a defined direct canonical mapping, in both legacy racks and saved Note Graph nodes. Neither route is qualified by this authoring operation."
+  ],
+  "separate_source_gap_review": {
+    "scope": "STATE-0040/0044 Chord bank/count direct-mapping gap; no canonical model or runtime change. Initial missed Note Graph scope repaired and accepted on focused reread.",
+    "reviews": [
+      {
+        "reader": "Claude Code, fresh independent context, read-only Read/Grep/Glob, no MCP/slash commands/delegation",
+        "verification_log": "/tmp/pertylizer-10a-chord-bank-gap-review.txt",
+        "exit_code": 0,
+        "log_sha256": "8b99352b48fbe341b19b9f655485e4d072c51973c95d7f3f873e41d68a16c5f4",
+        "findings": "I found one defect. The gap itself holds: no existing defined canonical law keeps both the full V1 Chord bank and its raw count. What's wrong is the scope. The new text files the gap under STATE-0040 (pattern racks) only, but the same V1 struct is also saved inside Note Graphs, which the ledger files under STATE-0044.\n\n**Defect: the gap is attributed only to STATE-0040, but V1 also saves Chord in its Note Graph pool**\n\n- `crates/synth_sequencer/src/note_graph.rs:839-841`: V1 `NoteModuleConfig::Processor(NoteProcessor)` is serialized as a Note Graph node config. So the same `Chord { intervals: [i8; 8], count: u8, strum, direction }` is saved under `song.note_graphs[]`, not just in pattern racks.\n- `song.rs:884` also moves legacy rack processors into Note Graph nodes as `NoteModuleConfig::Processor(proc)`. Loaded racks can therefore end up in that pool too.\n- The ledger assigns `song.note_graphs` to STATE-0044 (`state-ownership.md:186`, `:311`). The routing row maps it to canonical `note_graphs: Vec<NoteGrid>` (`:492`).\n- The new bullet (\"STATE-0040: V1 Chord persists\u2026\"), the new \"Chord bank/count source gap\" subsection and the `phase-10a-work.md` paragraph (\"a separate STATE-0040 Chord representation gap\") all tie the bank/count gap to STATE-0040's pattern-rack route only. Neither the STATE-0044 routing row nor any blocking bullet names it for Note Graph Chord nodes.\n- The result is a contract hole. As written, a Note Graph converter could claim lossless Chord conversion while saved inactive tail values and the raw count are lost or wrongly made active. The gap needs to cover every place V1 saves a Chord: pattern racks (STATE-0040) and Note Graph nodes (STATE-0044).\n\n**Checks of the stated facts (no defects)**\n\n- **V1 Chord** (`note_processor.rs:340-353`): it derives Serialize/Deserialize with `#[serde(default, deny_unknown_fields)]`. Both `intervals: [i8; MAX_CHORD_INTERVALS]` and the raw `count: u8` are saved; `MAX_CHORD_INTERVALS` is 8. `count` can exceed 8 in saved data.\n- **`intervals()`** (`:410-411`): it returns `&self.intervals[..min(count, 8)]` and rewrites nothing. So both the inactive tail and the raw count are kept as separate saved data. `Chord::new` zeroes the tail, so a non-zero tail only arises from saved input built by hand. The values are still separate saved data, so the claim holds.\n- **Canonical Chord** (`note_grid.rs:184-188`): `NoteGridConfig::Chord { intervals: Vec<ChromaticInterval>, strum, direction }` has no active-count or selection field. `validate` (`:341-348`) only checks strum-span overflow.\n- **Evaluator** (`note_transforms.rs:1386-1424`): it iterates every Vec element, and `:1195` refuses more than 8 entries. Copying the full bank would therefore make the tail active, and slicing would drop it. The claim is correct.\n- **Falsifier search:** no defined canonical law preserves both the bank and the count. No `synth_project_v2` code or V1-to-V2 converter reads `Chord::intervals()` or `count`; the only callers are V1 GUI code in `gui/sequencer/note_fx.rs`. MSEG's `active_count` in `native.rs:207` is a separate law for a different kind and does not apply to Chord.\n"
+      },
+      {
+        "reader": "Claude Code, fresh independent context, read-only Read/Grep/Glob, no MCP/slash commands/delegation",
+        "verification_log": "/tmp/pertylizer-10a-chord-bank-gap-rereview.txt",
+        "exit_code": 0,
+        "log_sha256": "7c76258acb36afe205e630b441936e43b76fae79af0e5106ebf2d0d0c989f112",
+        "findings": "I found no defects. The repaired text now covers both places V1 saves a Chord: legacy pattern racks (STATE-0040) and Note Graph processor nodes (STATE-0044), including racks that were already migrated.\n\nI checked the source facts behind the repaired conclusion:\n\n- **Note Graph storage:** `NoteModuleConfig::Processor(NoteProcessor)` is a serialized variant (`crates/synth_sequencer/src/note_graph.rs:838-841`). V1 Note Graphs therefore save the same Chord, with its full bank and raw count.\n- **Rack migration:** `convert_rack_to_graph` (`crates/synth_sequencer/src/song.rs:873-884`) copies every rack processor into the graph pool. It changes only Humanize's seed; a Chord passes through as-is, with its tail and count. Racks that were already migrated therefore still carry the bank and count, as the text says.\n- **No other storage site:** besides note processor definitions and tests, the only V1 source files that mention a Chord or `NoteProcessor` are `pattern.rs` (the rack) and `note_graph.rs`/`song.rs` (the pool). So the two routes cover every saved Chord.\n\nWhat each place now says:\n\n- **The new blocker bullet** is tagged STATE-0040/0044. It describes the gap without tying it to one route, and it keeps the slicing-loses-the-tail versus copying-activates-the-tail reasoning.\n- **The canonical STATE-0044 row** explicitly says the bank/count mapping stays open for Note Graph nodes as well as legacy racks.\n- **The final Chord subsection** names both locations and both source files. It blocks a lossless claim \"on both routes, including already-migrated graphs\", and the falsifier and the \"mapping or explicit refusal before publication\" rule are unchanged.\n- **The final `phase-10a-work.md` paragraphs** now say STATE-0040/0044. They record the missed Note Graph scope from the review and state that no model or runtime code changed and that no removal is approved.\n\nNone of the text infers a model change, a wire or persisted-format change, or approval to remove anything.\n"
+      }
+    ]
+  },
+  "field_address_alignment": {
+    "record": "plans/v2/reviews/phase-10a-note-mod-graph-fields-quality-results.json",
+    "scope": "New component-address evidence/controls and one typed Rust oracle; original model contracts and pending approval scopes unchanged.",
+    "additional_rust_path": "crates/synth_project_v2/tests/note_mod_graph_fields.rs",
+    "review": {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "log": "/tmp/pertylizer-10a-graph-fields-final-rereview.txt",
+      "log_sha256": "ca96980d4b7561b619223d6eeb88da57c3c6b5af5c622e193c73514a0d26526d",
+      "exit_code": 0
+    },
+    "rust_count": 40
+  },
+  "previous_field_address_alignment": "Copied the reviewed additive rack operation and parameter evidence controls into the isolated proposal. Its new root fixture explicitly supplies mod_grids: []; this is the only additional code delta against main beyond the original 13 proposal paths. Required-field semantics, role controls and copying contracts are unchanged. The new rack operation clones the whole captured candidate and preserves unrelated root pools.",
+  "evidence_source_sha256": {
+    "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+    "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+    "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+    "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+    "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+    "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+    "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+    "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+    "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+    "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+    "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+    "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+    "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+    "plans/v2/inventories/project-source-fields.json": "fa8c8b96c750bc33523ba1d348206f97439f7ae8d4c8e3d967360b208ee48878"
+  },
+  "field_address_post_review_checks": [
+    {
+      "scope": "main",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-main.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "root",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-root.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "fixes",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-fixes.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "main",
+      "command": "git diff --check",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-diff.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reverse_order_composition_apply_check_exit_code": 0,
+  "project_source_alignment": {
+    "record": "plans/v2/reviews/phase-10a-project-source-fields-quality-results.json",
+    "additional_rust_path": "crates/synth_project_v2/tests/project_source_fields.rs",
+    "rust_count": 41,
+    "scope": "Selected-field projection evidence only; model contracts, code-only patch and pending approval scope unchanged.",
+    "review": {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only; slash commands, MCP and delegation disabled",
+      "log": "/tmp/pertylizer-10a-project-fields-rereview.txt",
+      "log_sha256": "c2dcc41babb21d2fcc84c5226c89955430fba991b574586259cb88a8e4a11d10",
+      "exit_code": 0,
+      "findings": "I found one blocking defect. It's a stale count that the repair left behind in the register itself. All six repaired findings are otherwise addressed. Like the first reviewer, I only had read and search tools, so I counted and checked everything by reading. I did not run the Python checker, its unit tests or the Rust oracle.\n\n## Blocking\n\n**1. The register still says there are 31 gaps.**\n- `plans/v2/inventories/project-source-fields.json:15` says \"The 31 named gaps are not an exhaustive count\u2026\".\n- Counting statuses gives 161 addresses, 36 gaps, 10 omissions, 21 processor references and 3 module routes, for a total of 231. NOW.md, the ledger appendix and phase-10a-work all correctly say 36.\n- The repair moved four point rows and the focus row from addresses to gaps (166 \u2212 5 = 161, 31 + 5 = 36) but did not update this limit. It is a false count in the register itself.\n- Neither the checker nor the Rust oracle reads the `limits` text, so the gates won't catch it.\n\n## Non-blocking\n\n**2. The Python control count in the work record doesn't add up.** `phase-10a-work.md` says \"The 27 Python controls \u2026 pass initially\", then \"Three new controls stop automation-point and focus promotion and the false all-fixed Track label.\" A reader will expect 30. `scripts/test_check_project_source_fields.py` contains 27 tests, and `/tmp/pertylizer-10a-project-fields-python-final.log` reports \"Ran 27 tests\". Either the initial figure is wrong, or three earlier controls were replaced without saying so. I can't tell which without history.\n\n**3. Two leftover entries in the checker's allowed cases.** `scripts/check_project_source_fields.py:21` still allows `editor.focus` for STATE-0004, and `:38` still allows `clip.point` for STATE-0040. No `field_address` row uses either now, and both source paths are forced to gaps by `required_gap`. They are harmless today but no longer reflect the closed set of witnesses.\n\n**4. Two summaries describe the remaining gaps less precisely than the register.**\n- The ledger's \"Remaining project-source component routes\" list describes the automation gap as \"concrete pattern-local automation targets\". The actual gap is owner dispatch over the whole union, including `Track(None)` and the point paths. The appendix's final paragraph gets this right, so this is imprecise rather than a contradiction.\n- NOW.md's list of obligations leaves out the focus ambiguity, master/return `effect_order` reconstruction and the cross-graph group partition. It doesn't claim to be complete, so nothing in it is false.\n\n## Checked with no defect\n\n- **Automation (findings 1 and 1b):**\n  - All 13 shared paths (4 point, 9 target) are `pattern_automation_owner_dispatch` gaps, enforced by `required_gap`'s prefix rule plus the exact-coverage check.\n  - The reasons separate placement-relative `Track(None)`, with its `ThisTrackPerformanceMix`/`ThisTrackPitch` candidates, from fixed `Track(Some)`, Instrument, Global and Module targets. This matches `synth_sequencer/src/automation.rs:339-341,425-427`, `timeline.rs:25-38` and the ledger's STATE-0040 row.\n  - Nothing claims all-relative lanes are unsupported. Points carry no `ClipTick`/`SongTick` address; the reason explicitly says the fixed-target extraction isn't equivalent.\n  - The new controls block promoting the point and focus rows and relabelling the Track union as fixed.\n- **Track instrument (finding 2):**\n  - The constraint matches `track.rs:176-180,206,428`: the field is required and defaults to `InstrumentId::new(0)`, a real ID.\n  - The native side is a required-present `Option` (`document.rs:398-399`).\n  - Resolving to `Some` and diagnosing dangling references are stated as open obligations, with no silent `None`, dummy or fallback. The Rust witness projects only a `Some` value.\n- **Focus (finding 3):**\n  - It is now a gap. The GUI saves 0 for no focus (`project_flow.rs:626`), and both load paths fall back to the first instrument (`project_flow.rs:842-847`, `project_apply.rs:178-185`).\n  - The unsupported `editor.focus` witness is gone from the Rust cases.\n  - A further point that strengthens the gap: the non-GUI save path (`project_apply.rs:660-663`) writes the first instrument's ID when focus is `None`.\n- **Effect order (finding 4):** the master and return ID constraints route order to `MasterBus.effect_order` / `ReturnBus.effect_order` as an unqualified obligation. They rule out graph declaration order as a substitute and claim no implemented route. Limit line 16 says the same.\n- **Groups and layout (finding 5):** every group, port and module-position row says the cross-graph case has no qualified grouping or refusal law, and limit line 16 lists it as unresolved.\n- **MIDI channel (finding 6):** the stale wording is gone. Both the channel and omni shapes are witnessed and project correctly through `MidiChannelSelection`, and the 0\u2192omni / 1..16 translation is stated as open.\n- **Counts and projections:**\n  - 1116 + 104 + 231 = 1451.\n  - The return-bus identity join is still the only shared claim, in both Python and Rust.\n  - Removing the point and focus cases leaves no projected field unclaimed or claimed twice.\n  - All three documents' figures (161/10/21/3/36) agree, apart from the stale register limit in finding 1.\n"
+    },
+    "previous_record_backup": "/tmp/pertylizer-10a-project-fields-previous-mod-grid-root-proposal-quality-results.json",
+    "previous_record_sha256": "3c0800fdc386c4ade30ba0b9de63af78f6b54ce0f243ac23b9db098d6aeb3761"
+  },
+  "post_review_record_correction": {
+    "scope": "Record-only repair after the full-gate snapshot: a stale limit count is replaced with unnumbered Named gaps; source field rows, targets, conditions, checkers, Rust sources and proof method unchanged. Work-log initial control count restored to 24, plus three repairs =27. One overlong NOW line was wrapped after a failing documentation-only attempt; failed logs never qualify results.",
+    "review": "Author self-audit under the bounded record-repair rule; focused independent reread already accepted all six semantic corrections, leaving only stale prose/count. No additional semantic review required.",
+    "pre_correction_json_sha256": "fa8c8b96c750bc33523ba1d348206f97439f7ae8d4c8e3d967360b208ee48878",
+    "current_evidence_source_sha256": {
+      "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+      "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+      "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+      "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+      "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+      "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+      "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+      "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+      "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+      "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+      "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+      "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+      "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+      "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7"
+    },
+    "field_rows_sha256": "3f5ab7905bbb2b09a87d86f6b6474e8f77ed90665971928c18b39eb22afdcb56",
+    "checks": {
+      "main": {
+        "commands": [
+          {
+            "command": "python3 -B scripts/check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 12.894460763003735,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-main/01.log",
+            "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 0.2477419910064782,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-main/02.log",
+            "log_sha256": "1b21eda23129bdcd1c4be6107a622deeca0c39052c870d1e3f76118b16b4309c"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_project_source_fields.py",
+            "exit_code": 0,
+            "seconds": 1.4990250049959286,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-main/03.log",
+            "log_sha256": "b3c7d54f8324e3c6ae605123be051ca0358c5dbfdb39f44c3de92966e517c163"
+          },
+          {
+            "command": "cargo test -p synth_project_v2 --test project_source_fields",
+            "exit_code": 0,
+            "seconds": 1.8095469120016787,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-main/04.log",
+            "log_sha256": "3dd6e9848505824acc02726668e870146c1a916b5378435a87316f5131190f15"
+          },
+          {
+            "command": "git diff --check",
+            "exit_code": 0,
+            "seconds": 0.033705654001096264,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-main/05.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "evidence_source_sha256": {
+          "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+          "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+          "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+          "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+          "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+          "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+          "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+          "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+          "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+          "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+          "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+          "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+          "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+          "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7"
+        },
+        "field_rows_sha256": "3f5ab7905bbb2b09a87d86f6b6474e8f77ed90665971928c18b39eb22afdcb56"
+      },
+      "root": {
+        "commands": [
+          {
+            "command": "python3 -B scripts/check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 11.233958732002066,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-root/01.log",
+            "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 0.2542830890015466,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-root/02.log",
+            "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_project_source_fields.py",
+            "exit_code": 0,
+            "seconds": 1.2320742450028774,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-root/03.log",
+            "log_sha256": "2f7c69f0a5e6e3685869e318332457aead6c9c9d55f6f1a6475e8c6f708bc4ba"
+          },
+          {
+            "command": "cargo test -p synth_project_v2 --test project_source_fields",
+            "exit_code": 0,
+            "seconds": 5.873558062005031,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-root/04.log",
+            "log_sha256": "842be1c22d9ded11b8883f69a692caadafebb1b1fe6b10616041ad019f44c8e2"
+          },
+          {
+            "command": "git diff --check",
+            "exit_code": 0,
+            "seconds": 0.023990738001884893,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-root/05.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "evidence_source_sha256": {
+          "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+          "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+          "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+          "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+          "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+          "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+          "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+          "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+          "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+          "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+          "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+          "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+          "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+          "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7"
+        },
+        "field_rows_sha256": "3f5ab7905bbb2b09a87d86f6b6474e8f77ed90665971928c18b39eb22afdcb56"
+      },
+      "fixes": {
+        "commands": [
+          {
+            "command": "python3 -B scripts/check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 14.33302269900014,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-fixes/01.log",
+            "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+            "exit_code": 0,
+            "seconds": 0.27586456700373674,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-fixes/02.log",
+            "log_sha256": "9ed95bc2b0ab60e214f8c511b73877694f2343599c8c1ae65dbd6e5d24195ad4"
+          },
+          {
+            "command": "python3 -B -m unittest scripts/test_check_project_source_fields.py",
+            "exit_code": 0,
+            "seconds": 2.051130760999513,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-fixes/03.log",
+            "log_sha256": "9b1de82497f3ddfea53098a3781cb3a525dbcfb8fc6074a088f623d4643981d5"
+          },
+          {
+            "command": "cargo test -p synth_project_v2 --test project_source_fields",
+            "exit_code": 0,
+            "seconds": 10.489158390999364,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-fixes/04.log",
+            "log_sha256": "713de15a6817631f623e817093309fced0b77b98a96df2df16983e80edf57479"
+          },
+          {
+            "command": "git diff --check",
+            "exit_code": 0,
+            "seconds": 0.03662428599636769,
+            "log": "/tmp/pertylizer-10a-project-fields-post-final-fixes/05.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "evidence_source_sha256": {
+          "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+          "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+          "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+          "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+          "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+          "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+          "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+          "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+          "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+          "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+          "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+          "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+          "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+          "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7"
+        },
+        "field_rows_sha256": "3f5ab7905bbb2b09a87d86f6b6474e8f77ed90665971928c18b39eb22afdcb56"
+      }
+    },
+    "failed_documentation_attempts": [
+      "/tmp/pertylizer-10a-project-fields-post-main/01.log",
+      "/tmp/pertylizer-10a-project-fields-post-root/01.log",
+      "/tmp/pertylizer-10a-project-fields-post-fixes/01.log"
+    ]
+  },
+  "delay_audit_alignment": {
+    "record": "plans/v2/reviews/phase-10a-delay-semantic-audit-quality-results.json",
+    "scope": "Shared dev-only oracle, controlled fixture, comments and dependency-boundary test; model code-only delta and pending approval scope unchanged.",
+    "previous_record_backup": "/tmp/pertylizer-10a-delay-before-mod-grid-root-proposal-quality-results.json",
+    "previous_record_sha256": "378b3424410e22997c466c90a79a01fe3ba65edf0af74365890bd9a188211919",
+    "combined_changed_rust": 52,
+    "post_review_documentation_checks": [
+      {
+        "scope": "main",
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-delay-audit-final-main-docs.log",
+        "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "scope": "main",
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-delay-audit-final-main-docs-tests.log",
+        "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+      },
+      {
+        "scope": "arp",
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-delay-audit-final-arp-docs.log",
+        "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "scope": "arp",
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-delay-audit-final-arp-docs-tests.log",
+        "log_sha256": "bfc2a30bf2a47ee32dc4da9357af1c49fb52f31f3635746a7fee3b204b3546ad"
+      }
+    ]
+  },
+  "serialization_audit_alignment": {
+    "record": "plans/v2/reviews/phase-10a-project-serialization-quality-results.json",
+    "scope": "Shared headless normal-consumer audit; the model code-only patch and pending approval scope are unchanged. Earlier source snapshots above remain historical, not overwritten.",
+    "standalone_arp_rust": 40,
+    "combined_rust": 53,
+    "other_guarded_inputs": 39,
+    "complete_commands_each": 29,
+    "standalone_arp_restored": true
+  },
+  "automation_only_audit_alignment": {
+    "record": "plans/v2/reviews/phase-10a-automation-only-track-quality-results.json",
+    "scope": "Test-only normal-consumer extension; model code-only patch and pending approval scope unchanged. Earlier complete-gate snapshots remain historical.",
+    "standalone_arp_rust": 41,
+    "combined_rust": 54,
+    "other_guarded_inputs": 40,
+    "targeted_commands_each": 6,
+    "new_complete_main_commands": 29,
+    "standalone_arp_restored": true
+  },
+  "sample_tuning_audit_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sample-tuning-quality-results.json",
+    "scope": "Test-only data-boundary extension. Tuning accepted; sampler voice/GUI requirement not proven. Model code-only patch and pending approval scope unchanged.",
+    "standalone_arp_rust": 42,
+    "combined_rust": 55,
+    "other_guarded_inputs": 41,
+    "targeted_commands_each": 6,
+    "new_complete_main_commands": 29,
+    "standalone_arp_restored": true
+  },
+  "sampler_selector_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sampler-selector-quality-results.json",
+    "scope": "Shared new Core selector feature qualified by full Main gate; isolated model code-only patch and approval scope unchanged. Runtime sampler/GUI criterion still open.",
+    "standalone_arp_rust": 46,
+    "combined_rust": 59,
+    "other_guarded_inputs": 42,
+    "targeted_commands_each": 7,
+    "new_complete_main_commands": 29,
+    "standalone_arp_restored": true
+  },
+  "sampler_binding_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sampler-binding-quality-results.json",
+    "scope": "Shared isolated Core Trigger bug fix qualified by complete Main gate; isolated model code-only patch/approval scope unchanged; no generic player or sampler exit acceptance",
+    "main_rust": 50,
+    "standalone_arp_rust": 53,
+    "combined_rust": 66,
+    "other_guarded_inputs": 42,
+    "targeted_commands_each": 8,
+    "new_complete_main_commands": 29,
+    "standalone_arp_restored": true
+  },
+  "sampler_map_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sampler-map-quality-results.json",
+    "scope": "Shared active singleton Core generic-map/player migration qualified by complete Main gate; isolated model code-only patch and pending approval scope unchanged; no admitted multizone/GUI or phase exit acceptance",
+    "main_rust": 64,
+    "standalone_arp_rust": 67,
+    "combined_rust": 80,
+    "other_guarded_inputs": 42,
+    "targeted_commands_each": 8,
+    "new_complete_main_commands": 29,
+    "standalone_arp_restored": true
+  },
+  "instrument_ownership_alignment": {
+    "record": "plans/v2/reviews/phase-10a-instrument-copy-quality-results.json",
+    "scope": "New normal-consumer copy/shared-track witnesses qualified across unchanged model-only proposals; no proposal applied or pending approval scope changed",
+    "main_rust": 65,
+    "standalone_arp_rust": 68,
+    "combined_rust": 81,
+    "extra_inputs": 43,
+    "main_commands": 29,
+    "targeted_commands_each": 8,
+    "standalone_restored": true
+  },
+  "reusable_source_alignment": {
+    "record": "plans/v2/reviews/phase-10a-reusable-source-quality-results.json",
+    "scope": "Normal-consumer reusable-source witnesses across unchanged pending model proposals; no approval inferred",
+    "main_rust": 66,
+    "standalone_arp_rust": 69,
+    "combined_rust": 82,
+    "other_inputs": 44,
+    "main_commands": 29,
+    "targeted_commands_each": 8,
+    "standalone_restored": true
+  },
+  "parameter_reference_alignment": {
+    "record": "plans/v2/reviews/phase-10a-parameter-reference-integration-results.json",
+    "main_rust_unchanged": true,
+    "parameter_primary_rust": 79,
+    "with_arp_rust": 81,
+    "combined_rust": 87,
+    "other_inputs": 46,
+    "primary_commands": 29,
+    "focused_commands_each": 9,
+    "exact_primary_restored": true,
+    "scope": "Private parameter proposal depends on Root; existing patch bytes and pending approval scopes unchanged"
+  },
+  "sample_map_editor_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sample-editor-quality-results.json",
+    "main_rust": 72,
+    "arp_rust": 75,
+    "combined_rust": 88,
+    "parameter_rust": 85,
+    "parameter_combined_rust": 93,
+    "other_inputs": 51,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "exact_restoration": true,
+    "approval_scope_unchanged": true
+  },
+  "sampler_loop_alignment": {
+    "record": "phase-10a-sampler-loop-quality-results.json",
+    "main_rust": 73,
+    "arp_rust": 76,
+    "combined_rust": 89,
+    "parameter_rust": 86,
+    "parameter_combined_rust": 94,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  },
+  "sampler_pitch_alignment": {
+    "record": "phase-10a-sampler-pitch-quality-results.json",
+    "main_rust": 75,
+    "arp_rust": 78,
+    "combined_rust": 91,
+    "parameter_rust": 88,
+    "parameter_combined_rust": 96,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  },
+  "control_run_alignment": {
+    "record": "phase-10a-control-run-quality-results.json",
+    "main_rust": 78,
+    "arp_rust": 81,
+    "combined_rust": 94,
+    "parameter_rust": 91,
+    "parameter_combined_rust": 99,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  }
+}

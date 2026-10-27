@@ -3,8 +3,8 @@
 use super::{CopyContext, CopyModelBindings, CopyModelError, graph::owned};
 use crate::{
     editor::{
-        EditorMetadata, EditorRowGrid, ExposedPort, GraphLayout, ModuleGroup, NodeLayout,
-        NoteLaneIntent,
+        EditorLayoutScope, EditorMetadata, EditorRowGrid, ExposedPort, GraphLayout, ModuleGroup,
+        NodeLayout, NoteLaneIntent,
     },
     identity_table::EntityIdentity,
 };
@@ -15,15 +15,24 @@ pub(super) fn associated_layout(
     source: &GraphLayout,
 ) -> Result<GraphLayout, CopyModelError> {
     let GraphLayout {
+        version,
         id,
-        graph,
+        scope,
         nodes,
         groups,
         viewport,
     } = source;
     Ok(GraphLayout {
+        version: *version,
         id: owned(plan, *id)?,
-        graph: owned(plan, *graph)?,
+        scope: match scope {
+            EditorLayoutScope::Graph { graph } => EditorLayoutScope::Graph {
+                graph: owned(plan, *graph)?,
+            },
+            EditorLayoutScope::Instrument { instrument } => EditorLayoutScope::Instrument {
+                instrument: owned(plan, *instrument)?,
+            },
+        },
         nodes: nodes
             .iter()
             .map(|node| {
@@ -117,17 +126,39 @@ impl CopyContext {
             ticks_per_row: _,
         } = row_grid;
         let mut generated = Vec::new();
-        for layout in layouts.iter().filter(|layout| {
-            self.closure.contains(layout.id) || self.closure.contains(layout.graph)
-        }) {
+        for layout in layouts {
+            let graphs = layout
+                .scope
+                .graphs(&self.source.document().data().instruments)
+                .map_err(|error| CopyModelError::SourceDocument(Box::new(error)))?;
+            let selected = self.closure.contains(layout.id)
+                || self
+                    .closure
+                    .entities()
+                    .any(|identity| identity == layout.scope.root())
+                || graphs.iter().any(|graph| self.closure.contains(*graph));
+            if !selected {
+                continue;
+            }
             if !self.closure.contains(layout.id) {
                 return Err(CopyModelError::LayoutNotSelected(layout.id));
             }
-            if !self.closure.contains(layout.graph) {
-                return Err(CopyModelError::EditorGraphNotSelected {
-                    layout: layout.id,
-                    graph: layout.graph,
-                });
+            match layout.scope {
+                EditorLayoutScope::Graph { graph } if !self.closure.contains(graph) => {
+                    return Err(CopyModelError::EditorGraphNotSelected {
+                        layout: layout.id,
+                        graph,
+                    });
+                }
+                EditorLayoutScope::Instrument { instrument }
+                    if !self.closure.contains(instrument) =>
+                {
+                    return Err(CopyModelError::EditorInstrumentNotSelected {
+                        layout: layout.id,
+                        instrument,
+                    });
+                }
+                _ => {}
             }
             generated.push(associated_layout(self, layout)?);
         }

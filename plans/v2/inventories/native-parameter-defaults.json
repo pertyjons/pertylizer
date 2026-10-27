@@ -1,0 +1,1228 @@
+{
+  "format_version": 1,
+  "scope": "Actual typed V1 constructor defaults for the eighteen retained reference-free modules. MSEG uses explicit live-getter materialization; not a raw-file default/import or audio fidelity certificate.",
+  "source": "synth_modules constructor + get_params, with complete MSEG get_param materialization",
+  "modules": [
+    {
+      "descriptor_default_differences": {},
+      "kind": "amplifier",
+      "parameters": [
+        {
+          "Amplifier": {
+            "CvBipolar": false
+          }
+        },
+        {
+          "Amplifier": {
+            "Level": 1.0
+          }
+        },
+        {
+          "Amplifier": {
+            "Pan": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "audio_input",
+      "parameters": [
+        {
+          "Amplifier": {
+            "Level": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "chorus",
+      "parameters": [
+        {
+          "Chorus": {
+            "Depth": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Rate": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Voices": 2
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "compressor",
+      "parameters": [
+        {
+          "Compressor": {
+            "Attack": 10.0
+          }
+        },
+        {
+          "Compressor": {
+            "Makeup": 0.0
+          }
+        },
+        {
+          "Compressor": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Compressor": {
+            "Ratio": 4.0
+          }
+        },
+        {
+          "Compressor": {
+            "Release": 100.0
+          }
+        },
+        {
+          "Compressor": {
+            "SidechainEnabled": false
+          }
+        },
+        {
+          "Compressor": {
+            "SidechainFilter": 80.0
+          }
+        },
+        {
+          "Compressor": {
+            "Threshold": -20.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {
+        "tone": {
+          "constructor": {
+            "Delay": {
+              "Damping": 0.39393940567970276
+            }
+          },
+          "descriptor_id": {
+            "Delay": {
+              "Damping": 0.4000000059604645
+            }
+          },
+          "descriptor_range_default": 0.4000000059604645
+        }
+      },
+      "kind": "delay",
+      "parameters": [
+        {
+          "Delay": {
+            "Damping": 0.39393940567970276
+          }
+        },
+        {
+          "Delay": {
+            "Feedback": 0.4000000059604645
+          }
+        },
+        {
+          "Delay": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Delay": {
+            "Mode": "Mono"
+          }
+        },
+        {
+          "Delay": {
+            "SyncDivision": 1.0
+          }
+        },
+        {
+          "Delay": {
+            "TempoSync": false
+          }
+        },
+        {
+          "Delay": {
+            "TimeLeft": 0.375
+          }
+        },
+        {
+          "Delay": {
+            "TimeRight": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "distortion",
+      "parameters": [
+        {
+          "Distortion": {
+            "BitDepth": 8.0
+          }
+        },
+        {
+          "Distortion": {
+            "Drive": 0.5
+          }
+        },
+        {
+          "Distortion": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Distortion": {
+            "Mode": "SoftClip"
+          }
+        },
+        {
+          "Distortion": {
+            "Tone": 0.800000011920929
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "envelope",
+      "parameters": [
+        {
+          "Envelope": {
+            "Attack": 0.009999999776482582
+          }
+        },
+        {
+          "Envelope": {
+            "AttackCurve": 0.0
+          }
+        },
+        {
+          "Envelope": {
+            "Decay": 0.10000000149011612
+          }
+        },
+        {
+          "Envelope": {
+            "DecayCurve": 0.0
+          }
+        },
+        {
+          "Envelope": {
+            "Release": 0.30000001192092896
+          }
+        },
+        {
+          "Envelope": {
+            "ReleaseCurve": 0.0
+          }
+        },
+        {
+          "Envelope": {
+            "Sustain": 0.699999988079071
+          }
+        },
+        {
+          "Envelope": {
+            "TimeScale": 1.0
+          }
+        },
+        {
+          "Envelope": {
+            "VelocitySensitivity": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "eq",
+      "parameters": [
+        {
+          "Eq": {
+            "HighFreq": 4000.0
+          }
+        },
+        {
+          "Eq": {
+            "HighGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "LowFreq": 200.0
+          }
+        },
+        {
+          "Eq": {
+            "LowGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "MidFreq": 1000.0
+          }
+        },
+        {
+          "Eq": {
+            "MidGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "MidQ": 1.0
+          }
+        },
+        {
+          "Eq": {
+            "Mix": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "filter",
+      "parameters": [
+        {
+          "Filter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "Filter": {
+            "CutoffMod": 1.0
+          }
+        },
+        {
+          "Filter": {
+            "Drive": 1.0
+          }
+        },
+        {
+          "Filter": {
+            "EnvAmount": 0.25
+          }
+        },
+        {
+          "Filter": {
+            "KeyTracking": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "Mode": "Lowpass"
+          }
+        },
+        {
+          "Filter": {
+            "Model": "Standard"
+          }
+        },
+        {
+          "Filter": {
+            "Morph": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "Resonance": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "lfo",
+      "parameters": [
+        {
+          "Lfo": {
+            "Depth": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "Phase": 0.0
+          }
+        },
+        {
+          "Lfo": {
+            "Rate": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "Retrigger": false
+          }
+        },
+        {
+          "Lfo": {
+            "SyncDivision": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "TempoSync": false
+          }
+        },
+        {
+          "Lfo": {
+            "Waveform": "Sine"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "limiter",
+      "parameters": [
+        {
+          "Limiter": {
+            "Ceiling": -0.30000001192092896
+          }
+        },
+        {
+          "Limiter": {
+            "LookAhead": 3.0
+          }
+        },
+        {
+          "Limiter": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Limiter": {
+            "Release": 100.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "mixer",
+      "parameters": [
+        {
+          "Mixer": {
+            "Input1": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input2": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input3": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input4": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input5": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input6": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input7": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input8": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Limit": false
+          }
+        },
+        {
+          "Mixer": {
+            "Master": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Mute": false
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {
+        "seg0_level": {
+          "constructor": {
+            "Mseg": {
+              "SegmentLevel": [
+                0,
+                1.0
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentLevel": [
+                0,
+                0.0
+              ]
+            }
+          },
+          "descriptor_range_default": 0.0
+        },
+        "seg0_time": {
+          "constructor": {
+            "Mseg": {
+              "SegmentTime": [
+                0,
+                0.009999999776482582
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentTime": [
+                0,
+                0.10000000149011612
+              ]
+            }
+          },
+          "descriptor_range_default": 0.10000000149011612
+        },
+        "seg1_level": {
+          "constructor": {
+            "Mseg": {
+              "SegmentLevel": [
+                1,
+                0.699999988079071
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentLevel": [
+                1,
+                0.0
+              ]
+            }
+          },
+          "descriptor_range_default": 0.0
+        },
+        "seg2_level": {
+          "constructor": {
+            "Mseg": {
+              "SegmentLevel": [
+                2,
+                0.699999988079071
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentLevel": [
+                2,
+                0.0
+              ]
+            }
+          },
+          "descriptor_range_default": 0.0
+        },
+        "seg2_time": {
+          "constructor": {
+            "Mseg": {
+              "SegmentTime": [
+                2,
+                0.5
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentTime": [
+                2,
+                0.10000000149011612
+              ]
+            }
+          },
+          "descriptor_range_default": 0.10000000149011612
+        },
+        "seg3_time": {
+          "constructor": {
+            "Mseg": {
+              "SegmentTime": [
+                3,
+                0.30000001192092896
+              ]
+            }
+          },
+          "descriptor_id": {
+            "Mseg": {
+              "SegmentTime": [
+                3,
+                0.10000000149011612
+              ]
+            }
+          },
+          "descriptor_range_default": 0.10000000149011612
+        }
+      },
+      "kind": "mseg",
+      "parameters": [
+        {
+          "Mseg": {
+            "LoopEnabled": false
+          }
+        },
+        {
+          "Mseg": {
+            "LoopEnd": 1
+          }
+        },
+        {
+          "Mseg": {
+            "LoopStart": 0
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCount": 4
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              0,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              1,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              10,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              11,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              12,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              13,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              14,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              15,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              2,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              3,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              4,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              5,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              6,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              7,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              8,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              9,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              0,
+              1.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              1,
+              0.699999988079071
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              10,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              11,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              12,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              13,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              14,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              15,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              2,
+              0.699999988079071
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              3,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              4,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              5,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              6,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              7,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              8,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              9,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              0,
+              0.009999999776482582
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              1,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              10,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              11,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              12,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              13,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              14,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              15,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              2,
+              0.5
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              3,
+              0.30000001192092896
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              4,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              5,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              6,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              7,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              8,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              9,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SustainSegment": 2
+          }
+        },
+        {
+          "Mseg": {
+            "TimeScale": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "noise",
+      "parameters": [
+        {
+          "Noise": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "Noise": {
+            "Type": "White"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "oscillator",
+      "parameters": [
+        {
+          "Oscillator": {
+            "AntiAlias": "PolyBlep"
+          }
+        },
+        {
+          "Oscillator": {
+            "CrossModAmount": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Detune": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "FmAmount": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "FmMode": "Exponential"
+          }
+        },
+        {
+          "Oscillator": {
+            "Frequency": 440.0
+          }
+        },
+        {
+          "Oscillator": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Level": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Octave": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Phase": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "PulseWidth": 0.5
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonDetune": 10.0
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonPhaseRandom": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonSpread": 0.5
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonVoices": 1
+          }
+        },
+        {
+          "Oscillator": {
+            "Waveform": "Sawtooth"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "reverb",
+      "parameters": [
+        {
+          "Reverb": {
+            "Damping": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "Decay": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "Diffusion": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "LowCut": 80.0
+          }
+        },
+        {
+          "Reverb": {
+            "Mix": 0.30000001192092896
+          }
+        },
+        {
+          "Reverb": {
+            "PreDelay": 0.0
+          }
+        },
+        {
+          "Reverb": {
+            "RoomSize": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "Width": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "stereo_output",
+      "parameters": [
+        {
+          "Amplifier": {
+            "Pan": 0.0
+          }
+        },
+        {
+          "Mixer": {
+            "Dither": false
+          }
+        },
+        {
+          "Mixer": {
+            "Limit": true
+          }
+        },
+        {
+          "Mixer": {
+            "Master": 0.800000011920929
+          }
+        },
+        {
+          "Mixer": {
+            "Mute": false
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "wavetable_osc",
+      "parameters": [
+        {
+          "WavetableOsc": {
+            "Detune": 0.0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Octave": 0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Position": 0.0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Table": "Basic"
+          }
+        }
+      ]
+    }
+  ]
+}

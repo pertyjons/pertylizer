@@ -8,8 +8,7 @@ use crate::{
     time::{FrameCount, PlanPosition, QuantumOffset, SampleTime, StreamAnchor},
 };
 
-#[test]
-fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
+fn renderer() -> super::PreparedRenderer {
     let profile = HostProfile::harness(
         SampleRate::new(48_000.0).expect("rate"),
         FrameCount::new(64),
@@ -36,11 +35,17 @@ fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
     let plan = compile(&ir, &RenderConfig::new(profile))
         .into_plan()
         .expect("plan");
-    let (_control, mut renderer) = StreamControl::open(
+    let (_control, renderer) = StreamControl::open(
         plan,
         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
     )
     .expect("renderer");
+    renderer
+}
+
+#[test]
+fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
+    let mut renderer = renderer();
     let target = *renderer
         .plan
         .parameter_targets()
@@ -49,6 +54,7 @@ fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
     let node = target.node.index();
     renderer.timed_controls.truncate(1);
     renderer.control_starts.fill(0);
+    renderer.control_starts[node + 1..].fill(2);
     renderer.control_fill.fill(0);
     renderer.rehearsal_usage.begin_controls();
     renderer.push_node_control(
@@ -68,7 +74,10 @@ fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
     assert_eq!(usage.timed_controls_written, EventCount::measured(1));
     assert_eq!(usage.rejected_control_writes, EventCount::measured(1));
     assert_eq!(renderer.control_fill.get(node).copied(), Some(1));
-    assert_eq!(renderer.timed_controls[0].value, ParameterValue::ZERO);
+    assert_eq!(
+        renderer.timed_controls[0].scalar().unwrap().value,
+        ParameterValue::ZERO
+    );
     renderer.rehearsal_usage.begin_controls();
     assert_eq!(renderer.rehearsal_usage().expect("retained peaks"), usage);
     renderer
@@ -80,4 +89,48 @@ fn undersized_timed_scratch_preserves_required_and_rejected_writes() {
             "renderer internal counter"
         ))
     ));
+}
+
+#[test]
+fn a_full_node_run_cannot_overwrite_the_next_nodes_reserved_storage() {
+    let mut renderer = renderer();
+    let target = *renderer.plan.parameter_targets().first().unwrap();
+    let node = target.node.index();
+    renderer.timed_controls.truncate(2);
+    renderer.control_starts.fill(0);
+    renderer.control_starts[node + 1] = 1;
+    renderer.control_starts[node + 2..].fill(2);
+    renderer.control_fill.fill(0);
+    let sentinel = ParameterValue::new(0.625).unwrap();
+    renderer.timed_controls[1] = crate::node::kernels::TimedControl::parameter(
+        QuantumOffset::ZERO,
+        target.control,
+        sentinel,
+    );
+    renderer.rehearsal_usage.begin_controls();
+    let allocations = crate::render_allocation::count_allocs(|| {
+        renderer.push_node_control(
+            node,
+            QuantumOffset::ZERO,
+            target.control,
+            ParameterValue::ZERO,
+        );
+        renderer.push_node_control(
+            node,
+            QuantumOffset::ZERO,
+            target.control,
+            ParameterValue::ONE,
+        );
+    });
+    assert_eq!(allocations, 0);
+    let usage = renderer.rehearsal_usage().unwrap();
+    assert_eq!(usage.timed_controls_required, EventCount::measured(2));
+    assert_eq!(usage.timed_controls_written, EventCount::measured(1));
+    assert_eq!(usage.rejected_control_writes, EventCount::measured(1));
+    assert_eq!(renderer.control_fill[node], 1);
+    assert_eq!(
+        renderer.timed_controls[0].scalar().unwrap().value,
+        ParameterValue::ZERO
+    );
+    assert_eq!(renderer.timed_controls[1].scalar().unwrap().value, sentinel);
 }

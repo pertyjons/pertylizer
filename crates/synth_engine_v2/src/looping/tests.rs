@@ -231,6 +231,17 @@ fn gated_constant_declaring(declarations: crate::ir::PlanDeclarations) -> GraphI
 }
 
 fn notes(length: u64, entry: u64, edges: &[(u64, u8, bool)]) -> CompiledLoopStream {
+    notes_with_interval(
+        LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(length)).unwrap(),
+        PlanPosition::new(entry),
+        edges,
+    )
+}
+fn notes_with_interval(
+    interval: LoopInterval,
+    entry: PlanPosition,
+    edges: &[(u64, u8, bool)],
+) -> CompiledLoopStream {
     let profile = HostProfile::harness(
         SampleRate::new(48_000.0).unwrap(),
         FrameCount::new(512),
@@ -274,12 +285,7 @@ fn notes(length: u64, entry: u64, edges: &[(u64, u8, bool)]) -> CompiledLoopStre
         plan,
         stream,
         profile,
-        LoopSettings::new(
-            LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(length)).unwrap(),
-            PlanPosition::new(entry),
-            PreparedBytes::limit(1_000_000).unwrap(),
-        )
-        .unwrap(),
+        LoopSettings::new(interval, entry, PreparedBytes::limit(1_000_000).unwrap()).unwrap(),
     )
     .unwrap()
 }
@@ -568,3 +574,95 @@ fn render_guard_detects_heap_reclamation_even_without_an_allocation() {
     });
     assert_eq!(events, 1, "the guard must count the one deallocation");
 }
+
+#[test]
+fn crossing_release_preserves_later_voice_through_reminted_loop_passes() {
+    // First entry cuts A; later passes play both A and C. A's later release
+    // may lower A's own voice, but C must continue on its distinct instance.
+    for partition in [1, 17, 64, 127, 256] {
+        let mut owner = notes(
+            127,
+            40,
+            &[
+                (3, 60, true),
+                (50, 64, true),
+                (70, 60, false),
+                (100, 64, false),
+            ],
+        );
+        let mut output = [9.0; 2112];
+        for chunk in output.chunks_mut(partition) {
+            let frames = chunk.len();
+            let mut result = Ok(());
+            assert_eq!(
+                crate::render_allocation::count_allocs(|| {
+                    result = owner
+                        .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap());
+                }),
+                0
+            );
+            result.unwrap();
+        }
+        for (frame, sample) in output.iter().enumerate() {
+            let expected = if frame < 64 {
+                0.0
+            } else {
+                let elapsed = frame - 64;
+                if elapsed < 87 {
+                    f32::from((10..60).contains(&elapsed))
+                } else {
+                    let position = (elapsed - 87) % 127;
+                    f32::from((3..70).contains(&position))
+                        + f32::from((50..100).contains(&position))
+                }
+            };
+            assert_eq!(*sample, expected, "partition={partition}, frame={frame}");
+        }
+        assert_eq!(owner.renderer.diagnostics().orphan_note_events(), 0);
+    }
+}
+
+#[test]
+fn repeated_crossing_gates_follow_indices_after_generation_retirement() {
+    let interval = LoopInterval::new(PlanPosition::new(40), PlanPosition::new(127)).unwrap();
+    let mut owner = notes_with_interval(
+        interval,
+        PlanPosition::new(40),
+        &[
+            (3, 60, true),
+            (50, 64, true),
+            (70, 60, false),
+            (100, 64, false),
+        ],
+    );
+    owner.source.control.minter_mut().generation_ceiling = 0;
+    let mut output = [9.0; 412];
+    let mut indices = std::collections::BTreeSet::new();
+    for chunk in output.chunks_mut(17) {
+        let frames = chunk.len();
+        let mut result = Ok(());
+        assert_eq!(
+            crate::render_allocation::count_allocs(|| {
+                result =
+                    owner.render(AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap());
+            }),
+            0
+        );
+        result.unwrap();
+        for note in owner.source.tokens.iter().flatten() {
+            indices.insert(note.index());
+        }
+    }
+    assert!(
+        indices.len() >= 3,
+        "allocator must actually use different physical voices"
+    );
+    for (frame, sample) in output.iter().enumerate() {
+        let expected = f32::from(frame >= 64 && (10..60).contains(&((frame - 64) % 87)));
+        assert_eq!(*sample, expected, "frame={frame}");
+    }
+    assert_eq!(owner.renderer.diagnostics().orphan_note_events(), 0);
+}
+
+#[path = "exact_tests.rs"]
+mod exact_tests;

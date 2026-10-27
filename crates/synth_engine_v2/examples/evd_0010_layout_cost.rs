@@ -1,6 +1,9 @@
 //! EVD-0010 harness: what the planar arena costs against an interleaved one, on the
 //! **real** voice path.
 //!
+//! Current kernel borrows include sampler-map resources. Recorded figures stay bound
+//! to their evidence source revision; this interface adaptation is not a new measurement.
+//!
 //! [ADR-0002](../../../plans/v2/decisions/ADR-0002-internal-channel-layout.md) was
 //! accepted against its own measurement, on a shared-kernel premise
 //! [ADR-0040](../../../plans/v2/decisions/ADR-0040-v2-owns-its-dsp.md) proposes to
@@ -139,11 +142,7 @@ fn seed_sine_ramp(prepared: &PreparedNode) {
 /// rather than being set on the state beforehand. Offset 0 is where the boundary-applied
 /// gate this harness used to set landed.
 fn held_gate() -> TimedControl {
-    TimedControl {
-        offset: QuantumOffset::ZERO,
-        control: ENVELOPE_GATE,
-        value: ParameterValue::ONE,
-    }
+    TimedControl::parameter(QuantumOffset::ZERO, ENVELOPE_GATE, ParameterValue::ONE)
 }
 
 /// Frames in one render quantum, from the crate rather than restated here.
@@ -696,6 +695,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -711,6 +711,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -726,6 +727,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -742,6 +744,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -759,6 +762,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -781,6 +785,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -797,6 +802,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -812,6 +818,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -827,6 +834,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_right_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -842,6 +850,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -858,6 +867,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -874,6 +884,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -902,6 +913,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -918,6 +930,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -933,6 +946,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -948,6 +962,7 @@ impl Planar {
             &self.filter_right,
             &mut self.filter_right_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -963,6 +978,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -979,6 +995,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -994,6 +1011,7 @@ impl Planar {
             &self.envelope_right,
             &mut self.envelope_right_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1010,6 +1028,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -1185,6 +1204,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1200,6 +1220,7 @@ impl Interleaved {
             &self.filter_mono,
             &mut self.filter_mono_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -1215,6 +1236,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1231,6 +1253,7 @@ impl Interleaved {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -1247,6 +1270,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -1270,6 +1294,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1286,6 +1311,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -1301,6 +1327,7 @@ impl Interleaved {
             &self.filter_stereo,
             &mut self.filter_stereo_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -1316,6 +1343,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1332,6 +1360,7 @@ impl Interleaved {
             &self.amplifier_stereo,
             &mut self.stateless,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(control)]),
@@ -1355,6 +1384,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1371,6 +1401,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::Patched(source), InputBuffer::Unpatched]),
@@ -1386,6 +1417,7 @@ impl Interleaved {
             &self.filter_stereo,
             &mut self.filter_stereo_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -1401,6 +1433,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1416,6 +1449,7 @@ impl Interleaved {
             &self.envelope_right,
             &mut self.envelope_right_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -1437,6 +1471,7 @@ impl Interleaved {
             &self.amplifier_stereo,
             &mut self.stateless,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
                 inputs: padded([InputBuffer::Patched(left), InputBuffer::Patched(right)]),

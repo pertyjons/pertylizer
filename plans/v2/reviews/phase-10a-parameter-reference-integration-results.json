@@ -1,0 +1,1213 @@
+{
+  "scope": "Isolated complete target-family parameter integration; full/composed qualification running, no approval requested",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "approval_ready": true,
+  "applied_to_main": false,
+  "main_rust_unchanged_from": "plans/v2/reviews/phase-10a-reusable-source-quality-results.json",
+  "main_rust_paths": 66,
+  "main_exit_checked": 5,
+  "main_exit_open": 3,
+  "proposal_worktree": "/tmp/pertylizer-10a-parameter-reference-proposal",
+  "clean_post_root_baseline": "/tmp/pertylizer-10a-parameter-root-clean-baseline",
+  "required_separate_proposal": "plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch",
+  "required_separate_proposal_sha256": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+  "parameter_patch": {
+    "path": "plans/v2/reviews/phase-10a-parameter-reference-proposal.patch",
+    "sha256": "bbf2dd948fb150efc13a37c56aa5dad3a022a7ff740823fb0d93c8d71e85ff68",
+    "files": {
+      "crates/synth_engine_v2/tests/crate_boundary.rs": {
+        "baseline_sha256": "a1990cd29e2b49c56a9ffea82c1ee3e007d8e6c8bffccdb53481f7e939ec5cbd",
+        "proposal_sha256": "f79c89945ab56674ec49e02f5deb09fb0f8b9a901dcd11ae211a0c382776685b"
+      },
+      "crates/synth_project_v2/src/automation.rs": {
+        "baseline_sha256": "6e00e552df318cc67cdd3c053a9c6f520f5fd197898905dd493e6fdc842324e7",
+        "proposal_sha256": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418"
+      },
+      "crates/synth_project_v2/src/document.rs": {
+        "baseline_sha256": "d16e69ad82eb3b5f22822d43f6181954972d3825e0cfab18299ec92ecdc6ee8b",
+        "proposal_sha256": "bcd15df537b763542d2f154c51010d20371503208bc635fbd5fe3cd37cc9a3bf"
+      },
+      "crates/synth_project_v2/src/lib.rs": {
+        "baseline_sha256": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+        "proposal_sha256": "fc4d43b1e51973dc034d23c717bc848be4590bb33bc8f3bbfd5127ab57e817ba"
+      },
+      "crates/synth_project_v2/src/mod_matrix.rs": {
+        "baseline_sha256": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+        "proposal_sha256": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4"
+      },
+      "crates/synth_project_v2/src/parameter_reference.rs": {
+        "baseline_sha256": null,
+        "proposal_sha256": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd"
+      },
+      "crates/synth_project_v2/src/parameter_reference/project.rs": {
+        "baseline_sha256": null,
+        "proposal_sha256": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44"
+      },
+      "crates/synth_project_v2/src/script_bindings.rs": {
+        "baseline_sha256": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+        "proposal_sha256": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a"
+      },
+      "crates/synth_project_v2/src/timeline.rs": {
+        "baseline_sha256": "96b2373cfd77e148fbd97a41a9693627f90407b50d87e1cd79556a4cb3b3a9d7",
+        "proposal_sha256": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170"
+      },
+      "crates/synth_project_v2/tests/document.rs": {
+        "baseline_sha256": "00c46590648e058587133cce46201c68b29203785a627e7622e2d9e18d17254a",
+        "proposal_sha256": "2075c01ef9354ab52dc23ab9cf3179b56c740e3fed0f0647a5977af6153188a4"
+      },
+      "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": {
+        "baseline_sha256": "6e44de67c7f55be796705e223550353cd6c9de92d138e0bdbc4e7017518f0ea6",
+        "proposal_sha256": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5"
+      },
+      "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": {
+        "baseline_sha256": "99093294e7130bbba785446da62568c8e92de76b6be4ea66499395b15be48971",
+        "proposal_sha256": "28c88de07fe4874faa0727b854a27798189df94a0ebbff413ac3aee6c34a85bb"
+      },
+      "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": {
+        "baseline_sha256": "235dcc339cd186bb9e81c54a3cdb4ba84d1faff4864f060bcc2c388f5b79c055",
+        "proposal_sha256": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b"
+      },
+      "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": {
+        "baseline_sha256": null,
+        "proposal_sha256": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93"
+      },
+      "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": {
+        "baseline_sha256": "d08c3f66a7edca2c5beb34f8a7512fca1dfd1d474c0adf3b2975624335f712a7",
+        "proposal_sha256": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0"
+      },
+      "crates/synth_project_v2/tests/mod_grid.rs": {
+        "baseline_sha256": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+        "proposal_sha256": "91a2981898c14fd4135bdf8ecefc84f724a941c7f67e7cb33087ba7413461ba8"
+      },
+      "crates/synth_project_v2/tests/mod_matrix.rs": {
+        "baseline_sha256": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+        "proposal_sha256": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d"
+      }
+    },
+    "apply_to_clean_post_root_check_exit_code": 0,
+    "reverse_from_private_check_exit_code": 0,
+    "depends_on_root": true
+  },
+  "source_sha256": {
+    "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+    "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+    "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+    "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+    "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+    "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+    "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+    "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+    "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+    "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+    "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+    "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+    "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+    "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+    "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+    "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+    "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+    "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+    "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+    "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+    "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+    "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+    "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "f79c89945ab56674ec49e02f5deb09fb0f8b9a901dcd11ae211a0c382776685b",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+    "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+    "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+    "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+    "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+    "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+    "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+    "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+    "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+    "crates/synth_project_v2/src/document.rs": "bcd15df537b763542d2f154c51010d20371503208bc635fbd5fe3cd37cc9a3bf",
+    "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+    "crates/synth_project_v2/src/lib.rs": "fc4d43b1e51973dc034d23c717bc848be4590bb33bc8f3bbfd5127ab57e817ba",
+    "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+    "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+    "crates/synth_project_v2/src/note_grid.rs": "1f81abd22c14f00ca0f9dd97d571a713a882dc2613a07643e36162fffb950bbb",
+    "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+    "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+    "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+    "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+    "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+    "crates/synth_project_v2/tests/document.rs": "2075c01ef9354ab52dc23ab9cf3179b56c740e3fed0f0647a5977af6153188a4",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "b686e6b3846a77490048e4fb81879f483f6fab56fe650af0e64943f02034b8ad",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "28c88de07fe4874faa0727b854a27798189df94a0ebbff413ac3aee6c34a85bb",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+    "crates/synth_project_v2/tests/mod_grid.rs": "91a2981898c14fd4135bdf8ecefc84f724a941c7f67e7cb33087ba7413461ba8",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d",
+    "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+    "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+    "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+    "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+    "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+  },
+  "review": {
+    "log": "/tmp/pertylizer-10a-parameter-integration-review.txt",
+    "sha256": "dbd750daf0b38b0c74716f770b72c82c6c079975bcdd7a2cab47eda6583aca94",
+    "exit_code": 0,
+    "findings": "No blocking defects or contract holes found in the isolated parameter-reference integration against the post-Root baseline. This review does not grant contract approval, qualify an exit, or replace the pending full/composed gates; no tests were run.\nNo blocking defects or contract holes found in the isolated parameter-reference integration against the post-Root baseline. This review does not grant contract approval, qualify an exit, or replace the pending full/composed gates; no tests were run.",
+    "qualifying_independent": false,
+    "waiver": "Fresh-context same-family code-review waiver: Claude weekly quota exhausted; Gemini unsupported-client/authentication and trust refusal. Must be named in any eventual commit. Cannot qualify merge to main or release.",
+    "unavailable_reader_evidence": "plans/v2/reviews/phase-10a-parameter-reference-design-results.json",
+    "delegated": false
+  },
+  "development_checks": [
+    {
+      "command": "cargo test -p synth_project_v2",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-package-tests-final.log",
+      "sha256": "75aefa0844443d75ff72947a4fdea1b81644e66a79134b465d0641abbd96502a"
+    },
+    {
+      "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --lib",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-consumer-tests-5.log",
+      "sha256": "d440c7b3a21d4a19454c8ab0241879fdf2c77ddf731e51afc0ea1ab4ff756530"
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-integration-clippy-3.log",
+      "sha256": "ce26dc7bca2f1dc7e84e0bf0b2202f22c54c7f9651f0c7c46a021f04e92bfc73"
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-integration-consumer-clippy.log",
+      "sha256": "092ab09becf7c2ce475c0dc4efff81575bc10bdcd74fe7ea25298ece5b8764a0"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --test crate_boundary",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-integration-crate-boundary.log",
+      "sha256": "78457315e723979ed87c6c55fbd0671b814cef1f9303a0b4f7e33e1e3aafd5c7"
+    }
+  ],
+  "field_inventory_audit": {
+    "sha256": {
+      "plans/v2/inventories/state-ownership.md": "dd198e7543361af4ef2dc838458ffbdeabe898bd0df43664e2ca0a3adac6503d",
+      "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+      "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+      "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7"
+    },
+    "unchanged": true,
+    "conclusion": "Legacy V1 target conversion remains explicitly unqualified; new typed V2 identity does not qualify any legacy name/prefix/index mapping."
+  },
+  "gate_status": {
+    "primary_full_gate": "passed",
+    "composed_focused_gates": "passed",
+    "all_source_sets_and_hashes_rechecked": true,
+    "final_documentation_checks": "passed"
+  },
+  "schema_decision": "Proposed explicit unversioned prototype break: tagged selectors, no old-string inference/migration; no native envelope/version is changed. Requires specific approval.",
+  "remaining": [
+    "Obtain specific new parameter-contract approval and the separately pending Root approval",
+    "Apply to Main only when both are explicit; rerun risk-selected verification on the resulting Main change",
+    "Complete the whole stable-reference audit and all other remaining Phase10A work"
+  ],
+  "new_unsafe": false,
+  "main_progress_documentation": {
+    "checks": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-integration-main-final-docs.log",
+        "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-integration-main-final-docs-tests.log",
+        "sha256": "3bb2a062bfe8abb52496eaefa098f56a53c33d310c940f56b79f6e0fd9f3f231"
+      }
+    ],
+    "sha256": {
+      "plans/v2/NOW.md": "63bbb620b316251ba1abc9e9f35ce3b7b79011849e82a920614085d4328993ed",
+      "plans/v2/phase-10a-work.md": "928ae73fccb05b1b093e6a57686daced95d88d983d44d80a6473c44fcedd5a96",
+      "plans/v2/phase-10a-parameter-reference-design.md": "527c52dc2a0c434cf2376daa5bfcf47a457b0a072d208d25790d334acfcfe391",
+      "plans/v2/inventories/parameter-reference-boundary.md": "eae7f321d3dc490bd2b9a8cdc6c56dc0e88c80bf0957715de55e73af7d8f3b4a"
+    },
+    "private_frozen_docs_not_overwritten": true
+  },
+  "script_history_owner_audit": "authoring/revision.rs retains ScriptParameterHistory floors by NodeId, including definition/state replacement; the global ScriptStateId is not a resettable parameter namespace.",
+  "development_attempts": [
+    {
+      "log": "/tmp/pertylizer-10a-parameter-compositions-first.log",
+      "qualified": false,
+      "reason": "Initial path-count assertion double-counted note_grid.rs, already changed by Root; no gate command ran. Exact primary restored before correcting expected count from 82 to 81."
+    }
+  ],
+  "approval_status": "Pending specific user approval for the new parameter-selector Rust/persisted unversioned prototype break. Depends on separately pending Root approval; neither approval is inferred.",
+  "gates": {
+    "primary": {
+      "scope": "Complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "f79c89945ab56674ec49e02f5deb09fb0f8b9a901dcd11ae211a0c382776685b",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+        "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+        "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+        "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+        "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+        "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+        "crates/synth_project_v2/src/document.rs": "bcd15df537b763542d2f154c51010d20371503208bc635fbd5fe3cd37cc9a3bf",
+        "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+        "crates/synth_project_v2/src/lib.rs": "fc4d43b1e51973dc034d23c717bc848be4590bb33bc8f3bbfd5127ab57e817ba",
+        "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+        "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+        "crates/synth_project_v2/src/note_grid.rs": "1f81abd22c14f00ca0f9dd97d571a713a882dc2613a07643e36162fffb950bbb",
+        "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+        "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+        "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+        "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "2075c01ef9354ab52dc23ab9cf3179b56c740e3fed0f0647a5977af6153188a4",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "b686e6b3846a77490048e4fb81879f483f6fab56fe650af0e64943f02034b8ad",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "28c88de07fe4874faa0727b854a27798189df94a0ebbff413ac3aee6c34a85bb",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+        "crates/synth_project_v2/tests/mod_grid.rs": "91a2981898c14fd4135bdf8ecefc84f724a941c7f67e7cb33087ba7413461ba8",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+        "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "1f81abd22c14f00ca0f9dd97d571a713a882dc2613a07643e36162fffb950bbb",
+        "crates/synth_project_v2/src/note_transforms.rs": "174fdc009f19aeb031e664cc1d7f798627148628c2caac34c8094a8a95c56d2f",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "13dd825e7cefcfdbcb6c9f6f5bd8e19aa8a43fdb8cd714debfb524c82f30d12c",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "a8b989a9ea630741642a7253a2eb81fefaef48a5b2166c2ed3c3ed2f4e12e1bc",
+        "plans/v2/NOW.md": "3c427d5081273f65b1275d4af7a3582ea47aeee1bb5c541cb0cbd5c51ccfafc6",
+        "plans/v2/inventories/state-ownership.md": "dd198e7543361af4ef2dc838458ffbdeabe898bd0df43664e2ca0a3adac6503d",
+        "plans/v2/master-plan.md": "2039044922c901824500f91877798d7afe44ebe05267586bc9c6e07f9b88892c",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "6d9941f07cbf0eb511be22bb389d536294b4e419d400317ca6004c3bbc7a53ca",
+        "plans/v2/phase-10a-sampler-design.md": "afd0097188b908e80c46c71bab867533e857849f0f5a27f45445653a7f55f5d3",
+        "plans/v2/inventories/instrument-copy-boundary.md": "e920a50a86b9cf7e8329258abbeb976856310943273edc747e928bfb8d5ca78b",
+        "plans/v2/inventories/reusable-source-boundary.md": "782e122a1b9bdbce6682db00115bb5fc9c497547870f6ebf4c6962a41adf7fba",
+        "plans/v2/phase-10a-parameter-reference-design.md": "527c52dc2a0c434cf2376daa5bfcf47a457b0a072d208d25790d334acfcfe391",
+        "plans/v2/inventories/parameter-reference-boundary.md": "eae7f321d3dc490bd2b9a8cdc6c56dc0e88c80bf0957715de55e73af7d8f3b4a"
+      },
+      "commands": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "exit_code": 0,
+          "seconds": 15.629911490002996,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/01-attempt-1.log",
+          "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26121242200315464,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/02-attempt-1.log",
+          "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+        },
+        {
+          "command": "cargo fmt --check",
+          "exit_code": 0,
+          "seconds": 4.794464528007666,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/03-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "cargo build --workspace",
+          "exit_code": 0,
+          "seconds": 81.55623798600573,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/04-attempt-1.log",
+          "log_sha256": "49e630a80b0f7101db904c268c35887234c0d98faa984611f016bb64a3cec29c"
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "exit_code": 0,
+          "seconds": 38.377259326007334,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/05-attempt-1.log",
+          "log_sha256": "25a3f7adc9ef8819f41c74a1f2b959622199ad5da38d133a206c66b2bf83d5b7"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 16.858633720010403,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/06-attempt-1.log",
+          "log_sha256": "b0104ef71465403e16c3e5868e22a2c6438a212d71519364aca9ddafb1a9cc65"
+        },
+        {
+          "command": "cargo test --workspace",
+          "exit_code": 0,
+          "seconds": 195.0808869409957,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/07-attempt-1.log",
+          "log_sha256": "d4ef7ea4bd95d66b2877312a905082e174e767196d4610a9c32274f7c88e89d8"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+          "exit_code": 0,
+          "seconds": 57.01462689199252,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/08-attempt-1.log",
+          "log_sha256": "a667b67f5a71061b27c5281be475d9288068e1a03bf2ff9a38d542fc6ca7e00b"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 40.429713552002795,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/09-attempt-1.log",
+          "log_sha256": "22bb82effe328b3bd320dfdb2dc7d40b456e10919eb225a76b30a2ac17d2ea7d"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+          "exit_code": 0,
+          "seconds": 13.638638297008583,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/10-attempt-1.log",
+          "log_sha256": "7853b9f262ebd5d5ef865de58f0b59e5f51e6addb2df585ffd3c94b0f4fbcee2"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+          "exit_code": 0,
+          "seconds": 34.512117304999265,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/11-attempt-1.log",
+          "log_sha256": "3877c6409e28b318d7bb16046db1ad203964eb3938e8983174cc222acf6a66fd"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 39.95136531199387,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/12-attempt-1.log",
+          "log_sha256": "206bb1e933edf45a13a00e178d58cb01efc4e88fc311720aaedfe8f6eeb3f5bd"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+          "exit_code": 0,
+          "seconds": 1.202176109989523,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/13-attempt-1.log",
+          "log_sha256": "96800dee9e9fa1d51c2065eb81b9c6dbab209423f305929c1f49ad2c91189087"
+        },
+        {
+          "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+          "exit_code": 0,
+          "seconds": 20.685104260002845,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/14-attempt-1.log",
+          "log_sha256": "7db190aedfffbcde59d2cb8e11ef477f577e099401988c04221b1435b864aa54"
+        },
+        {
+          "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+          "exit_code": 0,
+          "seconds": 44.068944872997236,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/15-attempt-1.log",
+          "log_sha256": "b3f8c92b938c5fe851ade1b9bedbe50a65fb135e3752d03ce3c1ebccf27d4881"
+        },
+        {
+          "command": "cargo doc --workspace --no-deps",
+          "exit_code": 0,
+          "seconds": 25.593637985992245,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/16-attempt-1.log",
+          "log_sha256": "265514f5637b118e08300c1ac5125d4c9adba06ac900c863beeb7c72bc5011f5"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --no-default-features",
+          "exit_code": 0,
+          "seconds": 19.57260272599524,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/17-attempt-1.log",
+          "log_sha256": "b6f9804f902339804040125b7c68cba7f6dc11f8ab7ebb8a52762787605d28d8"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --all-features",
+          "exit_code": 0,
+          "seconds": 26.762890790007077,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/18-attempt-1.log",
+          "log_sha256": "adfbc4678fbc6719282c939f4db15e9ffcde2e92923e59ed7bcb4352bc3bd5c0"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 21.930648070992902,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/19-attempt-1.log",
+          "log_sha256": "a9db49c97bf0a10a2d21573cedd9be8a4cbc5460023f4fba01163fb310138caf"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 10.720845093994285,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/20-attempt-1.log",
+          "log_sha256": "7398e72dd810b379fdf8b32fbe9e5f1fcdff316f5e9714ede0363accf25b26f9"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 22.38009119000344,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/21-attempt-1.log",
+          "log_sha256": "8ca097bfcbaafaf15029c8c7d318717667dbc620ddb12b88ae650f2f1dd6f8f8"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+          "exit_code": 0,
+          "seconds": 69.69106159200601,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/22-attempt-1.log",
+          "log_sha256": "696a0a4d65a0d3af46735c51805c0054ec5d182ed61c218d55fc2befaac5cae0"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 34.839755094988504,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/23-attempt-1.log",
+          "log_sha256": "3d447018ea25d37a1da89e62398777419d98763b3a0573239c73dc7eaecc8a5b"
+        },
+        {
+          "command": "cargo +1.98.0 check --workspace",
+          "exit_code": 0,
+          "seconds": 32.834047049007495,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/24-attempt-1.log",
+          "log_sha256": "6fdcbc59289823083b5dc6d7d90b48cc7a5f4d71537c79e64c75bdf69b3a69f7"
+        },
+        {
+          "command": "python3 -B scripts/check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.9324337279977044,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/25-attempt-1.log",
+          "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.938233508000849,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/26-attempt-1.log",
+          "log_sha256": "843bd27eabf8931b931fb0ac0e0c5bba20dec248fd76263f7d219ecc073d5768"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 0.1014462249877397,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/27-attempt-1.log",
+          "log_sha256": "99f71393b9903dca098310bb446022a4bdee195ea9996f351a787195555210a6"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 10.036343106010463,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/28-attempt-1.log",
+          "log_sha256": "22277da27647b81a3c21250aaa11bd18655cac1463f7c5634ee67cfa762a4b6d"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.06957430001057219,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-primary/29-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "arp": {
+      "scope": "Nine focused Project/Core/consumer/Clippy/MSRV/docs/diff checks; not a complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "f79c89945ab56674ec49e02f5deb09fb0f8b9a901dcd11ae211a0c382776685b",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+        "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+        "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+        "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+        "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+        "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+        "crates/synth_project_v2/src/document.rs": "bcd15df537b763542d2f154c51010d20371503208bc635fbd5fe3cd37cc9a3bf",
+        "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+        "crates/synth_project_v2/src/lib.rs": "fc4d43b1e51973dc034d23c717bc848be4590bb33bc8f3bbfd5127ab57e817ba",
+        "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+        "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+        "crates/synth_project_v2/src/note_arpeggiator.rs": "7cf0abbfa97187d8787356cdd4ebeaae743fc8df5fa6a35bc09873c77fa96a8d",
+        "crates/synth_project_v2/src/note_grid.rs": "ca66d95d115d1f8aef2005a1a3377cf94b714b58be2042c54608e297c98116a5",
+        "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+        "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+        "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+        "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+        "crates/synth_project_v2/tests/arp_octave_request.rs": "e96b36d0f6b763f67e3cf15847827b57492f06a62a09239af74fc7a109dfa8ff",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "0b8b293bcb9ed9e1673a269169f7a299a8fa9510ae40fd70c43d99a4f7690c93",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "b686e6b3846a77490048e4fb81879f483f6fab56fe650af0e64943f02034b8ad",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "28c88de07fe4874faa0727b854a27798189df94a0ebbff413ac3aee6c34a85bb",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+        "crates/synth_project_v2/tests/mod_grid.rs": "91a2981898c14fd4135bdf8ecefc84f724a941c7f67e7cb33087ba7413461ba8",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+        "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "ca66d95d115d1f8aef2005a1a3377cf94b714b58be2042c54608e297c98116a5",
+        "crates/synth_project_v2/src/note_transforms.rs": "174fdc009f19aeb031e664cc1d7f798627148628c2caac34c8094a8a95c56d2f",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "13dd825e7cefcfdbcb6c9f6f5bd8e19aa8a43fdb8cd714debfb524c82f30d12c",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "a8b989a9ea630741642a7253a2eb81fefaef48a5b2166c2ed3c3ed2f4e12e1bc",
+        "plans/v2/NOW.md": "3c427d5081273f65b1275d4af7a3582ea47aeee1bb5c541cb0cbd5c51ccfafc6",
+        "plans/v2/inventories/state-ownership.md": "dd198e7543361af4ef2dc838458ffbdeabe898bd0df43664e2ca0a3adac6503d",
+        "plans/v2/master-plan.md": "2039044922c901824500f91877798d7afe44ebe05267586bc9c6e07f9b88892c",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "6d9941f07cbf0eb511be22bb389d536294b4e419d400317ca6004c3bbc7a53ca",
+        "plans/v2/phase-10a-sampler-design.md": "afd0097188b908e80c46c71bab867533e857849f0f5a27f45445653a7f55f5d3",
+        "plans/v2/inventories/instrument-copy-boundary.md": "e920a50a86b9cf7e8329258abbeb976856310943273edc747e928bfb8d5ca78b",
+        "plans/v2/inventories/reusable-source-boundary.md": "782e122a1b9bdbce6682db00115bb5fc9c497547870f6ebf4c6962a41adf7fba",
+        "plans/v2/phase-10a-parameter-reference-design.md": "527c52dc2a0c434cf2376daa5bfcf47a457b0a072d208d25790d334acfcfe391",
+        "plans/v2/inventories/parameter-reference-boundary.md": "eae7f321d3dc490bd2b9a8cdc6c56dc0e88c80bf0957715de55e73af7d8f3b4a"
+      },
+      "commands": [
+        {
+          "command": "cargo test -p synth_project_v2",
+          "exit_code": 0,
+          "seconds": 41.60403908199805,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/01-attempt-1.log",
+          "log_sha256": "b80d28fdd3baee1ff81b1aabb6c96c8e0deacd0d2e850fcf643dc28b34724591"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --lib",
+          "exit_code": 0,
+          "seconds": 28.644670830006362,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/02-attempt-1.log",
+          "log_sha256": "2884e8b62400c55889ce82683543e7dd1599a6fff70c6e7d00773eec27ba9a7b"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 7.191460904999985,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/03-attempt-1.log",
+          "log_sha256": "bc7108266c1349071e106d84c12d5a4dc09ae589878610031f9baeea19202197"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary",
+          "exit_code": 0,
+          "seconds": 12.608630643997458,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/04-attempt-1.log",
+          "log_sha256": "00840d3568c85737342fba1de44ab7f91c3c19e8f14eec4fdfb38e8388fc7526"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 5.083620471996255,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/05-attempt-1.log",
+          "log_sha256": "4597bc81dd3f404f401c7bb6294624872951889e349ab8b9dc6086c9468186a6"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 4.816129972008639,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/06-attempt-1.log",
+          "log_sha256": "971b1c3440d70753c552dd6b9e245adaf633b4044d9b7b6bede4892ff7ce2029"
+        },
+        {
+          "command": "python3 -B scripts/check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 15.05669892100559,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/07-attempt-1.log",
+          "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26326503000746015,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/08-attempt-1.log",
+          "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.06199970000307076,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-arp/09-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "combined": {
+      "scope": "Nine focused Project/Core/consumer/Clippy/MSRV/docs/diff checks; not a complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "f79c89945ab56674ec49e02f5deb09fb0f8b9a901dcd11ae211a0c382776685b",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+        "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+        "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+        "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+        "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+        "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "cdadae4683c6fa8fa755992f2e81cf6498e31b8dba6a849c3f3086b2b9293274",
+        "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+        "crates/synth_project_v2/src/document.rs": "bcd15df537b763542d2f154c51010d20371503208bc635fbd5fe3cd37cc9a3bf",
+        "crates/synth_project_v2/src/editor.rs": "d3b5f9ca38a0e2330647972cb0887d3d9f98a0f06304aa0638df75b2b6cfe8c0",
+        "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+        "crates/synth_project_v2/src/lib.rs": "fc4d43b1e51973dc034d23c717bc848be4590bb33bc8f3bbfd5127ab57e817ba",
+        "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+        "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+        "crates/synth_project_v2/src/note_arpeggiator.rs": "7cf0abbfa97187d8787356cdd4ebeaae743fc8df5fa6a35bc09873c77fa96a8d",
+        "crates/synth_project_v2/src/note_grid.rs": "5959c0086c4f6a566d67fcd869ecdad93dc3dd2aa780b15c26464596cc6e38f1",
+        "crates/synth_project_v2/src/note_transforms.rs": "7c7d8bcf43530959214a2bd34aeed490a5db63279f49363e2093a6b769055996",
+        "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+        "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+        "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+        "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+        "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+        "crates/synth_project_v2/tests/arp_octave_request.rs": "e96b36d0f6b763f67e3cf15847827b57492f06a62a09239af74fc7a109dfa8ff",
+        "crates/synth_project_v2/tests/chord_selection.rs": "6902cc85359e496285a3eb6f0ac8e2bc351ab4aa78389024a49733a947d23788",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "1496bc0ed02ef88ea25c06705e69ed637f3ec000825bc4af547fca9dde01e783",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "b686e6b3846a77490048e4fb81879f483f6fab56fe650af0e64943f02034b8ad",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "28c88de07fe4874faa0727b854a27798189df94a0ebbff413ac3aee6c34a85bb",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+        "crates/synth_project_v2/tests/group_color.rs": "a787230ed0c6f121b0444d0db29c55fae6cf0dc1e56ee2a13dfbe06c58a32c5b",
+        "crates/synth_project_v2/tests/mod_grid.rs": "91a2981898c14fd4135bdf8ecefc84f724a941c7f67e7cb33087ba7413461ba8",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "1656cd5e20e05cd6f366cfebbcd82254d3eb3fcad91bbb3c5988772955c6f4a7",
+        "crates/synth_project_v2/tests/note_rack.rs": "e3d5a81da995895a049cd95b2c4c1db3372254e76d8e446ca0774f30684348d1",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "5959c0086c4f6a566d67fcd869ecdad93dc3dd2aa780b15c26464596cc6e38f1",
+        "crates/synth_project_v2/src/note_transforms.rs": "7c7d8bcf43530959214a2bd34aeed490a5db63279f49363e2093a6b769055996",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "a8b989a9ea630741642a7253a2eb81fefaef48a5b2166c2ed3c3ed2f4e12e1bc",
+        "plans/v2/NOW.md": "3c427d5081273f65b1275d4af7a3582ea47aeee1bb5c541cb0cbd5c51ccfafc6",
+        "plans/v2/inventories/state-ownership.md": "dd198e7543361af4ef2dc838458ffbdeabe898bd0df43664e2ca0a3adac6503d",
+        "plans/v2/master-plan.md": "2039044922c901824500f91877798d7afe44ebe05267586bc9c6e07f9b88892c",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "6d9941f07cbf0eb511be22bb389d536294b4e419d400317ca6004c3bbc7a53ca",
+        "plans/v2/phase-10a-sampler-design.md": "afd0097188b908e80c46c71bab867533e857849f0f5a27f45445653a7f55f5d3",
+        "plans/v2/inventories/instrument-copy-boundary.md": "e920a50a86b9cf7e8329258abbeb976856310943273edc747e928bfb8d5ca78b",
+        "plans/v2/inventories/reusable-source-boundary.md": "782e122a1b9bdbce6682db00115bb5fc9c497547870f6ebf4c6962a41adf7fba",
+        "plans/v2/phase-10a-parameter-reference-design.md": "527c52dc2a0c434cf2376daa5bfcf47a457b0a072d208d25790d334acfcfe391",
+        "plans/v2/inventories/parameter-reference-boundary.md": "eae7f321d3dc490bd2b9a8cdc6c56dc0e88c80bf0957715de55e73af7d8f3b4a"
+      },
+      "commands": [
+        {
+          "command": "cargo test -p synth_project_v2",
+          "exit_code": 0,
+          "seconds": 46.78025298399734,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/01-attempt-1.log",
+          "log_sha256": "496cac1be3b35350e857c6b1ba405b0cea3966eb7eb1a683c78594ea1ec3567d"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --lib",
+          "exit_code": 0,
+          "seconds": 0.39042725699255243,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/02-attempt-1.log",
+          "log_sha256": "ed56f5c5c316c23ff925cfdbd403affc513b171103af0701bf3269b0a0b04480"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 7.717951615006314,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/03-attempt-1.log",
+          "log_sha256": "2a48936c38e17e5fdc1dc3c16e34d746015c6942b319fca544753817aee88303"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary",
+          "exit_code": 0,
+          "seconds": 12.132294682000065,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/04-attempt-1.log",
+          "log_sha256": "c1b16e43aff2b33ef40e86d64e31f5d94e38f545eb05e748af9fd01ee052d445"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 4.991967148002004,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/05-attempt-1.log",
+          "log_sha256": "65bab6f449cb60d61c9c9186471b97da15ce0161fc3511263597450f65761629"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 4.198043763986789,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/06-attempt-1.log",
+          "log_sha256": "73fd4ce9c59495605b7cc98e3392634c32e15342b78c0a87c1697b9355f07ccd"
+        },
+        {
+          "command": "python3 -B scripts/check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 14.983503707990167,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/07-attempt-1.log",
+          "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26300893400912173,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/08-attempt-1.log",
+          "log_sha256": "d3dc85e2007665c2ff4ac058916af028cced96365032ae5723a59f7248f2c530"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.06343479199858848,
+          "log": "/tmp/pertylizer-10a-parameter-qualified-combined/09-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  },
+  "restoration": {
+    "primary_rust": 79,
+    "arp_rust": 81,
+    "combined_rust": 87,
+    "other_frozen_inputs": 46,
+    "primary_commands": 29,
+    "focused_commands_each": 9,
+    "original_order": [
+      "Root",
+      "parameter",
+      "arp",
+      "color"
+    ],
+    "alternative_order": [
+      "Root",
+      "color",
+      "arp",
+      "parameter"
+    ],
+    "combined_hashes_identical": true,
+    "primary_restored": true,
+    "exact_source_path_sets": true,
+    "steps": [
+      {
+        "patch": "arp",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "parameter",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "parameter",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "parameter",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "parameter",
+        "reverse": false,
+        "exit_code": 0
+      }
+    ]
+  },
+  "full_phase_acceptance": false,
+  "model_patches": {
+    "mod-grid-root": {
+      "path": "plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch",
+      "sha256": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+      "unchanged": true
+    },
+    "canonical-field-fixes": {
+      "path": "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal.patch",
+      "sha256": "ae4836d3986760640206d4781c94429c488adfbde49cd54786892705a67268f1",
+      "unchanged": true
+    },
+    "arp-octave-request": {
+      "path": "plans/v2/reviews/phase-10a-arp-octave-request-proposal.patch",
+      "sha256": "9f1a5b96cb874a2c88ad647fc8d0ceaaca95e56405023dc36148c8287cc0463b",
+      "unchanged": true
+    }
+  },
+  "final_documentation": {
+    "checks": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "worktree": "main",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-final-docs-main.log",
+        "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "worktree": "main",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-final-docs-tests-main.log",
+        "sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20"
+      },
+      {
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "worktree": "primary",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-final-docs-primary.log",
+        "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "worktree": "primary",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-final-docs-tests-primary.log",
+        "sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+      }
+    ],
+    "sha256": {
+      "plans/v2/inventories/parameter-reference-boundary.md": "af920d71f5ff29aa4d4f35a264392cf46cf764a7217f43a7c4b2c79767908cbb",
+      "plans/v2/phase-10a-parameter-reference-design.md": "010a2828c572f5699e4a3a03ec7807861da7886de4adf1e4f8356856f9659fac",
+      "plans/v2/phase-10a-work.md": "ce2d394714d13b93c093e2b60731dca29c722bcdf46441e92631ef3cc7b6b98c",
+      "plans/v2/NOW.md": "c8b325d568d0ae8e10e2e5c98897c7f82bc0efc72606f660895610cae19544b2",
+      "plans/v2/reviews/phase-10a-mod-grid-root-proposal-quality-results.json": "72d61c11d3a88174083ae1c250c98daa0139e9cec6b11a6b4481d75bf526792c",
+      "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal-quality-results.json": "c5a5d9de6977ca2038673bc7e2b932f2d2c39099d8095632bc66573a77261bd3",
+      "plans/v2/reviews/phase-10a-arp-octave-request-proposal-quality-results.json": "50daff865f6a288f2e08c76434f42c9d0b5358f3210b04c91317d1d8099b7093"
+    },
+    "qualified_rust_unchanged": true,
+    "remaining_frozen_inputs_unchanged": true,
+    "nested_consumer_visibility": "The crate-boundary test captures successful output and requires all twenty witness names; the direct log records all twenty tests.",
+    "focused_reread_required": false,
+    "reason": "Only factual qualification-status and historical-stage wording updated after the reviewed source and all gates; no conclusion, contract, identity code or method changed."
+  },
+  "sample_map_editor_alignment": {
+    "record": "plans/v2/reviews/phase-10a-sample-editor-quality-results.json",
+    "parameter_patch_bytes_unchanged": true,
+    "still_approval_ready": true,
+    "still_unapplied_to_main": true,
+    "main_rust": 72,
+    "primary_parameter_rust": 85,
+    "parameter_combined_rust": 93,
+    "focused_commands_each": 11,
+    "exact_restoration": true,
+    "scope": "New additive editor feature composes with the unchanged Root-dependent parameter patch; all explicit approvals remain pending"
+  },
+  "sampler_loop_alignment": {
+    "record": "phase-10a-sampler-loop-quality-results.json",
+    "main_rust": 73,
+    "arp_rust": 76,
+    "combined_rust": 89,
+    "parameter_rust": 86,
+    "parameter_combined_rust": 94,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  },
+  "sampler_pitch_alignment": {
+    "record": "phase-10a-sampler-pitch-quality-results.json",
+    "main_rust": 75,
+    "arp_rust": 78,
+    "combined_rust": 91,
+    "parameter_rust": 88,
+    "parameter_combined_rust": 96,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  },
+  "control_run_alignment": {
+    "record": "phase-10a-control-run-quality-results.json",
+    "main_rust": 78,
+    "arp_rust": 81,
+    "combined_rust": 94,
+    "parameter_rust": 91,
+    "parameter_combined_rust": 99,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  }
+}

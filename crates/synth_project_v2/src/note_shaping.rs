@@ -11,8 +11,8 @@ use crate::{
     note_script_math::gated_duration,
     note_sources::{NoteSourceRecord, PreparedNoteSources},
     note_transforms::{
-        NoteMaterialCount, NoteTransformError, NoteTransformLimits, NoteTransformWork,
-        ScriptedNoteTransformError,
+        NoteMaterialCount, NoteTransformError, NoteTransformLimits, NoteTransformRequest,
+        NoteTransformWork, ScriptedNoteTransformError,
     },
     notes::{NoteGlide, NoteVelocity, TickSpan, Vibrato},
     occurrence::{LocalNoteTick, LogicalNoteOccurrence, PlacementPass, TransportPass},
@@ -112,6 +112,7 @@ pub struct PreparedShapedNoteTransforms {
     probability_rejections: NoteMaterialCount,
     script_rejections: NoteMaterialCount,
     diagnostics: Vec<NoteScriptDiagnostic>,
+    stream_rejections: Vec<crate::placement_source::NoteStreamRejection>,
     notes: Vec<ShapedNoteRecord>,
     work: NoteTransformWork,
 }
@@ -120,12 +121,14 @@ pub(crate) struct ShapedPreparationParts {
     pub(crate) probability_rejections: NoteMaterialCount,
     pub(crate) script_rejections: NoteMaterialCount,
     pub(crate) diagnostics: Vec<NoteScriptDiagnostic>,
+    pub(crate) stream_rejections: Vec<crate::placement_source::NoteStreamRejection>,
     pub(crate) notes: Vec<ShapedNoteRecord>,
     pub(crate) work: NoteTransformWork,
 }
 impl PreparedShapedNoteTransforms {
     pub(crate) fn into_interval_parts(self) -> ShapedPreparationParts {
         ShapedPreparationParts {
+            stream_rejections: self.stream_rejections,
             sources: self.sources,
             probability_rejections: self.probability_rejections,
             script_rejections: self.script_rejections,
@@ -187,6 +190,21 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedShapedNoteTransforms, NoteShapeError> {
+        self.prepare_shaped_note_transforms_with_request(NoteTransformRequest {
+            placement,
+            placement_pass,
+            transport_pass,
+            window,
+            limits,
+            clock_capacity,
+            stream_domain: None,
+        })
+    }
+    pub(crate) fn prepare_shaped_note_transforms_with_request(
+        &self,
+        request: NoteTransformRequest,
+    ) -> Result<PreparedShapedNoteTransforms, NoteShapeError> {
+        let limits = request.limits;
         let work_error = || NoteShapeError::Work {
             capacity: limits.work,
             node: None,
@@ -201,14 +219,10 @@ impl ProjectDocument {
         );
         synth_script::validate_portable_note_environment()?;
         let input = self
-            .prepare_scripted_note_transforms(
-                placement,
-                placement_pass,
-                transport_pass,
-                window,
-                input_limits,
-                clock_capacity,
-            )
+            .prepare_scripted_note_transforms_with_request(NoteTransformRequest {
+                limits: input_limits,
+                ..request
+            })
             .map_err(|error| match error {
                 ScriptedNoteTransformError::Transform(NoteTransformError::Work {
                     node, ..
@@ -261,6 +275,7 @@ impl ProjectDocument {
             });
         }
         Ok(PreparedShapedNoteTransforms {
+            stream_rejections: input.stream_rejections,
             sources: input.sources,
             probability_rejections: input.probability_rejections,
             script_rejections: input.script_rejections,

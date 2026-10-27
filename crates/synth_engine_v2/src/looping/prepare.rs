@@ -7,8 +7,11 @@ use crate::{
     plan::CompiledPlan,
     profile::HostProfile,
     render::NoteEdge,
-    schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload},
-    stream::ActivationRequest,
+    schedule::{
+        AdmittedCompiledStream, CompiledEventScheduler, PlanEvent, StampPayload,
+        exact::{AdmittedExactCompiledStream, ExactPlanEvent},
+    },
+    stream::{ActivationBuildError, ActivationRequest, crossing::ActivationInput},
     time::{QUANTUM_FRAMES, StreamAnchor},
     transport::TransportActivation,
 };
@@ -35,12 +38,89 @@ fn checked_bytes<T>(count: usize) -> Result<u64, LoopPrepareError> {
         .ok_or(LoopPrepareError::Layout)
 }
 
+/// Admitted source families share preparation without erasing note addresses.
+trait LoopInput: Sized {
+    type Event: ActivationInput;
+    fn plan(&self) -> PlanId;
+    fn events(&self) -> &[Self::Event];
+    fn prefix(self, plan: &CompiledPlan, end: PlanPosition) -> Result<Self, LoopPrepareError>;
+    fn candidate(
+        &self,
+        control: &mut StreamControl,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError>;
+}
+impl LoopInput for AdmittedCompiledStream {
+    type Event = PlanEvent;
+    fn plan(&self) -> PlanId {
+        self.plan()
+    }
+    fn events(&self) -> &[Self::Event] {
+        self.events()
+    }
+    fn prefix(self, plan: &CompiledPlan, end: PlanPosition) -> Result<Self, LoopPrepareError> {
+        let count = self
+            .events()
+            .partition_point(|event| event.position() < end);
+        Self::admit(plan, &self.events()[..count]).map_err(preparation)
+    }
+    fn candidate(
+        &self,
+        control: &mut StreamControl,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        control.plan_activation_for_loop(self, request)
+    }
+}
+impl LoopInput for AdmittedExactCompiledStream {
+    type Event = ExactPlanEvent;
+    fn plan(&self) -> PlanId {
+        self.plan()
+    }
+    fn events(&self) -> &[Self::Event] {
+        self.events()
+    }
+    fn prefix(self, _plan: &CompiledPlan, end: PlanPosition) -> Result<Self, LoopPrepareError> {
+        Ok(self.prefix_before(end))
+    }
+    fn candidate(
+        &self,
+        control: &mut StreamControl,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        control.plan_exact_activation_for_loop(self, request)
+    }
+}
+
 impl CompiledLoopStream {
     /// Prepare a standalone compiled loop. This constructor exposes neither raw
     /// ingress nor ordinary TransportActivation, and requires no stealing policy.
     pub fn prepare(
         plan: CompiledPlan,
         stream: AdmittedCompiledStream,
+        profile: HostProfile,
+        settings: LoopSettings,
+    ) -> Result<Self, LoopPrepareError> {
+        Self::prepare_input(plan, stream, profile, settings)
+    }
+
+    /// Prepare an exclusive loop while retaining exact same-key note pairing.
+    ///
+    /// Exact references are resolved during preparation into the existing loop
+    /// tokens. Rendering, wrapping, retirement and resource admission use the
+    /// same owner as keyed input. Stealing remains unsupported by this owner.
+    pub fn prepare_exact(
+        plan: CompiledPlan,
+        stream: AdmittedExactCompiledStream,
+        profile: HostProfile,
+        settings: LoopSettings,
+    ) -> Result<Self, LoopPrepareError> {
+        Self::prepare_input(plan, stream, profile, settings)
+    }
+
+    fn prepare_input<I: LoopInput>(
+        plan: CompiledPlan,
+        stream: I,
         profile: HostProfile,
         settings: LoopSettings,
     ) -> Result<Self, LoopPrepareError> {
@@ -61,11 +141,7 @@ impl CompiledLoopStream {
         }
         // Keep source history, but never normalize or count events at/after the
         // exclusive end: this owner cannot visit that suffix on any pass.
-        let end = stream
-            .events()
-            .partition_point(|event| event.position() < settings.interval.end());
-        let stream =
-            AdmittedCompiledStream::admit(&plan, &stream.events()[..end]).map_err(preparation)?;
+        let stream = stream.prefix(&plan, settings.interval.end())?;
         let interval = settings.interval;
         let length = interval.end().as_u64() - interval.start().as_u64();
         let maximum_frames = u64::from(caps.max_quanta_per_callback().map_err(preparation)?.get())
@@ -94,7 +170,7 @@ impl CompiledLoopStream {
                 .filter(|event| {
                     event.position() >= start
                         && event.position() < interval.end()
-                        && matches!(event.payload(), CompiledPayload::NoteOn { .. })
+                        && matches!(event.addressed(), StampPayload::NoteOn { .. })
                 })
                 .count()
         };
@@ -112,6 +188,7 @@ impl CompiledLoopStream {
             checked_bytes::<EventPayload>(catch_up_count)?,
             checked_bytes::<Option<NoteIdentity>>(token_capacity)?,
             checked_bytes::<Option<HeldToken>>(held_capacity)?,
+            checked_bytes::<bool>(plan.voice_instances().get() as usize)?,
             checked_bytes::<Option<LoopBoundary>>(boundary_capacity)?,
         ];
         let mut total = 0_u64;
@@ -144,6 +221,11 @@ impl CompiledLoopStream {
         let tokens = empty_slots(initial.note_tokens.max(repeating.note_tokens))?;
         let held = empty_slots(held_capacity)?;
         let boundaries = empty_slots(boundary_capacity)?;
+        let mut protected = Vec::new();
+        protected
+            .try_reserve_exact(control.plan().voice_instances().get() as usize)
+            .map_err(|_| LoopPrepareError::Allocation)?;
+        protected.resize(control.plan().voice_instances().get() as usize, false);
         Ok(Self {
             source: LoopSource {
                 control,
@@ -159,6 +241,7 @@ impl CompiledLoopStream {
                 tokens,
                 held,
                 held_len: 0,
+                protected: protected.into_boxed_slice(),
                 boundaries,
                 boundary_len: 0,
             },
@@ -170,15 +253,15 @@ impl CompiledLoopStream {
     }
 }
 
-fn normalize(
+fn normalize<I: LoopInput>(
     control: &mut StreamControl,
-    stream: &AdmittedCompiledStream,
+    stream: &I,
     interval: LoopInterval,
     entry: PlanPosition,
 ) -> Result<LoopProgram, LoopPrepareError> {
-    let candidate = control
-        .plan_activation(
-            stream,
+    let candidate = stream
+        .candidate(
+            control,
             ActivationRequest {
                 at: SampleTime::ZERO,
                 position: entry,
@@ -186,7 +269,7 @@ fn normalize(
             },
         )
         .map_err(preparation)?;
-    let result = normalize_candidate(&candidate, interval, entry);
+    let result = normalize_candidate(&candidate, control.plan(), interval, entry);
     if let Err((candidate, error)) = control.withdraw(candidate) {
         // Internal, never published candidate; construction fails and drops both
         // owners off-thread, so this cannot strand a callback-visible credit.
@@ -198,6 +281,7 @@ fn normalize(
 
 fn normalize_candidate(
     candidate: &TransportActivation,
+    plan: &CompiledPlan,
     interval: LoopInterval,
     entry: PlanPosition,
 ) -> Result<LoopProgram, LoopPrepareError> {
@@ -213,10 +297,48 @@ fn normalize_candidate(
         .map_err(|_| LoopPrepareError::Allocation)?;
     let mut tokens = HashMap::new();
     let mut held = 0_usize;
+    let mut active = HashMap::new();
     for event in candidate.events.iter().take(count) {
         let payload = match event.payload() {
             EventPayload::ReleaseGroup(_) => return Err(LoopPrepareError::LiveReleaseGroup),
-            EventPayload::ScopedRestore(_) => return Err(LoopPrepareError::ScopedRestore),
+            EventPayload::ScopedRestore(restore) => {
+                let note = restore
+                    .crossing_note()
+                    .ok_or(LoopPrepareError::ScopedRestore)?;
+                let mut bound = 0_u32;
+                for position in 0..=plan.note_magnitudes_of(note).len() {
+                    let Some(group) = crate::stream::crossing::hot::gate_at(plan, note, position)
+                    else {
+                        continue;
+                    };
+                    let target = plan
+                        .parameter_targets()
+                        .get(group.index())
+                        .ok_or(LoopPrepareError::Layout)?;
+                    let n = target.instances.get();
+                    let k = u32::try_from(
+                        active
+                            .values()
+                            .filter(|slot| {
+                                crate::stream::crossing::hot::reaches(plan, **slot, group)
+                            })
+                            .count(),
+                    )
+                    .map_err(|_| LoopPrepareError::Layout)?;
+                    let spans = if n == 1 {
+                        1
+                    } else {
+                        n.checked_sub(k)
+                            .ok_or(LoopPrepareError::Layout)?
+                            .min(k.checked_add(1).ok_or(LoopPrepareError::Layout)?)
+                    };
+                    bound = bound.checked_add(spans).ok_or(LoopPrepareError::Layout)?;
+                }
+                LoopPayload::CrossingGate {
+                    note,
+                    bound: crate::quantities::EventCount::measured(bound),
+                }
+            }
             EventPayload::Note {
                 identity,
                 edge:
@@ -230,6 +352,7 @@ fn normalize_candidate(
                 if tokens.insert(identity, token).is_some() {
                     return Err(LoopPrepareError::Occurrence);
                 }
+                let _previous = active.insert(identity, slot);
                 held = held.checked_add(1).ok_or(LoopPrepareError::Layout)?;
                 LoopPayload::On {
                     token,
@@ -243,6 +366,9 @@ fn normalize_candidate(
                 edge: NoteEdge::Off,
             } => {
                 let token = *tokens.get(&identity).ok_or(LoopPrepareError::Occurrence)?;
+                let _ended = active
+                    .remove(&identity)
+                    .ok_or(LoopPrepareError::Occurrence)?;
                 held = held.checked_sub(1).ok_or(LoopPrepareError::Occurrence)?;
                 LoopPayload::Off(token)
             }
@@ -320,7 +446,16 @@ pub(super) fn admit_programs(
         offsets
             .try_reserve_exact(program.events.len())
             .map_err(|_| LoopPrepareError::Allocation)?;
-        offsets.extend(program.events.iter().map(|event| event.offset.as_u64()));
+        for event in &program.events {
+            let count = match event.payload {
+                LoopPayload::CrossingGate { bound, .. } => bound.get() as usize,
+                _ => 1,
+            };
+            offsets
+                .try_reserve(count)
+                .map_err(|_| LoopPrepareError::Allocation)?;
+            offsets.extend(std::iter::repeat_n(event.offset.as_u64(), count));
+        }
         Ok(offsets)
     };
     let wrap_cost = |end_held: HeldNoteCount| {

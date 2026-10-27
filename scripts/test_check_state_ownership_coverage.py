@@ -200,6 +200,129 @@ class CoverageCheckTest(unittest.TestCase):
         self.assertIn(".root.child", paths)
         self.assertTrue(all(p.count(".child") <= 1 for p in paths))
 
+    def test_map_values_and_keys_are_expanded_and_claimed(self):
+        schema = {"properties": {"map": {"additionalProperties": {
+            "properties": {"value": {"type": "number"}}
+        }}}}
+        paths = cov.leaf_paths(schema)
+        self.assertEqual(paths, {".map{key}", ".map{}.value"})
+        rules = [(".map", "owner"), (".map{key}", "keys"), (".map{}.value", "values")]
+        self.assertEqual(cov.claim(".map{key}", rules), (".map{key}", "keys"))
+        self.assertEqual(cov.claim(".map{}.value", rules), (".map{}.value", "values"))
+        self.assertEqual(cov.claim(".map{}.value", rules[:1]), (".map", "owner"))
+        self.assertIsNone(cov.claim(".maps{}", rules))
+
+    def test_pattern_and_additional_properties_do_not_hide_named_fields(self):
+        schema = {"properties": {"map": {
+            "properties": {"fixed": {"type": "integer"}},
+            "patternProperties": {"^a": {"properties": {"a": {"type": "string"}}},
+                                  "^b": {"properties": {"b": {"type": "boolean"}}}},
+            "additionalProperties": {"properties": {"extra": {"type": "number"}}},
+        }}}
+        self.assertEqual(cov.leaf_paths(schema), {
+            ".map.fixed", ".map{key}", ".map{}.a", ".map{}.b", ".map{}.extra"
+        })
+
+    def test_tuple_positions_and_explicit_tail_are_distinct(self):
+        schema = {"properties": {"tuple": {
+            "prefixItems": [{"type": "integer"}, {"properties": {"end": {"type": "number"}}}],
+            "items": {"type": "string"},
+        }}}
+        self.assertEqual(cov.leaf_paths(schema), {".tuple[0]", ".tuple[1].end", ".tuple[]"})
+        schema["properties"]["tuple"]["items"] = False
+        self.assertEqual(cov.leaf_paths(schema), {".tuple[0]", ".tuple[1].end"})
+
+    def test_explicit_boolean_schemas_and_implicit_extras(self):
+        self.assertEqual(cov.leaf_paths({"properties": {"yes": True, "no": False}}), {".yes"})
+        self.assertEqual(cov.leaf_paths({"properties": {"map": {"additionalProperties": True}}}),
+                         {".map{key}", ".map{}"})
+        self.assertEqual(cov.leaf_paths({"properties": {"closed": {
+            "properties": {"known": {"type": "string"}}
+        }}}), {".closed.known"})
+
+    def test_recursive_arrays_and_maps_terminate(self):
+        for container, suffix in (({"items": {"$ref": "#/$defs/Node"}}, "[]"),
+                                  ({"additionalProperties": {"$ref": "#/$defs/Node"}}, "{}")):
+            with self.subTest(container=container):
+                schema = {"$defs": {"Node": container},
+                          "properties": {"root": {"$ref": "#/$defs/Node"}}}
+                paths = cov.leaf_paths(schema)
+                self.assertIn(".root" + suffix, paths)
+                self.assertTrue(all(len(path) < 20 for path in paths))
+
+    def test_cyclic_aliases_and_external_refs_fail_clearly(self):
+        with self.assertRaisesRegex(ValueError, "cyclic reference alias"):
+            cov.leaf_paths({"$defs": {"A": {"$ref": "#/$defs/B"},
+                                     "B": {"$ref": "#/$defs/A"}}, "$ref": "#/$defs/A"})
+        with self.assertRaisesRegex(ValueError, "unsupported .ref"):
+            cov.leaf_paths({"$ref": "https://example.invalid/schema"})
+
+    def test_real_graph_maps_and_tuples_expose_nested_fields(self):
+        schema = json.loads(cov.SCHEMA_PATH.read_text(encoding="utf-8"))
+        paths = cov.leaf_paths(schema)
+        expected = {
+            ".song.note_graphs[].nodes{key}",
+            ".song.note_graphs[].nodes{}.Processor.Chord.count",
+            ".song.note_graphs[].nodes{}.NoteScriptTransform.source",
+            ".song.mod_graphs[].nodes{}.Module.params{key}",
+            ".song.mod_graphs[].nodes{}.Module.params{}",
+            ".song.mod_graphs[].nodes{}.Target.target.Module.param_id",
+            ".song.note_graphs[].node_positions{}.x",
+            ".song.mod_graphs[].node_descriptions{}",
+            ".instruments[].patch.modules[].scripts{key}",
+            ".instruments[].key_range[0]", ".instruments[].key_range[1]",
+            ".instruments[].patch.connections[].from[0]",
+            ".instruments[].patch.connections[].to[1]",
+        }
+        self.assertTrue(expected <= paths, expected - paths)
+        self.assertNotIn(".song.note_graphs[].nodes", paths)
+        self.assertNotIn(".instruments[].key_range", paths)
+        for definition, field, prefix in (
+            ("NoteModuleConfig", "Processor", ".song.note_graphs[].nodes{}.Processor"),
+            ("ModNodeConfig", "Module", ".song.mod_graphs[].nodes{}.Module"),
+        ):
+            mutated = json.loads(json.dumps(schema))
+            variant = next(v for v in mutated["$defs"][definition]["oneOf"]
+                           if field in v.get("properties", {}))
+            target = variant["properties"][field]
+            if "$ref" in target:
+                target = mutated["$defs"][target["$ref"].removeprefix("#/$defs/")]
+            target.setdefault("properties", {})["census_probe"] = {"type": "string"}
+            self.assertIn(prefix + ".census_probe", cov.leaf_paths(mutated))
+
+    def test_scalar_union_alternative_survives_beside_container(self):
+        schema = {"properties": {"source": {"oneOf": [
+            {"properties": {"Track": {"type": "integer"}}}, {"const": "Master"}
+        ]}}}
+        self.assertEqual(cov.leaf_paths(schema), {".source", ".source.Track"})
+        text = ledger([(".source.Track", "STATE-0001")], [], ["STATE-0001"])
+        code, output = self.run_check(schema, text)
+        self.assertEqual(code, 1)
+        self.assertIn("persisted fields claimed by no ledger entry:\n  .source", output)
+
+    def test_unclaimed_map_keys_values_and_tuple_positions_fail_end_to_end(self):
+        cases = [
+            ({"properties": {"map": {"additionalProperties": {"type": "number"}}}},
+             ".map{}", ".map{key}"),
+            ({"properties": {"map": {"additionalProperties": {"type": "number"}}}},
+             ".map{key}", ".map{}"),
+            ({"properties": {"tuple": {"prefixItems": [{"type": "integer"}, {"type": "integer"}]}}},
+             ".tuple[0]", ".tuple[1]"),
+        ]
+        for schema, claimed, missing in cases:
+            with self.subTest(missing=missing):
+                text = ledger([(claimed, "STATE-0001")], [], ["STATE-0001"])
+                code, output = self.run_check(schema, text)
+                self.assertEqual(code, 1)
+                self.assertIn("persisted fields claimed by no ledger entry:\n  " + missing, output)
+
+    def test_hosted_module_parameter_map_keeps_song_graph_owner(self):
+        rules = cov.parse_table(cov.LEDGER_PATH.read_text(encoding="utf-8"), cov.MAP_HEADING)
+        for suffix in ("{key}", "{}"):
+            hit = cov.claim(".song.mod_graphs[].nodes{}.Module.params" + suffix, rules)
+            self.assertIsNotNone(hit)
+            self.assertEqual(hit[1], "STATE-0044")
+
     def test_repository_ledger_and_schema_agree(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):

@@ -1,0 +1,267 @@
+{
+  "scope": "Additive off-thread authored LogicalNodeMap borrowing one GraphIr; explicit full namespace/u64 mapping, installed canonical Script agreement in both directions and exact actual output interfaces. Partial authored coverage only; no derived identity, native seed, parameter provider, saved compiler or Phase 10A acceptance claim.",
+  "date": "2026-10-23",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "source_sha256": {
+    "crates/synth_engine_v2/src/logical.rs": "848c98a57f4349620ac21ac1afafca8c6a1bda20a8a3ab858d3a30b85a715eb8",
+    "crates/synth_engine_v2/src/script.rs": "f662bffe690198587111d2dfd76e8802a9123d76ceda90815ff45dedf83d0358",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "0623f794e8ec0a2fdd9e7d14a641d541a03c02cd699be22bbc385aa955e7e23f",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "6c45af7ee00c6cd1981328adeda93363e69e336d7e66e31b3e823535be19469c",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "42a3997f66c2a5dd626c500cc59fdbd8a077c6ccd6ad94e95ce4cbc8bad7d926",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "ebad17d40c2351f4041e43143844ee8d24bfad17cd6c14e8eb02e131a40af460",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "source_guard": "Runner checks all changed Rust source digests after every command. No shared-target artifacts imported.",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 10.898783488000845,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.2529435150008794,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/02-attempt-1.log",
+      "log_sha256": "1921dece45dd42ca5dbede776773f96dc9939aa878f82a1d27ead7bbe7cc68ff"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.006333334000374,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 3.529135166998458,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/04-attempt-1.log",
+      "log_sha256": "786c340454b2ce016898082d5f46891c6f6504d003d2f22af618281516dcfea7",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 7.539959732999705,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/05-attempt-1.log",
+      "log_sha256": "eb6c1c91f3e271c2396986d48c8244e7ab3f89e4c4824f17dd1b1c14910117cb",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 5.286035451999851,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/06-attempt-1.log",
+      "log_sha256": "9edf802d8fd4b62fb6c6702c6d9e2acfc7fd317f37886dec19b1b8c53486f455",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 58.016112351999254,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/07-attempt-1.log",
+      "log_sha256": "115a41bda1168a557ee19d4ecf52eee75e240f19854050be6301de5bb53df771",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 13.6794728950008,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/08-attempt-1.log",
+      "log_sha256": "222e8b9abc93e87123597295c604cfa95709593e1c8e473d944aade8cf5ffc81",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 20.061824288000935,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/09-attempt-1.log",
+      "log_sha256": "d9103828f406cfc5707d6dc329d3c72c2b012cb8cead0890dd28093620d9f41d",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 9.52378268800021,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/10-attempt-1.log",
+      "log_sha256": "3b2318bfff8ee2dbb2cf62f72f01d6470926b24a5e7d9127302fbc1d180c5c20",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 33.989059487001214,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/11-attempt-1.log",
+      "log_sha256": "65ec08f0119a0681696b49060c418bac5dbeb5f3911511655f74084537f6706b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 28.449589455000023,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/12-attempt-1.log",
+      "log_sha256": "fd6fc891724629743695bf5136683299e4531449e6e01610e468367f2509e86d",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.2576847550008097,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/13-attempt-1.log",
+      "log_sha256": "180382b0a15677cac7efdaf12a4668a7e192ce9962139720138446540c9ad131",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 11.092896506001125,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/14-attempt-1.log",
+      "log_sha256": "6ed61b0b3cb9dba8f5633a92482ba6a1b1f2e36e2d036f8f1d7bcd7f8d783e5f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.147304042999167,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/15-attempt-1.log",
+      "log_sha256": "d56f8017fdb688aa91018f9770a87762a9dac78927956b2b519f59a185d481a0",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 2.965355243999511,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/16-attempt-1.log",
+      "log_sha256": "7884a5f231bc2db2dcc979f87499bc3db3f17242442ce0bb19d85471d5eba6be",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 9.386122255998998,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/17-attempt-1.log",
+      "log_sha256": "521b8c87dc4910429e1dc7423ba5d8f1e2a3bcb6ce103802b1561c05cbf14398",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 13.942234093001389,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/18-attempt-1.log",
+      "log_sha256": "3ba22e004a881cd687b2f114016c05a6efb2c81dc3ab957db186f861b38bdef8",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 6.21287244999985,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/19-attempt-1.log",
+      "log_sha256": "85d0b3786f8b44343af8e2294c932488a197e972f7f91a163d05c08dc62b4a8e",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 7.938256217001253,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/20-attempt-1.log",
+      "log_sha256": "d782a34c6a37410cd0a0c316b039be816c89c0a065c4f89f298134460bb52627",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 13.392900517999806,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/21-attempt-1.log",
+      "log_sha256": "8ab4d61497e392a206b3f87181cb5a4c3c4e3fb52760762cf504e1636e08ea1e",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 57.81719766900096,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/22-attempt-1.log",
+      "log_sha256": "84846eae39524471f8fa40f0d78e8afb1311cdfd473a03ccf559034188ec15de",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 26.85499466300098,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/23-attempt-1.log",
+      "log_sha256": "30d81b8a6de01b72067e2b9d8a803bedbcf56d13c6144bea2b3848c2253a56cf",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 3.4466670479996537,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/24-attempt-1.log",
+      "log_sha256": "b79d8d4367723f214ccd9bfe738b2bfcdef93b86be8e442f421d34b571c5e851",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.901677396001105,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.94533309200051,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/26-attempt-1.log",
+      "log_sha256": "a4f527770c057b75cddce9f4ab2876fffb0b10460a4d4b942ba8a5cda54dd4e5"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.02259287600099924,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-repaired-gate/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reviews": [
+    {
+      "kind": "initial",
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-review.txt",
+      "log_sha256": "f88912115a415a78ce236e0c945cee2920deb5113ba8f16113acea1e1024b823"
+    },
+    {
+      "kind": "focused repair reread",
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-logical-node-map-rereview.txt",
+      "log_sha256": "50b56aec500ae91106379e438f8c3b4e0ff9b61b785f625c97e32a2586cbe446"
+    }
+  ],
+  "review_findings": [
+    "Initial output lookup selected input ports sharing the requested ID. Fixed by matching direction and ID, with a native Gain regression.",
+    "Initial identity check permitted an installed canonical Script identity to name a native node while the Script was unmapped. Fixed by checking installed canonical claims in both directions, with a direct regression."
+  ],
+  "new_conformance": "Five integration tests plus a compile-fail graph-borrow doctest. Full-width identities, high ordinals, namespaces, declaration/compact-ID changes, duplicate/missing/unmapped targets, native and Script ports, both Script mismatch directions and legacy Script refusal.",
+  "incomplete_development_attempt": {
+    "log_root": "/tmp/pertylizer-10a-logical-node-map-gate",
+    "progress_log": "/tmp/pertylizer-10a-logical-node-map-progress.log",
+    "result": "Commands 1\u20136 passed. Intentionally terminated during command 7 after independent review found defects, before source repairs. Process group exited 143. Not acceptance evidence."
+  },
+  "remaining": "Derived identities, native seed bridge, full parameter/signal/intrinsic providers, normalization, retained catalogue/field map, saved Note Grid lowering and complete Phase 10A acceptance remain open. Specific version-2 Project format/Rust API break approval remains pending. Nothing committed."
+}

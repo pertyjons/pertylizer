@@ -3575,6 +3575,7 @@ dependencies = [
  "egui-remixicon",
  "egui_extras",
  "fastrand",
+ "getrandom 0.3.4",
  "hound",
  "image",
  "jsonschema",
@@ -3596,6 +3597,7 @@ dependencies = [
  "synth_mcp",
  "synth_modules",
  "synth_osc",
+ "synth_project_v2",
  "synth_sampler",
  "synth_script",
  "synth_sequencer",
@@ -4991,14 +4993,20 @@ dependencies = [
 name = "synth_project_v2"
 version = "0.1.0"
 dependencies = [
+ "allocation-counter",
  "getrandom 0.3.4",
+ "hound",
  "libm",
+ "ringbuf",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2",
  "synth_core",
  "synth_engine_v2",
+ "synth_modules",
  "synth_script",
+ "synth_sequencer",
  "thiserror 2.0.19",
 ]
 

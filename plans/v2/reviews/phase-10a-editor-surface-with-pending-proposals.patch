@@ -1,0 +1,1434 @@
+--- a/crates/synth_engine_v2/tests/crate_boundary.rs
++++ b/crates/synth_engine_v2/tests/crate_boundary.rs
+@@ -1430,6 +1430,15 @@
+     }
+     let stdout = run_normal_consumer(&root, &fixture, "project-serialization-probe");
+     for test in [
++        "editor_surface::scope_instrument_identity_must_exist_as_an_instrument",
++        "editor_surface::source_collection_order_does_not_change_instrument_scope_ownership",
++        "editor_surface::required_version_and_closed_scope_refuse_old_or_ambiguous_input",
++        "editor_surface::scope_graph_coverage_is_unique_across_graph_and_instrument_layouts",
++        "editor_surface::instrument_scope_refuses_foreign_graphs_in_positions_members_and_exposed_ports",
++        "editor_surface::complete_instrument_copy_keeps_one_fresh_mixed_group_and_owned_scope",
++        "editor_surface::mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent",
++        "editor_surface::partial_graph_or_layout_selection_refuses_without_allocating_in_live_owner",
++        "editor_surface::independent_document_copy_remaps_mixed_scope_and_members_to_one_new_namespace",
+         "tests::captured_authoring_serializes_after_its_asset_bank_is_destroyed",
+         "tests::authored_words_are_data_and_unknown_runtime_fields_are_refused",
+         "automation_only::automation_only_track_round_trips_real_control_without_audio_objects",
+--- a/crates/synth_project_v2/src/authoring/copy/bus.rs
++++ b/crates/synth_project_v2/src/authoring/copy/bus.rs
+@@ -129,7 +129,7 @@
+         .editor
+         .layouts
+         .iter()
+-        .filter(|l| l.graph == graph)
++        .filter(|l| l.scope.graph() == Some(graph))
+         .map(|layout| {
+             if !plan.closure.contains(layout.id) {
+                 return Err(CopyModelError::LayoutNotSelected(layout.id));
+--- a/crates/synth_project_v2/src/authoring/copy/composite.rs
++++ b/crates/synth_project_v2/src/authoring/copy/composite.rs
+@@ -98,7 +98,7 @@
+         .editor
+         .layouts
+         .iter()
+-        .filter(|l| l.graph == data.master.effects.id)
++        .filter(|l| l.scope.graph() == Some(data.master.effects.id))
+         .map(|l| l.id)
+         .collect();
+     let roots = std::iter::once(EntityIdentity::of(data.master.id))
+--- a/crates/synth_project_v2/src/authoring/copy/editor.rs
++++ b/crates/synth_project_v2/src/authoring/copy/editor.rs
+@@ -3,8 +3,8 @@
+ use super::{CopyContext, CopyModelBindings, CopyModelError, graph::owned};
+ use crate::{
+     editor::{
+-        EditorMetadata, EditorRowGrid, ExposedPort, GraphLayout, ModuleGroup, NodeLayout,
+-        NoteLaneIntent,
++        EditorLayoutScope, EditorMetadata, EditorRowGrid, ExposedPort, GraphLayout, ModuleGroup,
++        NodeLayout, NoteLaneIntent,
+     },
+     identity_table::EntityIdentity,
+ };
+@@ -15,15 +15,24 @@
+     source: &GraphLayout,
+ ) -> Result<GraphLayout, CopyModelError> {
+     let GraphLayout {
++        version,
+         id,
+-        graph,
++        scope,
+         nodes,
+         groups,
+         viewport,
+     } = source;
+     Ok(GraphLayout {
++        version: *version,
+         id: owned(plan, *id)?,
+-        graph: owned(plan, *graph)?,
++        scope: match scope {
++            EditorLayoutScope::Graph { graph } => EditorLayoutScope::Graph {
++                graph: owned(plan, *graph)?,
++            },
++            EditorLayoutScope::Instrument { instrument } => EditorLayoutScope::Instrument {
++                instrument: owned(plan, *instrument)?,
++            },
++        },
+         nodes: nodes
+             .iter()
+             .map(|node| {
+@@ -117,17 +126,39 @@
+             ticks_per_row: _,
+         } = row_grid;
+         let mut generated = Vec::new();
+-        for layout in layouts.iter().filter(|layout| {
+-            self.closure.contains(layout.id) || self.closure.contains(layout.graph)
+-        }) {
++        for layout in layouts {
++            let graphs = layout
++                .scope
++                .graphs(&self.source.document().data().instruments)
++                .map_err(|error| CopyModelError::SourceDocument(Box::new(error)))?;
++            let selected = self.closure.contains(layout.id)
++                || self
++                    .closure
++                    .entities()
++                    .any(|identity| identity == layout.scope.root())
++                || graphs.iter().any(|graph| self.closure.contains(*graph));
++            if !selected {
++                continue;
++            }
+             if !self.closure.contains(layout.id) {
+                 return Err(CopyModelError::LayoutNotSelected(layout.id));
+             }
+-            if !self.closure.contains(layout.graph) {
+-                return Err(CopyModelError::EditorGraphNotSelected {
+-                    layout: layout.id,
+-                    graph: layout.graph,
+-                });
++            match layout.scope {
++                EditorLayoutScope::Graph { graph } if !self.closure.contains(graph) => {
++                    return Err(CopyModelError::EditorGraphNotSelected {
++                        layout: layout.id,
++                        graph,
++                    });
++                }
++                EditorLayoutScope::Instrument { instrument }
++                    if !self.closure.contains(instrument) =>
++                {
++                    return Err(CopyModelError::EditorInstrumentNotSelected {
++                        layout: layout.id,
++                        instrument,
++                    });
++                }
++                _ => {}
+             }
+             generated.push(associated_layout(self, layout)?);
+         }
+--- a/crates/synth_project_v2/src/authoring/copy/instrument.rs
++++ b/crates/synth_project_v2/src/authoring/copy/instrument.rs
+@@ -63,7 +63,14 @@
+                 data.editor
+                     .layouts
+                     .iter()
+-                    .filter(|layout| graphs.contains(&layout.graph))
++                    .filter(|layout| match layout.scope {
++                        crate::editor::EditorLayoutScope::Graph { graph } => {
++                            graphs.contains(&graph)
++                        }
++                        crate::editor::EditorLayoutScope::Instrument { instrument: scope } => {
++                            scope == instrument
++                        }
++                    })
+                     .map(|layout| EntityIdentity::of(layout.id)),
+             )
+             .collect::<Vec<_>>();
+@@ -112,7 +119,12 @@
+             .editor
+             .layouts
+             .iter()
+-            .filter(|layout| graphs.contains(&layout.graph))
++            .filter(|layout| match layout.scope {
++                crate::editor::EditorLayoutScope::Graph { graph } => graphs.contains(&graph),
++                crate::editor::EditorLayoutScope::Instrument { instrument: scope } => {
++                    scope == instrument
++                }
++            })
+             .map(|layout| {
+                 if !self.closure.contains(layout.id) {
+                     return Err(CopyModelError::LayoutNotSelected(layout.id));
+--- a/crates/synth_project_v2/src/authoring/copy/model.rs
++++ b/crates/synth_project_v2/src/authoring/copy/model.rs
+@@ -287,6 +287,11 @@
+     EditorGraphNotSelected {
+         layout: EditorLayoutId,
+         graph: GraphId,
++    },
++    #[error("selected layout {layout} requires its owned instrument {instrument} to be selected")]
++    EditorInstrumentNotSelected {
++        layout: EditorLayoutId,
++        instrument: InstrumentId,
+     },
+     #[error("planned editor identity {0:?} was not materialized exactly once")]
+     EditorCoverage(EntityIdentity),
+--- a/crates/synth_project_v2/src/authoring/copy/note_grid.rs
++++ b/crates/synth_project_v2/src/authoring/copy/note_grid.rs
+@@ -42,10 +42,9 @@
+             graphs.push(copy_graph(self, graph)?);
+         }
+         for layout in source.editor.layouts.iter().filter(|layout| {
+-            source
+-                .note_graphs
+-                .iter()
+-                .any(|graph| graph.id == layout.graph && self.closure.contains(graph.id))
++            source.note_graphs.iter().any(|graph| {
++                Some(graph.id) == layout.scope.graph() && self.closure.contains(graph.id)
++            })
+         }) {
+             if !self.closure.contains(layout.id) {
+                 return Err(CopyModelError::LayoutNotSelected(layout.id));
+@@ -215,11 +214,12 @@
+     layouts: &[GraphLayout],
+ ) -> Result<(), CopyModelError> {
+     let source = plan.source.document().data();
+-    let associated = source
+-        .editor
+-        .layouts
+-        .iter()
+-        .filter(|l| source.note_graphs.iter().any(|g| g.id == l.graph));
++    let associated = source.editor.layouts.iter().filter(|l| {
++        source
++            .note_graphs
++            .iter()
++            .any(|g| Some(g.id) == l.scope.graph())
++    });
+     let source_ids: BTreeSet<_> = identities(&source.note_graphs, associated)
+         .into_iter()
+         .collect();
+--- a/crates/synth_project_v2/src/document.rs
++++ b/crates/synth_project_v2/src/document.rs
+@@ -86,6 +86,13 @@
+     },
+     #[error("more than one editor layout declares intent for graph {0}")]
+     DuplicateGraphLayout(crate::identity::GraphId),
++    #[error("editor scope instrument {0} is not declared")]
++    EditorInstrumentMissing(InstrumentId),
++    #[error("editor node {node:?} must be owned directly by one of {graphs:?}")]
++    EditorNodeScope {
++        node: EntityIdentity,
++        graphs: Vec<GraphId>,
++    },
+     #[error("group membership or exposed-port endpoints are repeated")]
+     DuplicateGroupReference,
+     #[error("node {0} belongs to more than one editor group")]
+@@ -144,6 +151,7 @@
+ enum ReferenceRole {
+     Any,
+     DspNode,
++    EditorGraphs(Vec<GraphId>),
+     NoteGraph,
+ }
+ struct Reference {
+@@ -188,6 +196,23 @@
+             field,
+         });
+     }
++    pub(crate) fn editor_node_reference(
++        &mut self,
++        node: crate::identity::NodeId,
++        graphs: Vec<GraphId>,
++        field: &'static str,
++    ) {
++        if let [graph] = graphs.as_slice() {
++            self.owned_reference(node, EntityOwner::Entity(EntityIdentity::of(*graph)), field);
++            return;
++        }
++        self.references.push(Reference {
++            target: EntityIdentity::of(node),
++            owner: None,
++            role: ReferenceRole::EditorGraphs(graphs),
++            field,
++        });
++    }
+     pub(crate) fn register_note_graph(&mut self, graph: crate::identity::GraphId) {
+         self.note_graphs.insert(EntityIdentity::of(graph));
+     }
+@@ -227,6 +252,18 @@
+                     field: reference.field,
+                     error,
+                 })?;
++            if let ReferenceRole::EditorGraphs(graphs) = &reference.role {
++                let owner = table.owner_of(reference.target)?;
++                if !graphs
++                    .iter()
++                    .any(|graph| owner == EntityOwner::Entity(EntityIdentity::of(*graph)))
++                {
++                    return Err(DocumentError::EditorNodeScope {
++                        node: reference.target,
++                        graphs: graphs.clone(),
++                    });
++                }
++            }
+             if matches!(reference.role, ReferenceRole::NoteGraph)
+                 && !self.note_graphs.contains(&reference.target)
+             {
+@@ -553,14 +590,14 @@
+         self.0.clone()
+     }
+     pub fn identity_table(&self) -> Result<IdentityTable, DocumentError> {
+-        self.0.walk().validate(&self.0.allocation)
++        self.0.walk()?.validate(&self.0.allocation)
+     }
+ }
+ 
+ impl ProjectCandidate {
+     pub fn validate(mut self, assets: &CanonicalAssets) -> Result<ProjectDocument, DocumentError> {
+         self.canonicalize();
+-        let _identities = self.walk().validate(&self.allocation)?;
++        let _identities = self.walk()?.validate(&self.allocation)?;
+         self.sampling.validate(&self.allocation, assets)?;
+         self.validate_structure()?;
+         self.validate_parameter_references()?;
+@@ -641,7 +678,7 @@
+             .flat_map(|graph| graph.nodes.iter_mut())
+     }
+ 
+-    fn walk(&self) -> DocumentWalk {
++    fn walk(&self) -> Result<DocumentWalk, DocumentError> {
+         let mut walk = DocumentWalk::new();
+         walk.reference(self.default_tuning, "project.default_tuning");
+         for tuning in &self.tunings {
+@@ -737,8 +774,8 @@
+             placement.walk(&mut walk);
+         }
+         self.transport.walk(&mut walk);
+-        self.editor.walk(&mut walk);
+-        walk
++        self.editor.walk(&mut walk, &self.instruments)?;
++        Ok(walk)
+     }
+ 
+     fn validate_structure(&self) -> Result<(), DocumentError> {
+@@ -837,7 +874,7 @@
+             placement.validate_structure(&self.patterns, &self.automation_clips, &self.tracks)?;
+         }
+         self.transport.validate_structure()?;
+-        self.editor.validate_structure()?;
++        self.editor.validate_structure(&self.instruments)?;
+         Ok(())
+     }
+ }
+--- a/crates/synth_project_v2/src/editor.rs
++++ b/crates/synth_project_v2/src/editor.rs
+@@ -4,9 +4,9 @@
+ use std::collections::BTreeSet;
+ 
+ use crate::{
+-    document::{DocumentError, DocumentWalk},
++    document::{DocumentError, DocumentWalk, InstrumentInstance},
+     identity::{EditorLayoutId, GraphId, GroupId, InstrumentId, NodeId},
+-    identity_table::{EntityIdentity, EntityOwner},
++    identity_table::EntityIdentity,
+     schema::required_option,
+     values::{CanvasCoordinate, PortKey, ProjectColor, ViewZoom},
+ };
+@@ -49,11 +49,73 @@
+     pub inputs: Vec<ExposedPort>,
+     pub outputs: Vec<ExposedPort>,
+ }
++/// Checked component format. Unversioned single-graph layouts are refused.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(try_from = "u32", into = "u32")]
++#[must_use]
++pub struct EditorLayoutVersion;
++#[derive(Debug, Clone, Copy, thiserror::Error)]
++#[error("unsupported editor layout version; expected 2")]
++pub struct EditorLayoutVersionError;
++impl TryFrom<u32> for EditorLayoutVersion {
++    type Error = EditorLayoutVersionError;
++    fn try_from(value: u32) -> Result<Self, Self::Error> {
++        if value == 2 {
++            Ok(Self)
++        } else {
++            Err(EditorLayoutVersionError)
++        }
++    }
++}
++impl From<EditorLayoutVersion> for u32 {
++    fn from(_: EditorLayoutVersion) -> Self {
++        2
++    }
++}
++
++/// An instrument surface spans precisely its owned patch and channel insert graphs.
++/// Graph scope also supports Note Grids and bus graphs.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
++#[must_use]
++pub enum EditorLayoutScope {
++    Graph { graph: GraphId },
++    Instrument { instrument: InstrumentId },
++}
++impl EditorLayoutScope {
++    pub const fn graph(self) -> Option<GraphId> {
++        match self {
++            Self::Graph { graph } => Some(graph),
++            Self::Instrument { .. } => None,
++        }
++    }
++    pub(crate) fn root(self) -> EntityIdentity {
++        match self {
++            Self::Graph { graph } => EntityIdentity::of(graph),
++            Self::Instrument { instrument } => EntityIdentity::of(instrument),
++        }
++    }
++    pub(crate) fn graphs(
++        self,
++        instruments: &[InstrumentInstance],
++    ) -> Result<Vec<GraphId>, DocumentError> {
++        match self {
++            Self::Graph { graph } => Ok(vec![graph]),
++            Self::Instrument { instrument } => instruments
++                .iter()
++                .find(|instance| instance.id == instrument)
++                .map(|instance| vec![instance.patch.graph.id, instance.channel.inserts.id])
++                .ok_or(DocumentError::EditorInstrumentMissing(instrument)),
++        }
++    }
++}
++
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct GraphLayout {
++    pub version: EditorLayoutVersion,
+     pub id: EditorLayoutId,
+-    pub graph: GraphId,
++    pub scope: EditorLayoutScope,
+     pub nodes: Vec<NodeLayout>,
+     pub groups: Vec<ModuleGroup>,
+     #[serde(deserialize_with = "required_option")]
+@@ -77,7 +139,11 @@
+             layout.nodes.sort_by_key(|node| node.node);
+         }
+     }
+-    pub(crate) fn walk(&self, walk: &mut DocumentWalk) {
++    pub(crate) fn walk(
++        &self,
++        walk: &mut DocumentWalk,
++        instruments: &[InstrumentInstance],
++    ) -> Result<(), DocumentError> {
+         for entry in &self.note_lanes {
+             walk.reference(entry.note, "editor.note_lane");
+         }
+@@ -86,23 +152,35 @@
+         }
+         for layout in &self.layouts {
+             walk.root(layout.id);
+-            walk.reference(layout.graph, "layout.graph");
+-            let owner = EntityOwner::Entity(EntityIdentity::of(layout.graph));
++            let graphs = match layout.scope {
++                EditorLayoutScope::Graph { graph } => {
++                    walk.reference(graph, "layout.scope.graph");
++                    vec![graph]
++                }
++                EditorLayoutScope::Instrument { instrument } => {
++                    walk.reference(instrument, "layout.scope.instrument");
++                    layout.scope.graphs(instruments)?
++                }
++            };
+             for node in &layout.nodes {
+-                walk.owned_reference(node.node, owner, "layout.node");
++                walk.editor_node_reference(node.node, graphs.clone(), "layout.node");
+             }
+             for group in &layout.groups {
+                 walk.owned(group.id, layout.id);
+                 for id in &group.members {
+-                    walk.owned_reference(*id, owner, "group.member");
++                    walk.editor_node_reference(*id, graphs.clone(), "group.member");
+                 }
+                 for port in group.inputs.iter().chain(&group.outputs) {
+-                    walk.owned_reference(port.node, owner, "group.exposed_port");
+-                }
+-            }
+-        }
+-    }
+-    pub(crate) fn validate_structure(&self) -> Result<(), DocumentError> {
++                    walk.editor_node_reference(port.node, graphs.clone(), "group.exposed_port");
++                }
++            }
++        }
++        Ok(())
++    }
++    pub(crate) fn validate_structure(
++        &self,
++        instruments: &[InstrumentInstance],
++    ) -> Result<(), DocumentError> {
+         if u64::from(self.row_grid.rows.as_u32())
+             .checked_mul(self.row_grid.ticks_per_row.as_u64())
+             .is_none()
+@@ -115,8 +193,10 @@
+         }
+         let mut graphs = BTreeSet::new();
+         for layout in &self.layouts {
+-            if !graphs.insert(layout.graph) {
+-                return Err(DocumentError::DuplicateGraphLayout(layout.graph));
++            for graph in layout.scope.graphs(instruments)? {
++                if !graphs.insert(graph) {
++                    return Err(DocumentError::DuplicateGraphLayout(graph));
++                }
+             }
+             let mut grouped_nodes = BTreeSet::new();
+             for group in &layout.groups {
+--- a/crates/synth_project_v2/src/identity_table.rs
++++ b/crates/synth_project_v2/src/identity_table.rs
+@@ -253,6 +253,13 @@
+         Ok(())
+     }
+ 
++    pub(crate) fn owner_of(
++        &self,
++        identity: EntityIdentity,
++    ) -> Result<EntityOwner, IdentityTableError> {
++        self.find(identity).map(|declaration| declaration.owner)
++    }
++
+     /// Validate a schema-specific exact owner after its owner-kind checks.
+     pub fn require_owner<I: PersistentId>(
+         &self,
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -2224,8 +2224,11 @@
+         note_lanes: vec![],
+         focused_instrument: Some(instrument_id),
+         layouts: vec![GraphLayout {
++            version: synth_project_v2::editor::EditorLayoutVersion,
+             id: mint(&mut batch),
+-            graph: patch_graph_id,
++            scope: synth_project_v2::editor::EditorLayoutScope::Graph {
++                graph: patch_graph_id,
++            },
+             nodes: vec![
+                 NodeLayout {
+                     node: amp_id,
+@@ -3864,8 +3867,9 @@
+     }
+     let output = NoteGridOutput::Node(nodes[11].id);
+     candidate.editor.layouts.push(GraphLayout {
++        version: synth_project_v2::editor::EditorLayoutVersion,
+         id: mint(&mut batch),
+-        graph: id,
++        scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: id },
+         nodes: vec![NodeLayout {
+             node: nodes[0].id,
+             position: position(42.0),
+@@ -10132,7 +10136,7 @@
+     let layout_only = table
+         .owned_closure([EntityIdentity::of(layout.id)])
+         .unwrap();
+-    assert!(!layout_only.contains(layout.graph));
++    assert!(!layout_only.contains(layout.scope.graph().unwrap()));
+     assert!(!layout_only.contains(instrument.id));
+ }
+ 
+@@ -11000,7 +11004,9 @@
+         let node = channel.inserts.nodes[0].id;
+         let mut layout = candidate.editor.layouts[0].clone();
+         layout.id = mint(&mut batch);
+-        layout.graph = channel.inserts.id;
++        layout.scope = synth_project_v2::editor::EditorLayoutScope::Graph {
++            graph: channel.inserts.id,
++        };
+         layout.nodes = vec![NodeLayout {
+             node,
+             position: position(222.0),
+@@ -11163,7 +11169,10 @@
+                 .iter()
+                 .find(|layout| layout.id == mapped(&plan, old.id))
+                 .unwrap();
+-            assert_eq!(layout.graph, mapped(&plan, old.graph));
++            assert_eq!(
++                layout.scope.graph(),
++                Some(mapped(&plan, old.scope.graph().unwrap()))
++            );
+             assert_eq!(layout.viewport, old.viewport);
+             assert_eq!(layout.nodes.len(), old.nodes.len());
+             assert_eq!(layout.groups.len(), old.groups.len());
+@@ -13953,7 +13962,7 @@
+             .editor
+             .layouts
+             .iter_mut()
+-            .find(|l| l.graph == graph.id)
++            .find(|l| l.scope.graph() == Some(graph.id))
+             .unwrap();
+         layout.groups.push(ModuleGroup {
+             id: mint(&mut batch),
+@@ -13987,8 +13996,11 @@
+             output: NoteGridOutput::Source,
+         });
+         candidate.editor.layouts.push(GraphLayout {
++            version: synth_project_v2::editor::EditorLayoutVersion,
+             id: mint(&mut batch),
+-            graph: candidate.note_graphs[1].id,
++            scope: synth_project_v2::editor::EditorLayoutScope::Graph {
++                graph: candidate.note_graphs[1].id,
++            },
+             nodes: vec![],
+             groups: vec![],
+             viewport: None,
+@@ -14006,7 +14018,11 @@
+                 data.editor
+                     .layouts
+                     .iter()
+-                    .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
++                    .filter(|l| {
++                        data.note_graphs
++                            .iter()
++                            .any(|g| Some(g.id) == l.scope.graph())
++                    })
+                     .map(|l| EntityIdentity::of(l.id)),
+             )
+             .chain([EntityIdentity::of(data.patterns[0].id)])
+@@ -14086,7 +14102,10 @@
+                 data.editor
+                     .layouts
+                     .iter()
+-                    .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
++                    .filter(|l| data
++                        .note_graphs
++                        .iter()
++                        .any(|g| Some(g.id) == l.scope.graph()))
+                     .map(|l| mapped(&plan, l.id))
+                     .collect::<Vec<_>>()
+             );
+@@ -14101,12 +14120,11 @@
+                     old
+                 );
+             }
+-            for old in data
+-                .editor
+-                .layouts
+-                .iter()
+-                .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
+-            {
++            for old in data.editor.layouts.iter().filter(|l| {
++                data.note_graphs
++                    .iter()
++                    .any(|g| Some(g.id) == l.scope.graph())
++            }) {
+                 let copied = current
+                     .data()
+                     .editor
+@@ -14115,7 +14133,10 @@
+                     .find(|l| l.id == mapped(&plan, old.id))
+                     .unwrap();
+                 assert_ne!(copied.id, old.id);
+-                assert_eq!(copied.graph, mapped(&plan, old.graph));
++                assert_eq!(
++                    copied.scope.graph(),
++                    Some(mapped(&plan, old.scope.graph().unwrap()))
++                );
+             }
+             for old in &before.document().data().note_graphs {
+                 assert_eq!(
+@@ -14181,7 +14202,7 @@
+                 .editor
+                 .layouts
+                 .iter()
+-                .find(|l| l.graph == data.note_graphs[0].id)
++                .find(|l| l.scope.graph() == Some(data.note_graphs[0].id))
+                 .unwrap();
+             let layout = current
+                 .data()
+@@ -14190,7 +14211,10 @@
+                 .iter()
+                 .find(|l| l.id == mapped(&plan, original_layout.id))
+                 .unwrap();
+-            assert_eq!(layout.graph, mapped(&plan, original_layout.graph));
++            assert_eq!(
++                layout.scope.graph(),
++                Some(mapped(&plan, original_layout.scope.graph().unwrap()))
++            );
+             assert_eq!(layout.viewport, original_layout.viewport);
+             assert_eq!(layout.nodes.len(), original_layout.nodes.len());
+             for (a, b) in original_layout.nodes.iter().zip(&layout.nodes) {
+@@ -14266,13 +14290,13 @@
+             .plan_copy_identities(source.clone(), [EntityIdentity::of(graph.id)])
+             .unwrap();
+         assert!(
+-            matches!(plan.copy_note_grids(&plan.model_bindings().unwrap()),Err(CopyModelError::LayoutNotSelected(id)) if id==data.editor.layouts.iter().find(|l|l.graph==graph.id).unwrap().id)
++            matches!(plan.copy_note_grids(&plan.model_bindings().unwrap()),Err(CopyModelError::LayoutNotSelected(id)) if id==data.editor.layouts.iter().find(|l|l.scope.graph()==Some(graph.id)).unwrap().id)
+         );
+         let layout = data
+             .editor
+             .layouts
+             .iter()
+-            .find(|l| l.graph == graph.id)
++            .find(|l| l.scope.graph() == Some(graph.id))
+             .unwrap();
+         for id in [
+             EntityIdentity::of(graph.nodes[0].id),
+@@ -14455,8 +14479,9 @@
+         candidate.master.effects.nodes.push(node);
+         for graph in [&candidate.returns[0].effects, &candidate.master.effects] {
+             candidate.editor.layouts.push(GraphLayout {
++                version: synth_project_v2::editor::EditorLayoutVersion,
+                 id: mint(&mut batch),
+-                graph: graph.id,
++                scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: graph.id },
+                 nodes: graph
+                     .nodes
+                     .iter()
+@@ -14491,7 +14516,7 @@
+                 data.editor
+                     .layouts
+                     .iter()
+-                    .filter(|l| l.graph == graph)
++                    .filter(|l| l.scope.graph() == Some(graph))
+                     .map(|l| EntityIdentity::of(l.id)),
+             )
+             .collect()
+@@ -14560,13 +14585,16 @@
+             .editor
+             .layouts
+             .iter()
+-            .filter(|l| l.graph == graph)
++            .filter(|l| l.scope.graph() == Some(graph))
+             .collect::<Vec<_>>();
+         assert_eq!(source.len(), layouts.len());
+         for (old, new) in source.into_iter().zip(layouts) {
+             assert_eq!(new.id, mapped(plan, old.id));
+             assert_ne!(new.id, old.id);
+-            assert_eq!(new.graph, mapped(plan, old.graph));
++            assert_eq!(
++                new.scope.graph(),
++                Some(mapped(plan, old.scope.graph().unwrap()))
++            );
+             assert_eq!(new.viewport, old.viewport);
+             assert_eq!(new.nodes.len(), old.nodes.len());
+             for (a, b) in old.nodes.iter().zip(&new.nodes) {
+@@ -14748,7 +14776,7 @@
+         candidate
+             .editor
+             .layouts
+-            .retain(|l| l.graph != data.master.effects.id);
++            .retain(|l| l.scope.graph() != Some(data.master.effects.id));
+         candidate.editor.layouts.extend(layouts);
+         plan.check_destination(&owner).unwrap();
+         let prepared = owner
+@@ -14892,7 +14920,7 @@
+         candidate
+             .editor
+             .layouts
+-            .retain(|l| l.graph != data.master.effects.id);
++            .retain(|l| l.scope.graph() != Some(data.master.effects.id));
+         candidate.editor.layouts.extend(layouts);
+         plan.check_destination(&owner).unwrap();
+         let RevisionError::Document(error) = owner
+@@ -15213,10 +15241,13 @@
+             .plan_copy_identities(source.clone(), [EntityIdentity::of(layout.id)])
+             .unwrap();
+         assert!(
+-            matches!(reattach.copy_editor(&reattach.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::EditorGraphNotSelected{layout:id,graph})if id==layout.id&&graph==layout.graph)
++            matches!(reattach.copy_editor(&reattach.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::EditorGraphNotSelected{layout:id,graph})if id==layout.id&&Some(graph)==layout.scope.graph())
+         );
+         let missing = owner
+-            .plan_copy_identities(source.clone(), [EntityIdentity::of(layout.graph)])
++            .plan_copy_identities(
++                source.clone(),
++                [EntityIdentity::of(layout.scope.graph().unwrap())],
++            )
+             .unwrap();
+         assert!(
+             matches!(missing.copy_editor(&missing.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::LayoutNotSelected(id))if id==layout.id)
+@@ -15738,7 +15769,7 @@
+                 data.editor
+                     .layouts
+                     .iter()
+-                    .filter(|l| graphs.contains(&l.graph))
++                    .filter(|l| l.scope.graph().is_some_and(|graph| graphs.contains(&graph)))
+                     .map(|l| EntityIdentity::of(l.id)),
+             )
+             .collect()
+@@ -15902,7 +15933,7 @@
+             new.editor
+                 .layouts
+                 .iter()
+-                .all(|l| l.graph != old_master_graph)
++                .all(|l| l.scope.graph() != Some(old_master_graph))
+         );
+         assert_eq!(
+             new.editor.layouts.len(),
+@@ -16241,7 +16272,7 @@
+                     data.editor
+                         .layouts
+                         .iter()
+-                        .filter(|l| l.graph == graph)
++                        .filter(|l| l.scope.graph() == Some(graph))
+                         .map(|l| EntityIdentity::of(l.id)),
+                 )
+                 .collect::<Vec<_>>()
+@@ -16534,7 +16565,7 @@
+             data.editor
+                 .layouts
+                 .iter()
+-                .filter(|l| l.graph == data.master.effects.id)
++                .filter(|l| l.scope.graph() == Some(data.master.effects.id))
+                 .map(|l| EntityIdentity::of(l.id)),
+         );
+         let plan = destination
+@@ -21639,8 +21670,9 @@
+             })
+             .collect();
+         let layout = GraphLayout {
++            version: synth_project_v2::editor::EditorLayoutVersion,
+             id: mint(&mut batch),
+-            graph: grid,
++            scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: grid },
+             nodes: (0_i16..)
+                 .zip(nodes.iter())
+                 .map(|(index, node)| NodeLayout {
+@@ -21763,7 +21795,7 @@
+             .editor
+             .layouts
+             .iter_mut()
+-            .find(|l| l.graph == grid.data().id)
++            .find(|l| l.scope.graph() == Some(grid.data().id))
+             .unwrap()
+             .nodes[0]
+             .node = foreign;
+@@ -21994,7 +22026,7 @@
+             .editor
+             .layouts
+             .iter()
+-            .find(|l| l.graph == graph.data().id)
++            .find(|l| l.scope.graph() == Some(graph.data().id))
+             .unwrap();
+         let plan = destination
+             .plan_copy_identities(
+@@ -22142,7 +22174,7 @@
+             .editor
+             .layouts
+             .iter()
+-            .find(|l| l.graph == copied.data().id)
++            .find(|l| l.scope.graph() == Some(copied.data().id))
+             .unwrap();
+         assert_eq!(copied_layout.id, mapped(&plan, layout.id));
+         for (old, new) in layout.nodes.iter().zip(&copied_layout.nodes) {
+@@ -22243,7 +22275,7 @@
+             .editor
+             .layouts
+             .iter()
+-            .find(|l| l.graph == graph.data().id)
++            .find(|l| l.scope.graph() == Some(graph.data().id))
+             .unwrap();
+         assert_eq!(layout.nodes.len(), graph.data().nodes.len());
+         for (position, node) in layout.nodes.iter().zip(&graph.data().nodes) {
+@@ -22254,7 +22286,7 @@
+                 .editor
+                 .layouts
+                 .iter()
+-                .find(|layout| layout.graph == original.data().id)
++                .find(|layout| layout.scope.graph() == Some(original.data().id))
+                 .unwrap()
+                 .nodes
+                 .iter()
+--- a/crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs
++++ b/crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs
+@@ -112,7 +112,7 @@
+             "trim":1.0,"patch":{"id":mint::<synth_project_v2::identity::PatchId>(&mut batch),"metadata":{"name":"Sampler patch","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},"graph":graph,"output_trim":1.0},
+             "channel":{"id":mint::<synth_project_v2::identity::ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<synth_project_v2::identity::GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
+         })).unwrap();
+-        let layout:GraphLayout=serde_json::from_value(json!({"id":mint::<synth_project_v2::identity::EditorLayoutId>(&mut batch),"graph":instrument.patch.graph.id,"nodes":[{"node":node_id,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap();
++        let layout:GraphLayout=serde_json::from_value(json!({"id":mint::<synth_project_v2::identity::EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":instrument.patch.graph.id},"nodes":[{"node":node_id,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap();
+         data.editor.layouts.push(layout);
+         data.instruments.push(instrument);
+     }
+--- /dev/null
++++ b/crates/synth_project_v2/tests/fixtures/serialization_probe/src/editor_surface.rs
+@@ -0,0 +1,430 @@
++//! Normal-dependency witnesses for one mixed voice/effect editor surface.
++use serde_json::json;
++use synth_project_v2::{
++    assets::CanonicalAssets,
++    authoring::{
++        AllocationAuthority, AllocationBatch,
++        copy::{
++            CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits, CopyModelError,
++            EditorProjectIntentCopy,
++        },
++        revision::{
++            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
++        },
++    },
++    document::{DocumentError, ProjectCandidate, ProjectDocument},
++    editor::{EditorLayoutScope, GraphLayout},
++    graph::{GraphNode, NodeDefinition},
++    identity::{EditorLayoutId, GroupId, InstrumentId, NodeId, PersistentId},
++    identity_table::EntityIdentity,
++};
++fn mint<I: PersistentId>(batch: &mut AllocationBatch) -> I {
++    batch.allocate().unwrap()
++}
++fn fixture() -> (ProjectDocument, CanonicalAssets) {
++    let (base, assets) = super::asset_boundaries::fixture();
++    let mut candidate = base.candidate();
++    let authority = AllocationAuthority::open(candidate.allocation.clone());
++    let mut batch = authority.begin();
++    let amp = candidate
++        .master
++        .effects
++        .nodes
++        .iter()
++        .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
++        .unwrap()
++        .definition
++        .clone();
++    let delay = candidate
++        .master
++        .effects
++        .nodes
++        .iter()
++        .find(|node| matches!(node.definition, NodeDefinition::Delay(_)))
++        .unwrap()
++        .definition
++        .clone();
++    let instance = &mut candidate.instruments[0];
++    let voice: NodeId = mint(&mut batch);
++    let effect: NodeId = mint(&mut batch);
++    instance.patch.graph.nodes.push(GraphNode {
++        id: voice,
++        description: "Voice amp".into(),
++        definition: amp,
++    });
++    instance.channel.inserts.nodes.push(GraphNode {
++        id: effect,
++        description: "Channel delay".into(),
++        definition: delay,
++    });
++    instance.channel.insert_order.push(effect);
++    candidate
++        .editor
++        .layouts
++        .retain(|layout| layout.scope.graph() != Some(instance.patch.graph.id));
++    let surface: GraphLayout = serde_json::from_value(json!({
++        "version":2,"id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"instrument","instrument":instance.id},
++        "nodes":[{"node":effect,"position":{"x":17.0,"y":-29.0}},{"node":voice,"position":{"x":-100.0,"y":300.0}}],
++        "groups":[{"id":mint::<GroupId>(&mut batch),"name":"One mixed group\u{0} Ω","color":[1,2,3,128],"position":{"x":-19.0,"y":41.0},"collapsed":true,
++            "members":[effect,voice],"inputs":[{"label":"Delay left","node":effect,"port":"in_l"},{"label":"Amp CV","node":voice,"port":"cv"}],"outputs":[{"label":"Amp output","node":voice,"port":"out"},{"label":"Delay right","node":effect,"port":"out_r"}]}],
++        "viewport":{"origin":{"x":-123.0,"y":456.0},"zoom":0.75}
++    })).unwrap();
++    candidate.editor.layouts.push(surface);
++    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
++    (candidate.validate(&assets).unwrap(), assets)
++}
++fn surface(data: &ProjectCandidate) -> &GraphLayout {
++    data.editor
++        .layouts
++        .iter()
++        .find(|layout| matches!(layout.scope, EditorLayoutScope::Instrument { .. }))
++        .unwrap()
++}
++fn registry() -> OpenInstanceRegistry {
++    OpenInstanceRegistry::new(OpenInstanceCount::new(16))
++}
++fn open(registry: &mut OpenInstanceRegistry) -> DocumentRevisionOwner {
++    let (document, assets) = fixture();
++    registry
++        .open_with(document.candidate(), assets, |bytes| {
++            bytes.fill(1);
++            Ok(())
++        })
++        .unwrap()
++}
++fn limits() -> CopyLimits {
++    CopyLimits {
++        selected_entities: CopyEntityCount::new(10000),
++        binding_choices: CopyChoiceCount::new(10000),
++        captured_document_bytes: CopyByteCount::new(10_000_000),
++        prepared_document_bytes: CopyByteCount::new(10_000_000),
++        referenced_asset_bytes: CopyByteCount::new(10_000_000),
++    }
++}
++#[test]
++fn mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent() {
++    let (document, assets) = fixture();
++    let bytes = serde_json::to_vec(&document).unwrap();
++    let loaded: ProjectCandidate = serde_json::from_slice(&bytes).unwrap();
++    let loaded = loaded.validate(&assets).unwrap();
++    assert_eq!(document, loaded);
++    let layout = surface(loaded.data());
++    assert_eq!(layout.groups.len(), 1);
++    assert_eq!(layout.groups[0].members.len(), 2);
++    assert_eq!(layout.nodes.len(), 2);
++    assert_ne!(layout.groups[0].members[0], layout.groups[0].members[1]);
++    assert_eq!(serde_json::to_vec(&loaded).unwrap(), bytes);
++}
++#[test]
++fn instrument_scope_refuses_foreign_graphs_in_positions_members_and_exposed_ports() {
++    let (document, assets) = fixture();
++    let foreign = [
++        document.data().master.effects.nodes[0].id,
++        document.data().instruments[1].patch.graph.nodes[0].id,
++    ];
++    for node in foreign {
++        for field in ["position", "member", "exposed"] {
++            let mut candidate = document.candidate();
++            let layout = candidate
++                .editor
++                .layouts
++                .iter_mut()
++                .find(|layout| matches!(layout.scope, EditorLayoutScope::Instrument { .. }))
++                .unwrap();
++            match field {
++                "position" => layout.nodes[0].node = node,
++                "member" => layout.groups[0].members[0] = node,
++                _ => layout.groups[0].inputs[0].node = node,
++            }
++            assert!(
++                matches!(
++                    candidate.validate(&assets),
++                    Err(DocumentError::EditorNodeScope { .. })
++                ),
++                "{field}"
++            );
++        }
++    }
++}
++#[test]
++fn scope_graph_coverage_is_unique_across_graph_and_instrument_layouts() {
++    let (document, assets) = fixture();
++    for graph in [
++        document.data().instruments[0].patch.graph.id,
++        document.data().instruments[0].channel.inserts.id,
++    ] {
++        let mut candidate = document.candidate();
++        let authority = AllocationAuthority::open(candidate.allocation.clone());
++        let mut batch = authority.begin();
++        let mut layout = surface(&candidate).clone();
++        layout.id = mint(&mut batch);
++        layout.scope = EditorLayoutScope::Graph { graph };
++        layout.nodes.clear();
++        layout.groups.clear();
++        candidate.editor.layouts.push(layout);
++        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
++        assert!(
++            matches!(candidate.validate(&assets),Err(DocumentError::DuplicateGraphLayout(id)) if id==graph)
++        );
++    }
++    let mut candidate = document.candidate();
++    let authority = AllocationAuthority::open(candidate.allocation.clone());
++    let mut batch = authority.begin();
++    let mut layout = surface(&candidate).clone();
++    layout.id = mint(&mut batch);
++    layout.nodes.clear();
++    layout.groups.clear();
++    candidate.editor.layouts.push(layout);
++    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
++    assert!(matches!(
++        candidate.validate(&assets),
++        Err(DocumentError::DuplicateGraphLayout(_))
++    ));
++}
++#[test]
++fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
++    let (document, _) = fixture();
++    let layout = surface(document.data());
++    let wire = serde_json::to_value(layout).unwrap();
++    for field in ["version", "scope", "viewport"] {
++        let mut value = wire.clone();
++        value.as_object_mut().unwrap().remove(field);
++        assert!(
++            serde_json::from_value::<GraphLayout>(value).is_err(),
++            "{field}"
++        );
++    }
++    for version in [
++        json!(0),
++        json!(1),
++        json!(3),
++        json!(null),
++        json!(2.0),
++        json!("2"),
++    ] {
++        let mut value = wire.clone();
++        value["version"] = version;
++        assert!(serde_json::from_value::<GraphLayout>(value).is_err());
++    }
++    let mut old = wire.clone();
++    old.as_object_mut().unwrap().remove("version");
++    old.as_object_mut().unwrap().remove("scope");
++    old["graph"] = json!(document.data().instruments[0].patch.graph.id);
++    assert!(serde_json::from_value::<GraphLayout>(old).is_err());
++    for scope in [
++        json!({"kind":"instrument","instrument":document.data().instruments[0].id,"graph":document.data().instruments[0].patch.graph.id}),
++        json!({"kind":"graphs","graphs":[]}),
++        json!({"kind":"instrument"}),
++        json!({"kind":"graph"}),
++        json!(null),
++    ] {
++        let mut value = wire.clone();
++        value["scope"] = scope;
++        assert!(serde_json::from_value::<GraphLayout>(value).is_err());
++    }
++    let bytes = serde_json::to_string(layout).unwrap();
++    let duplicate = bytes.replacen("\"version\":2", "\"version\":2,\"version\":2", 1);
++    assert!(serde_json::from_str::<GraphLayout>(&duplicate).is_err());
++}
++#[test]
++fn complete_instrument_copy_keeps_one_fresh_mixed_group_and_owned_scope() {
++    let mut registry = registry();
++    let mut owner = open(&mut registry);
++    let source = owner.snapshot();
++    let original = surface(source.document().data());
++    let instrument = source.document().data().instruments[0].id;
++    let plan = owner
++        .plan_instrument_copy(source.clone(), instrument)
++        .unwrap();
++    let map_node = |id| plan.remap_owned(&plan.qualify_owned(id).unwrap()).unwrap();
++    let copied = plan
++        .copy_instrument(instrument, &plan.model_bindings().unwrap())
++        .unwrap();
++    assert_eq!(copied.layouts().len(), 1);
++    let layout = &copied.layouts()[0];
++    assert_eq!(
++        layout.scope,
++        EditorLayoutScope::Instrument {
++            instrument: copied.instrument().id
++        }
++    );
++    assert_ne!(layout.id, original.id);
++    assert_eq!(layout.groups.len(), 1);
++    let group = &layout.groups[0];
++    let old = &original.groups[0];
++    assert_ne!(group.id, old.id);
++    assert_eq!(group.name, old.name);
++    assert_eq!(group.color, old.color);
++    assert_eq!(group.position, old.position);
++    assert_eq!(group.collapsed, old.collapsed);
++    assert_eq!(layout.viewport, original.viewport);
++    assert_eq!(
++        group.members,
++        old.members
++            .iter()
++            .copied()
++            .map(map_node)
++            .collect::<Vec<_>>()
++    );
++    for (new, old) in group
++        .inputs
++        .iter()
++        .chain(&group.outputs)
++        .zip(old.inputs.iter().chain(&old.outputs))
++    {
++        assert_eq!(new.node, map_node(old.node));
++        assert_eq!(new.label, old.label);
++        assert_eq!(new.port, old.port);
++    }
++    for old in &original.nodes {
++        assert_eq!(
++            layout
++                .nodes
++                .iter()
++                .find(|new| new.node == map_node(old.node))
++                .unwrap()
++                .position,
++            old.position
++        );
++    }
++    let (instance, layouts) = copied.into_parts();
++    let mut candidate = source.document().candidate();
++    candidate.allocation = plan.candidate_allocation().clone();
++    candidate.instruments.push(instance);
++    candidate.editor.layouts.extend(layouts);
++    plan.check_destination(&owner).unwrap();
++    let prepared = owner
++        .prepare(
++            source.revision().expected(),
++            candidate,
++            source.assets().clone(),
++        )
++        .unwrap();
++    let published = owner.commit(prepared).unwrap();
++    assert_eq!(published.effect(), SnapshotEffect::Published);
++    assert_eq!(surface(source.document().data()), original);
++    assert_eq!(
++        source.document().data().instruments.len() + 1,
++        published.snapshot().document().data().instruments.len()
++    );
++}
++#[test]
++fn partial_graph_or_layout_selection_refuses_without_allocating_in_live_owner() {
++    let mut registry = registry();
++    let owner = open(&mut registry);
++    let source = owner.snapshot();
++    let layout = surface(source.document().data());
++    let instrument = &source.document().data().instruments[0];
++    let before = serde_json::to_vec(source.document()).unwrap();
++    for graph in [instrument.patch.graph.id, instrument.channel.inserts.id] {
++        for selected in [
++            vec![EntityIdentity::of(graph)],
++            vec![EntityIdentity::of(graph), EntityIdentity::of(layout.id)],
++            vec![EntityIdentity::of(layout.id)],
++        ] {
++            let plan = owner
++                .plan_copy_identities(source.clone(), selected)
++                .unwrap();
++            let bindings = plan.model_bindings().unwrap();
++            assert!(matches!(
++                plan.copy_editor(&bindings, EditorProjectIntentCopy::KeepDestination),
++                Err(CopyModelError::LayoutNotSelected(_)
++                    | CopyModelError::EditorInstrumentNotSelected { .. })
++            ));
++            assert_eq!(
++                serde_json::to_vec(owner.snapshot().document()).unwrap(),
++                before
++            );
++            assert_eq!(owner.snapshot().revision(), source.revision());
++        }
++    }
++}
++#[test]
++fn independent_document_copy_remaps_mixed_scope_and_members_to_one_new_namespace() {
++    let mut registry = registry();
++    let owner = open(&mut registry);
++    let source = owner.snapshot();
++    let old = surface(source.document().data());
++    let copy = registry
++        .copy_independent_with(
++            source.clone(),
++            &[],
++            limits(),
++            |bytes| {
++                bytes.fill(42);
++                Ok(())
++            },
++            |bytes| {
++                bytes.fill(2);
++                Ok(())
++            },
++        )
++        .unwrap();
++    let snapshot = copy.snapshot();
++    let new = surface(snapshot.document().data());
++    assert_ne!(new.id, old.id);
++    assert_ne!(new.groups[0].id, old.groups[0].id);
++    assert_ne!(
++        snapshot.document().data().allocation.namespace(),
++        source.document().data().allocation.namespace()
++    );
++    assert_eq!(new.groups.len(), 1);
++    assert_eq!(new.viewport, old.viewport);
++    assert_eq!(new.groups[0].name, old.groups[0].name);
++    let EditorLayoutScope::Instrument { instrument } = new.scope else {
++        panic!("instrument scope")
++    };
++    let instance = snapshot
++        .document()
++        .data()
++        .instruments
++        .iter()
++        .find(|instance| instance.id == instrument)
++        .unwrap();
++    for node in &new.groups[0].members {
++        assert!(!old.groups[0].members.contains(node));
++        assert!(
++            instance
++                .patch
++                .graph
++                .nodes
++                .iter()
++                .chain(&instance.channel.inserts.nodes)
++                .any(|candidate| candidate.id == *node)
++        );
++    }
++    let roundtrip: ProjectCandidate =
++        serde_json::from_slice(&serde_json::to_vec(snapshot.document()).unwrap()).unwrap();
++    assert_eq!(
++        roundtrip.validate(snapshot.assets()).unwrap(),
++        *snapshot.document()
++    );
++}
++#[test]
++fn source_collection_order_does_not_change_instrument_scope_ownership() {
++    let (document, assets) = fixture();
++    let mut candidate = document.candidate();
++    candidate.instruments.reverse();
++    for instance in &mut candidate.instruments {
++        instance.patch.graph.nodes.reverse();
++        instance.channel.inserts.nodes.reverse();
++    }
++    candidate.editor.layouts.reverse();
++    assert!(candidate.validate(&assets).is_ok());
++}
++#[test]
++fn scope_instrument_identity_must_exist_as_an_instrument() {
++    let (document, assets) = fixture();
++    let mut candidate = document.candidate();
++    let wrong: InstrumentId = serde_json::from_value(json!(candidate.master.id)).unwrap();
++    let layout = candidate
++        .editor
++        .layouts
++        .iter_mut()
++        .find(|layout| matches!(layout.scope, EditorLayoutScope::Instrument { .. }))
++        .unwrap();
++    layout.scope = EditorLayoutScope::Instrument { instrument: wrong };
++    assert!(
++        matches!(candidate.validate(&assets),Err(DocumentError::EditorInstrumentMissing(id)) if id==wrong)
++    );
++}
+--- a/crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs
++++ b/crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs
+@@ -50,7 +50,7 @@
+     let instance = &mut data.instruments[0];
+     data.editor
+         .layouts
+-        .retain(|layout| layout.graph == instance.patch.graph.id);
++        .retain(|layout| layout.scope.graph() == Some(instance.patch.graph.id));
+     let authority = AllocationAuthority::open(data.allocation.clone());
+     let mut batch = authority.begin();
+     instance.patch.output_trim = serde_json::from_value(json!(0.3)).unwrap();
+@@ -90,7 +90,7 @@
+         node: instance.channel.inserts.nodes[0].id,
+         port: "out".to_owned().try_into().unwrap(),
+     });
+-    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"graph":instance.channel.inserts.id,"nodes":instance.channel.inserts.nodes.iter().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
++    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":instance.channel.inserts.id},"nodes":instance.channel.inserts.nodes.iter().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
+     data.editor.layouts.push(layout);
+     let source_id = instance.id;
+     let channel = instance.channel.id;
+@@ -305,7 +305,10 @@
+             .iter()
+             .find(|new| new.id == mapped(&plan, layout.id))
+             .unwrap();
+-        assert_eq!(new.graph, mapped(&plan, layout.graph));
++        assert_eq!(
++            new.scope.graph(),
++            Some(mapped(&plan, layout.scope.graph().unwrap()))
++        );
+         assert_eq!(layout.nodes.len(), new.nodes.len());
+         for old in &layout.nodes {
+             let copied_node = new
+--- a/crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs
++++ b/crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs
+@@ -6,6 +6,8 @@
+ #[cfg(test)]
+ #[path = "../../../support/note_rack_fixture.rs"]
+ mod canonical_fixture;
++#[cfg(test)]
++mod editor_surface;
+ #[cfg(test)]
+ mod instrument_ownership;
+ #[cfg(test)]
+--- a/crates/synth_project_v2/tests/group_color.rs
++++ b/crates/synth_project_v2/tests/group_color.rs
+@@ -80,8 +80,11 @@
+         let layout: EditorLayoutId = batch.allocate().unwrap();
+         let id: GroupId = batch.allocate().unwrap();
+         candidate.editor.layouts.push(GraphLayout {
++            version: synth_project_v2::editor::EditorLayoutVersion,
+             id: layout,
+-            graph: candidate.master.effects.id,
++            scope: synth_project_v2::editor::EditorLayoutScope::Graph {
++                graph: candidate.master.effects.id,
++            },
+             nodes: vec![],
+             groups: vec![ModuleGroup {
+                 id,
+--- a/crates/synth_project_v2/tests/mod_grid.rs
++++ b/crates/synth_project_v2/tests/mod_grid.rs
+@@ -68,11 +68,11 @@
+         }
+     );
+     let layout: GraphLayout = serde_json::from_value(json!({
+-        "id":"800", "graph":"1", "nodes":[{"node":"2", "position":{"x":-12.5,"y":37.25}}],
++        "version":2, "id":"800", "scope":{"kind":"graph","graph":"1"}, "nodes":[{"node":"2", "position":{"x":-12.5,"y":37.25}}],
+         "groups":[], "viewport":null
+     }))
+     .unwrap();
+-    assert_eq!(layout.graph, definition.data().id);
++    assert_eq!(layout.scope.graph(), Some(definition.data().id));
+     assert_eq!(layout.nodes[0].node, definition.data().nodes[0].id);
+     assert_eq!(
+         serde_json::from_slice::<GraphLayout>(&serde_json::to_vec(&layout).unwrap()).unwrap(),
+--- a/crates/synth_project_v2/tests/note_mod_graph_fields.rs
++++ b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+@@ -13,11 +13,22 @@
+ // This is test evidence, never a compatibility reader or source mapping.
+ const MODEL_EXTENSION_TARGETS: &[(&str, &str)] = &[("note.chord", "/chord/selection")];
+ 
++// Proposal-only target law, not a source conversion or persisted-input reader.
++// Main's published target map stays on its unapproved pre-proposal schema.
++const EDITOR_SCOPE_PROPOSAL_TARGETS: &[(&str, &str)] = &[
++    ("editor.layout", "/version"),
++    ("editor.layout", "/scope/kind"),
++    ("editor.layout.instrument", "/scope/instrument"),
++];
+ fn mapping() -> Value {
+-    serde_json::from_str(include_str!(
++    let mut map: Value = serde_json::from_str(include_str!(
+         "../../../plans/v2/inventories/note-mod-graph-fields.json"
+     ))
+-    .unwrap()
++    .unwrap();
++    let pointer = &mut map["unqualified_targets"]["editor_layout_graph"]["targets"][0]["pointer"];
++    assert_eq!(pointer, "/graph");
++    *pointer = json!("/scope/graph");
++    map
+ }
+ fn checked<T: Serialize + DeserializeOwned>(value: &Value) -> Value {
+     let typed: T = serde_json::from_str(&value.to_string()).unwrap();
+@@ -183,7 +194,14 @@
+     cases.insert(
+         "editor.layout".into(),
+         checked::<GraphLayout>(&json!({
+-            "id":"600","graph":"1","nodes":[],"groups":[],"viewport":null
++            "version":2,"id":"600","scope":{"kind":"graph","graph":"1"},"nodes":[],"groups":[],"viewport":null
++        })),
++    );
++    cases.insert(
++        "editor.layout.instrument".into(),
++        checked::<GraphLayout>(&json!({
++            "version":2,"id":"601","scope":{"kind":"instrument","instrument":"200"},
++            "nodes":[],"groups":[],"viewport":null
+         })),
+     );
+     cases.insert("note.graph.node_terminal".into(), checked::<NoteGrid>(&json!({
+@@ -326,7 +344,10 @@
+             reserved.push((kind, pointer, subtree));
+         }
+     }
+-    for &(case, pointer) in MODEL_EXTENSION_TARGETS {
++    for &(case, pointer) in MODEL_EXTENSION_TARGETS
++        .iter()
++        .chain(EDITOR_SCOPE_PROPOSAL_TARGETS)
++    {
+         let (kind, pointer) = address(&json!({"case":case,"pointer":pointer}), cases, used, false)?;
+         reserved.push((kind, pointer, false));
+     }
+--- a/crates/synth_project_v2/tests/support/owned_patch_cases.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+@@ -76,8 +76,10 @@
+         "channel":{"id":mint::<ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
+     })).unwrap();
+     for layout in &mut data.editor.layouts {
+-        if layout.graph == data.master.effects.id {
+-            layout.graph = instance.patch.graph.id;
++        if layout.scope.graph() == Some(data.master.effects.id) {
++            layout.scope = synth_project_v2::editor::EditorLayoutScope::Graph {
++                graph: instance.patch.graph.id,
++            };
+         }
+     }
+     data.editor.focused_instrument = Some(instance.id);
+--- a/crates/synth_project_v2/tests/support/sample_map_fixture.rs
++++ b/crates/synth_project_v2/tests/support/sample_map_fixture.rs
+@@ -75,7 +75,7 @@
+         port: PortKey::try_from("out".to_owned()).unwrap(),
+     });
+     data.master.effect_order.push(node);
+-    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<synth_project_v2::identity::EditorLayoutId>(&mut batch),"graph":data.master.effects.id,"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
++    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<synth_project_v2::identity::EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":data.master.effects.id},"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
+     data.sampling = SamplingData::new(vec![sample], vec![map]).unwrap();
+     data.allocation = batch.candidate_snapshot(&authority).unwrap();
+     let _validated = data.clone().validate(&assets).unwrap();

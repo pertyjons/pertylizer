@@ -1,5 +1,8 @@
 //! EVD-0009 harness: what the prepared function table costs, against direct calls.
 //!
+//! Current kernel borrows include sampler-map resources. Recorded figures stay bound
+//! to their evidence source revision; this interface adaptation is not a new measurement.
+//!
 //! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md)
 //! acceptance rule B: the dispatch overhead is measured on the minimal voice path at
 //! `Q` = 64, against a hand-written direct-call variant of **the same plan**, and Option C
@@ -100,11 +103,7 @@ fn seed_sine_ramp(prepared: &PreparedNode) {
 
 /// A raised gate at the first sample of the quantum about to be rendered.
 fn held_gate() -> TimedControl {
-    TimedControl {
-        offset: QuantumOffset::ZERO,
-        control: ENVELOPE_GATE,
-        value: ParameterValue::ONE,
-    }
+    TimedControl::parameter(QuantumOffset::ZERO, ENVELOPE_GATE, ParameterValue::ONE)
 }
 
 /// Frames in one render quantum, from the crate rather than restated here.
@@ -282,6 +281,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -308,6 +308,7 @@ impl Hand {
             &self.oscillator,
             &mut self.oscillator_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -323,6 +324,7 @@ impl Hand {
             &self.filter,
             &mut self.filter_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Unpatched]),
@@ -338,6 +340,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -353,6 +356,7 @@ impl Hand {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                 inputs: padded([InputBuffer::InPlace, InputBuffer::Patched(&self.control)]),
@@ -471,6 +475,7 @@ impl Table {
                     prepared,
                     state,
                     &mut NodeIo {
+                        sampler_maps: Default::default(),
                         out: &mut scratch,
                         channels: synth_engine_v2::quantities::ChannelLayout::Mono,
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],

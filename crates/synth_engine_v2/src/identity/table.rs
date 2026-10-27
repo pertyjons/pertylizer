@@ -352,12 +352,6 @@ impl LiveRangeMinter {
 }
 
 impl LiveNotes {
-    /// The registry's own admitted span for a producer, read during off-thread
-    /// mixed boundary preflight rather than inferred from another partition.
-    pub(crate) fn producer_range(&self, producer: ProducerId) -> Option<Range> {
-        self.ranges.get(usize::from(producer.as_u16())).copied()
-    }
-
     #[cfg(test)]
     pub(crate) fn shorten_producer_range_for_test(&mut self, producer: ProducerId) {
         if let Some(range) = self.ranges.get_mut(usize::from(producer.as_u16())) {

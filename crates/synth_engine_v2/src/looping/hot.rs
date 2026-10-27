@@ -121,6 +121,110 @@ impl LoopSource {
             .ok_or(LoopFault::PreparedState)
     }
 
+    fn emit_crossing(
+        &mut self,
+        publication: &mut Publication<'_>,
+        at: SampleTime,
+        note: crate::plan::NoteSlot,
+        bound: crate::quantities::EventCount,
+    ) -> Result<(), LoopFault> {
+        let mut emitted = 0_u32;
+        for position in 0..=self.control.plan().note_magnitudes_of(note).len() {
+            let Some(group) =
+                crate::stream::crossing::hot::gate_at(self.control.plan(), note, position)
+            else {
+                continue;
+            };
+            let target = self
+                .control
+                .plan()
+                .parameter_targets()
+                .get(group.index())
+                .copied()
+                .ok_or(LoopFault::PreparedState)?;
+            if target.instances.get() == 1 {
+                if emitted >= bound.get() {
+                    return Err(LoopFault::PreparedState);
+                }
+                emitted += 1;
+                self.charge(
+                    publication,
+                    ProducerClass::Compiled,
+                    at,
+                    EventPayload::SetParameter {
+                        slot: group,
+                        value: crate::quantities::ParameterValue::ZERO,
+                    },
+                )?;
+                continue;
+            }
+            self.protected.fill(false);
+            for index in 0..self.held_len {
+                let held = self
+                    .held
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .ok_or(LoopFault::PreparedState)?;
+                if crate::stream::crossing::hot::reaches(self.control.plan(), held.slot, group) {
+                    let row = self
+                        .control
+                        .plan()
+                        .parameter_row_for_identity(group, held.identity.index())
+                        .ok_or(LoopFault::PreparedState)?;
+                    let offset = row
+                        .index()
+                        .checked_sub(group.index())
+                        .ok_or(LoopFault::PreparedState)?;
+                    *self
+                        .protected
+                        .get_mut(offset)
+                        .ok_or(LoopFault::PreparedState)? = true;
+                }
+            }
+            let mut index = 0_u32;
+            while index < target.instances.get() {
+                if self
+                    .protected
+                    .get(index as usize)
+                    .copied()
+                    .ok_or(LoopFault::PreparedState)?
+                {
+                    index += 1;
+                    continue;
+                }
+                let first = index;
+                while index < target.instances.get()
+                    && !self
+                        .protected
+                        .get(index as usize)
+                        .copied()
+                        .ok_or(LoopFault::PreparedState)?
+                {
+                    index += 1;
+                }
+                let span = crate::plan::ParameterInstanceSpan::checked(
+                    first,
+                    index - first,
+                    target.instances,
+                )
+                .ok_or(LoopFault::PreparedState)?;
+                if emitted >= bound.get() {
+                    return Err(LoopFault::PreparedState);
+                }
+                emitted += 1;
+                self.charge(
+                    publication,
+                    ProducerClass::Compiled,
+                    at,
+                    EventPayload::ScopedRestore(
+                        crate::render::ScopedParameterRestore::exclusive_gate(group, span),
+                    ),
+                )?;
+            }
+        }
+        Ok(())
+    }
     fn emit(
         &mut self,
         publication: &mut Publication<'_>,
@@ -128,6 +232,9 @@ impl LoopSource {
         event: LoopEvent,
     ) -> Result<(), LoopFault> {
         let payload = match event.payload {
+            LoopPayload::CrossingGate { note, bound } => {
+                return self.emit_crossing(publication, at, note, bound);
+            }
             LoopPayload::Direct(payload) => payload,
             LoopPayload::On {
                 token,
@@ -156,7 +263,11 @@ impl LoopSource {
                 *self
                     .held
                     .get_mut(self.held_len)
-                    .ok_or(LoopFault::PreparedState)? = Some(HeldToken { token, identity });
+                    .ok_or(LoopFault::PreparedState)? = Some(HeldToken {
+                    token,
+                    identity,
+                    slot,
+                });
                 self.held_len += 1;
                 EventPayload::Note {
                     identity,

@@ -1,0 +1,129 @@
+{
+  "scope": "Stable parameter-reference design consultation and isolated implementation foundation; not a complete or approval-ready model proposal",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "main_rust_unchanged_from": "plans/v2/reviews/phase-10a-reusable-source-quality-results.json",
+  "main_rust_paths": 66,
+  "main_exit_checked": 5,
+  "main_exit_open": 3,
+  "proposal_worktree": "/tmp/pertylizer-10a-parameter-reference-proposal",
+  "target_directory": "/home/per/github/pertylizer/target/10a-parameter-reference-private",
+  "counterexample": {
+    "log": "/tmp/pertylizer-10a-parameter-reference-counterexample-fixed.log",
+    "sha256": "fd9e1b6b34da3c3a9d5970c8874c782a5a25135c51ee8622f1426cb7b7785411",
+    "result": "Current document validity and semantic lookup admit unreserved Script names; no running-engine behavior claimed"
+  },
+  "review": {
+    "reader": "Fresh Codex CLI gpt-6.1-sol; author family, fresh context",
+    "qualifying_independent": false,
+    "waiver": "AGENTS/CLAUDE same-family fallback: Claude weekly quota exhausted (exit 1); Gemini unavailable with unsupported-client/authentication and trust refusal (exit 55). Required in any commit using this consultation; unavailable for merge to main/release.",
+    "log": "/tmp/pertylizer-10a-parameter-reference-fallback-review.txt",
+    "log_sha256": "a644f314f4330c19e48104c1032a93461a143055e6492b306759b0189750b4a1",
+    "exit_code": 0,
+    "findings": "No acceptance-blocking design defects or factual contradictions found. The owner-local Script history checks, explicit unbound intent, target-family coverage and preserved graph restrictions match current source and the supplied counterexample. Versioning remains explicitly deferred to the final proposal and specific user approval; this same-family fallback consultation approves no schema change and closes no exit.\nNo acceptance-blocking design defects or factual contradictions found. The owner-local Script history checks, explicit unbound intent, target-family coverage and preserved graph restrictions match current source and the supplied counterexample. Versioning remains explicitly deferred to the final proposal and specific user approval; this same-family fallback consultation approves no schema change and closes no exit.",
+    "delegated": false,
+    "code_review_completed": false
+  },
+  "unavailable_readers": [
+    {
+      "reader": "Claude",
+      "log": "/tmp/pertylizer-10a-parameter-reference-design-review.txt",
+      "sha256": "ac57bc2501db3e699a360bd742a0ee522dde03f74f62287e00a7ed2793667746",
+      "exit_code": 1
+    },
+    {
+      "reader": "Gemini",
+      "log": "/tmp/pertylizer-10a-parameter-reference-gemini-review.txt",
+      "sha256": "868e4c28a943ce15d0fd11eeca74beba9b937cbe638dc5ea0044bb1945757567",
+      "exit_code": 55
+    }
+  ],
+  "foundation_delta": {
+    "crates/synth_project_v2/src/lib.rs": {
+      "baseline_sha256": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+      "proposal_sha256": "16631d26f909146e693733d751d3d3d5c8a0a791d7389df7572b7cec13dbb2ee"
+    },
+    "crates/synth_project_v2/src/script_bindings.rs": {
+      "baseline_sha256": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+      "proposal_sha256": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a"
+    },
+    "crates/synth_project_v2/src/parameter_reference.rs": {
+      "baseline_sha256": null,
+      "proposal_sha256": "32b997c5d9df33234cbfe77723b2f59be0b5ed41846301d046a38024b189427a"
+    },
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": {
+      "baseline_sha256": "235dcc339cd186bb9e81c54a3cdb4ba84d1faff4864f060bcc2c388f5b79c055",
+      "proposal_sha256": "96e5f669e6053e771980122753dcf47b2afc94a242c7b6dcd2a1265983e0475b"
+    },
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": {
+      "baseline_sha256": null,
+      "proposal_sha256": "70943b2c467cd2f3e837800315b2917d1578e1c592de7692896332fdd6f77c47"
+    }
+  },
+  "foundation_patch": {
+    "path": "/tmp/pertylizer-10a-parameter-reference-foundation.patch",
+    "sha256": "662fa9bdfd5a50c8b748d9719dfc350c5bc1533e2a25a5276cc2256dff0c95c6",
+    "partial": true,
+    "apply_to_main": false
+  },
+  "development_checks": [
+    {
+      "command": "cargo test -p synth_project_v2 --lib parameter_reference::",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-reference-selector-tests.log",
+      "log_sha256": "a4b46fce70abc634dbfd20e36982b36c8e927a3f13d107a5fbaedfa7f3a416a7"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test script_bindings",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-reference-existing-bindings.log",
+      "log_sha256": "2d37146f9b7f01d5ab13bca1416282f1e5a2ff779cf8e2f48a539aa3ea02cfde"
+    },
+    {
+      "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --lib",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-reference-consumer-after-selector.log",
+      "log_sha256": "6df860a2f99606827bc85be3a06be9fa7da21748171469ca4035a87b13a0940a"
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-parameter-reference-selector-clippy.log",
+      "log_sha256": "1fa7d19b205fe47f034d4d2e5fe5557be844b0f3e431936eb99718d617e4e0b5"
+    }
+  ],
+  "remaining": [
+    "Integrate selector throughout absolute/relative automation, Mod Grid and ModMatrix sources/destinations",
+    "Preserve exact graph roles and validate known Script owners/retained local IDs",
+    "Update every copy/resolver and local consumer; replace old-acceptance counterexample with rejection tests",
+    "Decide versioned versus explicitly approved unversioned prototype format; demonstrate clear old-input rejection",
+    "Complete independent or explicitly waived code review and full/composed repository qualification",
+    "Obtain specific user approval before changing Main contracts"
+  ],
+  "schema_break_applied_to_main": false,
+  "approval_requested": false,
+  "new_unsafe": false,
+  "final_documentation": {
+    "checks": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-design-final-docs.log",
+        "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-parameter-design-final-docs-tests.log",
+        "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+      }
+    ],
+    "main_rust_path_sets_and_hashes_unchanged": true,
+    "final_documentation_sha256": {
+      "plans/v2/NOW.md": "3c427d5081273f65b1275d4af7a3582ea47aeee1bb5c541cb0cbd5c51ccfafc6",
+      "plans/v2/phase-10a-work.md": "a8b989a9ea630741642a7253a2eb81fefaef48a5b2166c2ed3c3ed2f4e12e1bc",
+      "plans/v2/phase-10a-parameter-reference-design.md": "ff8a5f8f3703b744888fb2ecd8d7859c48829b16d7d584d77dd8bf126589b1c7"
+    },
+    "no_files_staged": true
+  }
+}

@@ -147,6 +147,10 @@ struct NoteToken(usize);
 
 #[derive(Debug, Clone, Copy)]
 enum LoopPayload {
+    CrossingGate {
+        note: NoteSlot,
+        bound: crate::quantities::EventCount,
+    },
     Direct(EventPayload),
     On {
         token: NoteToken,
@@ -203,6 +207,7 @@ enum PassProgram {
 struct HeldToken {
     token: NoteToken,
     identity: NoteIdentity,
+    slot: NoteSlot,
 }
 
 /// One compiled-only loop. The control/minter, renderer and normalized programs
@@ -230,6 +235,7 @@ struct LoopSource {
     tokens: Box<[Option<NoteIdentity>]>,
     held: Box<[Option<HeldToken>]>,
     held_len: usize,
+    protected: Box<[bool]>,
     boundaries: Box<[Option<LoopBoundary>]>,
     boundary_len: usize,
 }

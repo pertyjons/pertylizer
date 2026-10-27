@@ -1,5 +1,7 @@
 #[path = "support/native_configurations.rs"]
 mod native_configurations;
+#[path = "support/script_binding_targets.rs"]
+mod script_binding_targets;
 use serde_json::{Value, json};
 use synth_core::{
     Cents, Gain, Hertz, MidiChannel, MidiNote, Seconds, Semitones,
@@ -762,6 +764,194 @@ fn arpeggiate(
     )
 }
 
+fn requested_octave_config(
+    mode: &str,
+    rate: Value,
+    raw: u8,
+    velocity: synth_project_v2::note_grid::ArpVelocity,
+) -> synth_project_v2::note_grid::NoteGridConfig {
+    use synth_project_v2::note_grid::{ArpOctaveRequest, NoteGridConfig};
+    let mut config = arp_config(mode, rate);
+    let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
+        panic!()
+    };
+    arp.octaves = ArpOctaveRequest::new(raw);
+    arp.velocity = velocity;
+    config
+}
+
+#[test]
+fn requested_octaves_execute_like_the_effective_native_count_in_all_modes() {
+    use synth_project_v2::note_grid::ArpVelocity;
+    for mode in [
+        "up",
+        "down",
+        "up_down",
+        "down_up",
+        "as_played",
+        "random",
+        "chord",
+        "custom",
+    ] {
+        let baselines: Vec<_> = (1..=4)
+            .map(|raw| {
+                let (document, _, placement) = arp_fixture(vec![requested_octave_config(
+                    mode,
+                    json!({"ticks":10}),
+                    raw,
+                    ArpVelocity::AsPlayed,
+                )]);
+                arpeggiate(&document, placement, 0, 240).unwrap()
+            })
+            .collect();
+        for raw in u8::MIN..=u8::MAX {
+            let (document, _, placement) = arp_fixture(vec![requested_octave_config(
+                mode,
+                json!({"ticks":10}),
+                raw,
+                ArpVelocity::AsPlayed,
+            )]);
+            let actual = arpeggiate(&document, placement, 0, 240).unwrap();
+            let expected = &baselines[usize::from(raw.clamp(1, 4) - 1)];
+            assert_eq!(actual, *expected, "mode={mode}, request={raw}");
+        }
+    }
+}
+
+#[test]
+fn requested_octave_aliases_keep_physical_and_named_clock_articulation() {
+    use synth_project_v2::note_grid::{ArpVelocity, NoteGridConfig};
+    for mode in [
+        "up",
+        "down",
+        "up_down",
+        "down_up",
+        "as_played",
+        "random",
+        "chord",
+        "custom",
+    ] {
+        for velocity in [
+            ArpVelocity::AsPlayed,
+            ArpVelocity::RampUp,
+            ArpVelocity::RampDown,
+        ] {
+            for (rate, end) in [
+                (json!("thirty_second"), 2880),
+                (json!({"milli_hertz":10000}), 3840),
+            ] {
+                for raw in [0_u8, 1, 2, 4, 5, 255] {
+                    let mut config = requested_octave_config(mode, rate.clone(), raw, velocity);
+                    let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
+                        panic!()
+                    };
+                    arp.gate = unit(0.7);
+                    arp.swing = unit(0.25);
+                    arp.legato = true;
+                    arp.continuous_phase = true;
+                    let mut baseline = config.clone();
+                    let NoteGridConfig::Arpeggiator(ref mut arp) = baseline else {
+                        panic!()
+                    };
+                    arp.octaves =
+                        synth_project_v2::note_grid::ArpOctaveRequest::new(raw.clamp(1, 4));
+                    let (document, _, placement) = arp_fixture(vec![config]);
+                    let (expected, _, expected_placement) = arp_fixture(vec![baseline]);
+                    let render = |document: &ProjectDocument, placement| {
+                        use synth_project_v2::{
+                            note_generation::GeneratorWindow, note_transforms::NoteTransformWork,
+                            occurrence::*,
+                        };
+                        let mut limits = transform_limits();
+                        // The longer clock windows need an explicit larger test
+                        // work budget; both compared candidates use the same cap.
+                        limits.work = NoteTransformWork::new(1_000_000);
+                        document
+                            .prepare_arpeggiated_note_transforms(
+                                placement,
+                                PlacementPass::new(0),
+                                TransportPass::new(0),
+                                GeneratorWindow::new(
+                                    LocalNoteTick::new(0),
+                                    LocalNoteTick::new(end),
+                                )
+                                .unwrap(),
+                                limits,
+                                NoteClockSegmentCount::new(32),
+                            )
+                            .unwrap()
+                    };
+                    assert_eq!(
+                        render(&document, placement),
+                        render(&expected, expected_placement),
+                        "{mode} {velocity:?} {rate} request={raw}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn requested_octaves_survive_validated_root_reload_and_independent_owned_copy() {
+    use synth_project_v2::{
+        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
+        note_grid::{ArpVelocity, NoteGridConfig},
+    };
+    for raw in u8::MIN..=u8::MAX {
+        let (document, assets, _) = arp_fixture(vec![requested_octave_config(
+            "up",
+            json!({"ticks":10}),
+            raw,
+            ArpVelocity::AsPlayed,
+        )]);
+        let bytes = serde_json::to_vec(&document).unwrap();
+        let candidate: ProjectCandidate = serde_json::from_slice(&bytes).unwrap();
+        let reloaded = candidate.validate(&assets).unwrap();
+        assert_eq!(document, reloaded);
+        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
+        let owner = registry
+            .open_with(reloaded.candidate(), assets, |b| {
+                b.fill(1);
+                Ok(())
+            })
+            .unwrap();
+        let source = owner.snapshot();
+        let copied = registry
+            .copy_independent_with(
+                source.clone(),
+                &[],
+                complete_copy_conformance::limits(),
+                |b| {
+                    b.fill(42);
+                    Ok(())
+                },
+                |b| {
+                    b.fill(2);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        let snapshot = copied.snapshot();
+        assert_ne!(
+            source.document().data().allocation.namespace(),
+            snapshot.document().data().allocation.namespace()
+        );
+        assert_ne!(
+            source.document().data().note_graphs[0].id,
+            snapshot.document().data().note_graphs[0].id
+        );
+        for root in [source.document(), snapshot.document()] {
+            let NoteGridConfig::Arpeggiator(ref arp) = root.data().note_graphs[0].nodes[0].config
+            else {
+                panic!()
+            };
+            assert_eq!(arp.octaves.requested(), raw);
+        }
+        assert!(owner.is_current(&source));
+    }
+}
+
 #[test]
 fn arpeggiator_all_ordered_modes_and_custom_cycles_execute() {
     for (mode, expected) in [
@@ -803,14 +993,14 @@ fn arpeggiator_all_ordered_modes_and_custom_cycles_execute() {
 #[test]
 fn arpeggiator_chord_octaves_velocities_and_legato_keep_full_occurrences() {
     use synth_project_v2::{
-        note_grid::{ArpOctaves, ArpVelocity, NoteGridConfig},
+        note_grid::{ArpOctaveRequest, ArpVelocity, NoteGridConfig},
         occurrence::*,
     };
     let mut config = arp_config("chord", json!({"ticks":10}));
     let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
         panic!()
     };
-    arp.octaves = ArpOctaves::try_from(2).unwrap();
+    arp.octaves = ArpOctaveRequest::new(2);
     arp.legato = true;
     arp.velocity = ArpVelocity::RampUp;
     let (document, _, placement) = arp_fixture(vec![config]);
@@ -1013,9 +1203,11 @@ fn arpeggiator_refuses_colliding_physical_pulses_and_preserves_document() {
 #[test]
 fn arpeggiator_composes_actual_chord_strum_and_downstream_delay() {
     let configs = vec![
-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":7,"direction":"up"}}"#),
+        transform_config(
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up"}}"#,
+        ),
         arp_config("up", json!({"ticks":5})),
-        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":1.0}}"#),
+        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":1.0}}"#),
     ];
     let (document, assets, placement) = arp_fixture(configs);
     let mut candidate = document.candidate();
@@ -1339,7 +1531,7 @@ fn arpeggiator_consumes_finite_euclidean_material_without_authored_sources() {
 #[test]
 fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() {
     use synth_project_v2::{
-        note_grid::{ArpOctaves, NoteGridConfig},
+        note_grid::{ArpOctaveRequest, NoteGridConfig},
         note_transforms::*,
     };
     let (document, assets, placement) = arp_fixture(vec![arp_config("up", json!({"ticks":1}))]);
@@ -1367,7 +1559,7 @@ fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() 
     let NoteGridConfig::Arpeggiator(arp) = &mut candidate.note_graphs[0].nodes[0].config else {
         panic!()
     };
-    arp.octaves = ArpOctaves::try_from(2).unwrap();
+    arp.octaves = ArpOctaveRequest::new(2);
     let high = candidate.validate(&assets).unwrap();
     assert!(matches!(
         arpeggiate(&high, placement, 0, 2),
@@ -1595,7 +1787,7 @@ fn arpeggiator_equal_pitch_modes_keep_authored_tie_order() {
 fn arpeggiator_reads_upstream_echo_records_and_runs_after_note_scope() {
     use synth_project_v2::occurrence::{EmissionStep, NoteHost};
     let (document, assets, placement) = arp_fixture(vec![
-        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":0.5}}"#),
+        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":0.5}}"#),
         arp_config("as_played", json!({"ticks":1})),
     ]);
     let mut candidate = document.candidate();
@@ -2002,7 +2194,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
         target: Some(TargetOwner::Node(sampler_id)),
         automation: vec![TrackAutomationLane {
             id: mint(&mut batch),
-            target: TrackLaneTarget::ThisTarget(key("start_offset")),
+            target: TrackLaneTarget::ThisTarget(key("start_offset").into()),
             points: points(),
         }],
     };
@@ -2019,7 +2211,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
         id: mint(&mut batch),
         target: AbsoluteTarget {
             owner,
-            parameter: key("volume"),
+            parameter: key("volume").into(),
         },
         points: points(),
     })
@@ -2032,8 +2224,11 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
         note_lanes: vec![],
         focused_instrument: Some(instrument_id),
         layouts: vec![GraphLayout {
+            version: synth_project_v2::editor::EditorLayoutVersion,
             id: mint(&mut batch),
-            graph: patch_graph_id,
+            scope: synth_project_v2::editor::EditorLayoutScope::Graph {
+                graph: patch_graph_id,
+            },
             nodes: vec![
                 NodeLayout {
                     node: amp_id,
@@ -2047,7 +2242,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
             groups: vec![ModuleGroup {
                 id: mint(&mut batch),
                 name: "Group intent".into(),
-                color: color(),
+                color: Some(color()),
                 position: position(5.0),
                 collapsed: true,
                 members: vec![amp_id, sampler_id],
@@ -2164,6 +2359,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
             sampling,
             patterns: vec![pattern],
             note_graphs: vec![],
+            mod_grids: vec![],
             automation_clips: vec![],
             placements: vec![],
             transport,
@@ -2638,7 +2834,7 @@ fn target_ownership_points_and_candidate_identity_bounds_are_checked() {
     };
     track.automation.push(TrackAutomationLane {
         id: document.data().automation[0].id,
-        target: TrackLaneTarget::ThisTarget(key("volume")),
+        target: TrackLaneTarget::ThisTarget(key("volume").into()),
         points: points(),
     });
     invalid.automation.remove(0);
@@ -2705,7 +2901,7 @@ fn every_populated_reference_field_participates_in_complete_root_validation() {
         id,
         target: TrackLaneTarget::Absolute(AbsoluteTarget {
             owner: TargetOwner::Node(node_id),
-            parameter: key("frequency"),
+            parameter: key("frequency").into(),
         }),
         points: points(),
     });
@@ -2984,7 +3180,7 @@ fn add_timeline_fixture(
         id: mint(&mut batch),
         target: RelativeTarget::Node {
             slot,
-            parameter: key("frequency"),
+            parameter: key("frequency").into(),
         },
         points: vec![ClipPoint {
             at: ClipTick::new(2000),
@@ -3007,10 +3203,10 @@ fn add_timeline_fixture(
             RelativeTarget::ThisSourceChannelMix(MixParameter::Pan),
             RelativeTarget::ThisSourceInstanceTrim,
             RelativeTarget::ThisSourcePatchTrim,
-            RelativeTarget::ThisTarget(key("start_offset")),
+            RelativeTarget::ThisTarget(key("start_offset").into()),
             RelativeTarget::Node {
                 slot: clip_slot,
-                parameter: key("level"),
+                parameter: key("level").into(),
             },
         ]
         .into_iter()
@@ -3110,7 +3306,7 @@ fn relative_targets_resolve_only_their_explicit_placement_context() {
             .unwrap(),
         ClipTargetResolution::Resolved(ResolvedClipTarget::BoundTarget {
             owner: track.target.clone().unwrap(),
-            parameter: key("start_offset")
+            parameter: key("start_offset").into()
         })
     );
     assert_eq!(
@@ -3300,7 +3496,7 @@ fn one_pattern_can_bind_two_instruments_without_capture_or_retargeting() {
             .unwrap(),
         ClipTargetResolution::Resolved(ResolvedClipTarget::Node {
             node: second_node,
-            parameter: key("frequency")
+            parameter: key("frequency").into()
         })
     );
     let mut rebound = document.candidate();
@@ -3448,7 +3644,7 @@ fn track_pitch_is_relative_performance_and_dead_pattern_targets_are_rejected() {
         ))
     );
     let mut invalid = document.candidate();
-    invalid.patterns[0].automation[0].target = RelativeTarget::ThisTarget(key("frequency"));
+    invalid.patterns[0].automation[0].target = RelativeTarget::ThisTarget(key("frequency").into());
     assert!(matches!(
         invalid.validate(&assets),
         Err(DocumentError::Pattern(PatternError::Automation(
@@ -3484,7 +3680,7 @@ fn track_pitch_is_relative_performance_and_dead_pattern_targets_are_rejected() {
         document.resolve_clip_target(p.id, node_lane).unwrap(),
         ClipTargetResolution::Resolved(ResolvedClipTarget::Node {
             node: p.node_bindings[0].node.unwrap(),
-            parameter: key("level")
+            parameter: key("level").into()
         })
     );
 }
@@ -3623,7 +3819,7 @@ fn add_note_grid_fixture(
     let id = mint(&mut batch);
     let configurations = [
         r#"{"scale_quantize":{"root":0,"mask":4095}}"#,
-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
         r#"{"arpeggiator":{"mode":"custom","rate":{"ticks":40},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
         r#"{"humanize":{"velocity":0.1,"gate":0.2,"seed":"18446744073709551615"}}"#,
         r#"{"euclidean":{"steps":16,"pulses":4,"rotation":2,"step_length":240,"pitch":60,"velocity":0.7}}"#,
@@ -3632,7 +3828,7 @@ fn add_note_grid_fixture(
         r#"{"step_lfo":{"steps":[1.0,0.2,0.5],"step_length":120}}"#,
         r#"{"envelope":{"attack":0,"decay":480,"peak":0.9,"trigger":"source_onset"}}"#,
         r#"{"script":{"source":"This is deliberately not compiled at document validation."}}"#,
-        r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.5}}"#,
+        r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.5}}"#,
         r#"{"ratchet":{"step_length":120,"count":32,"decay":0.5}}"#,
     ];
     let nodes: Vec<_> = configurations
@@ -3671,8 +3867,9 @@ fn add_note_grid_fixture(
     }
     let output = NoteGridOutput::Node(nodes[11].id);
     candidate.editor.layouts.push(GraphLayout {
+        version: synth_project_v2::editor::EditorLayoutVersion,
         id: mint(&mut batch),
-        graph: id,
+        scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: id },
         nodes: vec![NodeLayout {
             node: nodes[0].id,
             position: position(42.0),
@@ -3985,6 +4182,16 @@ fn note_grid_payload_spans_are_checked_and_capacity_limits_never_truncate_storag
     let NodeGridCounts { chord, arp } = node_grid_counts(&wide.data().note_graphs[0]);
     assert_eq!((chord, arp), (9, 17));
     let snapshot = serde_json::to_string(&wide).unwrap();
+    let admitted = ProjectDocument::decode_json(
+        &snapshot,
+        &assets,
+        synth_project_v2::json::CanonicalJsonLimits {
+            bytes: synth_project_v2::json::CanonicalJsonBytes::new(snapshot.len()),
+            depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
+        },
+    )
+    .unwrap();
+    assert_eq!(admitted, wide);
     let restored = serde_json::from_str::<ProjectCandidate>(&snapshot)
         .unwrap()
         .validate(&assets)
@@ -4242,7 +4449,7 @@ fn note_grid_range_and_span_diagnostics_identify_node_and_rejected_value() {
     assert_eq!(failed, node);
     assert_eq!(*cause, NoteGridDataError::Span);
     let encoded = serde_json::to_string(&candidate).unwrap();
-    let invalid = encoded.replace(r#""delay":7680"#, r#""delay":7681"#);
+    let invalid = encoded.replace(r#""delay":7680"#, r#""delay":4294967296"#);
     // Match the exact original JSON field, without any f64 intermediate.
     assert_ne!(invalid, encoded);
     let error = serde_json::from_str::<ProjectCandidate>(&invalid)
@@ -4252,8 +4459,8 @@ fn note_grid_range_and_span_diagnostics_identify_node_and_rejected_value() {
         error.contains(&candidate.note_graphs[0].nodes[10].id.to_string()),
         "{error}"
     );
-    assert!(error.contains("7681"), "{error}");
-    assert!(error.contains("DelayTicks"), "{error}");
+    assert!(error.contains("4294967296"), "{error}");
+    assert!(error.contains("u32"), "{error}");
 }
 
 #[test]
@@ -4390,8 +4597,10 @@ fn transform(
 #[test]
 fn deterministic_graph_transforms_follow_edges_and_ignore_declaration_order() {
     let configs = vec![
-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#),
-        transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":0.5}}"#),
+        transform_config(
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        ),
+        transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":0.5}}"#),
     ];
     let (document, assets, placement) = transform_fixture(configs);
     let result = transform(&document, placement, transform_limits()).unwrap();
@@ -4585,7 +4794,7 @@ fn humanize_velocity_and_gate_use_independent_draws_and_keep_absence_and_zero() 
 fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
     use synth_project_v2::occurrence::NoteOrigin;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
     )]);
     let mut candidate = document.candidate();
     let graph = candidate.note_graphs[0].id;
@@ -4648,7 +4857,9 @@ fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
 #[test]
 fn graph_probability_masks_repeat_across_passes_and_thresholds_reuse_draws() {
     let (document, assets, placement) = transform_fixture(vec![
-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#),
+        transform_config(
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        ),
         transform_config(r#"{"probability_gate":{"probability":0.5,"seed":"123"}}"#),
     ]);
     let baseline = seeded_transform(&document, placement, 1, 2).unwrap();
@@ -4856,7 +5067,7 @@ fn signed_rotation_and_adjacent_half_open_windows_never_duplicate_a_trigger() {
 fn generator_window_does_not_clip_downstream_echoes() {
     let (document, _assets, placement) = empty_generator_fixture(vec![
         euclidean(1, 1, 0, 10),
-        transform_config(r#"{"delay":{"delay":20,"repeats":1,"feedback":1.0}}"#),
+        transform_config(r#"{"delay":{"version":2,"delay":20,"repeats":1,"feedback":1.0}}"#),
     ]);
     let result = generated(&document, placement, 0, 10, transform_limits()).unwrap();
     assert_eq!(
@@ -5125,7 +5336,7 @@ fn step_control_overrides_threshold_and_samples_retimed_delay_inputs() {
     use synth_project_v2::note_grid::NoteSignal;
     let (document, _assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(r#"{"step_lfo":{"steps":[1.0,0.0],"step_length":10}}"#),
@@ -5167,7 +5378,7 @@ fn raw_envelope_triggers_are_not_echoes_and_do_not_leak_between_note_hosts() {
     use synth_project_v2::note_grid::NoteSignal;
     let (document, assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(
@@ -5206,7 +5417,7 @@ fn probability_rejected_authored_notes_remain_raw_envelope_triggers() {
     use synth_project_v2::note_grid::NoteSignal;
     let (document, assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(
@@ -5386,7 +5597,7 @@ fn humanize_large_duration_overflow_refuses_without_saturation_or_mutation() {
 fn same_shared_graph_runs_in_note_scope_before_pattern_scope_without_aliasing() {
     use synth_project_v2::occurrence::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"intervals":[0,4],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":0,"direction":"up"}}"#,
     )]);
     let mut candidate = document.candidate();
     let graph = candidate.note_graphs[0].id;
@@ -5415,7 +5626,7 @@ fn same_shared_graph_runs_in_note_scope_before_pattern_scope_without_aliasing() 
 fn strum_retimes_actual_upstream_ornaments_and_keeps_authored_tone_ordinals() {
     use synth_project_v2::occurrence::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"intervals":[7,0,7,4],"strum":3,"direction":"down"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[7,0,7,4],"strum":3,"direction":"down"}}"#,
     )]);
     let mut candidate = document.candidate();
     let note = &mut candidate.patterns[0].notes[0];
@@ -5506,7 +5717,8 @@ fn quantize_handles_ties_empty_masks_and_midi_edges_without_renaming_sources() {
 
 #[test]
 fn nested_delays_retain_full_tails_zero_velocity_and_unique_same_key_branches() {
-    let delay = transform_config(r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.0}}"#);
+    let delay =
+        transform_config(r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.0}}"#);
     let (document, _assets, placement) =
         transform_fixture(vec![delay.clone(), delay.clone(), delay]);
     let result = transform(&document, placement, transform_limits()).unwrap();
@@ -5599,6 +5811,7 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
     let mut candidate = document.candidate();
     candidate.note_graphs[0].nodes[0].config = NoteGridConfig::Chord {
         intervals: vec![],
+        selection: synth_project_v2::note_grid::ChordSelection::All,
         strum: TickSpan::new(0),
         direction: synth_project_v2::note_grid::StrumDirection::Up,
     };
@@ -5631,7 +5844,7 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
         matches!(transform(&invalid, placement, transform_limits()), Err(NoteTransformError::FanOut { node, .. }) if node == next)
     );
     candidate.note_graphs[0].nodes[1].config = transform_config(
-        r#"{"chord":{"intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up"}}"#,
     );
     let invalid = candidate.validate(&assets).unwrap();
     assert!(matches!(transform(&invalid, placement, transform_limits()),
@@ -5643,7 +5856,7 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
 fn transform_budgets_refuse_whole_results_without_changing_document() {
     use synth_project_v2::note_transforms::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
     )]);
     let before = serde_json::to_vec(&document.candidate()).unwrap();
     let mut limits = transform_limits();
@@ -5691,7 +5904,7 @@ fn transform_budgets_refuse_whole_results_without_changing_document() {
 #[test]
 fn large_strum_offsets_remain_signed_local_material_for_later_time_admission() {
     let (document, _assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"intervals":[0,4],"strum":18446744073709551615,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":18446744073709551615,"direction":"up"}}"#,
     )]);
     let result = transform(&document, placement, transform_limits()).unwrap();
     assert_eq!(result.notes().len(), 4);
@@ -5707,7 +5920,7 @@ fn source_output_bypasses_inactive_nodes_and_intrinsic_noops_keep_identity() {
     let bypass = transform(&document, placement, transform_limits()).unwrap();
     assert_eq!(bypass.notes(), bypass.sources().ornamented());
     for config in [
-        r#"{"delay":{"delay":0,"repeats":16,"feedback":0.0}}"#,
+        r#"{"delay":{"version":2,"delay":0,"repeats":16,"feedback":0.0}}"#,
         r#"{"ratchet":{"step_length":0,"count":16,"decay":0.0}}"#,
         r#"{"ratchet":{"step_length":10,"count":0,"decay":0.0}}"#,
         r#"{"ratchet":{"step_length":10,"count":1,"decay":0.0}}"#,
@@ -6816,7 +7029,9 @@ fn script_binds_all_four_wired_scalar_ports_and_refuses_invalid_control_evaluato
 fn script_control_sampling_uses_actual_incoming_onsets_and_preserves_chord_occurrences() {
     use synth_project_v2::note_grid::*;
     let (document, assets, placement) = transform_fixture(vec![
-        transform_config(r#"{"chord":{"intervals":[0,7],"strum":0,"direction":"up"}}"#),
+        transform_config(
+            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":0,"direction":"up"}}"#,
+        ),
         script_config("out.pitch = 60 + in4*12"),
     ]);
     let mut candidate = document.candidate();
@@ -7264,7 +7479,9 @@ fn shaping_unifies_input_and_scalar_work_failures_at_the_callers_capacity() {
 fn native_dependencies_describe_incoming_strum_and_arp_streams_without_global_pitch_views() {
     use synth_project_v2::note_grid::*;
     let (document, _, _) = transform_fixture(vec![
-        transform_config(r#"{"chord":{"intervals":[0,7],"strum":3,"direction":"up"}}"#),
+        transform_config(
+            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":3,"direction":"up"}}"#,
+        ),
         arp_config("up", json!({"ticks":10})),
     ]);
     let graph = &document.data().note_graphs[0];
@@ -8587,7 +8804,9 @@ fn saved_script_fixture() -> (ProjectCandidate, CanonicalAssets, NodeId) {
                 .to_owned()
                 .into(),
             state,
-            history,
+            synth_project_v2::script_parameters::ScriptParameterState::new(history, Vec::new())
+                .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         )),
     });
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
@@ -8624,6 +8843,36 @@ fn replace_script(
         .unwrap()
         .definition = NodeDefinition::Script(definition);
 }
+fn saved_script_definition(
+    data: &ProjectCandidate,
+    id: NodeId,
+) -> &synth_project_v2::scripts::ScriptDefinition {
+    for graph in data
+        .instruments
+        .iter()
+        .flat_map(|instrument| [&instrument.patch.graph, &instrument.channel.inserts])
+        .chain([&data.master.effects])
+        .chain(data.returns.iter().map(|bus| &bus.effects))
+    {
+        for node in &graph.nodes {
+            match &node.definition {
+                NodeDefinition::Script(script) if node.id == id => return script,
+                NodeDefinition::ModMatrix(matrix) => {
+                    if let Some(child) = matrix
+                        .slots()
+                        .iter()
+                        .filter_map(|slot| slot.script.as_ref())
+                        .find(|child| child.id() == id)
+                    {
+                        return child.definition();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    panic!("saved Script fixture is absent")
+}
 // Local/constant-only identity probe, not a general saved Script graph compiler.
 fn compile_saved_script_probe(
     document: &ProjectDocument,
@@ -8636,6 +8885,42 @@ fn compile_saved_script_probe(
     ),
     String,
 > {
+    compile_saved_script_probe_with_provider(document, node, compact, |_| {
+        Err("test adapter does not qualify nonconstant Script bindings".to_owned())
+    })
+}
+#[derive(Debug, thiserror::Error)]
+enum SavedScriptProbeError {
+    #[error("MissingProjectSeed")]
+    MissingSeed,
+    #[error(transparent)]
+    Logical(#[from] synth_engine_v2::logical::LogicalIdentityError),
+    #[error(transparent)]
+    Identity(#[from] synth_engine_v2::script::ScriptIdentityError),
+    #[error(transparent)]
+    History(#[from] synth_engine_v2::script::ScriptHistoryError),
+    #[error(transparent)]
+    Quantity(#[from] synth_engine_v2::quantities::QuantityError),
+    #[error(transparent)]
+    Initial(#[from] synth_engine_v2::script::ScriptInitialValueError),
+    #[error("{diagnostics:?}")]
+    Diagnostics {
+        diagnostics: Vec<synth_script::diag::Diagnostic>,
+    },
+}
+
+// Immutable saved definition and the exact single compilation used by its consumers.
+struct PreparedSavedScriptProbe<'a> {
+    definition: &'a synth_project_v2::scripts::ScriptDefinition,
+    identity: synth_engine_v2::script::ScriptIdentity,
+    source: synth_engine_v2::script::PreparedScriptSource,
+}
+fn prepare_saved_script_probe(
+    document: &ProjectDocument,
+    node: NodeId,
+    compact: synth_engine_v2::ir::NodeId,
+    rate: synth_engine_v2::quantities::SampleRate,
+) -> Result<PreparedSavedScriptProbe<'_>, SavedScriptProbeError> {
     use synth_engine_v2::{
         ir::ParameterId,
         logical::{LogicalNodeIdentity as SoundNode, ProjectNamespace as SoundNamespace},
@@ -8645,57 +8930,159 @@ fn compile_saved_script_probe(
             ScriptStateId as SoundState,
         },
     };
-    let definition = script_definition(document.data(), node);
-    let seed = document.data().seed.ok_or("MissingProjectSeed")?;
+    let definition = saved_script_definition(document.data(), node);
+    let seed = document
+        .data()
+        .seed
+        .ok_or(SavedScriptProbeError::MissingSeed)?;
     let logical = SoundNode::new(
         SoundNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
         node.as_u64(),
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     let canonical =
-        CanonicalScriptIdentity::new(logical, SoundState::new(definition.state().as_u64()))
-            .map_err(|e| e.to_string())?;
+        CanonicalScriptIdentity::new(logical, SoundState::new(definition.state().as_u64()))?;
     let rows = definition
         .parameters()
         .entries()
         .iter()
         .map(|entry| {
             Ok((
-                ScriptParameterName::try_from(entry.name.as_str().to_owned())
-                    .map_err(|e| e.to_string())?,
+                ScriptParameterName::try_from(entry.name.as_str().to_owned())?,
                 ParameterId::new(entry.id.as_u16()),
             ))
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, synth_engine_v2::script::ScriptHistoryError>>()?;
     let next = definition
         .parameters()
         .next()
         .map(|id| ParameterId::new(id.as_u16()));
-    let history = SoundHistory::new(next, rows).map_err(|e| e.to_string())?;
-    let mut identity = ScriptIdentity::new_canonical_with_history(
+    let history = SoundHistory::new(next, rows)?;
+    let identity = ScriptIdentity::new_canonical_with_history(
         compact,
         canonical,
         SoundSeed::new(seed.as_u64()),
         history,
     );
-    let rate = synth_engine_v2::quantities::SampleRate::new(48_000.0).unwrap();
     use synth_project_v2::scripts::ScriptDomain;
-    let program = match definition.domain() {
-        ScriptDomain::Control => identity.compile_control(definition.source().as_str(), rate, &[]),
-        ScriptDomain::AudioMono => identity.compile_audio(
+    let prepared = match definition.domain() {
+        ScriptDomain::Control => synth_engine_v2::script::PreparedScriptSource::control(
+            definition.source().as_str(),
+            rate,
+        ),
+        ScriptDomain::AudioMono => synth_engine_v2::script::PreparedScriptSource::audio(
             definition.source().as_str(),
             rate,
             synth_engine_v2::quantities::ChannelLayout::Mono,
-            &[],
         ),
-        ScriptDomain::AudioStereo => identity.compile_audio(
+        ScriptDomain::AudioStereo => synth_engine_v2::script::PreparedScriptSource::audio(
             definition.source().as_str(),
             rate,
             synth_engine_v2::quantities::ChannelLayout::Stereo,
-            &[],
         ),
     }
-    .map_err(|diagnostics| format!("{diagnostics:?}"))?;
+    .map_err(|diagnostics| SavedScriptProbeError::Diagnostics { diagnostics })?;
+    Ok(PreparedSavedScriptProbe {
+        definition,
+        identity,
+        source: prepared,
+    })
+}
+fn apply_saved_script_values(
+    definition: &synth_project_v2::scripts::ScriptDefinition,
+    program: synth_engine_v2::script::ScriptProgram,
+) -> Result<synth_engine_v2::script::ScriptProgram, SavedScriptProbeError> {
+    let values = program
+        .parameters()
+        .iter()
+        .filter_map(|parameter| {
+            definition
+                .parameter_state()
+                .value(synth_project_v2::scripts::ScriptParameterId::new(
+                    parameter.id.as_raw(),
+                ))
+                .map(|value| {
+                    synth_engine_v2::quantities::ParameterValue::new(value.as_f32())
+                        .map(|value| (parameter.id, value))
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(program.with_initial_values(&values)?)
+}
+// Test resolver injection preserves the exact prepared inputs and identity/value path.
+fn compile_saved_script_probe_with_provider(
+    document: &ProjectDocument,
+    node: NodeId,
+    compact: synth_engine_v2::ir::NodeId,
+    mut resolve: impl FnMut(
+        &synth_project_v2::script_bindings::ScriptBindingTarget,
+    ) -> Result<synth_engine_v2::logical::LogicalScriptSource, String>,
+) -> Result<
+    (
+        synth_engine_v2::script::ScriptIdentity,
+        synth_engine_v2::script::ScriptProgram,
+    ),
+    String,
+> {
+    let PreparedSavedScriptProbe {
+        definition,
+        mut identity,
+        source: prepared,
+    } = prepare_saved_script_probe(
+        document,
+        node,
+        compact,
+        synth_engine_v2::quantities::SampleRate::new(48_000.0).unwrap(),
+    )
+    .map_err(|error| error.to_string())?;
+    let rows = definition
+        .bindings()
+        .resolve_compiled_modules(prepared.inputs())
+        .map_err(|error| {
+            if let synth_project_v2::script_bindings::ScriptBindingError::MissingSelector {
+                selector,
+            } = &error
+            {
+                let input = synth_script::compile::SourceInput::Module {
+                    module: selector.module().as_str().to_owned(),
+                    instance: selector.instance().as_u32(),
+                    member: selector.member().as_str().to_owned(),
+                };
+                format!(
+                    "Script {node}, source {:?}: {error}",
+                    prepared.input_span(&input)
+                )
+            } else {
+                error.to_string()
+            }
+        })?;
+    let mut bindings = Vec::new();
+    let mut logical_bindings = Vec::new();
+    for row in rows {
+        if let synth_project_v2::script_bindings::ScriptBindingTarget::Constant(value) = row.target
+        {
+            bindings.push(synth_engine_v2::script::ScriptBinding {
+                input: row.input.clone(),
+                source: synth_engine_v2::script::ScriptSource::Constant(
+                    synth_engine_v2::quantities::ParameterValue::new(value.as_f32()).unwrap(),
+                ),
+            });
+        } else {
+            logical_bindings.push(synth_engine_v2::logical::LogicalScriptBinding {
+                input: row.input.clone(),
+                source: resolve(row.target).map_err(|error| {
+                    format!(
+                        "Script {node}, source {:?}: {error}",
+                        prepared.input_span(row.input)
+                    )
+                })?,
+            });
+        }
+    }
+    let program = prepared
+        .bind_with_logical(&mut identity, &bindings, &logical_bindings)
+        .map_err(|diagnostics| format!("{diagnostics:?}"))?;
+    let program =
+        apply_saved_script_values(definition, program).map_err(|error| error.to_string())?;
     Ok((identity, program))
 }
 #[test]
@@ -8838,7 +9225,12 @@ fn script_state_entities_are_owned_unique_and_inside_the_global_allocation_bound
             definition.domain(),
             definition.source().clone(),
             synth_project_v2::identity::ScriptStateId::try_from(u64::MAX).unwrap(),
-            definition.parameters().clone(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                definition.parameters().clone(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         ),
     );
     assert!(
@@ -8932,7 +9324,12 @@ fn saved_script_domain_and_audio_layout_survive_reload_into_the_core_compiler() 
             domain,
             source.into(),
             definition.state(),
-            definition.parameters().clone(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                definition.parameters().clone(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         );
         replace_script(&mut candidate, node, changed);
         let validated = candidate.validate(&assets).unwrap();
@@ -9360,13 +9757,20 @@ mod revision_conformance {
                 definition.domain(),
                 definition.source().clone(),
                 definition.state(),
-                conflict,
+                synth_project_v2::script_parameters::ScriptParameterState::new(
+                    conflict,
+                    Vec::new(),
+                )
+                .unwrap(),
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
             ),
         );
         assert!(matches!(
             owner.prepare(empty.revision().expected(), bad, original.assets().clone()),
             Err(RevisionError::Script(
-                synth_project_v2::scripts::ScriptDataError::HistoryConflict
+                synth_project_v2::script_parameters::ScriptParameterStateError::History(
+                    synth_project_v2::scripts::ScriptDataError::HistoryConflict
+                )
             ))
         ));
         assert_eq!(owner.snapshot().revision(), empty.revision());
@@ -9378,7 +9782,12 @@ mod revision_conformance {
                 definition.domain(),
                 definition.source().clone(),
                 definition.state(),
-                ScriptParameterHistory::empty(),
+                synth_project_v2::script_parameters::ScriptParameterState::new(
+                    ScriptParameterHistory::empty(),
+                    Vec::new(),
+                )
+                .unwrap(),
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
             ),
         );
         let restored = owner
@@ -9434,7 +9843,12 @@ mod revision_conformance {
             definition.domain(),
             definition.source().clone(),
             state,
-            ScriptParameterHistory::empty(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                ScriptParameterHistory::empty(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         );
         replace_script(&mut candidate, node, replacement);
         candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
@@ -9577,7 +9991,12 @@ mod revision_conformance {
                 definition.domain(),
                 definition.source().clone(),
                 definition.state(),
-                ScriptParameterHistory::empty(),
+                synth_project_v2::script_parameters::ScriptParameterState::new(
+                    ScriptParameterHistory::empty(),
+                    Vec::new(),
+                )
+                .unwrap(),
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
             ));
             let prepared = owner
                 .prepare(
@@ -9728,7 +10147,7 @@ fn central_owned_closure_uses_root_census_without_following_references() {
     let layout_only = table
         .owned_closure([EntityIdentity::of(layout.id)])
         .unwrap();
-    assert!(!layout_only.contains(layout.graph));
+    assert!(!layout_only.contains(layout.scope.graph().unwrap()));
     assert!(!layout_only.contains(instrument.id));
 }
 
@@ -10512,7 +10931,10 @@ mod copy_graph_conformance {
         assert_eq!(copied_script.state(), copied_state);
         assert_eq!(copied_script.domain(), old_script.domain());
         assert_eq!(copied_script.source(), old_script.source());
-        assert_eq!(copied_script.parameters(), old_script.parameters());
+        assert_eq!(
+            copied_script.parameter_state(),
+            old_script.parameter_state()
+        );
         // A fresh node must receive its own retained floor during publication.
         // Restoring an empty history under that new node cannot rewind it.
         let mut restored = current.document().candidate();
@@ -10527,7 +10949,12 @@ mod copy_graph_conformance {
             old_script.domain(),
             old_script.source().clone(),
             copied_state,
-            ScriptParameterHistory::empty(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                ScriptParameterHistory::empty(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         ));
         let prepared = owner
             .prepare(
@@ -10588,7 +11015,9 @@ mod copy_instrument_conformance {
         let node = channel.inserts.nodes[0].id;
         let mut layout = candidate.editor.layouts[0].clone();
         layout.id = mint(&mut batch);
-        layout.graph = channel.inserts.id;
+        layout.scope = synth_project_v2::editor::EditorLayoutScope::Graph {
+            graph: channel.inserts.id,
+        };
         layout.nodes = vec![NodeLayout {
             node,
             position: position(222.0),
@@ -10751,7 +11180,10 @@ mod copy_instrument_conformance {
                 .iter()
                 .find(|layout| layout.id == mapped(&plan, old.id))
                 .unwrap();
-            assert_eq!(layout.graph, mapped(&plan, old.graph));
+            assert_eq!(
+                layout.scope.graph(),
+                Some(mapped(&plan, old.scope.graph().unwrap()))
+            );
             assert_eq!(layout.viewport, old.viewport);
             assert_eq!(layout.nodes.len(), old.nodes.len());
             assert_eq!(layout.groups.len(), old.groups.len());
@@ -12864,7 +13296,7 @@ mod copy_timeline_conformance {
             id: mint(&mut batch),
             target: TrackLaneTarget::Absolute(AbsoluteTarget {
                 owner: TargetOwner::Node(candidate.instruments[0].patch.graph.nodes[0].id),
-                parameter: key("frequency"),
+                parameter: key("frequency").into(),
             }),
             points: points(),
         });
@@ -13519,6 +13951,21 @@ mod copy_note_grid_conformance {
     }
     fn rich() -> (ProjectCandidate, CanonicalAssets) {
         let (mut candidate, assets) = note_grid_fixture();
+        let synth_project_v2::note_grid::NoteGridConfig::Chord {
+            intervals,
+            selection,
+            ..
+        } = &mut candidate.note_graphs[0].nodes[1].config
+        else {
+            panic!()
+        };
+        intervals.extend(
+            [127, -128, 42, -99, 7].map(synth_project_v2::note_grid::ChromaticInterval::new),
+        );
+        *selection = synth_project_v2::note_grid::ChordSelection::Prefix(
+            synth_project_v2::note_grid::ChordPrefixCount::new(2),
+        );
+
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         let graph = &candidate.note_graphs[0];
@@ -13526,12 +13973,12 @@ mod copy_note_grid_conformance {
             .editor
             .layouts
             .iter_mut()
-            .find(|l| l.graph == graph.id)
+            .find(|l| l.scope.graph() == Some(graph.id))
             .unwrap();
         layout.groups.push(ModuleGroup {
             id: mint(&mut batch),
             name: "Processor group".into(),
-            color: color(),
+            color: Some(color()),
             position: position(-15.0),
             collapsed: true,
             members: vec![graph.nodes[1].id, graph.nodes[0].id],
@@ -13560,8 +14007,11 @@ mod copy_note_grid_conformance {
             output: NoteGridOutput::Source,
         });
         candidate.editor.layouts.push(GraphLayout {
+            version: synth_project_v2::editor::EditorLayoutVersion,
             id: mint(&mut batch),
-            graph: candidate.note_graphs[1].id,
+            scope: synth_project_v2::editor::EditorLayoutScope::Graph {
+                graph: candidate.note_graphs[1].id,
+            },
             nodes: vec![],
             groups: vec![],
             viewport: None,
@@ -13579,7 +14029,11 @@ mod copy_note_grid_conformance {
                 data.editor
                     .layouts
                     .iter()
-                    .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
+                    .filter(|l| {
+                        data.note_graphs
+                            .iter()
+                            .any(|g| Some(g.id) == l.scope.graph())
+                    })
                     .map(|l| EntityIdentity::of(l.id)),
             )
             .chain([EntityIdentity::of(data.patterns[0].id)])
@@ -13659,7 +14113,10 @@ mod copy_note_grid_conformance {
                 data.editor
                     .layouts
                     .iter()
-                    .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
+                    .filter(|l| data
+                        .note_graphs
+                        .iter()
+                        .any(|g| Some(g.id) == l.scope.graph()))
                     .map(|l| mapped(&plan, l.id))
                     .collect::<Vec<_>>()
             );
@@ -13674,12 +14131,11 @@ mod copy_note_grid_conformance {
                     old
                 );
             }
-            for old in data
-                .editor
-                .layouts
-                .iter()
-                .filter(|l| data.note_graphs.iter().any(|g| g.id == l.graph))
-            {
+            for old in data.editor.layouts.iter().filter(|l| {
+                data.note_graphs
+                    .iter()
+                    .any(|g| Some(g.id) == l.scope.graph())
+            }) {
                 let copied = current
                     .data()
                     .editor
@@ -13688,7 +14144,10 @@ mod copy_note_grid_conformance {
                     .find(|l| l.id == mapped(&plan, old.id))
                     .unwrap();
                 assert_ne!(copied.id, old.id);
-                assert_eq!(copied.graph, mapped(&plan, old.graph));
+                assert_eq!(
+                    copied.scope.graph(),
+                    Some(mapped(&plan, old.scope.graph().unwrap()))
+                );
             }
             for old in &before.document().data().note_graphs {
                 assert_eq!(
@@ -13754,7 +14213,7 @@ mod copy_note_grid_conformance {
                 .editor
                 .layouts
                 .iter()
-                .find(|l| l.graph == data.note_graphs[0].id)
+                .find(|l| l.scope.graph() == Some(data.note_graphs[0].id))
                 .unwrap();
             let layout = current
                 .data()
@@ -13763,7 +14222,10 @@ mod copy_note_grid_conformance {
                 .iter()
                 .find(|l| l.id == mapped(&plan, original_layout.id))
                 .unwrap();
-            assert_eq!(layout.graph, mapped(&plan, original_layout.graph));
+            assert_eq!(
+                layout.scope.graph(),
+                Some(mapped(&plan, original_layout.scope.graph().unwrap()))
+            );
             assert_eq!(layout.viewport, original_layout.viewport);
             assert_eq!(layout.nodes.len(), original_layout.nodes.len());
             for (a, b) in original_layout.nodes.iter().zip(&layout.nodes) {
@@ -13839,13 +14301,13 @@ mod copy_note_grid_conformance {
             .plan_copy_identities(source.clone(), [EntityIdentity::of(graph.id)])
             .unwrap();
         assert!(
-            matches!(plan.copy_note_grids(&plan.model_bindings().unwrap()),Err(CopyModelError::LayoutNotSelected(id)) if id==data.editor.layouts.iter().find(|l|l.graph==graph.id).unwrap().id)
+            matches!(plan.copy_note_grids(&plan.model_bindings().unwrap()),Err(CopyModelError::LayoutNotSelected(id)) if id==data.editor.layouts.iter().find(|l|l.scope.graph()==Some(graph.id)).unwrap().id)
         );
         let layout = data
             .editor
             .layouts
             .iter()
-            .find(|l| l.graph == graph.id)
+            .find(|l| l.scope.graph() == Some(graph.id))
             .unwrap();
         for id in [
             EntityIdentity::of(graph.nodes[0].id),
@@ -13991,9 +14453,17 @@ mod copy_bus_conformance {
                     .to_owned()
                     .into(),
                 mint(&mut batch),
-                ScriptParameterHistory::empty()
-                    .reserve([key("removed"), key("retained")])
-                    .unwrap(),
+                synth_project_v2::script_parameters::ScriptParameterState::new(
+                    ScriptParameterHistory::empty()
+                        .reserve([key("removed"), key("retained")])
+                        .unwrap(),
+                    vec![
+                        script_parameter_values_conformance::row(0, -0.0),
+                        script_parameter_values_conformance::row(1, -42.5),
+                    ],
+                )
+                .unwrap(),
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
             )),
         };
         let bus = &mut candidate.returns[0];
@@ -14020,8 +14490,9 @@ mod copy_bus_conformance {
         candidate.master.effects.nodes.push(node);
         for graph in [&candidate.returns[0].effects, &candidate.master.effects] {
             candidate.editor.layouts.push(GraphLayout {
+                version: synth_project_v2::editor::EditorLayoutVersion,
                 id: mint(&mut batch),
-                graph: graph.id,
+                scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: graph.id },
                 nodes: graph
                     .nodes
                     .iter()
@@ -14056,7 +14527,7 @@ mod copy_bus_conformance {
                 data.editor
                     .layouts
                     .iter()
-                    .filter(|l| l.graph == graph)
+                    .filter(|l| l.scope.graph() == Some(graph))
                     .map(|l| EntityIdentity::of(l.id)),
             )
             .collect()
@@ -14093,7 +14564,7 @@ mod copy_bus_conformance {
                     assert_ne!(b.state(), a.state());
                     assert_eq!(b.domain(), a.domain());
                     assert_eq!(b.source(), a.source());
-                    assert_eq!(b.parameters(), a.parameters());
+                    assert_eq!(b.parameter_state(), a.parameter_state());
                 }
                 (a, b) => assert_eq!(a, b),
             }
@@ -14125,13 +14596,16 @@ mod copy_bus_conformance {
             .editor
             .layouts
             .iter()
-            .filter(|l| l.graph == graph)
+            .filter(|l| l.scope.graph() == Some(graph))
             .collect::<Vec<_>>();
         assert_eq!(source.len(), layouts.len());
         for (old, new) in source.into_iter().zip(layouts) {
             assert_eq!(new.id, mapped(plan, old.id));
             assert_ne!(new.id, old.id);
-            assert_eq!(new.graph, mapped(plan, old.graph));
+            assert_eq!(
+                new.scope.graph(),
+                Some(mapped(plan, old.scope.graph().unwrap()))
+            );
             assert_eq!(new.viewport, old.viewport);
             assert_eq!(new.nodes.len(), old.nodes.len());
             for (a, b) in old.nodes.iter().zip(&new.nodes) {
@@ -14313,7 +14787,7 @@ mod copy_bus_conformance {
         candidate
             .editor
             .layouts
-            .retain(|l| l.graph != data.master.effects.id);
+            .retain(|l| l.scope.graph() != Some(data.master.effects.id));
         candidate.editor.layouts.extend(layouts);
         plan.check_destination(&owner).unwrap();
         let prepared = owner
@@ -14433,7 +14907,7 @@ mod copy_bus_conformance {
             id: mint(&mut batch),
             target: AbsoluteTarget {
                 owner: TargetOwner::Bus(old_master),
-                parameter: key("volume"),
+                parameter: key("volume").into(),
             },
             points: points(),
         });
@@ -14457,7 +14931,7 @@ mod copy_bus_conformance {
         candidate
             .editor
             .layouts
-            .retain(|l| l.graph != data.master.effects.id);
+            .retain(|l| l.scope.graph() != Some(data.master.effects.id));
         candidate.editor.layouts.extend(layouts);
         plan.check_destination(&owner).unwrap();
         let RevisionError::Document(error) = owner
@@ -14778,10 +15252,13 @@ mod copy_editor_conformance {
             .plan_copy_identities(source.clone(), [EntityIdentity::of(layout.id)])
             .unwrap();
         assert!(
-            matches!(reattach.copy_editor(&reattach.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::EditorGraphNotSelected{layout:id,graph})if id==layout.id&&graph==layout.graph)
+            matches!(reattach.copy_editor(&reattach.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::EditorGraphNotSelected{layout:id,graph})if id==layout.id&&Some(graph)==layout.scope.graph())
         );
         let missing = owner
-            .plan_copy_identities(source.clone(), [EntityIdentity::of(layout.graph)])
+            .plan_copy_identities(
+                source.clone(),
+                [EntityIdentity::of(layout.scope.graph().unwrap())],
+            )
             .unwrap();
         assert!(
             matches!(missing.copy_editor(&missing.model_bindings().unwrap(),EditorProjectIntentCopy::KeepDestination),Err(CopyModelError::LayoutNotSelected(id))if id==layout.id)
@@ -15268,6 +15745,11 @@ mod complete_copy_conformance {
             .chain(data.patterns.iter().map(|p| EntityIdentity::of(p.id)))
             .chain(data.note_graphs.iter().map(|g| EntityIdentity::of(g.id)))
             .chain(
+                data.mod_grids
+                    .iter()
+                    .map(|g| EntityIdentity::of(g.data().id)),
+            )
+            .chain(
                 data.automation_clips
                     .iter()
                     .map(|c| EntityIdentity::of(c.id)),
@@ -15303,7 +15785,7 @@ mod complete_copy_conformance {
                 data.editor
                     .layouts
                     .iter()
-                    .filter(|l| graphs.contains(&l.graph))
+                    .filter(|l| l.scope.graph().is_some_and(|graph| graphs.contains(&graph)))
                     .map(|l| EntityIdentity::of(l.id)),
             )
             .collect()
@@ -15467,7 +15949,7 @@ mod complete_copy_conformance {
             new.editor
                 .layouts
                 .iter()
-                .all(|l| l.graph != old_master_graph)
+                .all(|l| l.scope.graph() != Some(old_master_graph))
         );
         assert_eq!(
             new.editor.layouts.len(),
@@ -15806,7 +16288,7 @@ mod complete_copy_conformance {
                     data.editor
                         .layouts
                         .iter()
-                        .filter(|l| l.graph == graph)
+                        .filter(|l| l.scope.graph() == Some(graph))
                         .map(|l| EntityIdentity::of(l.id)),
                 )
                 .collect::<Vec<_>>()
@@ -16087,7 +16569,7 @@ mod complete_copy_conformance {
             id: mint(&mut batch),
             target: AbsoluteTarget {
                 owner: TargetOwner::Bus(old_master),
-                parameter: key("volume"),
+                parameter: key("volume").into(),
             },
             points: points(),
         });
@@ -16099,7 +16581,7 @@ mod complete_copy_conformance {
             data.editor
                 .layouts
                 .iter()
-                .filter(|l| l.graph == data.master.effects.id)
+                .filter(|l| l.scope.graph() == Some(data.master.effects.id))
                 .map(|l| EntityIdentity::of(l.id)),
         );
         let plan = destination
@@ -16281,12 +16763,22 @@ mod independent_copy_conformance {
                     "target",
                 ]
                 .contains(&key)
-                    && !path.contains("parameters")
+                    && !path.contains("parameter_state")
                     && map.contains_key(a);
                 if identity_key {
                     assert_eq!(map.get(a), Some(b), "{path}");
                 } else {
                     assert_eq!(a, b, "{path}");
+                }
+            }
+            (Value::Number(a), Value::Number(b)) => {
+                assert_eq!(a, b, "{path}");
+                if a.is_f64() || b.is_f64() {
+                    assert_eq!(
+                        a.as_f64().map(f64::to_bits),
+                        b.as_f64().map(f64::to_bits),
+                        "{path}"
+                    );
                 }
             }
             _ => assert_eq!(source, target, "{path}"),
@@ -16443,7 +16935,12 @@ mod independent_copy_conformance {
                 definition.domain(),
                 definition.source().clone(),
                 definition.state(),
-                later.clone(),
+                synth_project_v2::script_parameters::ScriptParameterState::new(
+                    later.clone(),
+                    Vec::new(),
+                )
+                .unwrap(),
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
             ),
         );
         let draft = owner
@@ -16715,6 +17212,10 @@ mod native_configuration_conformance {
             | NodeDefinition::Noise(_)
             | NodeDefinition::Reverb(_)
             | NodeDefinition::StereoOutput(_)
+            | NodeDefinition::LevelMeter(_)
+            | NodeDefinition::Oscilloscope(_)
+            | NodeDefinition::SignalMonitor(_)
+            | NodeDefinition::SpectrumAnalyzer(_)
             | NodeDefinition::WavetableOscillator(_) => true,
         }
     }
@@ -16739,9 +17240,15 @@ mod native_configuration_conformance {
         }
     }
     fn fixture() -> (ProjectCandidate, CanonicalAssets) {
-        let (mut candidate, assets) = complete_copy_conformance::all_fixture();
+        let (candidate, assets) = complete_copy_conformance::all_fixture();
+        enrich(candidate, assets)
+    }
+    pub(super) fn enrich(
+        mut candidate: ProjectCandidate,
+        assets: CanonicalAssets,
+    ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 16);
+        assert_eq!(definitions.len(), 20);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -16848,7 +17355,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 16);
+            assert_eq!(old_values.len(), 20);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -16979,7 +17486,12 @@ mod native_configuration_conformance {
                     script.domain(),
                     script.source().clone(),
                     script.state(),
-                    ScriptParameterHistory::empty(),
+                    synth_project_v2::script_parameters::ScriptParameterState::new(
+                        ScriptParameterHistory::empty(),
+                        Vec::new(),
+                    )
+                    .unwrap(),
+                    synth_project_v2::script_bindings::ScriptBindingTable::empty(),
                 ),
             );
             let prepared = owner
@@ -17059,6 +17571,13 @@ mod mod_matrix_conformance {
         ));
     }
     fn fixture() -> (ProjectCandidate, CanonicalAssets) {
+        let (candidate, assets) = complete_copy_conformance::all_fixture();
+        enrich(candidate, assets)
+    }
+    pub(super) fn enrich(
+        mut candidate: ProjectCandidate,
+        assets: CanonicalAssets,
+    ) -> (ProjectCandidate, CanonicalAssets) {
         fn append(
             graph: &mut GraphDefinition,
             order: Option<&mut Vec<NodeId>>,
@@ -17076,7 +17595,9 @@ mod mod_matrix_conformance {
                         1 => Some(ModulationSource::Parameter {
                             address: ModulationParameter {
                                 node: target,
-                                parameter: ParameterKey::try_from("level".to_owned()).unwrap(),
+                                parameter: ParameterKey::try_from("level".to_owned())
+                                    .unwrap()
+                                    .into(),
                             },
                             layer: ModulationParameterLayer::PreviousResolved,
                         }),
@@ -17087,7 +17608,7 @@ mod mod_matrix_conformance {
                         source: if i == 15 { None } else { source },
                         destination: Some(ModulationParameter {
                             node: target,
-                            parameter: ParameterKey::try_from("level".to_owned()).unwrap(),
+                            parameter: ParameterKey::try_from("level".to_owned()).unwrap().into(),
                         }),
                         amount: serde_json::from_str("-0.75").unwrap(),
                         enabled: i % 2 == 0,
@@ -17099,7 +17620,18 @@ mod mod_matrix_conformance {
                                     ScriptDomain::Control,
                                     format!("Uncompilable source {i}, retained for editing").into(),
                                     mint(batch),
-                                    history(i % 2 != 0),
+                                    synth_project_v2::script_parameters::ScriptParameterState::new(
+                                        history(i % 2 != 0),
+                                        vec![
+                                            script_parameter_values_conformance::row(
+                                                0,
+                                                if i % 2 == 0 { 0.125 } else { -0.25 },
+                                            ),
+                                            script_parameter_values_conformance::row(1, -0.0),
+                                        ],
+                                    )
+                                    .unwrap(),
+                                    synth_project_v2::script_bindings::ScriptBindingTable::empty(),
                                 ),
                             )
                             .unwrap(),
@@ -17118,7 +17650,6 @@ mod mod_matrix_conformance {
                 order.push(parent);
             }
         }
-        let (mut candidate, assets) = complete_copy_conformance::all_fixture();
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(&mut candidate.instruments[0].patch.graph, None, &mut batch);
@@ -17259,7 +17790,9 @@ mod mod_matrix_conformance {
                             slot.source = Some(ModulationSource::Parameter {
                                 address: ModulationParameter {
                                     node: target,
-                                    parameter: ParameterKey::try_from("level".to_owned()).unwrap(),
+                                    parameter: ParameterKey::try_from("level".to_owned())
+                                        .unwrap()
+                                        .into(),
                                 },
                                 layer: ModulationParameterLayer::Base,
                             });
@@ -17298,7 +17831,12 @@ mod mod_matrix_conformance {
                             } else {
                                 definition.state()
                             },
-                            definition.parameters().clone(),
+                            synth_project_v2::script_parameters::ScriptParameterState::new(
+                                definition.parameters().clone(),
+                                Vec::new(),
+                            )
+                            .unwrap(),
+                            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
                         ),
                     )
                     .unwrap(),
@@ -17323,6 +17861,10 @@ mod mod_matrix_conformance {
             assert_eq!(a.description(), b.description());
             assert_eq!(a.definition().source(), b.definition().source());
             assert_eq!(a.definition().parameters(), b.definition().parameters());
+            assert_eq!(
+                a.definition().parameter_state(),
+                b.definition().parameter_state()
+            );
         }
     }
     #[test]
@@ -17366,6 +17908,8 @@ mod mod_matrix_conformance {
             .unwrap();
         let result = destination.commit(prepared).unwrap();
         let target = result.snapshot().document().data();
+        let mut checked_root_scripts = 0;
+        let mut checked_root_scripts_with_values = 0;
         for old in graphs(source.document().data()) {
             let graph_id = plan
                 .remap_owned(&plan.qualify_owned(old.id).unwrap())
@@ -17378,6 +17922,22 @@ mod mod_matrix_conformance {
                 .chain(target.returns.iter().map(|b| &b.effects))
                 .find(|g| g.id == graph_id)
                 .unwrap();
+            for node in &old.nodes {
+                if let NodeDefinition::Script(a) = &node.definition {
+                    let id = plan
+                        .remap_owned(&plan.qualify_owned(node.id).unwrap())
+                        .unwrap();
+                    let b = new.nodes.iter().find(|node| node.id == id).unwrap();
+                    let NodeDefinition::Script(b) = &b.definition else {
+                        panic!("root Script kind changed")
+                    };
+                    assert_eq!(a.parameter_state(), b.parameter_state());
+                    checked_root_scripts += 1;
+                    if !a.parameter_state().values().is_empty() {
+                        checked_root_scripts_with_values += 1;
+                    }
+                }
+            }
             let old = matrix(old).1;
             let new = matrix(new).1;
             assert_values(old, new);
@@ -17426,6 +17986,8 @@ mod mod_matrix_conformance {
                 );
             }
         }
+        assert!(checked_root_scripts > 0);
+        assert!(checked_root_scripts_with_values > 0);
         assert!(source_owner.is_current(&source));
     }
     #[test]
@@ -17524,7 +18086,12 @@ mod mod_matrix_conformance {
                             definition.domain(),
                             definition.source().clone(),
                             definition.state(),
-                            ScriptParameterHistory::empty(),
+                            synth_project_v2::script_parameters::ScriptParameterState::new(
+                                ScriptParameterHistory::empty(),
+                                Vec::new(),
+                            )
+                            .unwrap(),
+                            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
                         ),
                     )
                     .unwrap(),
@@ -17566,6 +18133,8 @@ mod mod_matrix_conformance {
                     child.definition().parameters(),
                     previous.definition().parameters()
                 );
+                assert!(child.definition().parameter_state().values().is_empty());
+                assert!(!previous.definition().parameter_state().values().is_empty());
             }
         }
         let mut bad = restored.document().candidate();
@@ -17580,7 +18149,12 @@ mod mod_matrix_conformance {
                         d.domain(),
                         d.source().clone(),
                         d.state(),
-                        history(false),
+                        synth_project_v2::script_parameters::ScriptParameterState::new(
+                            history(false),
+                            Vec::new(),
+                        )
+                        .unwrap(),
+                        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
                     ),
                 )
                 .unwrap(),
@@ -17607,6 +18181,95 @@ mod mod_matrix_conformance {
             SnapshotEffect::Unchanged
         );
     }
+
+    #[test]
+    fn child_values_restore_historical_content_by_identity_after_delete_and_exchange() {
+        let (candidate, assets) = fixture();
+        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
+        let mut owner = open(&mut registry, 1, candidate, assets);
+        let original = owner.snapshot();
+        let mut later = original.document().candidate();
+        for graph in [
+            &mut later.instruments[0].patch.graph,
+            &mut later.master.effects,
+        ] {
+            edit(graph, |slots| {
+                let child = slots[0].script.as_ref().unwrap();
+                slots[0].script = Some(
+                    ControlScriptNode::new(
+                        child.id(),
+                        child.description().into(),
+                        child
+                            .definition()
+                            .with_values(vec![script_parameter_values_conformance::row(0, 0.875)])
+                            .unwrap(),
+                    )
+                    .unwrap(),
+                );
+            });
+        }
+        let prepared = owner
+            .prepare(
+                original.revision().expected(),
+                later,
+                original.assets().clone(),
+            )
+            .unwrap();
+        let later = owner.commit(prepared).unwrap().snapshot().clone();
+        let mut removed = later.document().candidate();
+        for graph in [
+            &mut removed.instruments[0].patch.graph,
+            &mut removed.master.effects,
+        ] {
+            let parent = matrix(graph).0.id;
+            graph.nodes.retain(|node| node.id != parent);
+            removed.master.effect_order.retain(|id| *id != parent);
+        }
+        let prepared = owner
+            .prepare(later.revision().expected(), removed, later.assets().clone())
+            .unwrap();
+        let removed = owner.commit(prepared).unwrap().snapshot().clone();
+        let mut historical = original.document().candidate();
+        for graph in [
+            &mut historical.instruments[0].patch.graph,
+            &mut historical.master.effects,
+        ] {
+            edit(graph, |slots| {
+                let a = slots[0].position;
+                let b = slots[1].position;
+                slots.swap(0, 1);
+                slots[0].position = a;
+                slots[1].position = b;
+            });
+        }
+        let prepared = owner
+            .prepare(
+                removed.revision().expected(),
+                historical,
+                original.assets().clone(),
+            )
+            .unwrap();
+        let restored = owner.commit(prepared).unwrap().snapshot().clone();
+        for (old, new) in graphs(original.document().data())
+            .into_iter()
+            .zip(graphs(restored.document().data()))
+        {
+            let old = matrix(old).1;
+            for slot in matrix(new).1.slots() {
+                let child = slot.script.as_ref().unwrap();
+                let previous = old
+                    .slots()
+                    .iter()
+                    .filter_map(|slot| slot.script.as_ref())
+                    .find(|previous| previous.id() == child.id())
+                    .unwrap();
+                assert_eq!(
+                    child.definition().parameter_state(),
+                    previous.definition().parameter_state()
+                );
+            }
+        }
+    }
 }
 
 mod script_parameter_values_conformance {
@@ -17618,7 +18281,7 @@ mod script_parameter_values_conformance {
     fn key(name: &str) -> ParameterKey {
         ParameterKey::try_from(name.to_owned()).unwrap()
     }
-    fn row(id: u16, value: f32) -> ScriptStoredValue {
+    pub(super) fn row(id: u16, value: f32) -> ScriptStoredValue {
         ScriptStoredValue {
             id: ScriptParameterId::new(id),
             value: ScriptKnobValue::try_from(value).unwrap(),
@@ -17630,7 +18293,7 @@ mod script_parameter_values_conformance {
             .unwrap()
     }
     #[derive(Clone, Copy)]
-    enum Mode {
+    pub(super) enum Mode {
         Control,
         Mono,
         Stereo,
@@ -17645,7 +18308,7 @@ mod script_parameter_values_conformance {
         }
     }
 
-    // Test-only adapter. The standalone state is not yet a ScriptDefinition field.
+    // Test-only standalone state probe; saved Project preparation is tested separately.
     fn prepare(
         state: &ScriptParameterState,
         declarations: &str,
@@ -17653,22 +18316,15 @@ mod script_parameter_values_conformance {
         mode: Mode,
     ) -> Result<synth_engine_v2::plan::CompiledPlan, String> {
         use synth_engine_v2::{
-            compile::{RenderConfig, compile},
-            ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, ParameterId, PortId, SignalDomain},
+            ir::{NodeId, ParameterId},
             logical::{LogicalNodeIdentity, ProjectNamespace},
-            node::AMPLIFIER_CONTROL,
-            profile::HostProfile,
-            quantities::{Amplitude, ParameterValue, SampleRate},
+            quantities::{ParameterValue, SampleRate},
             script::{
                 CanonicalScriptIdentity, ProjectSeed, ScriptIdentity,
                 ScriptParameterHistory as CoreHistory, ScriptParameterName, ScriptStateId,
             },
-            time::FrameCount,
         };
         let script = NodeId::new(10);
-        let one = NodeId::new(20);
-        let amp = NodeId::new(30);
-        let output = NodeId::new(100);
         let canonical = CanonicalScriptIdentity::new(
             LogicalNodeIdentity::new(ProjectNamespace::from_bytes([17; 16]), 7).unwrap(),
             ScriptStateId::new(8),
@@ -17724,6 +18380,26 @@ mod script_parameter_values_conformance {
         let program = program
             .with_initial_values(&values)
             .map_err(|error| error.to_string())?;
+        admit(program, mode)
+    }
+
+    pub(super) fn admit(
+        program: synth_engine_v2::script::ScriptProgram,
+        mode: Mode,
+    ) -> Result<synth_engine_v2::plan::CompiledPlan, String> {
+        use synth_engine_v2::{
+            compile::{RenderConfig, compile},
+            ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
+            node::AMPLIFIER_CONTROL,
+            profile::HostProfile,
+            quantities::{Amplitude, SampleRate},
+            time::FrameCount,
+        };
+        let script = program.node();
+        let one = NodeId::new(20);
+        let amp = NodeId::new(30);
+        let output = NodeId::new(100);
+        let rate = SampleRate::new(48_000.0).unwrap();
         let mut builder = GraphIr::builder()
             .script(program, ExecutionScope::Global)
             .node(output, IrNodeKind::Output, ExecutionScope::Global);
@@ -17766,7 +18442,7 @@ mod script_parameter_values_conformance {
             .map_err(|error| format!("{error:?}"))
     }
 
-    fn assert_render(plan: &synth_engine_v2::plan::CompiledPlan, value: f32) {
+    pub(super) fn assert_render(plan: &synth_engine_v2::plan::CompiledPlan, value: f32) {
         use synth_engine_v2::{
             render::{AudioBlockMut, Renderer, TimedEvents},
             stream::StreamControl,
@@ -17835,5 +18511,4357 @@ mod script_parameter_values_conformance {
         }
         assert_eq!(reloaded, state);
         assert_eq!(serde_json::to_string(&reloaded).unwrap(), encoded);
+    }
+
+    #[test]
+    fn full_saved_project_values_round_trip_into_actual_core_output() {
+        use super::{
+            compile_saved_script_probe, replace_script, saved_script_fixture, script_definition,
+        };
+        use synth_project_v2::{
+            document::ProjectCandidate,
+            scripts::{ScriptDefinition, ScriptDomain},
+        };
+        for mode in [Mode::Control, Mode::Mono, Mode::Stereo] {
+            let (mut candidate, assets, node) = saved_script_fixture();
+            let old = script_definition(&candidate, node);
+            let state = ScriptParameterState::new(
+                old.parameters().reserve([key("retired")]).unwrap(),
+                vec![row(2, -42.5), row(0, 0.75), row(1, 0.375)],
+            )
+            .unwrap();
+            let expression = "b * 0.25 + a";
+            let source = match mode {
+                Mode::Control | Mode::Mono => {
+                    format!("param b = 0.5 [0, 1]\nparam a = 0.25 [0, 1]\nout = {expression}")
+                }
+                Mode::Stereo => format!(
+                    "param b = 0.5 [0, 1]\nparam a = 0.25 [0, 1]\nout.left = {expression}\nout.right = {expression}"
+                ),
+            };
+            let domain = match mode {
+                Mode::Control => ScriptDomain::Control,
+                Mode::Mono => ScriptDomain::AudioMono,
+                Mode::Stereo => ScriptDomain::AudioStereo,
+            };
+            let definition = ScriptDefinition::new(
+                domain,
+                source.into(),
+                old.state(),
+                state,
+                synth_project_v2::script_bindings::ScriptBindingTable::empty(),
+            );
+            replace_script(&mut candidate, node, definition);
+            let document = candidate.validate(&assets).unwrap();
+            let encoded = serde_json::to_vec(&document).unwrap();
+            let reloaded = serde_json::from_slice::<ProjectCandidate>(&encoded)
+                .unwrap()
+                .validate(&assets)
+                .unwrap();
+            assert_eq!(serde_json::to_vec(&reloaded).unwrap(), encoded);
+            let (identity, program) =
+                compile_saved_script_probe(&reloaded, node, synth_engine_v2::ir::NodeId::new(10))
+                    .unwrap();
+            assert_eq!(
+                program.canonical_identity().unwrap().node().ordinal(),
+                node.as_u64()
+            );
+            assert_render(&admit(program, mode).unwrap(), 0.84375);
+            let mut edited = reloaded.candidate();
+            let changed = script_definition(&edited, node)
+                .with_values(vec![row(0, 0.5), row(1, 0.375), row(2, -42.5)])
+                .unwrap();
+            replace_script(&mut edited, node, changed);
+            let edited = edited.validate(&assets).unwrap();
+            assert_eq!(edited.data().allocation, reloaded.data().allocation);
+            assert_eq!(edited.data().seed, reloaded.data().seed);
+            let (edited_identity, edited_program) =
+                compile_saved_script_probe(&edited, node, synth_engine_v2::ir::NodeId::new(10))
+                    .unwrap();
+            assert_eq!(edited_identity, identity);
+            assert_eq!(
+                script_definition(edited.data(), node).state(),
+                script_definition(reloaded.data(), node).state()
+            );
+            assert_render(&admit(edited_program, mode).unwrap(), 0.59375);
+            let mut bad = reloaded.candidate();
+            let changed = script_definition(&bad, node)
+                .with_values(vec![row(0, 2.0)])
+                .unwrap();
+            replace_script(&mut bad, node, changed);
+            let editable = bad.validate(&assets).unwrap();
+            let error =
+                compile_saved_script_probe(&editable, node, synth_engine_v2::ir::NodeId::new(10))
+                    .unwrap_err();
+            assert!(error.contains("outside its declared range"), "{error}");
+            assert_eq!(serde_json::to_vec(&reloaded).unwrap(), encoded);
+        }
+    }
+
+    #[test]
+    fn root_value_undo_retains_only_history_floor_after_later_edit_and_deletion() {
+        use super::{replace_script, saved_script_fixture, script_definition};
+        use synth_project_v2::authoring::revision::{
+            OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
+        };
+        let (mut candidate, assets, node) = saved_script_fixture();
+        let definition = script_definition(&candidate, node)
+            .with_values(vec![row(0, 0.75), row(1, -0.0)])
+            .unwrap();
+        replace_script(&mut candidate, node, definition);
+        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
+        let mut owner = registry
+            .open_with(candidate, assets, |bytes| {
+                bytes.fill(17);
+                Ok(())
+            })
+            .unwrap();
+        let original = owner.snapshot();
+        let mut value_edit = original.document().candidate();
+        let changed = script_definition(&value_edit, node)
+            .with_values(vec![row(0, 0.5), row(1, -0.0)])
+            .unwrap();
+        replace_script(&mut value_edit, node, changed);
+        let prepared = owner
+            .prepare(
+                original.revision().expected(),
+                value_edit,
+                original.assets().clone(),
+            )
+            .unwrap();
+        let edited = owner.commit(prepared).unwrap().snapshot().clone();
+        assert_eq!(
+            edited.document().data().seed,
+            original.document().data().seed
+        );
+        assert_eq!(
+            edited.document().data().allocation,
+            original.document().data().allocation
+        );
+        let compact = synth_engine_v2::ir::NodeId::new(10);
+        let (before_identity, _) =
+            super::compile_saved_script_probe(original.document(), node, compact).unwrap();
+        let (after_identity, _) =
+            super::compile_saved_script_probe(edited.document(), node, compact).unwrap();
+        assert_eq!(after_identity, before_identity);
+        let mut later = original.document().candidate();
+        let definition = script_definition(&later, node)
+            .stage_source(
+                "invalid source, still editable".to_owned().into(),
+                [key("future")],
+            )
+            .unwrap()
+            .with_values(vec![row(0, 0.875), row(2, 0.625)])
+            .unwrap();
+        replace_script(&mut later, node, definition);
+        let prepared = owner
+            .prepare(
+                edited.revision().expected(),
+                later,
+                original.assets().clone(),
+            )
+            .unwrap();
+        let later = owner.commit(prepared).unwrap().snapshot().clone();
+        let mut removed = later.document().candidate();
+        removed.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .retain(|entry| entry.id != node);
+        let prepared = owner
+            .prepare(later.revision().expected(), removed, later.assets().clone())
+            .unwrap();
+        let removed = owner.commit(prepared).unwrap().snapshot().clone();
+        let prepared = owner
+            .prepare(
+                removed.revision().expected(),
+                original.document().candidate(),
+                original.assets().clone(),
+            )
+            .unwrap();
+        let restored = owner.commit(prepared).unwrap().snapshot().clone();
+        let definition = script_definition(restored.document().data(), node);
+        let old = script_definition(original.document().data(), node);
+        assert_eq!(
+            definition.parameter_state().values(),
+            old.parameter_state().values()
+        );
+        assert_eq!(definition.state(), old.state());
+        assert_eq!(
+            definition.parameters().get(&key("future")),
+            Some(ScriptParameterId::new(2))
+        );
+        assert_eq!(
+            definition
+                .parameter_state()
+                .value(ScriptParameterId::new(2)),
+            None
+        );
+        let prepared = owner
+            .prepare(
+                restored.revision().expected(),
+                restored.document().candidate(),
+                restored.assets().clone(),
+            )
+            .unwrap();
+        assert_eq!(
+            owner.commit(prepared).unwrap().effect(),
+            SnapshotEffect::Unchanged
+        );
+    }
+}
+
+mod script_binding_constant_conformance {
+    use synth_project_v2::{script_bindings::*, values::ParameterKey};
+    use synth_script::compile::{CompileOptions, compile};
+
+    fn constant(module: &str, instance: u32, member: &str, value: f32) -> ScriptBinding {
+        ScriptBinding {
+            selector: ScriptModuleSelector::new(
+                ParameterKey::try_from(module.to_owned()).unwrap(),
+                ScriptModuleInstance::new(instance),
+                ParameterKey::try_from(member.to_owned()).unwrap(),
+            )
+            .unwrap(),
+            target: ScriptBindingTarget::Constant(ScriptBindingConstant::try_from(value).unwrap()),
+        }
+    }
+    // Constant-only test adapter. Production providers for parameter/signal reads
+    // and intrinsic inputs remain unqualified; no unsupported source becomes zero.
+    fn constant_plan(
+        table: &ScriptBindingTable,
+        audio: bool,
+        stereo: bool,
+    ) -> synth_engine_v2::plan::CompiledPlan {
+        use synth_engine_v2::{
+            compile::{RenderConfig, compile as compile_ir},
+            ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, PortId, SignalDomain},
+            node::AMPLIFIER_CONTROL,
+            profile::HostProfile,
+            quantities::{Amplitude, ChannelLayout, ParameterValue, SampleRate},
+            script::{
+                ProjectSeed, ScriptBinding as CoreBinding, ScriptIdentity, ScriptSource,
+                ScriptStateId,
+            },
+            time::FrameCount,
+        };
+        let header =
+            "src a = beta-17.out\nsrc b = beta-0.state\nsrc c = z.param\nsrc unused = ghost.out\n";
+        let source = if stereo {
+            format!("{header}out.left = a + b * 0.5 + c\nout.right = a - b * 0.5 + c")
+        } else {
+            format!("{header}out = a + b * 0.5 + c")
+        };
+        let (compiled, diagnostics) = compile(
+            &source,
+            &CompileOptions {
+                audio_rate: audio,
+                control_ports: !audio,
+                ..CompileOptions::default()
+            },
+        );
+        let inputs = compiled.unwrap_or_else(|| panic!("{diagnostics:?}")).inputs;
+        let bindings: Vec<_> = table
+            .resolve_compiled_modules(&inputs)
+            .unwrap()
+            .into_iter()
+            .map(|row| {
+                let ScriptBindingTarget::Constant(value) = row.target else {
+                    panic!("constant-only test adapter")
+                };
+                CoreBinding {
+                    input: row.input.clone(),
+                    source: ScriptSource::Constant(ParameterValue::new(value.as_f32()).unwrap()),
+                }
+            })
+            .collect();
+        let script = CoreNode::new(10);
+        let one = CoreNode::new(20);
+        let amp = CoreNode::new(30);
+        let output = CoreNode::new(100);
+        let rate = SampleRate::new(48_000.0).unwrap();
+        let layout = if stereo {
+            ChannelLayout::Stereo
+        } else {
+            ChannelLayout::Mono
+        };
+        let mut identity =
+            ScriptIdentity::new(script, ScriptStateId::new(53), ProjectSeed::new(91));
+        let program = if audio {
+            identity.compile_audio(&source, rate, layout, &bindings)
+        } else {
+            identity.compile_control(&source, rate, &bindings)
+        }
+        .unwrap();
+        let mut builder = GraphIr::builder()
+            .script(program, ExecutionScope::Global)
+            .node(output, IrNodeKind::Output, ExecutionScope::Global);
+        if audio {
+            builder = builder.connect(
+                (script, PortId::FIRST),
+                (output, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        } else {
+            builder = builder
+                .node(
+                    one,
+                    IrNodeKind::Constant {
+                        level: Amplitude::UNITY,
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(amp, IrNodeKind::Amplifier, ExecutionScope::Global)
+                .connect(
+                    (one, PortId::FIRST),
+                    (amp, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (script, PortId::FIRST),
+                    (amp, AMPLIFIER_CONTROL),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (amp, PortId::FIRST),
+                    (output, PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+        }
+        let ir = builder.build().unwrap();
+        let profile = HostProfile::harness(rate, FrameCount::new(512), layout).unwrap();
+        compile_ir(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .unwrap()
+    }
+
+    #[test]
+    fn reloaded_bindings_reach_actual_core_control_mono_and_asymmetric_stereo_output() {
+        use synth_engine_v2::{
+            render::{AudioBlockMut, Renderer, TimedEvents},
+            stream::StreamControl,
+            time::{PlanPosition, SampleTime, StreamAnchor},
+        };
+        let table = ScriptBindingTable::new(vec![
+            constant("z", 1, "param", -0.28125),
+            constant("beta", 0, "state", 0.375),
+            constant("beta", 17, "out", 0.625),
+        ])
+        .unwrap();
+        let table: ScriptBindingTable =
+            serde_json::from_slice(&serde_json::to_vec(&table).unwrap()).unwrap();
+        for (audio, stereo) in [(false, false), (true, false), (true, true)] {
+            let plan = constant_plan(&table, audio, stereo);
+            let layout = plan.channel_layout();
+            let expected: Vec<_> = (0..512)
+                .flat_map(|frame| {
+                    (0..layout.channels()).map(move |channel| {
+                        if frame < 64 {
+                            0.0_f32.to_bits()
+                        } else if channel == 0 {
+                            0.53125_f32.to_bits()
+                        } else {
+                            0.15625_f32.to_bits()
+                        }
+                    })
+                })
+                .collect();
+            for blocks in [vec![512], vec![7, 59, 1, 128, 317], vec![1; 512]] {
+                let (_, mut renderer) = StreamControl::open(
+                    plan.clone(),
+                    StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+                )
+                .unwrap();
+                let mut actual = vec![];
+                for frames in blocks {
+                    let mut buffer = vec![0.0; frames * layout.channels()];
+                    renderer
+                        .render(
+                            AudioBlockMut::new(&mut buffer, frames, layout).unwrap(),
+                            TimedEvents::EMPTY,
+                        )
+                        .unwrap();
+                    actual.extend(buffer.into_iter().map(f32::to_bits));
+                }
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn full_saved_root_and_child_bindings_reload_into_canonical_core_rendering() {
+        use super::script_parameter_values_conformance::{Mode, admit, assert_render};
+        use super::{compile_saved_script_probe, replace_script, saved_script_definition};
+        use synth_project_v2::scripts::{ScriptDefinition, ScriptDomain};
+        let header =
+            "src a = beta-17.out\nsrc b = beta-0.state\nsrc c = z.param\nsrc unused = ghost.out\n";
+        let table = ScriptBindingTable::new(vec![
+            constant("z", 1, "param", -0.28125),
+            constant("beta", 0, "state", 0.375),
+            constant("beta", 17, "out", 0.625),
+        ])
+        .unwrap();
+        for mode in [Mode::Control, Mode::Mono, Mode::Stereo] {
+            let f = super::script_binding_targets::binding_fixture();
+            let mut candidate = f.document.candidate();
+            let old = saved_script_definition(&candidate, f.root);
+            let source = match mode {
+                Mode::Control | Mode::Mono => format!("{header}out = a + b * 0.5 + c"),
+                Mode::Stereo => {
+                    format!("{header}out.left = a + b * 0.5 + c\nout.right = a + b * 0.5 + c")
+                }
+            };
+            let domain = match mode {
+                Mode::Control => ScriptDomain::Control,
+                Mode::Mono => ScriptDomain::AudioMono,
+                Mode::Stereo => ScriptDomain::AudioStereo,
+            };
+            let changed = ScriptDefinition::new(
+                domain,
+                source.into(),
+                old.state(),
+                old.parameter_state().clone(),
+                table.clone(),
+            );
+            replace_script(&mut candidate, f.root, changed);
+            super::script_binding_targets::edit_child(&mut candidate, f.child, |old| {
+                ScriptDefinition::new(
+                    ScriptDomain::Control,
+                    format!("{header}out = a + b * 0.5 + c").into(),
+                    old.state(),
+                    old.parameter_state().clone(),
+                    table.clone(),
+                )
+            });
+            let document = candidate.validate(&f.assets).unwrap();
+            let bytes = serde_json::to_vec(&document).unwrap();
+            let document =
+                serde_json::from_slice::<synth_project_v2::document::ProjectCandidate>(&bytes)
+                    .unwrap()
+                    .validate(&f.assets)
+                    .unwrap();
+            for (node, render_mode) in [(f.root, mode), (f.child, Mode::Control)] {
+                let (_, program) = compile_saved_script_probe(
+                    &document,
+                    node,
+                    synth_engine_v2::ir::NodeId::new(10),
+                )
+                .unwrap();
+                assert_eq!(
+                    program.canonical_identity().unwrap().node().ordinal(),
+                    node.as_u64()
+                );
+                assert_render(&admit(program, render_mode).unwrap(), 0.53125);
+                assert_eq!(
+                    saved_script_definition(document.data(), node).bindings(),
+                    &table
+                );
+            }
+            assert_eq!(serde_json::to_vec(&document).unwrap(), bytes);
+        }
+    }
+}
+
+mod saved_logical_parameter_sources {
+    use super::*;
+    use synth_project_v2::{
+        mod_matrix::ModulationParameterLayer,
+        script_bindings::{
+            ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
+            ScriptModuleSelector, ScriptParameterAddress, ScriptParameterRepresentation,
+        },
+        script_parameters::{ScriptKnobValue, ScriptParameterState, ScriptStoredValue},
+        scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
+    };
+
+    fn put(
+        candidate: &mut ProjectCandidate,
+        root: NodeId,
+        node: NodeId,
+        definition: ScriptDefinition,
+    ) {
+        if root == node {
+            replace_script(candidate, node, definition);
+        } else {
+            script_binding_targets::edit_child(candidate, node, |_| definition.clone());
+        }
+    }
+
+    fn physical_parameter(
+        map: &synth_engine_v2::logical::LogicalNodeMap<'_>,
+        namespace: synth_engine_v2::logical::ProjectNamespace,
+        target: &ScriptBindingTarget,
+    ) -> Result<synth_engine_v2::logical::LogicalScriptSource, String> {
+        use synth_engine_v2::{
+            ir::ParameterId, logical::LogicalNodeIdentity as CoreLogical, script::ParameterRead,
+        };
+        let ScriptBindingTarget::Parameter {
+            address: ScriptParameterAddress::Script { node, parameter },
+            layer,
+            representation: ScriptParameterRepresentation::Physical,
+        } = target
+        else {
+            return Err("this saved probe qualifies physical Script parameters only".to_owned());
+        };
+        let read = match layer {
+            ModulationParameterLayer::Base => ParameterRead::Base,
+            ModulationParameterLayer::Automated => ParameterRead::Automated,
+            ModulationParameterLayer::PreviousResolved => ParameterRead::PreviousResolved,
+        };
+        map.parameter_source(
+            CoreLogical::new(namespace, node.as_u64()).map_err(|e| e.to_string())?,
+            ParameterId::new(parameter.as_u16()),
+            read,
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn reloaded_root_and_child_parameter_bindings_resolve_actual_local_ids_and_saved_values() {
+        use synth_engine_v2::{
+            ir::{
+                ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, ParameterId, PortId,
+                SignalDomain,
+            },
+            logical::{
+                LogicalNodeIdentity as CoreLogical, LogicalNodeMap,
+                ProjectNamespace as CoreNamespace,
+            },
+            node::AMPLIFIER_CONTROL,
+            quantities::{Amplitude, ChannelLayout},
+        };
+        for provider_is_child in [false, true] {
+            let f = script_binding_targets::binding_fixture();
+            let (provider, consumer, name) = if provider_is_child {
+                (f.child, f.root, "active")
+            } else {
+                (f.root, f.child, "b")
+            };
+            let mut candidate = f.document.candidate();
+            let old = saved_script_definition(&candidate, provider);
+            let key = ParameterKey::try_from(name.to_owned()).unwrap();
+            let history = old.parameters().reserve([key.clone()]).unwrap();
+            assert_eq!(history.get(&key), Some(ScriptParameterId::new(1)));
+            let definition = ScriptDefinition::new(
+                ScriptDomain::Control,
+                format!("param {name} = 0.125 [-1, 2]\nout = {name}").into(),
+                old.state(),
+                ScriptParameterState::new(
+                    history,
+                    vec![ScriptStoredValue {
+                        id: ScriptParameterId::new(1),
+                        value: ScriptKnobValue::try_from(0.375).unwrap(),
+                    }],
+                )
+                .unwrap(),
+                ScriptBindingTable::empty(),
+            );
+            put(&mut candidate, f.root, provider, definition);
+            let old = saved_script_definition(&candidate, consumer);
+            let definition = ScriptDefinition::new(
+                ScriptDomain::Control,
+                "src p = alias.out\nout = p".to_owned().into(),
+                old.state(),
+                old.parameter_state().clone(),
+                ScriptBindingTable::new(vec![ScriptBinding {
+                    selector: ScriptModuleSelector::new(
+                        ParameterKey::try_from("alias".to_owned()).unwrap(),
+                        ScriptModuleInstance::new(1),
+                        ParameterKey::try_from("out".to_owned()).unwrap(),
+                    )
+                    .unwrap(),
+                    target: ScriptBindingTarget::Parameter {
+                        address: ScriptParameterAddress::Script {
+                            node: provider,
+                            parameter: ScriptParameterId::new(1),
+                        },
+                        layer: ModulationParameterLayer::Base,
+                        representation: ScriptParameterRepresentation::Physical,
+                    },
+                }])
+                .unwrap(),
+            );
+            put(&mut candidate, f.root, consumer, definition);
+            let document = candidate.validate(&f.assets).unwrap();
+            let bytes = serde_json::to_vec(&document).unwrap();
+            let document = serde_json::from_slice::<ProjectCandidate>(&bytes)
+                .unwrap()
+                .validate(&f.assets)
+                .unwrap();
+            let core_provider = CoreNode::new(10);
+            let core_consumer = CoreNode::new(20);
+            let (_, provider_program) =
+                compile_saved_script_probe(&document, provider, core_provider).unwrap();
+            assert_eq!(provider_program.parameters()[0].id, ParameterId::new(1));
+            let source_graph = GraphIr::builder()
+                .script(provider_program.clone(), ExecutionScope::Global)
+                .build()
+                .unwrap();
+            let namespace =
+                CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes());
+            let map = LogicalNodeMap::new(
+                &source_graph,
+                ChannelLayout::Mono,
+                [(
+                    CoreLogical::new(namespace, provider.as_u64()).unwrap(),
+                    core_provider,
+                )],
+            )
+            .unwrap();
+            let (_, consumer_program) = compile_saved_script_probe_with_provider(
+                &document,
+                consumer,
+                core_consumer,
+                |target| physical_parameter(&map, namespace, target),
+            )
+            .unwrap();
+            let one = CoreNode::new(30);
+            let amp = CoreNode::new(40);
+            let out = CoreNode::new(50);
+            let graph = GraphIr::builder()
+                .script(consumer_program, ExecutionScope::Global)
+                .script(provider_program, ExecutionScope::Global)
+                .node(
+                    one,
+                    IrNodeKind::Constant {
+                        level: Amplitude::UNITY,
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(amp, IrNodeKind::Amplifier, ExecutionScope::Global)
+                .node(out, IrNodeKind::Output, ExecutionScope::Global)
+                .connect(
+                    (one, PortId::FIRST),
+                    (amp, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (core_consumer, PortId::FIRST),
+                    (amp, AMPLIFIER_CONTROL),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (amp, PortId::FIRST),
+                    (out, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .build()
+                .unwrap();
+            let plan = synth_engine_v2::compile::compile(
+                &graph,
+                &synth_engine_v2::compile::RenderConfig::new(
+                    synth_engine_v2::profile::HostProfile::harness(
+                        synth_engine_v2::quantities::SampleRate::new(48_000.0).unwrap(),
+                        synth_engine_v2::time::FrameCount::new(512),
+                        ChannelLayout::Mono,
+                    )
+                    .unwrap(),
+                ),
+            )
+            .into_plan()
+            .unwrap();
+            script_parameter_values_conformance::assert_render(&plan, 0.375);
+            assert_eq!(serde_json::to_vec(&document).unwrap(), bytes);
+            // Unsupported descriptor normalization must retain a source diagnostic,
+            // rather than silently selecting the physical path.
+            let mut normalized = document.candidate();
+            let old = saved_script_definition(&normalized, consumer);
+            let mut row = old.bindings().rows()[0].clone();
+            let ScriptBindingTarget::Parameter { representation, .. } = &mut row.target else {
+                panic!("parameter fixture")
+            };
+            *representation = ScriptParameterRepresentation::NormalizedDescriptor;
+            let changed = old
+                .clone()
+                .with_bindings(ScriptBindingTable::new(vec![row]).unwrap());
+            put(&mut normalized, f.root, consumer, changed);
+            let normalized = normalized.validate(&f.assets).unwrap();
+            let error = compile_saved_script_probe_with_provider(
+                &normalized,
+                consumer,
+                core_consumer,
+                |target| physical_parameter(&map, namespace, target),
+            )
+            .unwrap_err();
+            assert!(error.contains("physical Script parameters only"), "{error}");
+            assert!(
+                error.contains(&format!("Script {consumer}, source Some(Span")),
+                "{error}"
+            );
+        }
+    }
+}
+
+// Requested-graph conformance only: Scripts, native LFOs and output all run Global.
+// This module is not a production compiler or an owner-scope/gain-stage lowerer.
+mod saved_script_graph {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+    use synth_engine_v2::{
+        compile::{RenderConfig, compile},
+        ir::{
+            ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, ParameterId, PortId,
+            SignalDomain,
+        },
+        logical::{
+            DerivedNodeIdentity, DerivedNodeRole, LogicalGraphIdentity,
+            LogicalNodeIdentity as CoreLogical, LogicalNodeMap, LogicalScriptBinding,
+            LogicalScriptSource, ProjectNamespace as CoreNamespace,
+        },
+        node::InstalledParameterDescription,
+        plan::CompiledPlan,
+        profile::HostProfile,
+        quantities::{ChannelLayout, ParameterValue},
+        script::{
+            CanonicalScriptIdentity, ParameterRead, ScriptBinding as CoreBinding, ScriptChannel,
+            ScriptDomain as CoreDomain, ScriptSource,
+        },
+        validate::{PortDirection, PortSpec},
+    };
+    use synth_project_v2::{
+        mod_matrix::ModulationParameterLayer,
+        script_bindings::{
+            ScriptAudioChannel, ScriptAudioLayout, ScriptBindingError, ScriptBindingTarget,
+            ScriptParameterAddress, ScriptParameterRepresentation,
+        },
+    };
+    use synth_script::{compile::SourceInput, span::Span, symbols::Context};
+
+    #[derive(Debug, thiserror::Error)]
+    enum Fault {
+        #[error("graph {graph}: {reason}")]
+        Graph {
+            graph: GraphId,
+            reason: &'static str,
+        },
+        #[error(
+            "graph {graph}: authored processing order for {role:?} is unqualified in this graph oracle"
+        )]
+        Ordered { graph: GraphId, role: DspGraphRole },
+        #[error("node {owner:?}, source {span:?}: {reason}")]
+        Node {
+            owner: LogicalNodeIdentity,
+            span: Option<Span>,
+            reason: String,
+        },
+        #[error("node {owner:?}: {error}")]
+        Preparation {
+            owner: LogicalNodeIdentity,
+            error: SavedScriptProbeError,
+        },
+        #[error("node {owner:?}: {diagnostics:?}")]
+        Script {
+            owner: LogicalNodeIdentity,
+            diagnostics: Vec<synth_script::diag::Diagnostic>,
+        },
+        #[error("graph {graph}: {error}")]
+        Associations {
+            graph: GraphId,
+            error: synth_engine_v2::logical::LogicalNodeMapError,
+        },
+        #[error("graph {graph}: structural cable {edge} is unqualified in this graph oracle")]
+        Cable { graph: GraphId, edge: EdgeId },
+        #[error("graph {graph}: {error}")]
+        Ir {
+            graph: GraphId,
+            error: synth_engine_v2::ir::IrError,
+        },
+        #[error("graph {graph}: {error}")]
+        Core {
+            graph: GraphId,
+            error: synth_engine_v2::diagnostics::CompileError,
+            report: Box<synth_engine_v2::report::ResourceReport>,
+            warnings: Box<Warnings>,
+        },
+    }
+    struct InterfaceOnly(GraphIr);
+    struct ActualGraph(GraphIr);
+    #[derive(Debug)]
+    struct SourceWarning {
+        owner: LogicalNodeIdentity,
+        diagnostic: synth_script::diag::Diagnostic,
+    }
+    #[derive(Debug)]
+    struct Warnings {
+        core: Vec<synth_engine_v2::diagnostics::CompileWarning>,
+        source: Vec<SourceWarning>,
+    }
+    #[derive(Debug)]
+    struct AdmittedGraph {
+        plan: CompiledPlan,
+        derived: Vec<(CoreNode, DerivedNodeIdentity)>,
+        report: synth_engine_v2::report::ResourceReport,
+        warnings: Warnings,
+    }
+    #[derive(Debug, PartialEq)]
+    struct Interface {
+        identity: Option<CanonicalScriptIdentity>,
+        domain: CoreDomain,
+        rate: synth_engine_v2::quantities::SampleRate,
+        outputs: Vec<PortSpec>,
+        // Extra bits make signed-zero comparison exact; these are representation internals.
+        parameters: Vec<(ParameterId, InstalledParameterDescription, u32, Option<u32>)>,
+    }
+    fn interface(graph: &GraphIr, node: CoreNode, layout: ChannelLayout) -> Option<Interface> {
+        let installed = graph.node(node)?;
+        let program = graph
+            .scripts()
+            .iter()
+            .find(|program| program.node() == node)?;
+        let parameters = program
+            .parameters()
+            .iter()
+            .map(|parameter| {
+                let description = graph.parameter_description(node, parameter.id)?;
+                Some((
+                    parameter.id,
+                    description,
+                    description.declaration().default.as_f32().to_bits(),
+                    description
+                        .script_initial()
+                        .map(|value| value.as_f32().to_bits()),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Interface {
+            identity: program.canonical_identity(),
+            domain: program.domain(),
+            rate: program.rate(),
+            outputs: graph
+                .ports_of(installed.kind(), layout)
+                .into_iter()
+                .filter(|port| port.direction() == PortDirection::Output)
+                .collect(),
+            parameters,
+        })
+    }
+    fn unsupported(definition: &NodeDefinition) -> Option<&'static str> {
+        match definition {
+            NodeDefinition::Script(_) | NodeDefinition::Lfo(_) => None,
+            NodeDefinition::Oscillator(_) => Some("oscillator"),
+            NodeDefinition::Amplifier(_) => Some("amplifier"),
+            NodeDefinition::Sampler(_) => Some("sampler"),
+            NodeDefinition::ModMatrix(_) => Some("ModMatrix and owned child execution"),
+            NodeDefinition::LevelMeter(_) => Some("authored observation"),
+            NodeDefinition::Oscilloscope(_) => Some("authored observation"),
+            NodeDefinition::SignalMonitor(_) => Some("authored observation"),
+            NodeDefinition::SpectrumAnalyzer(_) => Some("authored observation"),
+            NodeDefinition::AudioInput(_) => Some("audio input"),
+            NodeDefinition::Chorus(_) => Some("chorus"),
+            NodeDefinition::Compressor(_) => Some("compressor"),
+            NodeDefinition::Delay(_) => Some("delay"),
+            NodeDefinition::Distortion(_) => Some("distortion"),
+            NodeDefinition::Envelope(_) => Some("envelope"),
+            NodeDefinition::Eq(_) => Some("EQ"),
+            NodeDefinition::Filter(_) => Some("filter"),
+            NodeDefinition::Limiter(_) => Some("limiter"),
+            NodeDefinition::Mixer(_) => Some("mixer"),
+            NodeDefinition::Mseg(_) => Some("MSEG"),
+            NodeDefinition::Noise(_) => Some("noise"),
+            NodeDefinition::Reverb(_) => Some("reverb"),
+            NodeDefinition::StereoOutput(_) => Some("stereo output"),
+            NodeDefinition::WavetableOscillator(_) => Some("wavetable oscillator"),
+        }
+    }
+    fn native_kind(
+        document: &ProjectDocument,
+        node: &GraphNode,
+    ) -> Result<Option<IrNodeKind>, Fault> {
+        if let Some(kind) = unsupported(&node.definition) {
+            return Err(node_fault(
+                document,
+                node.id,
+                None,
+                format!("{kind} execution is unqualified in this graph oracle"),
+            ));
+        }
+        let NodeDefinition::Lfo(lfo) = &node.definition else {
+            return Ok(None);
+        };
+        if lfo.tempo_sync {
+            return Err(node_fault(
+                document,
+                node.id,
+                None,
+                "tempo-synced LFO execution is unqualified",
+            ));
+        }
+        if lfo.retrigger {
+            return Err(node_fault(
+                document,
+                node.id,
+                None,
+                "retrigger-enabled LFO execution is unqualified",
+            ));
+        }
+        use synth_core::params::LfoWaveform as Saved;
+        use synth_engine_v2::ir::{LfoPolarity, LfoWaveform as Core};
+        use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+        let waveform = match lfo.waveform {
+            Saved::Sine => Core::Sine,
+            Saved::Triangle => Core::Triangle,
+            Saved::Sawtooth => Core::Sawtooth,
+            Saved::Square => Core::Square,
+            Saved::SampleAndHold | Saved::SmoothRandom => {
+                return Err(node_fault(
+                    document,
+                    node.id,
+                    None,
+                    "random LFO seed execution is unqualified",
+                ));
+            }
+        };
+        let quantity = |error| node_fault(document, node.id, None, error);
+        Ok(Some(IrNodeKind::Lfo {
+            waveform,
+            rate: Frequency::new(lfo.rate.as_hertz().as_f32()).map_err(quantity)?,
+            depth: NormalizedLevel::new(lfo.depth.as_normalized().as_f32()).map_err(quantity)?,
+            phase_offset: PhaseOffset::new(lfo.phase.as_f32()).map_err(quantity)?,
+            polarity: LfoPolarity::Bipolar,
+        }))
+    }
+    // Closed canonical key translation. Core display names and declaration positions
+    // are discovery metadata and never resolve an authored native address.
+    fn native_parameter(
+        document: &ProjectDocument,
+        node: NodeId,
+        map: &LogicalNodeMap<'_>,
+        key: &ParameterKey,
+    ) -> Result<ParameterId, String> {
+        use synth_engine_v2::ir::parameters;
+        let installed = map
+            .node(logical(document, node))
+            .map_err(|error| error.to_string())?;
+        match (installed.kind(), key.as_str()) {
+            (IrNodeKind::Lfo { .. }, "rate") => Ok(parameters::LFO_RATE),
+            (IrNodeKind::Lfo { .. }, "depth") => Ok(parameters::LFO_DEPTH),
+            _ => Err(format!("unqualified native parameter key {key:?}")),
+        }
+    }
+    fn logical(document: &ProjectDocument, node: NodeId) -> CoreLogical {
+        CoreLogical::new(
+            CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
+            node.as_u64(),
+        )
+        .unwrap()
+    }
+    fn node_fault(
+        document: &ProjectDocument,
+        node: NodeId,
+        span: Option<Span>,
+        reason: impl ToString,
+    ) -> Fault {
+        Fault::Node {
+            owner: LogicalNodeIdentity::new(document.data().allocation.namespace(), node),
+            span,
+            reason: reason.to_string(),
+        }
+    }
+    fn resolve(
+        document: &ProjectDocument,
+        map: &LogicalNodeMap<'_>,
+        target: &ScriptBindingTarget,
+    ) -> Result<Option<LogicalScriptSource>, String> {
+        let port = |key: &PortKey| {
+            if key.as_str() == "out" {
+                Ok(PortId::FIRST)
+            } else {
+                Err(format!("unqualified Script output key {key:?}"))
+            }
+        };
+        let result = match target {
+            ScriptBindingTarget::Constant(_) => return Ok(None),
+            ScriptBindingTarget::Signal { node, port: key } => {
+                map.control_source(logical(document, *node), port(key)?)
+            }
+            ScriptBindingTarget::AudioSignal {
+                node,
+                port: key,
+                layout,
+                channel,
+            } => {
+                let layout = match layout {
+                    ScriptAudioLayout::Mono => ChannelLayout::Mono,
+                    ScriptAudioLayout::Stereo => ChannelLayout::Stereo,
+                };
+                let channel = match channel {
+                    ScriptAudioChannel::Mono | ScriptAudioChannel::Left => ScriptChannel::Left,
+                    ScriptAudioChannel::Right => ScriptChannel::Right,
+                };
+                map.audio_source(logical(document, *node), port(key)?, layout, channel)
+            }
+            ScriptBindingTarget::Parameter {
+                address,
+                layer,
+                representation,
+            } => {
+                if *representation != ScriptParameterRepresentation::Physical {
+                    return Err(
+                        "descriptor normalization is unqualified in this graph oracle".to_owned(),
+                    );
+                }
+                let (node, parameter) = match address {
+                    ScriptParameterAddress::Script { node, parameter } => {
+                        (*node, ParameterId::new(parameter.as_u16()))
+                    }
+                    ScriptParameterAddress::Native { node, parameter } => {
+                        (*node, native_parameter(document, *node, map, parameter)?)
+                    }
+                };
+                let read = match layer {
+                    ModulationParameterLayer::Base => ParameterRead::Base,
+                    ModulationParameterLayer::Automated => ParameterRead::Automated,
+                    ModulationParameterLayer::PreviousResolved => ParameterRead::PreviousResolved,
+                };
+                map.parameter_source(logical(document, node), parameter, read)
+            }
+        };
+        result.map(Some).map_err(|error| error.to_string())
+    }
+    fn address_table(
+        graph: &GraphDefinition,
+        rows: &[(NodeId, CoreNode)],
+        output: CoreNode,
+    ) -> Result<BTreeMap<NodeId, CoreNode>, Fault> {
+        let fault = |reason| Fault::Graph {
+            graph: graph.id,
+            reason,
+        };
+        let mut table = BTreeMap::new();
+        let mut slots = BTreeSet::new();
+        for &(node, compact) in rows {
+            if !graph.nodes.iter().any(|installed| installed.id == node) {
+                return Err(fault("extra compact association outside requested graph"));
+            }
+            if table.insert(node, compact).is_some() {
+                return Err(fault("duplicate canonical node association"));
+            }
+            if compact == output {
+                return Err(fault(
+                    "renderer output collides with an authored node address",
+                ));
+            }
+            if !slots.insert(compact) {
+                return Err(fault("duplicate compact node association"));
+            }
+        }
+        if graph.nodes.iter().any(|node| !table.contains_key(&node.id)) {
+            return Err(fault("missing compact node association"));
+        }
+        Ok(table)
+    }
+    fn admit(
+        graph: GraphId,
+        ir: ActualGraph,
+        profile: HostProfile,
+        source: Vec<SourceWarning>,
+    ) -> Result<AdmittedGraph, Fault> {
+        let derived =
+            ir.0.nodes()
+                .iter()
+                .filter_map(|node| {
+                    node.derived_identity()
+                        .map(|identity| (node.id(), identity))
+                })
+                .collect();
+        let outcome = compile(&ir.0, &RenderConfig::new(profile));
+        let report = outcome.report().clone();
+        let warnings = Warnings {
+            core: outcome.warnings().to_vec(),
+            source,
+        };
+        match outcome.into_plan() {
+            Ok(plan) => Ok(AdmittedGraph {
+                plan,
+                derived,
+                report,
+                warnings,
+            }),
+            Err(error) => Err(Fault::Core {
+                graph,
+                error,
+                report: Box::new(report),
+                warnings: Box::new(warnings),
+            }),
+        }
+    }
+    fn prepare(
+        document: &ProjectDocument,
+        graph_id: GraphId,
+        rows: &[(NodeId, CoreNode)],
+        output: CoreNode,
+        profile: HostProfile,
+    ) -> Result<AdmittedGraph, Fault> {
+        let capture = document.dsp_graph_capture(graph_id).ok_or(Fault::Graph {
+            graph: graph_id,
+            reason: "requested graph is not captured",
+        })?;
+        if capture.processing_order().is_some() {
+            return Err(Fault::Ordered {
+                graph: graph_id,
+                role: capture.role(),
+            });
+        }
+        let graph = capture.graph();
+        let table = address_table(graph, rows, output)?;
+        if let Some(edge) = graph.edges.first() {
+            return Err(Fault::Cable {
+                graph: graph_id,
+                edge: edge.id,
+            });
+        }
+        if graph.nodes.is_empty() && graph.output.is_none() {
+            return admit(graph_id, ActualGraph(GraphIr::empty()), profile, vec![]);
+        }
+        let endpoint = graph.output.as_ref().ok_or(Fault::Graph {
+            graph: graph_id,
+            reason: "nonempty graph has no explicit output",
+        })?;
+        if endpoint.port.as_str() != "out" {
+            return Err(node_fault(
+                document,
+                endpoint.node,
+                None,
+                "unqualified Script graph output key",
+            ));
+        }
+        let rate = profile.capabilities().sample_rate();
+        let layout = profile.capabilities().channel_layout();
+        let mut prepared = BTreeMap::new();
+        let mut native = BTreeMap::new();
+        for node in &graph.nodes {
+            if let Some(kind) = native_kind(document, node)? {
+                native.insert(node.id, kind);
+                continue;
+            }
+            let capture = prepare_saved_script_probe(document, node.id, table[&node.id], rate)
+                .map_err(|error| Fault::Preparation {
+                    owner: LogicalNodeIdentity::new(
+                        document.data().allocation.namespace(),
+                        node.id,
+                    ),
+                    error,
+                })?;
+            for input in capture.source.inputs() {
+                if !matches!(
+                    input,
+                    SourceInput::Module { .. }
+                        | SourceInput::LocalParam(_)
+                        | SourceInput::Context(Context::Sr | Context::Cr | Context::FirstSample)
+                ) {
+                    return Err(node_fault(
+                        document,
+                        node.id,
+                        capture.source.input_span(input),
+                        format!("intrinsic provider is unqualified: {input:?}"),
+                    ));
+                }
+            }
+            prepared.insert(node.id, capture);
+        }
+        // Scratch programs supply only fixed metadata. This graph is never admitted.
+        let mut source_builder = GraphIr::builder();
+        for (&node, &kind) in &native {
+            source_builder = source_builder.logical_node(
+                table[&node],
+                logical(document, node),
+                kind,
+                ExecutionScope::Global,
+            );
+        }
+        for (&node, capture) in &prepared {
+            let scratch: Vec<_> = capture
+                .source
+                .inputs()
+                .iter()
+                .filter(|input| matches!(input, SourceInput::Module { .. }))
+                .map(|input| CoreBinding {
+                    input: input.clone(),
+                    source: ScriptSource::Constant(ParameterValue::new(0.0).unwrap()),
+                })
+                .collect();
+            let program = capture
+                .source
+                .clone()
+                .bind(&mut capture.identity.clone(), &scratch)
+                .map_err(|diagnostics| Fault::Script {
+                    owner: LogicalNodeIdentity::new(document.data().allocation.namespace(), node),
+                    diagnostics,
+                })?;
+            let program =
+                apply_saved_script_values(capture.definition, program).map_err(|error| {
+                    Fault::Preparation {
+                        owner: LogicalNodeIdentity::new(
+                            document.data().allocation.namespace(),
+                            node,
+                        ),
+                        error,
+                    }
+                })?;
+            source_builder = source_builder.script(program, ExecutionScope::Global);
+        }
+        let interfaces = InterfaceOnly(source_builder.build().map_err(|error| Fault::Ir {
+            graph: graph_id,
+            error,
+        })?);
+        let associations = rows
+            .iter()
+            .map(|&(node, compact)| (logical(document, node), compact));
+        let map = LogicalNodeMap::new(&interfaces.0, layout, associations).map_err(|error| {
+            Fault::Associations {
+                graph: graph_id,
+                error,
+            }
+        })?;
+        // Build a distinct graph solely from fully resolved actual programs.
+        let mut final_builder = GraphIr::builder();
+        for (&node, &kind) in &native {
+            final_builder = final_builder.logical_node(
+                table[&node],
+                logical(document, node),
+                kind,
+                ExecutionScope::Global,
+            );
+        }
+        let mut source_warnings = Vec::new();
+        for (&node, capture) in &prepared {
+            for row in capture.definition.bindings().rows() {
+                let input = SourceInput::Module {
+                    module: row.selector.module().as_str().to_owned(),
+                    instance: row.selector.instance().as_u32(),
+                    member: row.selector.member().as_str().to_owned(),
+                };
+                resolve(document, &map, &row.target).map_err(|error| {
+                    node_fault(
+                        document,
+                        node,
+                        capture.source.input_span(&input),
+                        format!("{:?}: {error}", row.selector),
+                    )
+                })?;
+            }
+            let active = capture
+                .definition
+                .bindings()
+                .resolve_compiled_modules(capture.source.inputs())
+                .map_err(|error| {
+                    let span = match &error {
+                        ScriptBindingError::MissingSelector { selector } => {
+                            capture.source.input_span(&SourceInput::Module {
+                                module: selector.module().as_str().to_owned(),
+                                instance: selector.instance().as_u32(),
+                                member: selector.member().as_str().to_owned(),
+                            })
+                        }
+                        _ => None,
+                    };
+                    node_fault(document, node, span, error)
+                })?;
+            let mut constants = Vec::new();
+            let mut bindings = Vec::new();
+            for row in active {
+                match row.target {
+                    ScriptBindingTarget::Constant(value) => constants.push(CoreBinding {
+                        input: row.input.clone(),
+                        source: ScriptSource::Constant(
+                            ParameterValue::new(value.as_f32()).unwrap(),
+                        ),
+                    }),
+                    target => {
+                        let source = resolve(document, &map, target)
+                            .map_err(|error| {
+                                node_fault(
+                                    document,
+                                    node,
+                                    capture.source.input_span(row.input),
+                                    error,
+                                )
+                            })?
+                            .ok_or_else(|| {
+                                node_fault(
+                                    document,
+                                    node,
+                                    capture.source.input_span(row.input),
+                                    "nonconstant target lost its logical source",
+                                )
+                            })?;
+                        bindings.push(LogicalScriptBinding {
+                            input: row.input.clone(),
+                            source,
+                        });
+                    }
+                }
+            }
+            let program = capture
+                .source
+                .clone()
+                .bind_with_logical(&mut capture.identity.clone(), &constants, &bindings)
+                .map_err(|diagnostics| Fault::Script {
+                    owner: LogicalNodeIdentity::new(document.data().allocation.namespace(), node),
+                    diagnostics,
+                })?;
+            let program =
+                apply_saved_script_values(capture.definition, program).map_err(|error| {
+                    Fault::Preparation {
+                        owner: LogicalNodeIdentity::new(
+                            document.data().allocation.namespace(),
+                            node,
+                        ),
+                        error,
+                    }
+                })?;
+            source_warnings.extend(program.warnings().iter().cloned().map(|diagnostic| {
+                SourceWarning {
+                    owner: LogicalNodeIdentity::new(document.data().allocation.namespace(), node),
+                    diagnostic,
+                }
+            }));
+            final_builder = final_builder.script(program, ExecutionScope::Global);
+        }
+        let out = table.get(&endpoint.node).copied().ok_or(Fault::Graph {
+            graph: graph_id,
+            reason: "output is not a requested root node",
+        })?;
+        let capture = prepared.get(&endpoint.node).ok_or(Fault::Graph {
+            graph: graph_id,
+            reason: "standalone audio graph output is not a prepared audio Script",
+        })?;
+        if !matches!(capture.source.domain(), CoreDomain::Audio(_)) {
+            return Err(node_fault(
+                document,
+                endpoint.node,
+                None,
+                "standalone audio graph output is not audio",
+            ));
+        }
+        let graph_owner = LogicalGraphIdentity::new(
+            CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
+            graph_id.as_u64(),
+        )
+        .unwrap();
+        let output_identity =
+            DerivedNodeIdentity::new(DerivedNodeRole::GraphOutput { owner: graph_owner }).unwrap();
+        let final_graph = final_builder
+            .derived_node(
+                output,
+                output_identity,
+                IrNodeKind::Output,
+                ExecutionScope::Global,
+            )
+            .connect(
+                (out, PortId::FIRST),
+                (output, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .map_err(|error| Fault::Ir {
+                graph: graph_id,
+                error,
+            })?;
+        for (&node, &compact) in &table {
+            if native.contains_key(&node) {
+                if interfaces.0.node(compact) != final_graph.node(compact) {
+                    return Err(Fault::Graph {
+                        graph: graph_id,
+                        reason: "interface and actual native nodes disagree",
+                    });
+                }
+                continue;
+            }
+            match (
+                interface(&interfaces.0, compact, layout),
+                interface(&final_graph, compact, layout),
+            ) {
+                (Some(before), Some(after)) if before == after => {}
+                _ => {
+                    return Err(Fault::Graph {
+                        graph: graph_id,
+                        reason: "scratch and actual Script interfaces disagree",
+                    });
+                }
+            }
+        }
+        admit(graph_id, ActualGraph(final_graph), profile, source_warnings)
+    }
+    use synth_engine_v2::time::FrameCount;
+    use synth_project_v2::{
+        script_bindings::{
+            ScriptBinding, ScriptBindingConstant, ScriptBindingTable, ScriptModuleInstance,
+            ScriptModuleSelector,
+        },
+        script_parameters::{ScriptKnobValue, ScriptParameterState, ScriptStoredValue},
+        scripts::{ScriptDefinition, ScriptDomain, ScriptParameterHistory, ScriptParameterId},
+    };
+
+    struct Fixture {
+        document: ProjectDocument,
+        assets: CanonicalAssets,
+        graph: GraphId,
+    }
+    fn fixture_with<T>(
+        make: impl FnOnce(&mut AllocationBatch) -> (GraphDefinition, T),
+    ) -> (Fixture, T) {
+        let (mut candidate, assets) = super::fixture();
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let (graph, result) = make(&mut batch);
+        let id = graph.id;
+        let template = &candidate.instruments[0];
+        let instrument = InstrumentInstance {
+            id: mint(&mut batch),
+            name: "Graph oracle fixture".to_owned(),
+            description: "Global graph-content oracle only".to_owned(),
+            category: template.category,
+            color: template.color,
+            performance: template.performance.clone(),
+            trim: template.trim,
+            patch: PatchDefinition {
+                id: mint(&mut batch),
+                metadata: template.patch.metadata.clone(),
+                graph,
+                output_trim: template.patch.output_trim,
+            },
+            channel: ChannelStrip {
+                id: mint(&mut batch),
+                mix: template.channel.mix.clone(),
+                inserts: GraphDefinition {
+                    id: mint(&mut batch),
+                    nodes: vec![],
+                    edges: vec![],
+                    output: None,
+                },
+                insert_order: vec![],
+            },
+        };
+        candidate.instruments.push(instrument);
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        (
+            Fixture {
+                document: candidate.validate(&assets).unwrap(),
+                assets,
+                graph: id,
+            },
+            result,
+        )
+    }
+    fn definition(
+        batch: &mut AllocationBatch,
+        domain: ScriptDomain,
+        text: &str,
+        keys: &[&str],
+        values: &[(u16, f32)],
+        rows: Vec<ScriptBinding>,
+    ) -> ScriptDefinition {
+        let history = ScriptParameterHistory::empty()
+            .reserve(keys.iter().map(|name| key(name)))
+            .unwrap();
+        ScriptDefinition::new(
+            domain,
+            text.to_owned().into(),
+            mint(batch),
+            ScriptParameterState::new(
+                history,
+                values
+                    .iter()
+                    .map(|&(id, value)| ScriptStoredValue {
+                        id: ScriptParameterId::new(id),
+                        value: ScriptKnobValue::try_from(value).unwrap(),
+                    })
+                    .collect(),
+            )
+            .unwrap(),
+            ScriptBindingTable::new(rows).unwrap(),
+        )
+    }
+    fn row(alias: &str, target: ScriptBindingTarget) -> ScriptBinding {
+        ScriptBinding {
+            selector: ScriptModuleSelector::new(
+                key(alias),
+                ScriptModuleInstance::new(1),
+                key("out"),
+            )
+            .unwrap(),
+            target,
+        }
+    }
+    fn node(id: NodeId, definition: ScriptDefinition) -> GraphNode {
+        GraphNode {
+            id,
+            description: "Same display label".to_owned(),
+            definition: NodeDefinition::Script(definition),
+        }
+    }
+    fn parameter(target: NodeId, read: ModulationParameterLayer) -> ScriptBindingTarget {
+        ScriptBindingTarget::Parameter {
+            address: ScriptParameterAddress::Script {
+                node: target,
+                parameter: ScriptParameterId::new(1),
+            },
+            layer: read,
+            representation: ScriptParameterRepresentation::Physical,
+        }
+    }
+    fn full_fixture() -> (Fixture, (NodeId, NodeId, NodeId)) {
+        fixture_with(|batch| {
+            let graph = mint(batch);
+            let control = mint(batch);
+            let audio = mint(batch);
+            let sink = mint(batch);
+            let controls = definition(
+                batch,
+                ScriptDomain::Control,
+                "param knob = 0.125 [0, 1]\nout = knob",
+                &["retired", "knob"],
+                &[(0, -42.5), (1, 0.375)],
+                vec![],
+            );
+            let audio_source = definition(
+                batch,
+                ScriptDomain::AudioStereo,
+                "out.left = accum(0.0009765625)\nout.right = -accum(0.0009765625)",
+                &[],
+                &[],
+                vec![],
+            );
+            let sink_definition = definition(
+                batch,
+                ScriptDomain::AudioStereo,
+                "src c = pulse.out\nsrc l = left.out\nsrc r = right.out\nsrc p = knob.out\nsrc k = offset.out\nsrc unused = ghost.out\nout.left = l + c + p + k\nout.right = r - c - p - k",
+                &[],
+                &[],
+                vec![
+                    row(
+                        "pulse",
+                        ScriptBindingTarget::Signal {
+                            node: control,
+                            port: port("out"),
+                        },
+                    ),
+                    row(
+                        "left",
+                        ScriptBindingTarget::AudioSignal {
+                            node: audio,
+                            port: port("out"),
+                            layout: ScriptAudioLayout::Stereo,
+                            channel: ScriptAudioChannel::Left,
+                        },
+                    ),
+                    row(
+                        "right",
+                        ScriptBindingTarget::AudioSignal {
+                            node: audio,
+                            port: port("out"),
+                            layout: ScriptAudioLayout::Stereo,
+                            channel: ScriptAudioChannel::Right,
+                        },
+                    ),
+                    row("knob", parameter(control, ModulationParameterLayer::Base)),
+                    row(
+                        "offset",
+                        ScriptBindingTarget::Constant(
+                            ScriptBindingConstant::try_from(0.125).unwrap(),
+                        ),
+                    ),
+                ],
+            );
+            (
+                GraphDefinition {
+                    id: graph,
+                    nodes: vec![
+                        node(sink, sink_definition),
+                        node(audio, audio_source),
+                        node(control, controls),
+                    ],
+                    edges: vec![],
+                    output: Some(GraphEndpoint {
+                        node: sink,
+                        port: port("out"),
+                    }),
+                },
+                (control, audio, sink),
+            )
+        })
+    }
+    fn single(domain: ScriptDomain, source: &str) -> (Fixture, NodeId) {
+        fixture_with(|batch| {
+            let graph = mint(batch);
+            let id = mint(batch);
+            let value = definition(batch, domain, source, &[], &[], vec![]);
+            (
+                GraphDefinition {
+                    id: graph,
+                    nodes: vec![node(id, value)],
+                    edges: vec![],
+                    output: Some(GraphEndpoint {
+                        node: id,
+                        port: port("out"),
+                    }),
+                },
+                id,
+            )
+        })
+    }
+    fn profile(rate: f32, layout: ChannelLayout) -> HostProfile {
+        HostProfile::harness(
+            synth_engine_v2::quantities::SampleRate::new(rate).unwrap(),
+            FrameCount::new(512),
+            layout,
+        )
+        .unwrap()
+    }
+    fn graph_mut(candidate: &mut ProjectCandidate, id: GraphId) -> &mut GraphDefinition {
+        &mut candidate
+            .instruments
+            .iter_mut()
+            .find(|instance| instance.patch.graph.id == id)
+            .unwrap()
+            .patch
+            .graph
+    }
+    fn change_script(
+        candidate: &mut ProjectCandidate,
+        graph: GraphId,
+        id: NodeId,
+        edit: impl FnOnce(&ScriptDefinition) -> ScriptDefinition,
+    ) {
+        let entry = graph_mut(candidate, graph)
+            .nodes
+            .iter_mut()
+            .find(|node| node.id == id)
+            .unwrap();
+        let NodeDefinition::Script(old) = &entry.definition else {
+            panic!("Script fixture")
+        };
+        entry.definition = NodeDefinition::Script(edit(old));
+    }
+    fn reload(fixture: &Fixture, candidate: ProjectCandidate) -> ProjectDocument {
+        let validated = candidate.validate(&fixture.assets).unwrap();
+        serde_json::from_slice::<ProjectCandidate>(&serde_json::to_vec(&validated).unwrap())
+            .unwrap()
+            .validate(&fixture.assets)
+            .unwrap()
+    }
+    fn render(plan: &CompiledPlan, blocks: &[usize]) -> Vec<u32> {
+        use synth_engine_v2::{
+            render::{AudioBlockMut, Renderer, TimedEvents},
+            stream::StreamControl,
+            time::{PlanPosition, SampleTime, StreamAnchor},
+        };
+        let (_, mut renderer) = StreamControl::open(
+            plan.clone(),
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )
+        .unwrap();
+        let layout = plan.channel_layout();
+        let mut actual = Vec::new();
+        for &frames in blocks {
+            let mut samples = vec![0.0; frames * layout.channels()];
+            renderer
+                .render(
+                    AudioBlockMut::new(&mut samples, frames, layout).unwrap(),
+                    TimedEvents::EMPTY,
+                )
+                .unwrap();
+            actual.extend(samples.into_iter().map(f32::to_bits));
+        }
+        actual
+    }
+    fn partitions(plan: &CompiledPlan, expected: &[u32]) {
+        for blocks in [vec![256], vec![7, 59, 1, 128, 61], vec![1; 256]] {
+            assert_eq!(render(plan, &blocks), expected);
+        }
+    }
+
+    #[test]
+    fn reloaded_whole_script_graph_uses_actual_bindings_at_two_rates_and_arbitrary_compact_addresses()
+     {
+        let (f, (control, audio, sink)) = full_fixture();
+        let expected: Vec<_> = (0..256_u16)
+            .flat_map(|frame| {
+                if frame < 64 {
+                    [0_u32, 0]
+                } else {
+                    let value = f32::from(frame - 64 + 1) / 1024.0 + 0.875;
+                    [value.to_bits(), (-value).to_bits()]
+                }
+            })
+            .collect();
+        for extra in [false, true] {
+            let mut candidate = f.document.candidate();
+            graph_mut(&mut candidate, f.graph).nodes.reverse();
+            let extra_node = if extra {
+                let authority = AllocationAuthority::open(candidate.allocation.clone());
+                let mut batch = authority.begin();
+                let id = mint(&mut batch);
+                let value = definition(
+                    &mut batch,
+                    ScriptDomain::Control,
+                    "out = -0.25",
+                    &[],
+                    &[],
+                    vec![],
+                );
+                graph_mut(&mut candidate, f.graph)
+                    .nodes
+                    .insert(0, node(id, value));
+                candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+                Some(id)
+            } else {
+                None
+            };
+            let document = reload(&f, candidate);
+            let before = serde_json::to_vec(&document).unwrap();
+            for rate in [48_000.0, 96_000.0] {
+                for [c, a, s] in [[10, 20, 30], [0, 73, u32::MAX]] {
+                    let mut rows = vec![
+                        (sink, CoreNode::new(s)),
+                        (control, CoreNode::new(c)),
+                        (audio, CoreNode::new(a)),
+                    ];
+                    if let Some(id) = extra_node {
+                        rows.insert(0, (id, CoreNode::new(45)));
+                    }
+                    let plan = prepare(
+                        &document,
+                        f.graph,
+                        &rows,
+                        CoreNode::new(44),
+                        profile(rate, ChannelLayout::Stereo),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        plan.plan.sample_rate(),
+                        profile(rate, ChannelLayout::Stereo)
+                            .capabilities()
+                            .sample_rate()
+                    );
+                    let actual: BTreeSet<_> = plan
+                        .plan
+                        .prepared_scripts()
+                        .iter()
+                        .map(|program| program.canonical_identity().unwrap().node())
+                        .collect();
+                    let expected_nodes: BTreeSet<_> =
+                        rows.iter().map(|&(id, _)| logical(&document, id)).collect();
+                    assert_eq!(actual, expected_nodes);
+                    assert_eq!(plan.plan.prepared_scripts().len(), rows.len());
+                    let expected_output = DerivedNodeIdentity::new(DerivedNodeRole::GraphOutput {
+                        owner: LogicalGraphIdentity::new(
+                            CoreNamespace::from_bytes(
+                                *document.data().allocation.namespace().as_bytes(),
+                            ),
+                            f.graph.as_u64(),
+                        )
+                        .unwrap(),
+                    })
+                    .unwrap();
+                    assert_eq!(plan.derived, vec![(CoreNode::new(44), expected_output)]);
+                    partitions(&plan.plan, &expected);
+                    assert_eq!(serde_json::to_vec(&document).unwrap(), before);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn actual_profile_intrinsics_first_sample_and_mono_duplication_are_callback_independent() {
+        let (f, id) = single(
+            ScriptDomain::AudioMono,
+            "out = sr / 384000 + cr / 6000 + first_sample / 8",
+        );
+        for rate in [48_000.0, 96_000.0] {
+            for layout in [ChannelLayout::Mono, ChannelLayout::Stereo] {
+                let plan = prepare(
+                    &f.document,
+                    f.graph,
+                    &[(id, CoreNode::new(17))],
+                    CoreNode::new(18),
+                    profile(rate, layout),
+                )
+                .unwrap();
+                let expected: Vec<_> = (0..256)
+                    .flat_map(|frame| {
+                        std::iter::repeat_n(
+                            if frame < 64 {
+                                0_u32
+                            } else if frame == 64 {
+                                (rate / 192000.0 + 0.125_f32).to_bits()
+                            } else {
+                                (rate / 192000.0).to_bits()
+                            },
+                            layout.channels(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(
+                    plan.report.rows().len(),
+                    synth_engine_v2::report::ResourceField::COUNT
+                );
+                assert!(plan.warnings.source.is_empty());
+                let widens = plan.warnings.core.iter().any(|warning| {
+                    matches!(
+                        warning,
+                        synth_engine_v2::diagnostics::CompileWarning::ConversionInserted {
+                            conversion: synth_engine_v2::validate::Conversion::MonoToStereo,
+                            ..
+                        }
+                    )
+                });
+                assert_eq!(widens, layout == ChannelLayout::Stereo);
+                partitions(&plan.plan, &expected);
+            }
+        }
+    }
+
+    #[test]
+    fn self_previous_and_cross_parameter_reads_do_not_need_topological_program_order() {
+        for self_read in [false, true] {
+            let (f, (a, b)) = fixture_with(|batch| {
+                let graph = mint(batch);
+                let a = mint(batch);
+                let b = mint(batch);
+                let a_definition = definition(
+                    batch,
+                    ScriptDomain::AudioMono,
+                    "param knob = 0.125 [0, 1]\nsrc p = alias.out\nout = p",
+                    &["retired", "knob"],
+                    &[(1, 0.25)],
+                    vec![row(
+                        "alias",
+                        parameter(
+                            if self_read { a } else { b },
+                            if self_read {
+                                ModulationParameterLayer::PreviousResolved
+                            } else {
+                                ModulationParameterLayer::Base
+                            },
+                        ),
+                    )],
+                );
+                let b_definition = definition(
+                    batch,
+                    ScriptDomain::AudioMono,
+                    "param knob = 0.125 [0, 1]\nsrc p = alias.out\nout = p",
+                    &["retired", "knob"],
+                    &[(1, 0.375)],
+                    vec![row("alias", parameter(a, ModulationParameterLayer::Base))],
+                );
+                (
+                    GraphDefinition {
+                        id: graph,
+                        nodes: vec![node(b, b_definition), node(a, a_definition)],
+                        edges: vec![],
+                        output: Some(GraphEndpoint {
+                            node: a,
+                            port: port("out"),
+                        }),
+                    },
+                    (a, b),
+                )
+            });
+            let document = reload(&f, f.document.candidate());
+            let plan = prepare(
+                &document,
+                f.graph,
+                &[(b, CoreNode::new(0)), (a, CoreNode::new(73))],
+                CoreNode::new(74),
+                profile(48_000.0, ChannelLayout::Mono),
+            )
+            .unwrap();
+            let value = if self_read { 0.25_f32 } else { 0.375_f32 };
+            partitions(
+                &plan.plan,
+                &(0..256)
+                    .map(|frame| if frame < 64 { 0 } else { value.to_bits() })
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+
+    #[test]
+    fn compact_associations_must_be_exact_and_bijective_and_output_is_separate() {
+        let (f, (control, audio, sink)) = full_fixture();
+        let base = vec![
+            (control, CoreNode::new(10)),
+            (audio, CoreNode::new(20)),
+            (sink, CoreNode::new(30)),
+        ];
+        let extra = f.document.data().master.effects.nodes[0].id;
+        for (rows, output, message) in [
+            (base[..2].to_vec(), CoreNode::new(44), "missing compact"),
+            (
+                [base.clone(), vec![(extra, CoreNode::new(40))]].concat(),
+                CoreNode::new(44),
+                "extra compact",
+            ),
+            (
+                [base.clone(), vec![base[0]]].concat(),
+                CoreNode::new(44),
+                "duplicate canonical",
+            ),
+            (
+                vec![base[0], (audio, CoreNode::new(10)), base[2]],
+                CoreNode::new(44),
+                "duplicate compact",
+            ),
+            (base.clone(), CoreNode::new(10), "renderer output collides"),
+        ] {
+            let error = prepare(
+                &f.document,
+                f.graph,
+                &rows,
+                output,
+                profile(48_000.0, ChannelLayout::Stereo),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(error, Fault::Graph { reason, .. } if reason.contains(message)),
+                "{error:?}"
+            );
+        }
+        assert!(matches!(
+            prepare(
+                &f.document,
+                GraphId::try_from(u64::MAX).unwrap(),
+                &base,
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Stereo)
+            ),
+            Err(Fault::Graph {
+                reason: "requested graph is not captured",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn active_and_unused_bad_rows_and_missing_selectors_keep_owners_and_available_spans() {
+        let (f, (control, audio, sink)) = full_fixture();
+        let rows = [
+            (control, CoreNode::new(10)),
+            (audio, CoreNode::new(20)),
+            (sink, CoreNode::new(30)),
+        ];
+        for (alias, unused) in [("left", false), ("future", true)] {
+            let mut candidate = f.document.candidate();
+            change_script(&mut candidate, f.graph, sink, |old| {
+                let mut bindings: Vec<_> = old
+                    .bindings()
+                    .rows()
+                    .iter()
+                    .filter(|row| row.selector.module().as_str() != alias)
+                    .cloned()
+                    .collect();
+                bindings.push(row(
+                    alias,
+                    ScriptBindingTarget::Signal {
+                        node: control,
+                        port: port("absent"),
+                    },
+                ));
+                old.clone()
+                    .with_bindings(ScriptBindingTable::new(bindings).unwrap())
+            });
+            let document = reload(&f, candidate);
+            let error = prepare(
+                &document,
+                f.graph,
+                &rows,
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Stereo),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(&error, Fault::Node { owner, span, reason } if owner.node() == sink && span.is_none() == unused && reason.contains(alias)),
+                "{error:?}"
+            );
+        }
+        let mut candidate = f.document.candidate();
+        change_script(&mut candidate, f.graph, sink, |old| {
+            old.clone().with_bindings(
+                ScriptBindingTable::new(
+                    old.bindings()
+                        .rows()
+                        .iter()
+                        .filter(|row| row.selector.module().as_str() != "pulse")
+                        .cloned()
+                        .collect(),
+                )
+                .unwrap(),
+            )
+        });
+        let document = reload(&f, candidate);
+        assert!(
+            matches!(prepare(&document, f.graph, &rows, CoreNode::new(44), profile(48_000.0, ChannelLayout::Stereo)), Err(Fault::Node { owner, span: Some(span), .. }) if owner.node() == sink && span.start > 0 && span.end > span.start)
+        );
+    }
+
+    #[test]
+    fn unqualified_intrinsics_native_nodes_normalization_and_cables_are_named_refusals() {
+        for (domain, source) in [
+            (ScriptDomain::AudioMono, "out = tempo"),
+            (ScriptDomain::AudioMono, "out = in"),
+            (ScriptDomain::Control, "out = in1"),
+            (ScriptDomain::Control, "out = velocity"),
+        ] {
+            let (f, id) = single(domain, source);
+            let error = prepare(
+                &f.document,
+                f.graph,
+                &[(id, CoreNode::new(10))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Mono),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(error, Fault::Node { reason, .. } if reason.contains("intrinsic provider is unqualified"))
+            );
+        }
+        let (f, id) = single(ScriptDomain::AudioMono, "out = 0.375");
+        let mut candidate = f.document.candidate();
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let native = amplifier(&mut batch);
+        let native_id = native.id;
+        graph_mut(&mut candidate, f.graph).nodes.push(native);
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        let document = reload(&f, candidate);
+        assert!(
+            matches!(prepare(&document, f.graph, &[(id, CoreNode::new(10)), (native_id, CoreNode::new(20))], CoreNode::new(44), profile(48_000.0, ChannelLayout::Mono)), Err(Fault::Node { reason, .. }) if reason.contains("amplifier execution is unqualified"))
+        );
+        let (f, (control, audio, sink)) = full_fixture();
+        let mut candidate = f.document.candidate();
+        change_script(&mut candidate, f.graph, sink, |old| {
+            let mut rows = old.bindings().rows().to_vec();
+            let target = &mut rows
+                .iter_mut()
+                .find(|row| row.selector.module().as_str() == "knob")
+                .unwrap()
+                .target;
+            let ScriptBindingTarget::Parameter { representation, .. } = target else {
+                panic!("parameter row")
+            };
+            *representation = ScriptParameterRepresentation::NormalizedDescriptor;
+            old.clone()
+                .with_bindings(ScriptBindingTable::new(rows).unwrap())
+        });
+        let document = reload(&f, candidate);
+        assert!(
+            matches!(prepare(&document, f.graph, &[(control, CoreNode::new(10)), (audio, CoreNode::new(20)), (sink, CoreNode::new(30))], CoreNode::new(44), profile(48_000.0, ChannelLayout::Stereo)), Err(Fault::Node { reason, .. }) if reason.contains("descriptor normalization is unqualified"))
+        );
+        let (f, id) = single(ScriptDomain::AudioMono, "out = 0.375");
+        let mut candidate = f.document.candidate();
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let edge = mint(&mut batch);
+        graph_mut(&mut candidate, f.graph).edges.push(GraphEdge {
+            id: edge,
+            from: GraphEndpoint {
+                node: id,
+                port: port("out"),
+            },
+            to: GraphEndpoint {
+                node: id,
+                port: port("in1"),
+            },
+        });
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        let document = reload(&f, candidate);
+        assert!(
+            matches!(prepare(&document, f.graph, &[(id, CoreNode::new(10))], CoreNode::new(44), profile(48_000.0, ChannelLayout::Mono)), Err(Fault::Cable { edge: actual, .. }) if actual == edge)
+        );
+    }
+
+    #[test]
+    fn output_absence_key_domain_layout_and_seed_fail_explicitly_while_empty_is_silent() {
+        let (f, id) = single(
+            ScriptDomain::AudioStereo,
+            "out.left = 0.25\nout.right = -0.5",
+        );
+        assert!(matches!(
+            prepare(
+                &f.document,
+                f.graph,
+                &[(id, CoreNode::new(10))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Mono)
+            ),
+            Err(Fault::Core { .. })
+        ));
+        for missing in [false, true] {
+            let mut candidate = f.document.candidate();
+            graph_mut(&mut candidate, f.graph).output = if missing {
+                None
+            } else {
+                Some(GraphEndpoint {
+                    node: id,
+                    port: port("wrong"),
+                })
+            };
+            let document = reload(&f, candidate);
+            let error = prepare(
+                &document,
+                f.graph,
+                &[(id, CoreNode::new(10))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Stereo),
+            )
+            .unwrap_err();
+            if missing {
+                assert!(
+                    matches!(error, Fault::Graph { graph, reason: "nonempty graph has no explicit output" } if graph == f.graph)
+                );
+            } else {
+                assert!(
+                    matches!(error, Fault::Node { owner, span: None, reason } if owner.node() == id && reason == "unqualified Script graph output key")
+                );
+            }
+        }
+        let mut candidate = f.document.candidate();
+        candidate.seed = None;
+        let document = reload(&f, candidate);
+        assert!(matches!(
+            prepare(
+                &document,
+                f.graph,
+                &[(id, CoreNode::new(10))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Stereo)
+            ),
+            Err(Fault::Preparation {
+                error: SavedScriptProbeError::MissingSeed,
+                ..
+            })
+        ));
+        let (f, id) = single(ScriptDomain::Control, "out = 0.375");
+        assert!(
+            matches!(prepare(&f.document, f.graph, &[(id, CoreNode::new(10))], CoreNode::new(44), profile(48_000.0, ChannelLayout::Mono)), Err(Fault::Node { reason, .. }) if reason.contains("not audio"))
+        );
+        let (f, ()) = fixture_with(|batch| {
+            (
+                GraphDefinition {
+                    id: mint(batch),
+                    nodes: vec![],
+                    edges: vec![],
+                    output: None,
+                },
+                (),
+            )
+        });
+        let plan = prepare(
+            &f.document,
+            f.graph,
+            &[],
+            CoreNode::new(44),
+            profile(48_000.0, ChannelLayout::Stereo),
+        )
+        .unwrap();
+        partitions(&plan.plan, &vec![0; 512]);
+    }
+
+    #[test]
+    fn actual_signal_cycles_and_actual_plan_resource_limits_keep_core_diagnostics_and_report() {
+        use synth_engine_v2::{
+            diagnostics::CompileError,
+            profile::{GraphLimits, RenderLimits},
+            quantities::NodeCount,
+            report::{ResourceAmount, ResourceField},
+            script::ScriptBindingFault,
+        };
+        let (f, (control, audio, sink)) = full_fixture();
+        let rows = [
+            (control, CoreNode::new(10)),
+            (audio, CoreNode::new(20)),
+            (sink, CoreNode::new(30)),
+        ];
+        let mut candidate = f.document.candidate();
+        change_script(&mut candidate, f.graph, control, |old| {
+            ScriptDefinition::new(
+                ScriptDomain::Control,
+                "param knob = 0.125 [0,1]\nsrc self = alias.out\nout = self"
+                    .to_owned()
+                    .into(),
+                old.state(),
+                old.parameter_state().clone(),
+                ScriptBindingTable::new(vec![row(
+                    "alias",
+                    ScriptBindingTarget::Signal {
+                        node: control,
+                        port: port("out"),
+                    },
+                )])
+                .unwrap(),
+            )
+        });
+        let document = reload(&f, candidate);
+        let error = prepare(
+            &document,
+            f.graph,
+            &rows,
+            CoreNode::new(44),
+            profile(48_000.0, ChannelLayout::Stereo),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, Fault::Core { error: CompileError::ScriptBinding { reason: ScriptBindingFault::Cycle { .. }, span, .. }, .. } if span.start > 0)
+        );
+        let baseline = profile(48_000.0, ChannelLayout::Stereo);
+        let limits = baseline.limits();
+        let graph = limits.graph();
+        let limits = RenderLimits::new(
+            limits.stream(),
+            GraphLimits::new(
+                NodeCount::limit(1).unwrap(),
+                graph.max_edges(),
+                graph.max_fan_out_per_port(),
+                graph.max_mod_graph_nodes(),
+                graph.max_note_graph_nodes(),
+            )
+            .unwrap(),
+            limits.voices(),
+            limits.events(),
+            limits.observation(),
+            limits.mixing(),
+            limits.memory(),
+            limits.script(),
+            limits.recording(),
+            limits.cost(),
+        )
+        .unwrap();
+        let constrained = HostProfile::new(baseline.capabilities(), limits).unwrap();
+        let error =
+            prepare(&f.document, f.graph, &rows, CoreNode::new(44), constrained).unwrap_err();
+        let Fault::Core {
+            graph,
+            error:
+                CompileError::LimitExceeded {
+                    field: ResourceField::MaxNodes,
+                    requested: ResourceAmount::Nodes(count),
+                    ..
+                },
+            report,
+            warnings,
+        } = error
+        else {
+            panic!("{error:?}")
+        };
+        assert_eq!(graph, f.graph);
+        assert_eq!(
+            count.get(),
+            4,
+            "the final actual graph includes the renderer boundary"
+        );
+        assert_eq!(report.rows().len(), ResourceField::COUNT);
+        assert!(warnings.source.is_empty());
+        let warned: BTreeSet<_> = warnings
+            .core
+            .iter()
+            .filter_map(|warning| {
+                if let synth_engine_v2::diagnostics::CompileWarning::AudioScriptWork { estimate } =
+                    warning
+                {
+                    assert!(estimate.per_quantum.get() > estimate.warning_threshold.get());
+                    assert_eq!(estimate.voices.get(), 1);
+                    Some(estimate.node)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            warned,
+            BTreeSet::from([CoreNode::new(20), CoreNode::new(30)])
+        );
+    }
+    #[test]
+    fn retired_targets_and_active_values_outside_source_ranges_refuse_without_mutating_content() {
+        let (f, (control, audio, sink)) = full_fixture();
+        let rows = [
+            (control, CoreNode::new(10)),
+            (audio, CoreNode::new(20)),
+            (sink, CoreNode::new(30)),
+        ];
+        for unused in [false, true] {
+            let mut candidate = f.document.candidate();
+            change_script(&mut candidate, f.graph, sink, |old| {
+                let mut bindings = old.bindings().rows().to_vec();
+                let retired = ScriptBindingTarget::Parameter {
+                    address: ScriptParameterAddress::Script {
+                        node: control,
+                        parameter: ScriptParameterId::new(0),
+                    },
+                    layer: ModulationParameterLayer::Base,
+                    representation: ScriptParameterRepresentation::Physical,
+                };
+                if unused {
+                    bindings.push(row("future", retired));
+                } else {
+                    bindings
+                        .iter_mut()
+                        .find(|binding| binding.selector.module().as_str() == "knob")
+                        .unwrap()
+                        .target = retired;
+                }
+                old.clone()
+                    .with_bindings(ScriptBindingTable::new(bindings).unwrap())
+            });
+            let document = reload(&f, candidate);
+            assert!(
+                matches!(prepare(&document, f.graph, &rows, CoreNode::new(44), profile(48_000.0, ChannelLayout::Stereo)),
+                Err(Fault::Node { owner, span, reason }) if owner.node() == sink && span.is_none() == unused && reason.contains("no addressable installed parameter"))
+            );
+        }
+        let mut candidate = f.document.candidate();
+        change_script(&mut candidate, f.graph, control, |old| {
+            old.clone()
+                .with_values(vec![ScriptStoredValue {
+                    id: ScriptParameterId::new(1),
+                    value: ScriptKnobValue::try_from(2.0).unwrap(),
+                }])
+                .unwrap()
+        });
+        let document = reload(&f, candidate);
+        let before = serde_json::to_vec(&document).unwrap();
+        assert!(
+            matches!(prepare(&document, f.graph, &rows, CoreNode::new(44), profile(48_000.0, ChannelLayout::Stereo)),
+            Err(Fault::Preparation { owner, error: SavedScriptProbeError::Initial(synth_engine_v2::script::ScriptInitialValueError::OutsideRange { parameter, .. }) })
+                if owner.node() == control && parameter == ParameterId::new(1))
+        );
+        assert_eq!(serde_json::to_vec(&document).unwrap(), before);
+    }
+
+    #[test]
+    fn only_actual_program_warnings_and_final_conversion_report_are_returned() {
+        let (f, id) = single(ScriptDomain::AudioMono, "arr t = [0.375]\nout = t[2]");
+        let result = prepare(
+            &f.document,
+            f.graph,
+            &[(id, CoreNode::new(10))],
+            CoreNode::new(44),
+            profile(48_000.0, ChannelLayout::Stereo),
+        )
+        .unwrap();
+        assert_eq!(
+            result.warnings.source.len(),
+            1,
+            "interface-pass warnings are not reported twice"
+        );
+        let warning = &result.warnings.source[0];
+        assert_eq!(
+            warning.owner,
+            LogicalNodeIdentity::new(f.document.data().allocation.namespace(), id)
+        );
+        assert!(!warning.diagnostic.is_error());
+        assert!(warning.diagnostic.message.contains("out of bounds"));
+        assert!(warning.diagnostic.span.end > warning.diagnostic.span.start);
+        assert!(result.warnings.core.iter().any(|warning| matches!(
+            warning,
+            synth_engine_v2::diagnostics::CompileWarning::ConversionInserted {
+                conversion: synth_engine_v2::validate::Conversion::MonoToStereo,
+                ..
+            }
+        )));
+        let row = result
+            .report
+            .rows()
+            .iter()
+            .find(|row| row.field() == synth_engine_v2::report::ResourceField::MaxNodes)
+            .unwrap();
+        assert!(
+            matches!(row.requested(), synth_engine_v2::report::ResourceAmount::Nodes(count) if count.get() == 2)
+        );
+        partitions(
+            &result.plan,
+            &(0..256)
+                .flat_map(|frame| {
+                    std::iter::repeat_n(
+                        if frame < 64 {
+                            0_u32
+                        } else {
+                            0.375_f32.to_bits()
+                        },
+                        2,
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    #[test]
+    fn validated_lookup_uses_the_central_capture_for_every_dsp_graph_role() {
+        let (f, _) = full_fixture();
+        let data = f.document.data();
+        let all: Vec<_> = data
+            .instruments
+            .iter()
+            .flat_map(|instance| [&instance.patch.graph, &instance.channel.inserts])
+            .chain([&data.master.effects])
+            .chain(data.returns.iter().map(|bus| &bus.effects))
+            .collect();
+        for graph in all {
+            assert!(std::ptr::eq(f.document.dsp_graph(graph.id).unwrap(), graph));
+            let capture = f.document.dsp_graph_capture(graph.id).unwrap();
+            assert!(std::ptr::eq(capture.graph(), graph));
+            assert_eq!(
+                capture.processing_order().is_none(),
+                capture.role() == DspGraphRole::Patch
+            );
+        }
+        assert!(
+            f.document
+                .dsp_graph(GraphId::try_from(u64::MAX).unwrap())
+                .is_none()
+        );
+        let node = data.instruments[0].patch.graph.nodes[0].id;
+        assert!(
+            f.document
+                .dsp_graph(GraphId::try_from(node.as_u64()).unwrap())
+                .is_none()
+        );
+    }
+    #[test]
+    fn every_ordered_owner_role_refuses_before_any_processing_order_can_be_dropped() {
+        let (f, _) = full_fixture();
+        let data = f.document.data();
+        let ordered: Vec<_> = data
+            .instruments
+            .iter()
+            .map(|instance| &instance.channel.inserts)
+            .chain([&data.master.effects])
+            .chain(data.returns.iter().map(|bus| &bus.effects))
+            .collect();
+        let mut roles = Vec::new();
+        for graph in ordered {
+            let capture = f.document.dsp_graph_capture(graph.id).unwrap();
+            assert!(capture.processing_order().is_some());
+            let mut next = 100_u32;
+            let rows: Vec<_> = graph
+                .nodes
+                .iter()
+                .map(|node| {
+                    let address = CoreNode::new(next);
+                    next += 17;
+                    (node.id, address)
+                })
+                .collect();
+            let error = prepare(
+                &f.document,
+                graph.id,
+                &rows,
+                CoreNode::new(99),
+                profile(48_000.0, ChannelLayout::Stereo),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(error, Fault::Ordered { graph: id, role } if id == graph.id && role == capture.role())
+            );
+            roles.push(capture.role());
+        }
+        for role in [
+            DspGraphRole::Channel,
+            DspGraphRole::Master,
+            DspGraphRole::Return,
+        ] {
+            assert!(roles.contains(&role));
+        }
+        assert!(!roles.contains(&DspGraphRole::Patch));
+    }
+
+    #[test]
+    fn unused_valid_output_keys_still_check_actual_signal_domain_and_audio_layout() {
+        let (f, (control, audio, sink)) = full_fixture();
+        let rows = [
+            (control, CoreNode::new(10)),
+            (audio, CoreNode::new(20)),
+            (sink, CoreNode::new(30)),
+        ];
+        for target in [
+            ScriptBindingTarget::Signal {
+                node: audio,
+                port: port("out"),
+            },
+            ScriptBindingTarget::AudioSignal {
+                node: control,
+                port: port("out"),
+                layout: ScriptAudioLayout::Mono,
+                channel: ScriptAudioChannel::Mono,
+            },
+            ScriptBindingTarget::AudioSignal {
+                node: audio,
+                port: port("out"),
+                layout: ScriptAudioLayout::Mono,
+                channel: ScriptAudioChannel::Mono,
+            },
+        ] {
+            let mut candidate = f.document.candidate();
+            change_script(&mut candidate, f.graph, sink, |old| {
+                let mut bindings = old.bindings().rows().to_vec();
+                bindings.push(row("future", target));
+                old.clone()
+                    .with_bindings(ScriptBindingTable::new(bindings).unwrap())
+            });
+            let document = reload(&f, candidate);
+            assert!(
+                matches!(prepare(&document, f.graph, &rows, CoreNode::new(44), profile(48_000.0, ChannelLayout::Stereo)),
+                Err(Fault::Node { owner, span: None, reason }) if owner.node() == sink && reason.contains("must output") && reason.contains("future"))
+            );
+        }
+    }
+
+    fn render_events(
+        plan: &CompiledPlan,
+        events: &[synth_engine_v2::schedule::PlanEvent],
+        blocks: &[usize],
+    ) -> Vec<u32> {
+        use synth_engine_v2::{
+            publish::PublicationArbiter,
+            render::AudioBlockMut,
+            schedule::{AdmittedCompiledStream, CompiledEventScheduler},
+            stream::StreamControl,
+            time::{PlanPosition, SampleTime, StreamAnchor},
+        };
+        let (mut control, mut renderer) = StreamControl::open(
+            plan.clone(),
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )
+        .unwrap();
+        let admitted = AdmittedCompiledStream::admit(plan, events).unwrap();
+        let mut scheduler = CompiledEventScheduler::prepare(&mut control, &admitted).unwrap();
+        let mut arbiter = PublicationArbiter::prepare(&profile(
+            plan.sample_rate().as_f32(),
+            plan.channel_layout(),
+        ))
+        .unwrap();
+        let mut output = Vec::new();
+        for &frames in blocks {
+            let mut samples = vec![0.0; frames * plan.channel_layout().channels()];
+            scheduler
+                .render(
+                    &mut renderer,
+                    &mut arbiter,
+                    AudioBlockMut::new(&mut samples, frames, plan.channel_layout()).unwrap(),
+                )
+                .unwrap();
+            output.extend(samples.into_iter().map(f32::to_bits));
+        }
+        output
+    }
+
+    #[test]
+    fn saved_layer_selection_survives_actual_automation_with_previous_quantum_timing() {
+        use synth_engine_v2::{
+            schedule::{CompiledPayload, PlanEvent},
+            time::PlanPosition,
+        };
+        for layer in [
+            ModulationParameterLayer::Base,
+            ModulationParameterLayer::Automated,
+            ModulationParameterLayer::PreviousResolved,
+        ] {
+            let (f, (source, sink)) = fixture_with(|batch| {
+                let graph = mint(batch);
+                let source = mint(batch);
+                let sink = mint(batch);
+                let source_definition = definition(
+                    batch,
+                    ScriptDomain::AudioMono,
+                    "param knob = 0.125 [0,1]\nout = knob",
+                    &["retired", "knob"],
+                    &[(1, 0.375)],
+                    vec![],
+                );
+                let sink_definition = definition(
+                    batch,
+                    ScriptDomain::AudioMono,
+                    "src p = alias.out\nout = p",
+                    &[],
+                    &[],
+                    vec![row("alias", parameter(source, layer))],
+                );
+                (
+                    GraphDefinition {
+                        id: graph,
+                        nodes: vec![node(sink, sink_definition), node(source, source_definition)],
+                        edges: vec![],
+                        output: Some(GraphEndpoint {
+                            node: sink,
+                            port: port("out"),
+                        }),
+                    },
+                    (source, sink),
+                )
+            });
+            let document = reload(&f, f.document.candidate());
+            let result = prepare(
+                &document,
+                f.graph,
+                &[(sink, CoreNode::new(30)), (source, CoreNode::new(10))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Mono),
+            )
+            .unwrap();
+            let events = [PlanEvent::new(
+                PlanPosition::new(64),
+                CompiledPayload::SetParameter {
+                    slot: result
+                        .plan
+                        .resolve_parameter(CoreNode::new(10), ParameterId::new(1))
+                        .unwrap(),
+                    value: ParameterValue::new(0.75).unwrap(),
+                },
+            )];
+            let expected: Vec<_> = (0..256)
+                .map(|frame| {
+                    if frame < 64 {
+                        return 0_u32;
+                    }
+                    let changed = match layer {
+                        ModulationParameterLayer::Base => false,
+                        ModulationParameterLayer::Automated => frame >= 128,
+                        ModulationParameterLayer::PreviousResolved => frame >= 192,
+                    };
+                    if changed {
+                        0.75_f32.to_bits()
+                    } else {
+                        0.375_f32.to_bits()
+                    }
+                })
+                .collect();
+            for blocks in [vec![256], vec![7, 59, 1, 128, 61], vec![1; 256]] {
+                assert_eq!(
+                    render_events(&result.plan, &events, &blocks),
+                    expected,
+                    "{layer:?}"
+                );
+            }
+        }
+    }
+
+    fn lfo_definition() -> synth_project_v2::native::LfoDefinition {
+        use synth_project_v2::native::{AuthoredBeatDivision, PhaseCycle};
+        synth_project_v2::native::LfoDefinition {
+            waveform: synth_core::params::LfoWaveform::Square,
+            rate: ModulationRate::try_from(Hertz::new(375.0)).unwrap(),
+            depth: UnitValue::try_from(0.25).unwrap(),
+            phase: PhaseCycle::try_from(0.125).unwrap(),
+            tempo_sync: false,
+            sync_division: AuthoredBeatDivision::try_from(synth_core::types::BeatDivision::new(
+                0.25,
+            ))
+            .unwrap(),
+            retrigger: false,
+        }
+    }
+    fn native_target(
+        node: NodeId,
+        name: &str,
+        layer: ModulationParameterLayer,
+    ) -> ScriptBindingTarget {
+        ScriptBindingTarget::Parameter {
+            address: ScriptParameterAddress::Native {
+                node,
+                parameter: ParameterKey::try_from(name.to_owned()).unwrap(),
+            },
+            layer,
+            representation: ScriptParameterRepresentation::Physical,
+        }
+    }
+    fn lfo_fixture(
+        lfo: synth_project_v2::native::LfoDefinition,
+        source: &str,
+        layer: ModulationParameterLayer,
+    ) -> (Fixture, (NodeId, NodeId)) {
+        fixture_with(|batch| {
+            let graph = mint(batch);
+            let native = mint(batch);
+            let sink = mint(batch);
+            let script = definition(
+                batch,
+                ScriptDomain::AudioMono,
+                source,
+                &[],
+                &[],
+                vec![
+                    row(
+                        "wave",
+                        ScriptBindingTarget::Signal {
+                            node: native,
+                            port: port("out"),
+                        },
+                    ),
+                    row("speed", native_target(native, "rate", layer)),
+                    row("peak", native_target(native, "depth", layer)),
+                ],
+            );
+            (
+                GraphDefinition {
+                    id: graph,
+                    nodes: vec![
+                        node(sink, script),
+                        GraphNode {
+                            id: native,
+                            description: "Same display label".to_owned(),
+                            definition: NodeDefinition::Lfo(lfo),
+                        },
+                    ],
+                    edges: vec![],
+                    output: Some(GraphEndpoint {
+                        node: sink,
+                        port: port("out"),
+                    }),
+                },
+                (native, sink),
+            )
+        })
+    }
+    #[test]
+    fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and_callbacks() {
+        use synth_core::params::LfoWaveform as Shape;
+        for shape in [Shape::Sine, Shape::Triangle, Shape::Sawtooth, Shape::Square] {
+            let mut lfo = lfo_definition();
+            lfo.waveform = shape;
+            let (f, (native, sink)) = lfo_fixture(
+                lfo,
+                "src s = wave.out\nout = s",
+                ModulationParameterLayer::Base,
+            );
+            for rate in [48_000.0, 96_000.0] {
+                // The bridge adds one quantum. The native shape is sampled at
+                // canonical phase + elapsed quantum time, independently of node order.
+                let expected: Vec<_> = (0..256_u16)
+                    .map(|frame| {
+                        if frame < 64 {
+                            return 0_u32;
+                        }
+                        let elapsed = f64::from((frame - 64) / 64) * 64.0 / f64::from(rate);
+                        let phase = (0.125 + 375.0 * elapsed).fract();
+                        let raw = match shape {
+                            Shape::Sine => (std::f64::consts::TAU * phase).sin(),
+                            Shape::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
+                            Shape::Sawtooth => 2.0 * phase - 1.0,
+                            Shape::Square => {
+                                if phase < 0.5 {
+                                    1.0
+                                } else {
+                                    -1.0
+                                }
+                            }
+                            Shape::SampleAndHold | Shape::SmoothRandom => unreachable!(),
+                        };
+                        // A bounded waveform times a unit depth fits binary32.
+                        #[allow(clippy::cast_possible_truncation)]
+                        let sample = (raw * 0.25) as f32;
+                        sample.to_bits()
+                    })
+                    .collect();
+                let mut reference = None;
+                for reverse in [false, true] {
+                    let mut candidate = f.document.candidate();
+                    if reverse {
+                        graph_mut(&mut candidate, f.graph).nodes.reverse();
+                    }
+                    let document = reload(&f, candidate);
+                    let before = serde_json::to_vec(&document).unwrap();
+                    for [n, s] in [[10, 20], [u32::MAX, 0]] {
+                        let result = prepare(
+                            &document,
+                            f.graph,
+                            &[(native, CoreNode::new(n)), (sink, CoreNode::new(s))],
+                            CoreNode::new(44),
+                            profile(rate, ChannelLayout::Mono),
+                        )
+                        .unwrap();
+                        // Analytic sine/phase arithmetic may differ by a final rounding bit.
+                        let actual = render(&result.plan, &[256]);
+                        assert_eq!(actual.len(), expected.len());
+                        for (actual, expected) in actual.iter().zip(&expected) {
+                            assert!(
+                                (f32::from_bits(*actual) - f32::from_bits(*expected)).abs() <= 1e-6,
+                                "{shape:?} at {rate}: {actual:?} versus {expected:?}"
+                            );
+                        }
+                        if let Some(reference) = &reference {
+                            assert_eq!(&actual, reference);
+                        } else {
+                            reference = Some(actual.clone());
+                        }
+                        partitions(&result.plan, &actual);
+                    }
+                    assert_eq!(serde_json::to_vec(&document).unwrap(), before);
+                }
+            }
+        }
+    }
+    #[test]
+    fn saved_native_static_keys_use_authored_bases_and_preserve_all_three_automation_layers() {
+        use synth_engine_v2::{
+            ir::parameters,
+            schedule::{CompiledPayload, PlanEvent},
+            time::PlanPosition,
+        };
+        for layer in [
+            ModulationParameterLayer::Base,
+            ModulationParameterLayer::Automated,
+            ModulationParameterLayer::PreviousResolved,
+        ] {
+            let (f, (native, sink)) = lfo_fixture(
+                lfo_definition(),
+                "src r = speed.out\nsrc d = peak.out\nout = r / 1000 + d",
+                layer,
+            );
+            let document = reload(&f, f.document.candidate());
+            for rate in [48_000.0, 96_000.0] {
+                let result = prepare(
+                    &document,
+                    f.graph,
+                    &[(native, CoreNode::new(u32::MAX)), (sink, CoreNode::new(0))],
+                    CoreNode::new(44),
+                    profile(rate, ChannelLayout::Mono),
+                )
+                .unwrap();
+                let events = [PlanEvent::new(
+                    PlanPosition::new(64),
+                    CompiledPayload::SetParameter {
+                        slot: result
+                            .plan
+                            .resolve_parameter(CoreNode::new(u32::MAX), parameters::LFO_DEPTH)
+                            .unwrap(),
+                        value: ParameterValue::new(0.75).unwrap(),
+                    },
+                )];
+                let expected: Vec<_> = (0..256)
+                    .map(|frame| {
+                        if frame < 64 {
+                            return 0_u32;
+                        }
+                        let changed = match layer {
+                            ModulationParameterLayer::Base => false,
+                            ModulationParameterLayer::Automated => frame >= 128,
+                            ModulationParameterLayer::PreviousResolved => frame >= 192,
+                        };
+                        if changed {
+                            1.125_f32.to_bits()
+                        } else {
+                            0.625_f32.to_bits()
+                        }
+                    })
+                    .collect();
+                for blocks in [vec![256], vec![7, 59, 1, 128, 61], vec![1; 256]] {
+                    assert_eq!(
+                        render_events(&result.plan, &events, &blocks),
+                        expected,
+                        "{layer:?}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn saved_native_invalid_keys_ports_and_domains_keep_exact_reasons_owners_and_active_spans() {
+        let (f, (native, sink)) = lfo_fixture(
+            lfo_definition(),
+            "src s = wave.out\nout = s",
+            ModulationParameterLayer::Base,
+        );
+        for (target, expected) in [
+            (
+                native_target(native, "missing", ModulationParameterLayer::Base),
+                "unqualified native parameter key ParameterKey(\"missing\")",
+            ),
+            (
+                native_target(native, "phase", ModulationParameterLayer::Base),
+                "unqualified native parameter key ParameterKey(\"phase\")",
+            ),
+            (
+                ScriptBindingTarget::Signal {
+                    node: native,
+                    port: port("missing"),
+                },
+                "unqualified Script output key",
+            ),
+            (
+                ScriptBindingTarget::AudioSignal {
+                    node: native,
+                    port: port("out"),
+                    layout: ScriptAudioLayout::Mono,
+                    channel: ScriptAudioChannel::Mono,
+                },
+                "must output Audio/Mono",
+            ),
+        ] {
+            for active in [false, true] {
+                let alias = if active { "wave" } else { "unused" };
+                let mut candidate = f.document.candidate();
+                change_script(&mut candidate, f.graph, sink, |old| {
+                    let mut rows: Vec<_> = old
+                        .bindings()
+                        .rows()
+                        .iter()
+                        .filter(|row| row.selector.module().as_str() != alias)
+                        .cloned()
+                        .collect();
+                    rows.push(row(alias, target.clone()));
+                    old.clone()
+                        .with_bindings(ScriptBindingTable::new(rows).unwrap())
+                });
+                let document = reload(&f, candidate);
+                let error = prepare(
+                    &document,
+                    f.graph,
+                    &[(native, CoreNode::new(10)), (sink, CoreNode::new(20))],
+                    CoreNode::new(44),
+                    profile(48_000.0, ChannelLayout::Mono),
+                )
+                .unwrap_err();
+                assert!(
+                    matches!(&error, Fault::Node { owner, span, reason }
+                    if owner.node() == sink && span.is_some() == active
+                    && reason.contains(alias) && reason.contains(expected)),
+                    "{error:?}"
+                );
+                if let Fault::Node {
+                    span: Some(span), ..
+                } = error
+                {
+                    assert!(span.end > span.start);
+                }
+            }
+        }
+    }
+    #[test]
+    fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitution() {
+        let mut lfo = lfo_definition();
+        lfo.waveform = synth_core::params::LfoWaveform::Sawtooth;
+        lfo.rate = ModulationRate::try_from(Hertz::new(0.0)).unwrap();
+        let (f, (native, sink)) = lfo_fixture(
+            lfo,
+            "src s = wave.out\nout = s",
+            ModulationParameterLayer::Base,
+        );
+        let document = reload(&f, f.document.candidate());
+        for rate in [48_000.0, 96_000.0] {
+            let result = prepare(
+                &document,
+                f.graph,
+                &[(native, CoreNode::new(10)), (sink, CoreNode::new(20))],
+                CoreNode::new(44),
+                profile(rate, ChannelLayout::Mono),
+            )
+            .unwrap();
+            let expected: Vec<_> = (0..256)
+                .map(|frame| {
+                    if frame < 64 {
+                        0_u32
+                    } else {
+                        (-0.1875_f32).to_bits()
+                    }
+                })
+                .collect();
+            partitions(&result.plan, &expected);
+        }
+    }
+    #[test]
+    fn saved_native_lfo_unqualified_modes_refuse_with_native_owner_even_when_unused() {
+        use synth_core::params::LfoWaveform as Shape;
+        for mode in 0..4 {
+            let mut lfo = lfo_definition();
+            let reason = match mode {
+                0 => {
+                    lfo.tempo_sync = true;
+                    "tempo-synced"
+                }
+                1 => {
+                    lfo.retrigger = true;
+                    "retrigger-enabled"
+                }
+                2 => {
+                    lfo.waveform = Shape::SampleAndHold;
+                    "random LFO seed"
+                }
+                _ => {
+                    lfo.waveform = Shape::SmoothRandom;
+                    "random LFO seed"
+                }
+            };
+            let (f, (native, sink)) =
+                lfo_fixture(lfo, "out = 0.375", ModulationParameterLayer::Base);
+            let error = prepare(
+                &f.document,
+                f.graph,
+                &[(native, CoreNode::new(10)), (sink, CoreNode::new(20))],
+                CoreNode::new(44),
+                profile(48_000.0, ChannelLayout::Mono),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(error, Fault::Node { owner, span: None, reason: actual } if owner.node() == native && actual.contains(reason))
+            );
+        }
+    }
+}
+
+mod mod_grid_root_conformance {
+    use super::*;
+    use synth_project_v2::{
+        authoring::{copy::*, revision::*},
+        automation::AbsoluteTarget,
+        mod_grid::*,
+        timeline::{MixParameter, RelativeTarget},
+    };
+    fn open(
+        registry: &mut OpenInstanceRegistry,
+        token: u8,
+        candidate: ProjectCandidate,
+        assets: CanonicalAssets,
+    ) -> DocumentRevisionOwner {
+        registry
+            .open_with(candidate, assets, |b| {
+                b.fill(token);
+                Ok(())
+            })
+            .unwrap()
+    }
+    fn registry() -> OpenInstanceRegistry {
+        OpenInstanceRegistry::new(OpenInstanceCount::new(32))
+    }
+    fn limits() -> CopyLimits {
+        complete_copy_conformance::limits()
+    }
+    fn policies() -> CopyPolicies {
+        CopyPolicies {
+            project: RootProjectIntentCopy::KeepDestination,
+            master: MasterBusCopy::KeepDestination,
+            clock: TransportClockCopy::KeepDestination,
+            editor: EditorProjectIntentCopy::KeepDestination,
+        }
+    }
+    fn mapped<I: PersistentId>(plan: &CopyIdentityPlan, id: I) -> I {
+        plan.remap_owned(&plan.qualify_owned(id).unwrap()).unwrap()
+    }
+    fn patch_sampler(data: &ProjectCandidate) -> NodeId {
+        data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find(|node| matches!(node.definition, NodeDefinition::Sampler(_)))
+            .unwrap()
+            .id
+    }
+    fn grid_fixture() -> (ProjectCandidate, CanonicalAssets) {
+        let (candidate, assets) = super::fixture();
+        enrich(candidate, assets)
+    }
+    pub(super) fn enrich(
+        mut candidate: ProjectCandidate,
+        assets: CanonicalAssets,
+    ) -> (ProjectCandidate, CanonicalAssets) {
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let grid: GraphId = mint(&mut batch);
+        let lfo: NodeId = mint(&mut batch);
+        let sampler: NodeId = mint(&mut batch);
+        let knob: NodeId = mint(&mut batch);
+        let clock: NodeId = mint(&mut batch);
+        let midi: NodeId = mint(&mut batch);
+        let track_tap: NodeId = mint(&mut batch);
+        let channel_tap: NodeId = mint(&mut batch);
+        let bus_tap: NodeId = mint(&mut batch);
+        let local_target: NodeId = mint(&mut batch);
+        let track_target: NodeId = mint(&mut batch);
+        let instance_target: NodeId = mint(&mut batch);
+        let patch_target: NodeId = mint(&mut batch);
+        let bus_target: NodeId = mint(&mut batch);
+        let relative: NodeId = mint(&mut batch);
+        let tracks: Vec<_> = candidate
+            .tracks
+            .iter()
+            .filter_map(|t| {
+                if let Track::Instrument(t) = t {
+                    Some(t.id)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let instance = &candidate.instruments[0];
+        let module: NodeDefinition = serde_json::from_value(
+            json!({"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,
+            "phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":false}}),
+        )
+        .unwrap();
+        let sampler_definition = instance
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find_map(|n| {
+                if let NodeDefinition::Sampler(value) = &n.definition {
+                    Some(NodeDefinition::Sampler(value.clone()))
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        let target = |owner, parameter: &str| ModGridConfig::Target {
+            target: ModGridTarget::Absolute(AbsoluteTarget {
+                owner,
+                parameter: ParameterKey::try_from(parameter.to_owned()).unwrap().into(),
+            }),
+            amount: TargetRelativeDepth::try_from(-12.5).unwrap(),
+            combine: ModCombine::Add,
+        };
+        let configs = vec![
+            (
+                lfo,
+                ModGridConfig::Module {
+                    definition: Box::new(module),
+                    seed: Some(ModModuleSeed::new(u64::MAX)),
+                },
+            ),
+            (
+                sampler,
+                ModGridConfig::Module {
+                    definition: Box::new(sampler_definition),
+                    seed: None,
+                },
+            ),
+            (
+                knob,
+                ModGridConfig::Macro {
+                    name: grid.as_u64().to_string(),
+                    value: UnitValue::try_from(0.375).unwrap(),
+                },
+            ),
+            (
+                clock,
+                ModGridConfig::Transport {
+                    source: ModTransportSource::BeatPhase,
+                },
+            ),
+            (
+                midi,
+                ModGridConfig::MidiCc {
+                    version: ModMidiCcVersion,
+                    cc: synth_core::MidiCcNumber::new(127).unwrap(),
+                    channel: ModMidiChannelSelection::ChannelRequest(ModMidiChannelRequest::new(
+                        255,
+                    )),
+                },
+            ),
+            (
+                track_tap,
+                ModGridConfig::AudioTap {
+                    source: ModGridAudioTap::TrackSourceChannel {
+                        track: tracks[1],
+                        position: TapPosition::PreFader,
+                    },
+                },
+            ),
+            (
+                channel_tap,
+                ModGridConfig::AudioTap {
+                    source: ModGridAudioTap::Point(AudioTap {
+                        owner: AudioTapOwner::Channel(instance.channel.id),
+                        position: TapPosition::PostEffects,
+                    }),
+                },
+            ),
+            (
+                bus_tap,
+                ModGridConfig::AudioTap {
+                    source: ModGridAudioTap::Point(AudioTap {
+                        owner: AudioTapOwner::Bus(candidate.returns[0].id),
+                        position: TapPosition::PreFader,
+                    }),
+                },
+            ),
+            (
+                local_target,
+                target(TargetOwner::Node(patch_sampler(&candidate)), "start_offset"),
+            ),
+            (
+                track_target,
+                target(TargetOwner::Track(tracks[1]), "volume"),
+            ),
+            (
+                instance_target,
+                target(TargetOwner::Instance(instance.id), "trim"),
+            ),
+            (
+                patch_target,
+                target(TargetOwner::Patch(instance.patch.id), "output_trim"),
+            ),
+            (
+                bus_target,
+                target(TargetOwner::Bus(candidate.master.id), "volume"),
+            ),
+            (
+                relative,
+                ModGridConfig::Target {
+                    target: ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(
+                        MixParameter::Pan,
+                    )),
+                    amount: TargetRelativeDepth::try_from(0.25).unwrap(),
+                    combine: ModCombine::Add,
+                },
+            ),
+        ];
+        let nodes: Vec<_> = configs
+            .into_iter()
+            .map(|(id, config)| ModGridNode {
+                id,
+                description: "Same display label".to_owned(),
+                config,
+            })
+            .collect();
+        let layout = GraphLayout {
+            version: synth_project_v2::editor::EditorLayoutVersion,
+            id: mint(&mut batch),
+            scope: synth_project_v2::editor::EditorLayoutScope::Graph { graph: grid },
+            nodes: (0_i16..)
+                .zip(nodes.iter())
+                .map(|(index, node)| NodeLayout {
+                    node: node.id,
+                    position: CanvasPosition {
+                        x: CanvasCoordinate::try_from(f32::from(index) * 1.25).unwrap(),
+                        y: CanvasCoordinate::try_from(-3.5).unwrap(),
+                    },
+                })
+                .collect(),
+            groups: vec![],
+            viewport: None,
+        };
+        let mut edge = |from, to| ModGridEdge {
+            id: mint(&mut batch),
+            from: GraphEndpoint {
+                node: from,
+                port: port("out"),
+            },
+            to: GraphEndpoint {
+                node: to,
+                port: port("in"),
+            },
+        };
+        let edges = vec![
+            edge(lfo, local_target),
+            edge(knob, track_target),
+            edge(clock, relative),
+        ];
+        candidate.mod_grids.push(
+            ModGridDefinition::try_from(ModGridCandidate {
+                version: synth_project_v2::mod_grid::ModGridVersion,
+                id: grid,
+                name: "Canonical modulation".to_owned(),
+                description: "Every reference role".to_owned(),
+                color: Some(ProjectColor::new([1, 2, 3, 255])),
+                scope: ModGridScope::Track,
+                assigned_tracks: vec![tracks[0]],
+                nodes,
+                edges,
+            })
+            .unwrap(),
+        );
+        candidate.editor.layouts.push(layout);
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        (candidate, assets)
+    }
+    fn change_grid(candidate: &mut ProjectCandidate, change: impl FnOnce(&mut ModGridCandidate)) {
+        let mut grid = candidate.mod_grids[0].candidate();
+        change(&mut grid);
+        candidate.mod_grids[0] = ModGridDefinition::try_from(grid).unwrap();
+    }
+    #[test]
+    fn saved_root_pool_is_required_round_trips_and_joins_global_identity_and_editor_census() {
+        let (candidate, assets) = grid_fixture();
+        let document = candidate.validate(&assets).unwrap();
+        let saved = serde_json::to_vec(&document).unwrap();
+        let restored = serde_json::from_slice::<ProjectCandidate>(&saved)
+            .unwrap()
+            .validate(&assets)
+            .unwrap();
+        assert_eq!(restored, document);
+        let grid = &restored.data().mod_grids[0];
+        assert!(grid.data().nodes.iter().any(|node| matches!(
+            node.config,
+            ModGridConfig::MidiCc {
+                version: ModMidiCcVersion,
+                channel: ModMidiChannelSelection::ChannelRequest(request),
+                ..
+            } if request.as_u8() == 255
+        )));
+        let census = restored.identity_table().unwrap();
+        census
+            .require_owner(grid.data().id, EntityOwner::Document)
+            .unwrap();
+        for node in &grid.data().nodes {
+            census
+                .require_owner(
+                    node.id,
+                    EntityOwner::Entity(EntityIdentity::of(grid.data().id)),
+                )
+                .unwrap();
+        }
+        for edge in &grid.data().edges {
+            census
+                .require_owner(
+                    edge.id,
+                    EntityOwner::Entity(EntityIdentity::of(grid.data().id)),
+                )
+                .unwrap();
+        }
+        assert!(restored.dsp_graph(grid.data().id).is_none());
+        let mut json: Value = serde_json::from_slice(&saved).unwrap();
+        json.as_object_mut().unwrap().remove("mod_grids");
+        assert!(
+            serde_json::from_str::<ProjectCandidate>(&json.to_string())
+                .unwrap_err()
+                .to_string()
+                .contains("missing field `mod_grids`")
+        );
+        let mut reversed = restored.candidate();
+        change_grid(&mut reversed, |g| {
+            g.nodes.reverse();
+            g.edges.reverse();
+            g.assigned_tracks.reverse();
+        });
+        assert_ne!(
+            serde_json::to_vec(&reversed.validate(&assets).unwrap()).unwrap(),
+            saved
+        );
+        let mut duplicate = restored.candidate();
+        let authority = AllocationAuthority::open(duplicate.allocation.clone());
+        let mut batch = authority.begin();
+        let mut second = grid.candidate();
+        second.id = mint(&mut batch);
+        duplicate
+            .mod_grids
+            .push(ModGridDefinition::try_from(second).unwrap());
+        duplicate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        assert!(matches!(
+            duplicate.validate(&assets),
+            Err(DocumentError::Identity(
+                IdentityTableError::Duplicate { .. }
+            ))
+        ));
+        let mut layout = restored.candidate();
+        let foreign = layout.instruments[0].patch.graph.nodes[0].id;
+        layout
+            .editor
+            .layouts
+            .iter_mut()
+            .find(|l| l.scope.graph() == Some(grid.data().id))
+            .unwrap()
+            .nodes[0]
+            .node = foreign;
+        assert!(matches!(
+            layout.validate(&assets),
+            Err(DocumentError::Reference {
+                error: IdentityTableError::OwnerMismatch { .. },
+                ..
+            })
+        ));
+    }
+    #[test]
+    fn dormant_external_references_and_tap_roles_are_validated_before_snapshot_creation() {
+        let (candidate, assets) = grid_fixture();
+        let original = candidate.validate(&assets).unwrap();
+        for case in 0..8 {
+            let mut candidate = original.candidate();
+            let wrong = NodeId::try_from(candidate.patterns[0].notes[0].id.as_u64()).unwrap();
+            let wrong_track = TrackId::try_from(candidate.master.id.as_u64()).unwrap();
+            let wrong_channel = ChannelId::try_from(candidate.master.id.as_u64()).unwrap();
+            let missing =
+                TrackId::try_from(candidate.allocation.high_water().as_u64() + 1).unwrap();
+            let automation = candidate
+                .tracks
+                .iter()
+                .find_map(|t| {
+                    if let Track::Automation(t) = t {
+                        Some(t.id)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap();
+            let map = SampleMapId::try_from(candidate.master.id.as_u64()).unwrap();
+            change_grid(&mut candidate, |g| {
+                g.scope = ModGridScope::Global;
+                match case {
+                    0 => g.assigned_tracks = vec![wrong_track],
+                    1 => g.assigned_tracks = vec![missing],
+                    2 => {
+                        let ModGridConfig::AudioTap {
+                            source: ModGridAudioTap::TrackSourceChannel { track, .. },
+                        } = &mut g.nodes[5].config
+                        else {
+                            panic!()
+                        };
+                        *track = wrong_track;
+                    }
+                    3 => {
+                        let ModGridConfig::AudioTap {
+                            source: ModGridAudioTap::Point(tap),
+                        } = &mut g.nodes[6].config
+                        else {
+                            panic!()
+                        };
+                        tap.owner = AudioTapOwner::Channel(wrong_channel);
+                    }
+                    4 => {
+                        let ModGridConfig::Target {
+                            target: ModGridTarget::Absolute(target),
+                            ..
+                        } = &mut g.nodes[8].config
+                        else {
+                            panic!()
+                        };
+                        target.owner = TargetOwner::Node(wrong);
+                    }
+                    5 => {
+                        let ModGridConfig::AudioTap {
+                            source: ModGridAudioTap::TrackSourceChannel { track, .. },
+                        } = &mut g.nodes[5].config
+                        else {
+                            panic!()
+                        };
+                        *track = automation;
+                    }
+                    6 => {
+                        let ModGridConfig::Module { definition, .. } = &mut g.nodes[1].config
+                        else {
+                            panic!()
+                        };
+                        let NodeDefinition::Sampler(s) = definition.as_mut() else {
+                            panic!()
+                        };
+                        s.map = map;
+                    }
+                    _ => {
+                        let ModGridConfig::Target {
+                            target: ModGridTarget::Absolute(target),
+                            ..
+                        } = &mut g.nodes[12].config
+                        else {
+                            panic!()
+                        };
+                        target.owner = TargetOwner::Bus(BusId::try_from(99999).unwrap());
+                    }
+                }
+            });
+            let error = candidate.validate(&assets).unwrap_err();
+            if case == 5 {
+                assert!(matches!(error, DocumentError::ModGridTapRole { .. }));
+            } else {
+                assert!(
+                    matches!(error, DocumentError::Reference { .. }),
+                    "{case}: {error:?}"
+                );
+            }
+        }
+        let mut unbound = original.candidate();
+        let track = match unbound.mod_grids[0].data().nodes[5].config {
+            ModGridConfig::AudioTap {
+                source: ModGridAudioTap::TrackSourceChannel { track, .. },
+            } => track,
+            _ => panic!(),
+        };
+        let Track::Instrument(value) = unbound.tracks.iter_mut().find(|t| t.id() == track).unwrap()
+        else {
+            panic!()
+        };
+        value.instrument = None;
+        let unbound = unbound.validate(&assets).unwrap();
+        assert!(
+            matches!(unbound.data().tracks.iter().find(|t| t.id() == track), Some(Track::Instrument(value)) if value.instrument.is_none())
+        );
+    }
+    fn bind_external(
+        bindings: &mut CopyModelBindings<'_>,
+        source: &ProjectCandidate,
+        target: &ProjectCandidate,
+    ) {
+        for (a, b) in source
+            .tracks
+            .iter()
+            .filter(|t| matches!(t, Track::Instrument(_)))
+            .zip(
+                target
+                    .tracks
+                    .iter()
+                    .filter(|t| matches!(t, Track::Instrument(_))),
+            )
+        {
+            bindings.bind(a.id(), b.id()).unwrap();
+        }
+        bindings
+            .bind(source.instruments[0].id, target.instruments[0].id)
+            .unwrap();
+        bindings
+            .bind(
+                source.instruments[0].patch.id,
+                target.instruments[0].patch.id,
+            )
+            .unwrap();
+        bindings
+            .bind(
+                source.instruments[0].channel.id,
+                target.instruments[0].channel.id,
+            )
+            .unwrap();
+        bindings
+            .bind(patch_sampler(source), patch_sampler(target))
+            .unwrap();
+        bindings.bind(source.master.id, target.master.id).unwrap();
+        bindings
+            .bind(source.returns[0].id, target.returns[0].id)
+            .unwrap();
+        bindings
+            .bind(
+                source.sampling.maps()[0].id(),
+                target.sampling.maps()[0].id(),
+            )
+            .unwrap();
+    }
+    // Independent serialization oracle. Only declared identity-valued fields may
+    // change; names, seed strings and all physical/scalar values remain exact.
+    fn remap_serialized_ids(
+        value: &mut Value,
+        key: &str,
+        mapping: &std::collections::BTreeMap<String, String>,
+    ) {
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields {
+                    remap_serialized_ids(value, name, mapping);
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    remap_serialized_ids(value, key, mapping);
+                }
+            }
+            Value::String(id)
+                if [
+                    "id",
+                    "node",
+                    "track",
+                    "channel",
+                    "bus",
+                    "instance",
+                    "patch",
+                    "map",
+                    "assigned_tracks",
+                ]
+                .contains(&key) =>
+            {
+                *id = mapping
+                    .get(id)
+                    .unwrap_or_else(|| panic!("unmapped identity field {key}: {id}"))
+                    .clone();
+            }
+            Value::String(_) | Value::Number(_) | Value::Null | Value::Bool(_) => {}
+        }
+    }
+    #[test]
+    fn version_two_pool_node_cable_and_repeated_assignment_order_survives_reload_and_copy() {
+        let (candidate, assets) = grid_fixture();
+        let (mut candidate, assets) = enrich(candidate, assets);
+        let tracks: Vec<_> = candidate
+            .tracks
+            .iter()
+            .filter_map(|t| match t {
+                Track::Instrument(t) => Some(t.id),
+                Track::Automation(_) => None,
+            })
+            .collect();
+        for (index, grid) in candidate.mod_grids.iter_mut().enumerate() {
+            let mut data = grid.candidate();
+            data.name = format!("Graph {index}");
+            data.assigned_tracks = vec![tracks[1], tracks[0], tracks[1]];
+            for (index, node) in data.nodes.iter_mut().enumerate() {
+                node.description = format!("Node {index}");
+            }
+            data.nodes.reverse();
+            data.edges.reverse();
+            *grid = ModGridDefinition::try_from(data).unwrap();
+        }
+        candidate.mod_grids.reverse();
+        let mut registry = registry();
+        let source_owner = open(&mut registry, 1, candidate, assets.clone());
+        let source = source_owner.snapshot();
+        let old = source.document().data();
+        assert!(old.mod_grids[0].data().id > old.mod_grids[1].data().id);
+        assert!(old.mod_grids[0].data().nodes[0].id > old.mod_grids[0].data().nodes[1].id);
+        assert!(old.mod_grids[0].data().edges[0].id > old.mod_grids[0].data().edges[1].id);
+        let text = serde_json::to_string(source.document()).unwrap();
+        let restored = ProjectDocument::decode_json(
+            &text,
+            &assets,
+            synth_project_v2::json::CanonicalJsonLimits {
+                bytes: synth_project_v2::json::CanonicalJsonBytes::new(text.len()),
+                depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
+            },
+        )
+        .unwrap();
+        assert_eq!(restored.data(), old);
+        let copied = registry
+            .copy_independent_with(
+                source.clone(),
+                &[],
+                limits(),
+                |b| {
+                    b.fill(42);
+                    Ok(())
+                },
+                |b| {
+                    b.fill(2);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        let after = copied.snapshot();
+        let new = after.document().data();
+        let new_tracks: Vec<_> = new
+            .tracks
+            .iter()
+            .filter_map(|t| match t {
+                Track::Instrument(t) => Some(t.id),
+                Track::Automation(_) => None,
+            })
+            .collect();
+        assert_eq!(new.mod_grids.len(), 2);
+        for (old, new) in old.mod_grids.iter().zip(&new.mod_grids) {
+            let old = old.data();
+            let new = new.data();
+            assert_eq!(new.name, old.name);
+            assert_eq!(
+                new.assigned_tracks,
+                vec![new_tracks[1], new_tracks[0], new_tracks[1]]
+            );
+            assert_eq!(
+                old.nodes.iter().map(|n| &n.description).collect::<Vec<_>>(),
+                new.nodes.iter().map(|n| &n.description).collect::<Vec<_>>()
+            );
+            let endpoint_order = |grid: &ModGridCandidate| {
+                grid.edges
+                    .iter()
+                    .map(|edge| {
+                        (
+                            grid.nodes
+                                .iter()
+                                .find(|n| n.id == edge.from.node)
+                                .unwrap()
+                                .description
+                                .clone(),
+                            grid.nodes
+                                .iter()
+                                .find(|n| n.id == edge.to.node)
+                                .unwrap()
+                                .description
+                                .clone(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(endpoint_order(old), endpoint_order(new));
+        }
+        let mut old_input: Value = serde_json::from_str(&text).unwrap();
+        old_input["mod_grids"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("version");
+        assert!(
+            serde_json::from_str::<ProjectCandidate>(&old_input.to_string())
+                .unwrap_err()
+                .to_string()
+                .contains("missing field `version`")
+        );
+    }
+
+    #[test]
+    fn ordinary_selected_copy_appends_source_order_after_existing_destination_grids() {
+        let (candidate, assets) = grid_fixture();
+        let (mut candidate, assets) = enrich(candidate, assets);
+        let tracks: Vec<_> = candidate
+            .tracks
+            .iter()
+            .filter_map(|track| match track {
+                Track::Instrument(track) => Some(track.id),
+                Track::Automation(_) => None,
+            })
+            .collect();
+        for grid in &mut candidate.mod_grids {
+            let mut ordered = grid.candidate();
+            ordered.nodes.reverse();
+            ordered.edges.reverse();
+            ordered.assigned_tracks = vec![tracks[1], tracks[0], tracks[1]];
+            *grid = ModGridDefinition::try_from(ordered).unwrap();
+        }
+        candidate.mod_grids.reverse();
+        let mut registry = registry();
+        let mut destination = open(&mut registry, 1, candidate, assets);
+        let source = destination.snapshot();
+        let before = destination.snapshot();
+        let data = source.document().data();
+        let original = serde_json::to_vec(source.document()).unwrap();
+        assert_eq!(data.mod_grids.len(), 2);
+        assert!(data.mod_grids[0].data().id > data.mod_grids[1].data().id);
+        for grid in &data.mod_grids {
+            assert!(grid.data().nodes[0].id > grid.data().nodes[1].id);
+            assert!(grid.data().edges[0].id > grid.data().edges[1].id);
+        }
+        let selected: Vec<_> = data
+            .mod_grids
+            .iter()
+            .flat_map(|grid| {
+                let layout = data
+                    .editor
+                    .layouts
+                    .iter()
+                    .find(|layout| layout.scope.graph() == Some(grid.data().id))
+                    .unwrap();
+                [
+                    EntityIdentity::of(grid.data().id),
+                    EntityIdentity::of(layout.id),
+                ]
+            })
+            .collect();
+        let plan = destination
+            .plan_copy_identities(source.clone(), selected)
+            .unwrap();
+        let bindings = plan.model_bindings().unwrap();
+        let prepared = destination
+            .prepare_copy(&plan, &bindings, policies(), limits())
+            .unwrap();
+        assert!(destination.is_current(&before));
+        assert_eq!(
+            serde_json::to_vec(destination.snapshot().document()).unwrap(),
+            original
+        );
+        assert_eq!(
+            destination.commit(prepared).unwrap().effect(),
+            SnapshotEffect::Published
+        );
+        let after = destination.snapshot();
+        let pool = &after.document().data().mod_grids;
+        assert_eq!(pool.len(), 4);
+        assert_eq!(&pool[..2], data.mod_grids.as_slice());
+        assert_eq!(
+            pool[2..]
+                .iter()
+                .map(|grid| grid.data().id)
+                .collect::<Vec<_>>(),
+            data.mod_grids
+                .iter()
+                .map(|grid| mapped(&plan, grid.data().id))
+                .collect::<Vec<_>>()
+        );
+        // Identity-valued fields are rewritten through the actual copy plan;
+        // retained references remain the same concrete owners in this root.
+        let mut mapping = std::collections::BTreeMap::new();
+        for retained in [
+            tracks[0].as_u64(),
+            tracks[1].as_u64(),
+            data.instruments[0].id.as_u64(),
+            data.instruments[0].patch.id.as_u64(),
+            data.instruments[0].channel.id.as_u64(),
+            patch_sampler(data).as_u64(),
+            data.master.id.as_u64(),
+            data.returns[0].id.as_u64(),
+            data.sampling.maps()[0].id().as_u64(),
+        ] {
+            let text = retained.to_string();
+            mapping.insert(text.clone(), text);
+        }
+        for (src, dst) in plan.mappings() {
+            mapping.insert(
+                src.ordinal().as_u64().to_string(),
+                dst.ordinal().as_u64().to_string(),
+            );
+        }
+        for (source, copied) in data.mod_grids.iter().zip(&pool[2..]) {
+            let mut expected = serde_json::to_value(source).unwrap();
+            remap_serialized_ids(&mut expected, "", &mapping);
+            assert_eq!(serde_json::to_value(copied).unwrap(), expected);
+            assert_eq!(
+                copied.data().assigned_tracks,
+                vec![tracks[1], tracks[0], tracks[1]]
+            );
+            for (old, new) in source.data().nodes.iter().zip(&copied.data().nodes) {
+                assert_eq!(new.id, mapped(&plan, old.id));
+            }
+            for (old, new) in source.data().edges.iter().zip(&copied.data().edges) {
+                assert_eq!(new.id, mapped(&plan, old.id));
+                assert_eq!(new.from.node, mapped(&plan, old.from.node));
+                assert_eq!(new.to.node, mapped(&plan, old.to.node));
+            }
+        }
+        let text = serde_json::to_string(after.document()).unwrap();
+        let restored = ProjectDocument::decode_json(
+            &text,
+            after.assets(),
+            synth_project_v2::json::CanonicalJsonLimits {
+                bytes: synth_project_v2::json::CanonicalJsonBytes::new(text.len()),
+                depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
+            },
+        )
+        .unwrap();
+        assert_eq!(restored.data(), after.document().data());
+        assert_eq!(serde_json::to_vec(source.document()).unwrap(), original);
+    }
+
+    #[test]
+    fn selected_graph_copy_requires_deliberate_bindings_and_atomically_rewrites_owned_and_editor_ids()
+     {
+        let (candidate, assets) = grid_fixture();
+        let mut registry = registry();
+        let source_owner = open(&mut registry, 1, candidate, assets);
+        let source = source_owner.snapshot();
+        let authority =
+            AllocationAuthority::open(AllocationState::new(ProjectNamespace::from_bytes([9; 16])));
+        let (candidate, assets) = fixture_with_allocation(authority.snapshot().clone());
+        let mut destination = open(&mut registry, 2, candidate, assets);
+        let before = destination.snapshot();
+        let data = source.document().data();
+        let graph = &data.mod_grids[0];
+        let layout = data
+            .editor
+            .layouts
+            .iter()
+            .find(|l| l.scope.graph() == Some(graph.data().id))
+            .unwrap();
+        let plan = destination
+            .plan_copy_identities(
+                source.clone(),
+                [
+                    EntityIdentity::of(graph.data().id),
+                    EntityIdentity::of(layout.id),
+                ],
+            )
+            .unwrap();
+        assert!(
+            matches!(destination.prepare_copy(&plan, &plan.model_bindings().unwrap(), policies(), limits()),
+            Err(CopyModelError::Reference(CopyReferenceError::MissingBinding(id)))
+                if id == EntityIdentity::of(data.tracks[0].id()))
+        );
+        assert!(destination.is_current(&before));
+        assert_eq!(destination.snapshot().document(), before.document());
+        let mut bindings = plan.model_bindings().unwrap();
+        bind_external(&mut bindings, data, before.document().data());
+        let incomplete = destination
+            .plan_copy_identities(source.clone(), [EntityIdentity::of(graph.data().id)])
+            .unwrap();
+        let mut complete_bindings = incomplete.model_bindings().unwrap();
+        bind_external(&mut complete_bindings, data, before.document().data());
+        assert!(matches!(
+            destination.prepare_copy(&incomplete, &complete_bindings, policies(), limits()),
+            Err(CopyModelError::LayoutNotSelected(_))
+        ));
+        let partial = destination
+            .plan_copy_identities(
+                source.clone(),
+                [EntityIdentity::of(graph.data().nodes[0].id)],
+            )
+            .unwrap();
+        assert!(matches!(
+            destination.prepare_copy(
+                &partial,
+                &partial.model_bindings().unwrap(),
+                policies(),
+                limits()
+            ),
+            Err(CopyModelError::ModGridCoverage(_))
+        ));
+        let mut unused = plan.model_bindings().unwrap();
+        bind_external(&mut unused, data, before.document().data());
+        unused
+            .bind(data.default_tuning, before.document().data().default_tuning)
+            .unwrap();
+        assert!(
+            matches!(destination.prepare_copy(&plan, &unused, policies(), limits()), Err(CopyModelError::UnusedReferenceBinding(id)) if id == EntityIdentity::of(data.default_tuning))
+        );
+        let cap = CopyLimits {
+            selected_entities: CopyEntityCount::new(0),
+            ..limits()
+        };
+        assert!(matches!(
+            destination.prepare_copy(&plan, &bindings, policies(), cap),
+            Err(CopyModelError::Admission(
+                CopyAdmissionError::SelectedEntities { .. }
+            ))
+        ));
+        assert!(destination.is_current(&before));
+        assert_eq!(
+            destination.snapshot().document().data().allocation,
+            before.document().data().allocation
+        );
+        let prepared = destination
+            .prepare_copy(&plan, &bindings, policies(), limits())
+            .unwrap();
+        assert_eq!(
+            destination.commit(prepared).unwrap().effect(),
+            SnapshotEffect::Published
+        );
+        let current = destination.snapshot();
+        let copied = &current.document().data().mod_grids[0];
+        assert_eq!(copied.data().id, mapped(&plan, graph.data().id));
+        let mut id_map: std::collections::BTreeMap<_, _> = plan
+            .mappings()
+            .map(|(src, dst)| {
+                (
+                    src.ordinal().as_u64().to_string(),
+                    dst.ordinal().as_u64().to_string(),
+                )
+            })
+            .collect();
+        let target = before.document().data();
+        for (src, dst) in [
+            (data.tracks[0].id().as_u64(), target.tracks[0].id().as_u64()),
+            (data.tracks[1].id().as_u64(), target.tracks[1].id().as_u64()),
+            (
+                data.instruments[0].id.as_u64(),
+                target.instruments[0].id.as_u64(),
+            ),
+            (
+                data.instruments[0].patch.id.as_u64(),
+                target.instruments[0].patch.id.as_u64(),
+            ),
+            (
+                data.instruments[0].channel.id.as_u64(),
+                target.instruments[0].channel.id.as_u64(),
+            ),
+            (patch_sampler(data).as_u64(), patch_sampler(target).as_u64()),
+            (data.master.id.as_u64(), target.master.id.as_u64()),
+            (data.returns[0].id.as_u64(), target.returns[0].id.as_u64()),
+            (
+                data.sampling.maps()[0].id().as_u64(),
+                target.sampling.maps()[0].id().as_u64(),
+            ),
+        ] {
+            id_map.insert(src.to_string(), dst.to_string());
+        }
+        let mut expected = serde_json::to_value(graph).unwrap();
+        remap_serialized_ids(&mut expected, "", &id_map);
+        assert_eq!(serde_json::to_value(copied).unwrap(), expected);
+
+        assert_eq!(
+            copied.data().assigned_tracks,
+            vec![before.document().data().tracks[0].id()]
+        );
+        for (old, new) in graph.data().nodes.iter().zip(&copied.data().nodes) {
+            assert_eq!(new.id, mapped(&plan, old.id));
+            assert_eq!(new.description, old.description);
+        }
+        for (old, new) in graph.data().edges.iter().zip(&copied.data().edges) {
+            assert_eq!(new.id, mapped(&plan, old.id));
+            assert_eq!(new.from.node, mapped(&plan, old.from.node));
+            assert_eq!(new.to.node, mapped(&plan, old.to.node));
+            assert_eq!(new.from.port, old.from.port);
+            assert_eq!(new.to.port, old.to.port);
+        }
+        let ModGridConfig::Target {
+            target: ModGridTarget::Absolute(target),
+            ..
+        } = &copied.data().nodes[8].config
+        else {
+            panic!()
+        };
+        assert_eq!(
+            target.owner,
+            TargetOwner::Node(patch_sampler(before.document().data()))
+        );
+        let copied_layout = current
+            .document()
+            .data()
+            .editor
+            .layouts
+            .iter()
+            .find(|l| l.scope.graph() == Some(copied.data().id))
+            .unwrap();
+        assert_eq!(copied_layout.id, mapped(&plan, layout.id));
+        for (old, new) in layout.nodes.iter().zip(&copied_layout.nodes) {
+            assert_eq!(new.node, mapped(&plan, old.node));
+            assert_eq!(new.position, old.position);
+        }
+        assert!(source_owner.is_current(&source));
+    }
+    #[test]
+    fn independent_copy_rebinds_every_pool_reference_into_the_new_namespace() {
+        let (candidate, assets) = grid_fixture();
+        let mut registry = registry();
+        let source_owner = open(&mut registry, 1, candidate, assets);
+        let source = source_owner.snapshot();
+        let copied = registry
+            .copy_independent_with(
+                source.clone(),
+                &[],
+                limits(),
+                |b| {
+                    b.fill(42);
+                    Ok(())
+                },
+                |b| {
+                    b.fill(2);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        let target = copied.snapshot();
+        let data = target.document().data();
+        assert_ne!(
+            data.allocation.namespace(),
+            source.document().data().allocation.namespace()
+        );
+        let graph = &data.mod_grids[0];
+        let original = &source.document().data().mod_grids[0];
+        assert_eq!(graph.data().name, original.data().name);
+        let track0 = data
+            .tracks
+            .iter()
+            .find(|t| matches!(t, Track::Instrument(_)))
+            .unwrap()
+            .id();
+        let track1 = data
+            .tracks
+            .iter()
+            .filter(|t| matches!(t, Track::Instrument(_)))
+            .nth(1)
+            .unwrap()
+            .id();
+        assert_eq!(graph.data().assigned_tracks, vec![track0]);
+        assert!(
+            matches!(graph.data().nodes[5].config,ModGridConfig::AudioTap {source:ModGridAudioTap::TrackSourceChannel {track,..}} if track==track1)
+        );
+        assert!(
+            matches!(graph.data().nodes[6].config,ModGridConfig::AudioTap {source:ModGridAudioTap::Point(AudioTap {owner:AudioTapOwner::Channel(channel),..})} if channel==data.instruments[0].channel.id)
+        );
+        assert!(
+            matches!(graph.data().nodes[7].config,ModGridConfig::AudioTap {source:ModGridAudioTap::Point(AudioTap {owner:AudioTapOwner::Bus(bus),..})} if bus==data.returns[0].id)
+        );
+        let ModGridConfig::Module { definition, seed } = &graph.data().nodes[1].config else {
+            panic!()
+        };
+        assert!(seed.is_none());
+        let NodeDefinition::Sampler(sampler) = definition.as_ref() else {
+            panic!()
+        };
+        assert_eq!(sampler.map, data.sampling.maps()[0].id());
+        for (index, owner) in [
+            (8, TargetOwner::Node(patch_sampler(data))),
+            (9, TargetOwner::Track(track1)),
+            (10, TargetOwner::Instance(data.instruments[0].id)),
+            (11, TargetOwner::Patch(data.instruments[0].patch.id)),
+            (12, TargetOwner::Bus(data.master.id)),
+        ] {
+            let ModGridConfig::Target {
+                target: ModGridTarget::Absolute(target),
+                ..
+            } = &graph.data().nodes[index].config
+            else {
+                panic!()
+            };
+            assert_eq!(target.owner, owner);
+        }
+        let ModGridConfig::Module {
+            seed: Some(seed), ..
+        } = graph.data().nodes[0].config
+        else {
+            panic!()
+        };
+        assert_eq!(seed.as_u64(), u64::MAX);
+        assert_eq!(
+            graph.data().nodes[13].config,
+            original.data().nodes[13].config
+        );
+        let layout = data
+            .editor
+            .layouts
+            .iter()
+            .find(|l| l.scope.graph() == Some(graph.data().id))
+            .unwrap();
+        assert_eq!(layout.nodes.len(), graph.data().nodes.len());
+        for (position, node) in layout.nodes.iter().zip(&graph.data().nodes) {
+            assert_eq!(position.node, node.id);
+            let old_position = source
+                .document()
+                .data()
+                .editor
+                .layouts
+                .iter()
+                .find(|layout| layout.scope.graph() == Some(original.data().id))
+                .unwrap()
+                .nodes
+                .iter()
+                .find(|old| old.position == position.position)
+                .unwrap();
+            let old_index = original
+                .data()
+                .nodes
+                .iter()
+                .position(|old| old.id == old_position.node)
+                .unwrap();
+            assert_eq!(position.node, graph.data().nodes[old_index].id);
+        }
+        let census = target.document().identity_table().unwrap();
+        assert_eq!(census.namespace(), data.allocation.namespace());
+        census.require(graph.data().id).unwrap();
+        assert!(source_owner.is_current(&source));
+    }
+    #[test]
+    fn mod_grid_nodes_cannot_widen_existing_automation_or_placement_roles() {
+        use synth_project_v2::timeline::{
+            LoopMode, NodeBinding, NodeBindingSlot, PatternPlacement, Placement,
+        };
+        let (mut candidate, assets) = grid_fixture();
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let slot = mint(&mut batch);
+        candidate.patterns[0].node_slots.push(NodeBindingSlot {
+            id: slot,
+            name: "Slot".into(),
+        });
+        candidate
+            .placements
+            .push(Placement::Pattern(PatternPlacement {
+                id: mint(&mut batch),
+                pattern: candidate.patterns[0].id,
+                track: candidate.tracks[0].id(),
+                start: SongTick::new(0),
+                length_override: None,
+                loop_mode: LoopMode::Clip,
+                transpose: Transpose::try_from(Semitones::new(0.0)).unwrap(),
+                gain: gain(1.0),
+                node_bindings: vec![NodeBinding {
+                    slot,
+                    node: Some(candidate.instruments[0].patch.graph.nodes[0].id),
+                }],
+            }));
+        let lane = TrackAutomationLane {
+            id: mint(&mut batch),
+            target: TrackLaneTarget::Absolute(candidate.automation[0].target.clone()),
+            points: vec![],
+        };
+        let Track::Instrument(track) = &mut candidate.tracks[0] else {
+            panic!()
+        };
+        track.automation.push(lane);
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        assert_eq!(
+            candidate
+                .clone()
+                .validate(&assets)
+                .unwrap()
+                .data()
+                .mod_grids
+                .len(),
+            1
+        );
+        for node in &candidate.mod_grids[0].data().nodes {
+            for context in 0..5 {
+                let mut bad = candidate.clone();
+                match context {
+                    0 => bad.automation[0].target.owner = TargetOwner::Node(node.id),
+                    1 => {
+                        let Track::Instrument(track) = &mut bad.tracks[0] else {
+                            panic!()
+                        };
+                        let TrackLaneTarget::Absolute(target) = &mut track.automation[0].target
+                        else {
+                            panic!()
+                        };
+                        target.owner = TargetOwner::Node(node.id);
+                    }
+                    2 => {
+                        let track = bad
+                            .tracks
+                            .iter_mut()
+                            .find_map(|track| {
+                                if let Track::Automation(track) = track {
+                                    Some(track)
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap();
+                        track.target = Some(TargetOwner::Node(node.id));
+                    }
+                    3 => {
+                        let Placement::Pattern(placement) = &mut bad.placements[0] else {
+                            panic!()
+                        };
+                        placement.node_bindings[0].node = Some(node.id);
+                    }
+                    4 => change_grid(&mut bad, |grid| {
+                        let ModGridConfig::Target {
+                            target: ModGridTarget::Absolute(target),
+                            ..
+                        } = &mut grid.nodes[8].config
+                        else {
+                            panic!()
+                        };
+                        target.owner = TargetOwner::Node(node.id);
+                    }),
+                    _ => unreachable!(),
+                }
+                assert!(
+                    matches!(bad.validate(&assets), Err(DocumentError::NodeRole { target, .. }) if target == EntityIdentity::of(node.id)),
+                    "node {:?}, context {context}",
+                    node.id
+                );
+            }
+        }
+    }
+    #[test]
+    fn mod_grids_cannot_fill_pattern_or_note_grid_reference_roles() {
+        let (candidate, assets) = grid_fixture();
+        let graph = candidate.mod_grids[0].data().id;
+        for field in ["pattern.note_graph", "note.note_graph"] {
+            let mut bad = candidate.clone();
+            if field == "pattern.note_graph" {
+                bad.patterns[0].note_graph = Some(graph);
+            } else {
+                bad.patterns[0].notes[0].note_graph = Some(graph);
+            }
+            assert!(
+                matches!(bad.validate(&assets), Err(DocumentError::GraphRole { field: actual, target }) if actual == field && target == EntityIdentity::of(graph))
+            );
+        }
+    }
+    #[test]
+    fn mod_grid_nodes_do_not_allow_script_bindings_to_escape_their_dsp_graph() {
+        let (mut candidate, assets) = grid_fixture();
+        let target = candidate.mod_grids[0].data().nodes[0].id;
+        let authority = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = authority.begin();
+        let node: NodeId = mint(&mut batch);
+        let state: ScriptStateId = mint(&mut batch);
+        let definition = serde_json::from_value(
+            json!({"version":2,"domain":"control","source":"out = 0","state":state,
+            "parameter_state":{"history":{"next":"0","entries":[]},"values":[]},
+            "bindings":{"rows":[{"selector":{"module":"outside","instance":1,"member":"out"},
+                "target":{"signal":{"node":target,"port":"out"}}}]}}),
+        )
+        .unwrap();
+        candidate.instruments[0].patch.graph.nodes.push(GraphNode {
+            id: node,
+            description: String::new(),
+            definition: NodeDefinition::Script(definition),
+        });
+        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+        assert!(
+            matches!(candidate.validate(&assets),Err(DocumentError::ScriptBinding { owner, .. }) if owner == node)
+        );
+    }
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/mod_grid_reference_models.rs"
+    ));
+}
+
+#[path = "support/reference_copy_cases.rs"]
+mod reference_copy_cases;
+
+#[test]
+fn note_delay_request_copy_retains_maximum_raw_values_and_checked_version() {
+    use synth_project_v2::{
+        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
+        note_grid::*,
+    };
+    let (mut candidate, assets) = note_grid_fixture();
+    candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
+        version: NoteDelayVersion,
+        delay: DelayTickRequest::new(u32::MAX),
+        repeats: DelayRepeatRequest::new(255),
+        feedback: unit(0.5),
+    };
+    let document = candidate.validate(&assets).unwrap();
+    let bytes = serde_json::to_vec(&document).unwrap();
+    let restored = serde_json::from_slice::<ProjectCandidate>(&bytes)
+        .unwrap()
+        .validate(&assets)
+        .unwrap();
+    assert_eq!(document, restored);
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
+    let owner = registry
+        .open_with(restored.candidate(), assets, |bytes| {
+            bytes.fill(1);
+            Ok(())
+        })
+        .unwrap();
+    let source = owner.snapshot();
+    let copied = registry
+        .copy_independent_with(
+            source.clone(),
+            &[],
+            complete_copy_conformance::limits(),
+            |bytes| {
+                bytes.fill(42);
+                Ok(())
+            },
+            |bytes| {
+                bytes.fill(2);
+                Ok(())
+            },
+        )
+        .unwrap();
+    let copied = copied.snapshot();
+    assert_ne!(
+        source.document().data().allocation.namespace(),
+        copied.document().data().allocation.namespace()
+    );
+    for document in [source.document(), copied.document()] {
+        let NoteGridConfig::Delay {
+            version: NoteDelayVersion,
+            delay,
+            repeats,
+            ..
+        } = document.data().note_graphs[0].nodes[10].config
+        else {
+            panic!()
+        };
+        assert_eq!(delay.requested(), u32::MAX);
+        assert_eq!(repeats.requested(), 255);
+        assert_eq!(delay.effective_spacing(), None);
+        assert_eq!(repeats.effective().get(), 16);
+    }
+    assert!(owner.is_current(&source));
+}
+
+#[test]
+fn delay_occurrence_ordinals_use_effective_entitlement_instead_of_raw_request() {
+    use synth_project_v2::{note_grid::*, occurrence::*};
+    for raw_spacing in [0, 1, 7680, 7681, u32::MAX] {
+        let (document, assets, placement) = occurrence_fixture();
+        let mut candidate = document.candidate();
+        let node = candidate.note_graphs[0].nodes[10].id;
+        candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
+            version: NoteDelayVersion,
+            delay: DelayTickRequest::new(raw_spacing),
+            repeats: DelayRepeatRequest::new(255),
+            feedback: unit(1.0),
+        };
+        let document = candidate.validate(&assets).unwrap();
+        let pattern = &document.data().patterns[0];
+        let source = document
+            .note_occurrence(
+                placement,
+                pattern.notes[0].id,
+                PlacementPass::new(0),
+                TransportPass::new(0),
+            )
+            .unwrap();
+        for index in [0, 1, 16, 17, 255] {
+            let step = EmissionStep::Node {
+                host: NoteHost::Pattern(pattern.id),
+                node,
+                role: EmissionRole::DelayEcho(EmissionOrdinal::new(index)),
+            };
+            let emitted = document.append_note_emission(&source, step);
+            if (1..=7680).contains(&raw_spacing) && (1..=16).contains(&index) {
+                assert!(emitted.is_ok());
+            } else {
+                assert_eq!(emitted, Err(OccurrenceError::Ordinal));
+            }
+        }
     }
 }

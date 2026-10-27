@@ -33,7 +33,9 @@ pub(crate) trait ProspectiveBindings: Copy {
             EventPayload::RestoreController(restore) => {
                 self.accepts_parameter(restore.slot.parameter())
             }
-            EventPayload::ScopedRestore(restore) => self.accepts_parameter(restore.slot()),
+            EventPayload::ScopedRestore(restore) => {
+                restore.crossing_note().is_none() && self.accepts_parameter(restore.slot())
+            }
             EventPayload::Note {
                 edge: NoteEdge::On { slot, .. },
                 ..

@@ -7,8 +7,8 @@ use crate::{
     editor::GraphLayout,
     identity_table::EntityIdentity,
     note_grid::{
-        Arpeggiator, NoteGrid, NoteGridConfig, NoteGridEdge, NoteGridNode, NoteGridOutput,
-        NoteInput, NoteSignal,
+        Arpeggiator, ChordSelection, NoteGrid, NoteGridConfig, NoteGridEdge, NoteGridNode,
+        NoteGridOutput, NoteInput, NoteSignal,
     },
 };
 use std::collections::BTreeSet;
@@ -42,10 +42,9 @@ impl CopyContext {
             graphs.push(copy_graph(self, graph)?);
         }
         for layout in source.editor.layouts.iter().filter(|layout| {
-            source
-                .note_graphs
-                .iter()
-                .any(|graph| graph.id == layout.graph && self.closure.contains(graph.id))
+            source.note_graphs.iter().any(|graph| {
+                Some(graph.id) == layout.scope.graph() && self.closure.contains(graph.id)
+            })
         }) {
             if !self.closure.contains(layout.id) {
                 return Err(CopyModelError::LayoutNotSelected(layout.id));
@@ -127,9 +126,12 @@ fn classify_config(config: &NoteGridConfig) {
         NoteGridConfig::ScaleQuantize { root: _, mask: _ } => {}
         NoteGridConfig::Chord {
             intervals: _,
+            selection,
             strum: _,
             direction: _,
-        } => {}
+        } => match selection {
+            ChordSelection::All | ChordSelection::Prefix(_) => {}
+        },
         NoteGridConfig::Arpeggiator(arp) => {
             let Arpeggiator {
                 mode: _,
@@ -179,6 +181,7 @@ fn classify_config(config: &NoteGridConfig) {
         } => {}
         NoteGridConfig::Script { source: _ } => {}
         NoteGridConfig::Delay {
+            version: _,
             delay: _,
             repeats: _,
             feedback: _,
@@ -212,11 +215,12 @@ fn verify_coverage(
     layouts: &[GraphLayout],
 ) -> Result<(), CopyModelError> {
     let source = plan.source.document().data();
-    let associated = source
-        .editor
-        .layouts
-        .iter()
-        .filter(|l| source.note_graphs.iter().any(|g| g.id == l.graph));
+    let associated = source.editor.layouts.iter().filter(|l| {
+        source
+            .note_graphs
+            .iter()
+            .any(|g| Some(g.id) == l.scope.graph())
+    });
     let source_ids: BTreeSet<_> = identities(&source.note_graphs, associated)
         .into_iter()
         .collect();

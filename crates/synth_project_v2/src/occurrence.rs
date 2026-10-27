@@ -355,9 +355,15 @@ impl ProjectDocument {
                 }
                 let config = self.occurrence_node(pattern, host, node)?;
                 let valid = match (config, role) {
-                    (NoteGridConfig::Chord { intervals, .. }, EmissionRole::ChordTone(index)) => {
-                        usize::try_from(index.get()).is_ok_and(|index| index < intervals.len())
-                    }
+                    (
+                        NoteGridConfig::Chord {
+                            intervals,
+                            selection,
+                            ..
+                        },
+                        EmissionRole::ChordTone(index),
+                    ) => usize::try_from(index.get())
+                        .is_ok_and(|index| index < selection.active_intervals(intervals).len()),
                     (
                         NoteGridConfig::Arpeggiator(arp),
                         EmissionRole::ArpeggiatorVoice { voice: index, .. },
@@ -365,7 +371,11 @@ impl ProjectDocument {
                     (
                         NoteGridConfig::Delay { delay, repeats, .. },
                         EmissionRole::DelayEcho(index),
-                    ) => delay.get() > 0 && index.get() > 0 && index.get() <= repeats.get(),
+                    ) => {
+                        delay.effective_spacing().is_some()
+                            && index.get() > 0
+                            && index.get() <= repeats.effective().get()
+                    }
                     (
                         NoteGridConfig::Ratchet {
                             step_length, count, ..

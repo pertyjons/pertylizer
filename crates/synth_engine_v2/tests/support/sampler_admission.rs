@@ -1,0 +1,134 @@
+//! Exact profile bounds for the explicitly enabled selector, over a valid playable graph.
+use super::*;
+use synth_engine_v2::{
+    quantities::{SamplerSelectionWork, SamplerZoneCount},
+    sample::{
+        PitchTracking, PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame,
+        SampleMap, SampleMapRef, SampleRef, SampleZone,
+        selection::{SelectionLimits, SelectionRequirements},
+    },
+    tuning::PreparedTuning,
+};
+
+pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile)> {
+    let region = PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(128)).unwrap();
+    let zone = SampleZone::new(
+        SampleRef::new(0),
+        synth_engine_v2::quantities::KeyIdentity::LOWEST,
+        region,
+    );
+    let map = SampleMap::first_match(vec![zone; 2]);
+    let requested = SelectionRequirements::for_map(&map).unwrap();
+    let envelope = NodeId::new(17);
+    let amp = NodeId::new(18);
+    let ir = GraphIr::builder()
+        .sample(
+            PreparedSample::prepare(
+                vec![0.25; 128],
+                ChannelLayout::Mono,
+                host.capabilities().sample_rate(),
+            )
+            .unwrap(),
+        )
+        .sample_map(map)
+        .node(
+            SOURCE,
+            IrNodeKind::Sampler {
+                map: SampleMapRef::new(0),
+                pitch_tracking: PitchTracking::Follow,
+                fine_tune: synth_engine_v2::quantities::Cents::ZERO,
+                level: Amplitude::UNITY,
+                velocity_sensitivity: NormalizedLevel::FULL,
+                start_offset: NormalizedLevel::ZERO,
+                play_mode: PlayMode::Sustain,
+                direction: PlayDirection::Forward,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(
+            envelope,
+            IrNodeKind::Envelope {
+                attack: synth_engine_v2::quantities::Seconds::ZERO,
+                decay: synth_engine_v2::quantities::Seconds::ZERO,
+                sustain: NormalizedLevel::FULL,
+                release: synth_engine_v2::quantities::Seconds::ZERO,
+                velocity_sensitivity: NormalizedLevel::ZERO,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(amp, IrNodeKind::Amplifier, ExecutionScope::Voice)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (amp, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (envelope, PortId::FIRST),
+            (amp, synth_engine_v2::node::AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (amp, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .tuning(
+            ExecutionScope::Voice,
+            PreparedTuning::equal_temperament().unwrap(),
+        )
+        .declaring(PlanDeclarations {
+            note_producers: vec![NoteProducerDeclaration {
+                compiled: true,
+                simultaneous_notes: HeldNoteCount::measured(1),
+                simultaneous_holds: EventCount::NONE,
+            }],
+            held_notes: HeldNoteCount::measured(1),
+            ..PlanDeclarations::default()
+        })
+        .build()
+        .unwrap();
+    let full = SelectionLimits::new(
+        requested.zones(),
+        requested.work(),
+        requested.scratch(),
+        requested.prepared_map_bytes().unwrap(),
+    )
+    .unwrap();
+    let _baseline = compile(&ir, &RenderConfig::new(host.with_sampler_selection(full)))
+        .into_plan()
+        .expect("exact selector limits admit a valid graph");
+    [
+        ResourceField::SamplerSelectionZones,
+        ResourceField::SamplerSelectionWork,
+        ResourceField::SamplerSelectionPreparedBytes,
+        ResourceField::SamplerSelectionScratchBytes,
+    ]
+    .map(|field| {
+        let limits = SelectionLimits::new(
+            if field == ResourceField::SamplerSelectionZones {
+                SamplerZoneCount::measured(requested.zones().get() - 1)
+            } else {
+                requested.zones()
+            },
+            if field == ResourceField::SamplerSelectionWork {
+                SamplerSelectionWork::measured(requested.work().get() - 1)
+            } else {
+                requested.work()
+            },
+            if field == ResourceField::SamplerSelectionScratchBytes {
+                PreparedBytes::measured(requested.scratch().get() - 1)
+            } else {
+                requested.scratch()
+            },
+            if field == ResourceField::SamplerSelectionPreparedBytes {
+                PreparedBytes::measured(requested.prepared_map_bytes().unwrap().get() - 1)
+            } else {
+                requested.prepared_map_bytes().unwrap()
+            },
+        )
+        .unwrap();
+        (field, ir.clone(), host.with_sampler_selection(limits))
+    })
+    .into()
+}

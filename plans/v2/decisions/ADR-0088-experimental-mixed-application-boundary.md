@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 9 |
 | Created | 2026-10-18 |
-| Last reviewed | 2026-10-18 |
+| Last reviewed | 2026-10-26 |
 | Related | ADR-0022, ADR-0055, ADR-0056, ADR-0065, ADR-0078, ADR-0081, ADR-0087 |
 | Supersedes | — |
 | Amends | ADR-0056 assertion 6; ADR-0078 clause 1 and ADR-0081 application-route refusal, only for the exact feature forwarding below |
@@ -86,3 +86,26 @@ The maintainer explicitly approved the exact feature forwarding and associated
 boundary/CI changes on 2026-10-18. This approval does not authorize new unsafe
 implementation, qualify the mixed profile or lift the required implementation
 contracts and verification gates above.
+
+## Phase 10A development conformance extension
+
+The Phase 10A completion work adds one default-off conformance feature to
+synth_project_v2: mixed-source-rehearsal forwards
+synth_engine_v2/mixed-transfer-rehearsal through the existing development-only
+Core declaration. This extends the workspace-member forwarding guard only for
+that exact named test route and its all-features selection. The application
+feature and every production forwarding restriction above remain unchanged.
+This is an additive development-test boundary, not another production exception
+under the 2026-10-18 approval or an inference of shipping access from unstable
+Core Rust API approval.
+
+The guard pins the exact forwarding value, absence from defaults, direct Core
+and queue declarations under dev-dependencies, and allowed source consumers.
+Cargo's resolved all-feature, all-target normal/build closure must remain
+headless and exclude Core. The pre-existing transitive ringbuf edge through
+synth_core is unchanged; only the new direct Project queue edge is dev-only.
+The actual fresh-source mixed conformance frame and its resource, live-custody,
+strict reload, callback and cold-retirement witnesses are in
+[the mixed source frame](../phase-10a-exact-source-mixed.md). CI explicitly runs
+the opted-in tests, Clippy and MSRV targets. A complete gate and focused review
+cover this boundary extension before acceptance; main/release rules still bind.

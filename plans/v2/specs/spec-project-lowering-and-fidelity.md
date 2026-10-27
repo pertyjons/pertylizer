@@ -5,8 +5,8 @@
 | Status           | Current                      |
 | Phase            | 4                            |
 | Created          | 2026-09-02                   |
-| Last reviewed    | 2026-10-17                   |
-| Based on         | ADR-0057, ADR-0056, ADR-0025, ADR-0080 |
+| Last reviewed    | 2026-10-26                   |
+| Based on         | ADR-0057, ADR-0056, ADR-0025, ADR-0080, ADR-0102 |
 | Invariant prefix | LOWER                        |
 | Supersedes       | —                            |
 | Superseded by    | —                            |
@@ -19,7 +19,11 @@ specification constrains implementation.
 What the V1-to-V2 project lowerer must do: what it produces for a saved project it can
 represent, what it produces for one it cannot, and what may be claimed about the result.
 It governs `crates/pertylizer/src/lowering/` and every current or future consumer of a
-lowered outcome.
+lowered outcome. It does not govern the separate best-effort V1-project-to-native
+ProjectDocument converter defined by FORMAT-INV-006 and ADR-0102. That converter
+reports source losses/differences and produces no Faithful or parity verdict.
+Its frozen source catalogue may contain tested V1 defaults and setter laws;
+LOWER's descriptor-derived rule remains unchanged for the parity lowerer.
 
 This contract exists because
 [`spec-sound-core-render-contract.md`](spec-sound-core-render-contract.md) deliberately

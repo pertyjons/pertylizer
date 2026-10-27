@@ -9,7 +9,9 @@ mod common;
 use std::collections::BTreeSet;
 
 use synth_engine_v2::admit::AdmissionError;
-use synth_engine_v2::host::mixed_targets::{MixedTargetAdmission, MixedTargetError};
+use synth_engine_v2::host::mixed_targets::{
+    MixedCompiledInput, MixedTargetAdmission, MixedTargetError,
+};
 use synth_engine_v2::identity::ProducerId;
 use synth_engine_v2::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use synth_engine_v2::plan::{CompiledPlan, NodeSlot, PlanOp};
@@ -2544,7 +2546,7 @@ fn mixed_target_binding_accepts_disjoint_voice_instances_in_both_producer_orders
         let binding = MixedTargetAdmission::admit(plan, stream.clone(), slot)
             .expect("the producers reach separate voice instances");
         assert_eq!(binding.plan(), &expected_plan);
-        assert_eq!(binding.stream(), &stream);
+        assert_eq!(binding.stream(), &MixedCompiledInput::Keyed(stream.clone()));
         assert_eq!(binding.compiled_slots(), &[slot]);
         assert_eq!(binding.live_slot(), slot);
         assert_eq!(
@@ -2872,7 +2874,7 @@ fn mixed_stream_opens_split_owners_from_the_bound_plan_and_stream() {
         ));
 
         assert_eq!(control.plan().id(), stream.plan());
-        assert_eq!(control.stream(), &stream);
+        assert_eq!(control.stream(), &MixedCompiledInput::Keyed(stream.clone()));
         assert_eq!(control.compiled_slots(), &[slot]);
         assert_eq!(control.anchor(), ORIGIN);
         assert_eq!(control.epoch(), audio.epoch());
@@ -3002,7 +3004,13 @@ fn mixed_target_binding_refuses_unaccounted_writers_and_foreign_inputs() {
     assert_eq!(refusal.reason(), MixedTargetError::ForeignPlan);
     let (recovered_plan, recovered_stream, recovered_slot) = refusal.into_inputs();
     assert_eq!(recovered_plan, plan);
-    assert_eq!(recovered_stream, expected_foreign_stream);
+    assert_eq!(
+        recovered_stream,
+        MixedCompiledInput::Keyed(expected_foreign_stream)
+    );
+    let MixedCompiledInput::Keyed(recovered_stream) = recovered_stream else {
+        panic!("keyed admission must return its original input family");
+    };
     assert_eq!(recovered_slot, slot);
     let recovered = MixedTargetAdmission::admit(foreign, recovered_stream, foreign_slot)
         .expect("the original stream can be rebound to its plan");
@@ -4163,4 +4171,349 @@ fn shared_feedback_survives_voice_stealing_release_and_transport_relocation() {
     for block in [1024, 256, 64, 37] {
         assert_eq!(run(true, block), reference, "block {block}");
     }
+}
+
+#[test]
+fn a_crossing_release_does_not_cut_another_voice_that_starts_after_the_seek() {
+    let plan = common::admit(
+        &gated_constant(2),
+        common::profile(TOTAL as u64, ChannelLayout::Mono),
+    );
+    assert_eq!(plan.voice_instances().get(), 2);
+    let stream = admitted(
+        &plan,
+        &[
+            keyed(&plan, 0, 60, true),
+            keyed(&plan, 4 * Q, 64, true),
+            keyed(&plan, 6 * Q, 60, false),
+            keyed(&plan, 10 * Q, 64, false),
+        ],
+    );
+    let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+    let quiet = admitted(&plan, &[]);
+    let mut scheduler = CompiledEventScheduler::prepare(&mut control, &quiet).unwrap();
+    let activation = control.plan_activation(&stream, request(0, 3 * Q)).unwrap();
+    scheduler.offer(&mut renderer, activation).unwrap();
+    let mut out = Vec::new();
+    drive(
+        &mut scheduler,
+        &mut renderer,
+        &mut arbiter(),
+        12 * Q as usize,
+        17,
+        &mut out,
+    );
+    // C starts one quantum after the destination and releases seven later;
+    // one additional quantum is the ordinary output latency. A never starts
+    // here, so its original release must not lower C's separate instance gate.
+    assert!(
+        out[2 * Q as usize..8 * Q as usize]
+            .iter()
+            .all(|sample| *sample == 1.0)
+    );
+    assert!(out[8 * Q as usize..].iter().all(|sample| *sample == 0.0));
+}
+
+#[test]
+fn a_crossing_release_does_not_truncate_an_unrelated_voice_steal_fade() {
+    let plan = common::admit(
+        &gated_constant_stealing(2),
+        common::profile(TOTAL as u64, ChannelLayout::Mono),
+    );
+    let future = vec![
+        keyed(&plan, 4 * Q, 64, true),
+        keyed(&plan, 5 * Q, 67, true),
+        keyed(&plan, 5 * Q + Q / 2, 70, true),
+        keyed(&plan, 9 * Q, 64, false),
+        keyed(&plan, 10 * Q, 67, false),
+        keyed(&plan, 11 * Q, 70, false),
+    ];
+    let mut crossing = vec![keyed(&plan, 0, 60, true)];
+    crossing.extend(future.iter().copied());
+    crossing.push(keyed(&plan, 6 * Q, 60, false));
+    crossing.sort_by_key(|event| event.position());
+    let run = |events: &[PlanEvent]| {
+        let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+        let mut scheduler =
+            CompiledEventScheduler::prepare(&mut control, &admitted(&plan, &[])).unwrap();
+        let activation = control
+            .plan_activation(&admitted(&plan, events), request(0, 3 * Q))
+            .unwrap();
+        scheduler.offer(&mut renderer, activation).unwrap();
+        let mut samples = Vec::new();
+        drive(
+            &mut scheduler,
+            &mut renderer,
+            &mut arbiter(),
+            TOTAL,
+            17,
+            &mut samples,
+        );
+        samples
+    };
+    let expected = run(&future);
+    assert!(expected.iter().any(|sample| *sample > 1.0 && *sample < 2.0));
+    assert_eq!(run(&crossing), expected);
+}
+
+#[test]
+fn exact_activation_keeps_a_future_same_key_note_independent_of_a_crossing_release() {
+    use synth_engine_v2::schedule::exact::{
+        AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
+    };
+    let plan = common::admit(
+        &gated_constant(2),
+        common::profile(TOTAL as u64, ChannelLayout::Mono),
+    );
+    let slot = plan.resolve_note(ENVELOPE).unwrap();
+    let key = common::any_key();
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    let a = issuer.issue().unwrap();
+    let b = issuer.issue().unwrap();
+    let on = |time, note| {
+        ExactPlanEvent::new(
+            PlanPosition::new(time),
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key,
+                velocity: NoteVelocity::FULL,
+                note,
+            },
+        )
+    };
+    let off = |time, note| {
+        ExactPlanEvent::new(
+            PlanPosition::new(time),
+            ExactCompiledPayload::NoteOff { slot, key, note },
+        )
+    };
+    let stream = AdmittedExactCompiledStream::admit(
+        &plan,
+        &issuer,
+        &[on(0, a), on(4 * Q, b), off(6 * Q, a), off(10 * Q, b)],
+    )
+    .unwrap();
+    for block in [1, 17, 64, 127, 256] {
+        let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+        let mut scheduler =
+            CompiledEventScheduler::prepare(&mut control, &admitted(&plan, &[])).unwrap();
+        let activation = control
+            .plan_exact_activation(&stream, request(0, 3 * Q))
+            .unwrap();
+        assert_eq!(activation.omitted_releases(), 1);
+        scheduler.offer(&mut renderer, activation).unwrap();
+        let mut out = Vec::new();
+        drive(
+            &mut scheduler,
+            &mut renderer,
+            &mut arbiter(),
+            12 * Q as usize,
+            block,
+            &mut out,
+        );
+        for (index, sample) in out.iter().copied().enumerate() {
+            let expected = if (2 * Q as usize..8 * Q as usize).contains(&index) {
+                1.0
+            } else {
+                0.0
+            };
+            assert_eq!(sample, expected, "block={block}, frame={index}");
+        }
+        control.adopted(scheduler.collect().unwrap()).unwrap();
+        let next = control
+            .plan_exact_activation(&stream, request(12 * Q, 3 * Q))
+            .unwrap();
+        control.withdraw(next).unwrap();
+    }
+}
+
+#[test]
+fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
+    use synth_engine_v2::{
+        controller::NoteExpression,
+        quantities::Cents,
+        schedule::exact::{
+            AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
+        },
+    };
+    let plan = common::admit(
+        &gated_constant(2),
+        common::profile(TOTAL as u64, ChannelLayout::Mono),
+    );
+    let slot = plan.resolve_note(ENVELOPE).unwrap();
+    let key = common::any_key();
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    let a = issuer.issue().unwrap();
+    let b = issuer.issue().unwrap();
+    let event = |time, payload| ExactPlanEvent::new(PlanPosition::new(time), payload);
+    let mut events = vec![
+        event(
+            0,
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key,
+                note: a,
+                velocity: NoteVelocity::FULL,
+            },
+        ),
+        event(
+            4 * Q,
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key,
+                note: b,
+                velocity: NoteVelocity::FULL,
+            },
+        ),
+    ];
+    for note in [a, b] {
+        events.push(event(
+            5 * Q,
+            ExactCompiledPayload::Expression {
+                slot,
+                key,
+                note,
+                expression: NoteExpression::Pressure(NormalizedLevel::new(0.75).unwrap()),
+            },
+        ));
+        events.push(event(
+            5 * Q,
+            ExactCompiledPayload::Bend {
+                slot,
+                key,
+                note,
+                cents: Cents::new(50.0).unwrap(),
+            },
+        ));
+    }
+    events.push(event(
+        6 * Q,
+        ExactCompiledPayload::NoteOff { slot, key, note: a },
+    ));
+    events.push(event(
+        10 * Q,
+        ExactCompiledPayload::NoteOff { slot, key, note: b },
+    ));
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
+    let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+    let mut scheduler =
+        CompiledEventScheduler::prepare(&mut control, &admitted(&plan, &[])).unwrap();
+    let activation = control
+        .plan_exact_activation(&stream, request(0, 3 * Q))
+        .unwrap();
+    assert_eq!(activation.omitted_releases(), 1);
+    assert_eq!(
+        activation.omitted_expressions(),
+        2,
+        "only A's pressure and bend belong to history"
+    );
+    assert_eq!(
+        activation.events(),
+        5,
+        "B keeps both updates beside its on/off and A's scoped gate"
+    );
+    scheduler.offer(&mut renderer, activation).unwrap();
+    let mut samples = Vec::new();
+    drive(
+        &mut scheduler,
+        &mut renderer,
+        &mut arbiter(),
+        TOTAL,
+        17,
+        &mut samples,
+    );
+    assert!(
+        samples[2 * Q as usize..8 * Q as usize]
+            .iter()
+            .all(|sample| *sample == 1.0)
+    );
+    assert_eq!(renderer.diagnostics().orphan_note_events(), 0);
+    control.adopted(scheduler.collect().unwrap()).unwrap();
+}
+
+#[test]
+fn exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_a_candidate() {
+    use synth_engine_v2::{
+        ir::parameters::ENVELOPE_GATE,
+        quantities::ParameterValue,
+        schedule::exact::{
+            AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
+        },
+    };
+    let plan = common::admit(
+        &gated_constant(6),
+        common::profile(TOTAL as u64, ChannelLayout::Mono),
+    );
+    let slot = plan.resolve_note(ENVELOPE).unwrap();
+    let gate = plan.resolve_parameter(ENVELOPE, ENVELOPE_GATE).unwrap();
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    let notes: Vec<_> = (0..6).map(|_| issuer.issue().unwrap()).collect();
+    let edge = |time, index: usize, on| {
+        let key = KeyIdentity::new(60 + u8::try_from(index).unwrap()).unwrap();
+        ExactPlanEvent::new(
+            PlanPosition::new(time),
+            if on {
+                ExactCompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    note: notes[index],
+                    velocity: NoteVelocity::FULL,
+                }
+            } else {
+                ExactCompiledPayload::NoteOff {
+                    slot,
+                    key,
+                    note: notes[index],
+                }
+            },
+        )
+    };
+    let build = |controls| {
+        let mut events = vec![edge(0, 0, true)];
+        for index in 1..6 {
+            events.push(edge(4 * Q, index, true));
+        }
+        for index in [1, 3, 5] {
+            events.push(edge(5 * Q, index, false));
+        }
+        events.push(edge(6 * Q, 0, false));
+        for _ in 0..controls {
+            events.push(ExactPlanEvent::new(
+                PlanPosition::new(6 * Q),
+                ExactCompiledPayload::SetParameter {
+                    slot: gate,
+                    value: ParameterValue::ONE,
+                },
+            ));
+        }
+        for index in [2, 4] {
+            events.push(edge(8 * Q, index, false));
+        }
+        AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap()
+    };
+    let share = plan.compiled_event_share().get();
+    // Suffix allocation holds rows1/3 and frees0/2/4/5, so the crossing
+    // release expands into three spans, two more events than source admission saw.
+    let over = build(share - 2);
+    let exact = build(share - 3);
+    let (mut control, _renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+    let _scheduler = CompiledEventScheduler::prepare(&mut control, &admitted(&plan, &[])).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(
+            control.plan_exact_activation(&over, request(0, 3 * Q)),
+            Err(ActivationBuildError::CrossingGateShare {
+                source: AdmissionError::WindowOverShare { requested, share: admitted, .. }
+            }) if requested.get() == share + 1 && admitted.get() == share
+        ));
+        assert_eq!(control.outstanding_candidates(), 0);
+    }
+    let candidate = control
+        .plan_exact_activation(&exact, request(0, 3 * Q))
+        .unwrap();
+    assert_eq!(
+        candidate.sequence(),
+        ActivationSequence::INITIAL.next().unwrap()
+    );
+    control.withdraw(candidate).unwrap();
+    assert_eq!(control.outstanding_candidates(), 0);
 }

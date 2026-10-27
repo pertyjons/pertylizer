@@ -1,0 +1,662 @@
+//! Actual imported insert chains against real V1 effect processing.
+use super::*;
+use converted_sampler_graph::{DspSource, captured_dsp_source, loaded_effect};
+use synth_core::params::ModuleType;
+use synth_engine_v2::ir::{IrNodeKind, PortId};
+
+fn effect(kind: ModuleType, ordinal: u16, parameters: serde_json::Value) -> serde_json::Value {
+    json!({"id":format!("{}-{ordinal}",kind.prefix()),"type":kind,"position":{"x":0.0,"y":0.0},"description":"Same name","parameters":parameters})
+}
+fn distortion() -> serde_json::Value {
+    effect(
+        ModuleType::Distortion,
+        1,
+        json!({"type":"soft_clip","drive":0.65,"tone":0.6,"mix":0.7,"bit_depth":5.5}),
+    )
+}
+fn delay() -> serde_json::Value {
+    effect(
+        ModuleType::Delay,
+        1,
+        json!({"mode":"mono","time_left":0.013,"time_right":0.017,"feedback":0.4,"mix":0.55,"tone":0.7,"tempo_sync":false,"sync_division":2.0}),
+    )
+}
+fn compressor() -> serde_json::Value {
+    effect(
+        ModuleType::Compressor,
+        1,
+        json!({"threshold":-23.0,"ratio":5.0,"attack":0.5,"release":70.0,"makeup":3.0,"mix":0.7,"sidechain":false,"sc_filter":180.0}),
+    )
+}
+fn source(channel: Vec<serde_json::Value>, master: Vec<serde_json::Value>) -> DspSource {
+    let mut source = native_dsp::source();
+    source.modules[4]["parameters"]["pan"] = json!(-1.0);
+    source.instrument_mix = json!({"pan":-1.0,"volume":1.0});
+    source.global = json!({"master_effects":master,"master_volume":1.0});
+    source.patch_settings =
+        json!({"effect_chain_order":channel.iter().map(|m|m["id"].clone()).collect::<Vec<_>>()});
+    source.modules.as_array_mut().unwrap().extend(channel);
+    source.effect_order_limit =
+        synth_project_v2::authoring::copy::legacy_modules::effects::LegacyEffectOrderCount::new(8);
+    source
+}
+fn audio(source: &DspSource, policy: MixPolicy, frames: usize) -> Vec<f32> {
+    render(&compile(&captured_dsp_source(source), policy), frames)
+}
+fn v1_chain(input: &[f32], modules: &[serde_json::Value], global: bool) -> Vec<f32> {
+    let mut input = input.to_vec();
+    for raw in modules {
+        let mut effect = loaded_effect(raw, global);
+        effect.set_sample_rate(synth_core::SampleRate::CD_QUALITY);
+        let mut out = vec![0.0; input.len()];
+        for (a, b) in input.chunks(128).zip(out.chunks_mut(128)) {
+            effect.process(
+                a,
+                b,
+                &synth_core::ProcessContext {
+                    sample_rate: synth_core::SampleRate::CD_QUALITY,
+                    samples: synth_core::SampleCount::new(a.len() / 2),
+                    ..Default::default()
+                },
+            );
+        }
+        input = out;
+    }
+    input
+}
+fn soft_clip(sample: f32) -> f32 {
+    if sample.abs() <= 0.8 {
+        return sample;
+    }
+    let excess = sample.abs() - 0.8;
+    let headroom = 1.0 - 0.8;
+    let clipped = 0.8 + headroom * (1.0 - (-excess / headroom).exp());
+    if sample < 0.0 { -clipped } else { clipped }
+}
+fn reference(
+    source: &DspSource,
+    channel: &[serde_json::Value],
+    master: &[serde_json::Value],
+    policy: MixPolicy,
+    frames: usize,
+) -> Vec<f32> {
+    let mut dry = source.clone();
+    dry.modules.as_array_mut().unwrap().retain(|m| {
+        let kind: ModuleType = serde_json::from_value(m["type"].clone()).unwrap();
+        kind.is_voice_module()
+    });
+    dry.patch_settings = json!({});
+    dry.instrument_mix["volume"] = json!(1.0);
+    dry.global = json!({"master_volume":1.0});
+    // Every extraction is unclipped, independent of the wet branch's policy.
+    let dry = audio(&dry, MixPolicy::FloatHeadroom, frames);
+    assert!(dry.as_chunks::<2>().0.iter().all(|frame| frame[1] == 0.0));
+    let mut result = v1_chain(&dry, channel, false);
+    let volume: f32 = serde_json::from_value(source.instrument_mix["volume"].clone()).unwrap();
+    for frame in result.as_chunks_mut::<2>().0 {
+        frame[0] *= volume;
+        frame[1] *= 0.0;
+        if policy == MixPolicy::V1Saturation {
+            frame[0] = soft_clip(frame[0]);
+            frame[1] = soft_clip(frame[1]);
+        }
+    }
+    result = v1_chain(&result, master, true);
+    let volume: f32 = serde_json::from_value(source.global["master_volume"].clone()).unwrap();
+    for sample in &mut result {
+        *sample *= volume;
+        if policy == MixPolicy::V1Saturation {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+    }
+    result
+}
+fn same(actual: &[f32], expected: &[f32], context: &str) {
+    assert_eq!(actual.len(), expected.len());
+    if let Some((index, (a, b))) = actual
+        .iter()
+        .zip(expected)
+        .enumerate()
+        .find(|(_, (a, b))| a.to_bits() != b.to_bits())
+    {
+        panic!(
+            "{context} sample {index}: actual {a:?} ({:08x}), V1 {b:?} ({:08x})",
+            a.to_bits(),
+            b.to_bits()
+        );
+    }
+}
+#[test]
+fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_policies() {
+    for fx in [distortion(), delay(), compressor()] {
+        for is_master in [false, true] {
+            let channel = if is_master { vec![] } else { vec![fx.clone()] };
+            let master = if is_master { vec![fx.clone()] } else { vec![] };
+            let mut source = source(channel.clone(), master.clone());
+            source.instrument_mix["volume"] = json!(0.65);
+            source.global["master_volume"] = json!(0.7);
+            for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+                let actual = audio(&source, policy, 44160);
+                let expected = reference(&source, &channel, &master, policy, 44160);
+                same(
+                    &actual,
+                    &expected,
+                    &format!("{} master={is_master} policy={policy:?}", fx["type"]),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn captured_effect_identities_scopes_and_edges_follow_the_actual_saved_chains() {
+    let channel = vec![delay(), distortion(), compressor()];
+    let master = vec![compressor(), distortion(), delay()];
+    let source = source(channel, master);
+    let snapshot = captured_dsp_source(&source);
+    let program = compile(&snapshot, MixPolicy::V1Saturation);
+    assert_eq!(program.snapshot().revision(), snapshot.revision());
+    assert_eq!(
+        program.snapshot().document().data(),
+        snapshot.document().data()
+    );
+    let data = snapshot.document().data();
+    let instance = &data.instruments[0];
+    assert_eq!(program.authored().len(), 11);
+    let mut path = Vec::new();
+    let derived = |predicate: fn(&DerivedNodeRole) -> bool| {
+        *program
+            .derived()
+            .iter()
+            .find(|(identity, _)| predicate(&identity.role()))
+            .unwrap()
+            .1
+    };
+    path.push(derived(|role| {
+        matches!(role, DerivedNodeRole::InstanceTrim { .. })
+    }));
+    for (graph, order, scope) in [
+        (
+            &instance.channel.inserts,
+            &instance.channel.insert_order,
+            synth_engine_v2::ir::ExecutionScope::Channel(synth_engine_v2::ir::ChannelTag::new(0)),
+        ),
+        (
+            &data.master.effects,
+            &data.master.effect_order,
+            synth_engine_v2::ir::ExecutionScope::Global,
+        ),
+    ] {
+        for id in order {
+            let node = graph.nodes.iter().find(|n| n.id == *id).unwrap();
+            let address = program.authored()[id];
+            let lowered = program
+                .lowered_nodes()
+                .iter()
+                .find(|n| n.id() == address)
+                .unwrap();
+            assert_eq!(lowered.scope(), scope);
+            assert_eq!(
+                lowered.logical_identity(),
+                Some(
+                    LogicalNodeIdentity::new(
+                        CoreNamespace::from_bytes(*data.allocation.namespace().as_bytes()),
+                        id.as_u64()
+                    )
+                    .unwrap()
+                )
+            );
+            match &node.definition {
+                synth_project_v2::graph::NodeDefinition::Distortion(_) => assert!(
+                    matches!(lowered.kind(),IrNodeKind::Distortion{drive,tone,mix} if drive.as_f32()==0.65 && tone.as_f32()==0.6 && mix.as_f32()==0.7)
+                ),
+                synth_project_v2::graph::NodeDefinition::Delay(_) => assert!(
+                    matches!(lowered.kind(),IrNodeKind::Delay{time_left,time_right,feedback,..} if time_left.as_f32()==0.013 && time_right.as_f32()==0.017 && feedback.as_f32()==0.4)
+                ),
+                synth_project_v2::graph::NodeDefinition::Compressor(_) => {
+                    assert!(matches!(lowered.kind(), IrNodeKind::Compressor { .. }))
+                }
+                _ => panic!("effect"),
+            }
+            path.push(address);
+        }
+        if graph.id == instance.channel.inserts.id {
+            path.push(derived(|r| matches!(r, DerivedNodeRole::ChannelMix { .. })));
+            path.push(derived(|r| {
+                matches!(r, DerivedNodeRole::ChannelLimiter { .. })
+            }));
+        }
+    }
+    path.push(derived(|r| {
+        matches!(r, DerivedNodeRole::MasterFader { .. })
+    }));
+    path.push(derived(|r| {
+        matches!(r, DerivedNodeRole::MasterLimiter { .. })
+    }));
+    for edge in path.windows(2) {
+        assert!(program.lowered_edges().iter().any(|e|e.from()==(edge[0],PortId::FIRST) && e.to()==(edge[1],PortId::FIRST)));
+    }
+    assert_eq!(
+        program
+            .dispositions()
+            .iter()
+            .filter(|d| matches!(d, owned_patch::Disposition::DormantEffectField { .. }))
+            .count(),
+        6
+    );
+}
+
+fn different(a: &[f32], b: &[f32]) {
+    assert!(a.iter().zip(b).any(|(a, b)| (a - b).abs() > 1e-5));
+}
+#[test]
+fn noncommuting_chains_follow_saved_order_across_distinct_graphs() {
+    let channel = vec![distortion(), delay(), compressor()];
+    let mut master = vec![compressor(), distortion(), delay()];
+    master[1]["parameters"]["drive"] = json!(0.2);
+    master[2]["parameters"]["time_left"] = json!(0.023);
+    let mut original = source(channel.clone(), master.clone());
+    original.instrument_mix["volume"] = json!(0.45);
+    original.global["master_volume"] = json!(0.8);
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        let base = audio(&original, policy, 16384);
+        same(
+            &base,
+            &reference(&original, &channel, &master, policy, 16384),
+            "combined scopes",
+        );
+        let mut reordered = original.clone();
+        reordered.modules.as_array_mut().unwrap().reverse();
+        same(
+            &base,
+            &audio(&reordered, policy, 16384),
+            "declaration order is not execution order",
+        );
+        let mut reversed = channel.clone();
+        reversed.reverse();
+        reordered.patch_settings["effect_chain_order"] = json!(
+            reversed
+                .iter()
+                .map(|fx| fx["id"].clone())
+                .collect::<Vec<_>>()
+        );
+        let changed = audio(&reordered, policy, 16384);
+        different(&base, &changed);
+        same(
+            &changed,
+            &reference(&reordered, &reversed, &master, policy, 16384),
+            "explicit reversed order",
+        );
+    }
+}
+#[test]
+fn actual_effect_fields_change_audio_while_dormant_fields_remain_in_snapshot() {
+    for (fx, changes, dormant) in [
+        (
+            distortion(),
+            vec![
+                ("drive", json!(0.1)),
+                ("tone", json!(0.1)),
+                ("mix", json!(0.2)),
+            ],
+            ("bit_depth", json!(12.0)),
+        ),
+        (
+            delay(),
+            vec![
+                ("time_left", json!(0.031)),
+                ("feedback", json!(0.8)),
+                ("mix", json!(0.9)),
+                ("tone", json!(0.1)),
+            ],
+            ("sync_division", json!(4.0)),
+        ),
+        (
+            compressor(),
+            vec![
+                ("threshold", json!(-40.0)),
+                ("ratio", json!(15.0)),
+                ("attack", json!(70.0)),
+                ("release", json!(500.0)),
+                ("makeup", json!(12.0)),
+                ("mix", json!(0.1)),
+            ],
+            ("sc_filter", json!(400.0)),
+        ),
+    ] {
+        let base_source = source(vec![], vec![fx.clone()]);
+        let base = audio(&base_source, MixPolicy::FloatHeadroom, 16384);
+        for (field, value) in changes {
+            let mut changed = fx.clone();
+            changed["parameters"][field] = value;
+            let modified = source(vec![], vec![changed.clone()]);
+            let output = audio(&modified, MixPolicy::FloatHeadroom, 16384);
+            different(&base, &output);
+            same(
+                &output,
+                &reference(&modified, &[], &[changed], MixPolicy::FloatHeadroom, 16384),
+                field,
+            );
+        }
+        let mut changed = fx.clone();
+        changed["parameters"][dormant.0] = dormant.1;
+        let modified = source(vec![], vec![changed]);
+        let snapshot = captured_dsp_source(&modified);
+        assert_ne!(
+            snapshot.document().data(),
+            captured_dsp_source(&base_source).document().data()
+        );
+        let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+        assert_eq!(
+            program.snapshot().document().data(),
+            snapshot.document().data()
+        );
+        assert!(
+            program
+                .dispositions()
+                .iter()
+                .any(|d| matches!(d, owned_patch::Disposition::DormantEffectField { .. }))
+        );
+        same(&base, &render(&program, 16384), dormant.0);
+    }
+    let mut external = compressor();
+    external["parameters"]["sidechain"] = json!(true);
+    let modified = source(vec![], vec![external.clone()]);
+    same(
+        &audio(&modified, MixPolicy::FloatHeadroom, 16384),
+        &reference(&modified, &[], &[external], MixPolicy::FloatHeadroom, 16384),
+        "unpatched external fallback",
+    );
+}
+#[test]
+fn stereo_master_effects_process_both_channels_and_loud_clipping_occurs_once() {
+    let master = vec![delay(), distortion()];
+    let mut stereo = source(vec![], master.clone());
+    stereo.modules[4]["parameters"]["pan"] = json!(0.6);
+    stereo.instrument_mix = json!({"pan":-0.2,"volume":0.65});
+    stereo.global["master_volume"] = json!(0.7);
+    let mut dry = stereo.clone();
+    dry.global = json!({"master_volume":1.0});
+    let input = audio(&dry, MixPolicy::FloatHeadroom, 16384);
+    assert!(
+        input
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|f| f[0] != 0.0 && f[1] != 0.0 && f[0] != f[1])
+    );
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        let mut input = input.clone();
+        if policy == MixPolicy::V1Saturation {
+            for sample in &mut input {
+                *sample = soft_clip(*sample);
+            }
+        }
+        let mut expected = v1_chain(&input, &master, true);
+        for sample in &mut expected {
+            *sample *= 0.7;
+            if policy == MixPolicy::V1Saturation {
+                *sample = sample.clamp(-1.0, 1.0);
+            }
+        }
+        same(
+            &audio(&stereo, policy, 16384),
+            &expected,
+            "stereo master input",
+        );
+    }
+    let mut loud = source(vec![distortion()], vec![distortion()]);
+    loud.modules[0]["parameters"]["level"] = json!(2.0);
+    loud.modules[4]["parameters"]["master"] = json!(1.0);
+    loud.global["master_volume"] = json!(2.0);
+    let float = audio(&loud, MixPolicy::FloatHeadroom, 8192);
+    let saturated = audio(&loud, MixPolicy::V1Saturation, 8192);
+    assert!(float.iter().any(|s| s.abs() > 1.0));
+    assert!(saturated.iter().all(|s| s.abs() <= 1.0));
+    different(&float, &saturated);
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        same(
+            &audio(&loud, policy, 8192),
+            &reference(&loud, &[distortion()], &[distortion()], policy, 8192),
+            "loud clipping",
+        );
+    }
+}
+#[test]
+fn delay_retains_history_after_note_off_and_aggregate_source_caps_are_exact() {
+    let source = source(vec![delay()], vec![delay()]);
+    let snapshot = captured_dsp_source(&source);
+    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    // The voice filter has an unstated tail; each delay still declares its own.
+    assert_eq!(program.plan().declared_tail(), None);
+    for node in program.lowered_nodes() {
+        if matches!(node.kind(), IrNodeKind::Delay { .. }) {
+            let timing = program.plan().timing_of(node.id()).unwrap();
+            assert!(timing.tail.unwrap().as_u64() > 0);
+            assert!(timing.history.as_u64() > 0);
+        }
+    }
+    let wet = render(&program, 44160);
+    let mut dry = source.clone();
+    dry.modules.as_array_mut().unwrap().pop();
+    dry.patch_settings = json!({});
+    dry.global = json!({"master_volume":1.0});
+    let dry = audio(&dry, MixPolicy::FloatHeadroom, 44160);
+    assert!(dry[24000..].iter().all(|s| *s == 0.0));
+    assert!(wet[24000..].iter().any(|s| s.abs() > 1e-6));
+    same(
+        &wet,
+        &reference(
+            &source,
+            &[delay()],
+            &[delay()],
+            MixPolicy::FloatHeadroom,
+            44160,
+        ),
+        "delay tail",
+    );
+    let mut exact = limits();
+    exact.graph_nodes = NodeCount::measured(7);
+    exact.graph_edges = EdgeCount::measured(6);
+    assert!(
+        owned_patch::compile(
+            &snapshot,
+            &requests(&snapshot),
+            profile(),
+            exact,
+            MixPolicy::FloatHeadroom
+        )
+        .is_ok()
+    );
+    let mut fewer = exact;
+    fewer.graph_nodes = NodeCount::measured(6);
+    assert!(
+        matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),fewer,MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Graph{required,limit}) if required.get()==7 && limit.get()==6)
+    );
+    let mut fewer = exact;
+    fewer.graph_edges = EdgeCount::measured(5);
+    assert!(
+        matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),fewer,MixPolicy::FloatHeadroom),Err(owned_patch::Fault::GraphEdges{required,limit}) if required.get()==6 && limit.get()==5)
+    );
+}
+#[test]
+fn unqualified_saved_effect_modes_refuse_the_whole_candidate() {
+    for (mut fx, field, value, reason) in [
+        (delay(), "mode", json!("stereo"), "delay mode"),
+        (delay(), "mode", json!("ping_pong"), "delay mode"),
+        (delay(), "tempo_sync", json!(true), "tempo_sync"),
+    ] {
+        fx["parameters"][field] = value;
+        for master in [false, true] {
+            let source = if master {
+                source(vec![], vec![fx.clone()])
+            } else {
+                source(vec![fx.clone()], vec![])
+            };
+            let snapshot = captured_dsp_source(&source);
+            assert!(
+                matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field,..}) if field==reason),
+                "{field}, master={master}"
+            );
+        }
+    }
+}
+
+#[test]
+fn delay_history_is_charged_to_the_unchanged_core_memory_admission() {
+    use synth_engine_v2::{
+        diagnostics::CompileError,
+        profile::{MemoryLimits, RenderLimits},
+        report::{ResourceAmount, ResourceField},
+    };
+    let baseline = profile();
+    let groups = baseline.limits();
+    let restricted = |bytes| {
+        let memory = MemoryLimits::new(
+            groups.memory().prepared_immutable_bytes(),
+            PreparedBytes::limit(bytes).unwrap(),
+            groups.memory().buffer_scratch_bytes(),
+        )
+        .unwrap();
+        let render_limits = RenderLimits::new(
+            groups.stream(),
+            groups.graph(),
+            groups.voices(),
+            groups.events(),
+            groups.observation(),
+            groups.mixing(),
+            memory,
+            groups.script(),
+            groups.recording(),
+            groups.cost(),
+        )
+        .unwrap();
+        HostProfile::new(baseline.capabilities(), render_limits)
+            .unwrap()
+            .with_sampler_selection(groups.sampler_selection().unwrap())
+    };
+    let dry = captured_dsp_source(&source(vec![], vec![]));
+    let required = match owned_patch::compile(
+        &dry,
+        &requests(&dry),
+        restricted(1),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    ) {
+        Err(owned_patch::Fault::Core(CompileError::LimitExceeded {
+            field: ResourceField::MutableStateBytes,
+            requested: ResourceAmount::Bytes(bytes),
+            ..
+        })) => bytes.get(),
+        other => panic!("expected measured dry-state refusal, got {other:?}"),
+    };
+    assert!(required < groups.memory().mutable_state_bytes().get());
+    let restricted = restricted(required);
+    assert!(
+        owned_patch::compile(
+            &dry,
+            &requests(&dry),
+            restricted,
+            limits(),
+            MixPolicy::FloatHeadroom
+        )
+        .is_ok()
+    );
+    for master in [false, true] {
+        let wet = if master {
+            source(vec![], vec![delay()])
+        } else {
+            source(vec![delay()], vec![])
+        };
+        let snapshot = captured_dsp_source(&wet);
+        assert!(matches!(
+            owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                restricted,
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(owned_patch::Fault::Core(CompileError::LimitExceeded {
+                field: ResourceField::MutableStateBytes,
+                ..
+            }))
+        ));
+    }
+}
+
+#[test]
+fn native_effect_values_outside_core_domains_refuse_without_clamping() {
+    use synth_project_v2::graph::NodeDefinition;
+    for (fx, field, value, reason) in [
+        (delay(), "time_left", json!(0.0), "time_left"),
+        (delay(), "feedback", json!(1.0), "feedback"),
+        (compressor(), "ratio", json!(30.0), "compressor settings"),
+    ] {
+        let original = captured_dsp_source(&source(vec![], vec![fx]));
+        let mut data = original.document().candidate();
+        match &mut data.master.effects.nodes[0].definition {
+            NodeDefinition::Delay(fx) => match field {
+                "time_left" => fx.time_left = serde_json::from_value(value).unwrap(),
+                "feedback" => fx.feedback = serde_json::from_value(value).unwrap(),
+                _ => unreachable!(),
+            },
+            NodeDefinition::Compressor(fx) => fx.ratio = serde_json::from_value(value).unwrap(),
+            _ => unreachable!(),
+        }
+        let native = capture(data, original.assets().clone());
+        assert!(
+            matches!(owned_patch::compile(&native,&requests(&native),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field,..}) if field==reason)
+        );
+    }
+}
+
+#[path = "owned_patch_distortion_cases.rs"]
+mod distortion_cases;
+
+#[test]
+fn fresh_project_channel_and_master_chains_match_actual_v1_and_keep_graph_roles_distinct() {
+    let channel = vec![distortion(), delay()];
+    let master = vec![compressor(), distortion()];
+    let original = source(channel.clone(), master.clone());
+    let snapshot = converted_sampler_graph::captured_fresh_dsp_source(&original);
+    assert_eq!(snapshot.revision().ordinal().as_u64(), 0);
+    let data = snapshot.document().data();
+    let inserts = &data.instruments[0].channel.inserts;
+    let master_graph = &data.master.effects;
+    let channel_distortion = inserts
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Distortion(_)))
+        .unwrap();
+    let master_distortion = master_graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Distortion(_)))
+        .unwrap();
+    assert_ne!(channel_distortion.id, master_distortion.id);
+    assert_ne!(inserts.id, master_graph.id);
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        let program = compile(&snapshot, policy);
+        let actual = render(&program, 16384);
+        same(
+            &actual,
+            &reference(&original, &channel, &master, policy, 16384),
+            "fresh-open graph roles",
+        );
+        let mut reordered = original.clone();
+        reordered.modules.as_array_mut().unwrap().reverse();
+        let reopened = converted_sampler_graph::captured_fresh_dsp_source(&reordered);
+        same(
+            &actual,
+            &render(&compile(&reopened, policy), 16384),
+            "fresh-open declarations",
+        );
+        // A separate capture cannot mutate the previously compiled source plan.
+        same(
+            &actual,
+            &render(&program, 16384),
+            "retained fresh-open program",
+        );
+    }
+}

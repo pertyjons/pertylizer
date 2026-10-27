@@ -23,6 +23,7 @@ fn kernel(source: &[f32], out: &mut [f32]) -> allocation_counter::AllocationInfo
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     inputs[0] = InputBuffer::Patched(source);
     let mut io = NodeIo {
+        sampler_maps: Default::default(),
         out,
         channels: ChannelLayout::Mono,
         inputs,
@@ -108,6 +109,7 @@ fn unpatched_input_writes_defined_silence() {
     let mut state = NodeState::initial(&prepared);
     let mut out = [99.0; 64];
     let mut io = NodeIo {
+        sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],

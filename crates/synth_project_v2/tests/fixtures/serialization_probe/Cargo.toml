@@ -1,0 +1,18 @@
+[package]
+name = "project_serialization_probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+# Deliberately independent: Project is a normal dependency, so its development
+# oracles cannot supply an engine or frontend to this consumer.
+[workspace]
+
+[dependencies]
+synth_project_v2 = { path = "../../.." }
+synth_core = { path = "../../../../synth_core" }
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 0B/10A/10C/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-21 |
-| Based on | ADR-0014 |
+| Last reviewed | 2026-10-26 |
+| Based on | ADR-0014, ADR-0102 |
 | Invariant prefix | PID |
 | Supersedes | — |
 | Superseded by | — |
@@ -46,7 +46,11 @@ contract. Acceptance of a specification is not implementation qualification.
    and preserves explicit order. In-document external references retain validated
    targets. Cross-document external references need explicit typed bindings or
    permitted explicit absence; equal names/IDs never bind automatically.
-   Unclassified owned/reference fields refuse the entire operation.
+   Unclassified native owned/reference fields refuse the entire operation.
+   V1 project import may omit unsupported raw source content under FORMAT-INV-006
+   before native remapping, with every loss and dependent omission reported.
+   The surviving native closure still obeys these injective, owner-qualified
+   rules; best effort never permits dangling or guessed references.
 4. **PID-INV-004** — Save As retains namespace, entity IDs, allocation mark and
    project seed; it changes the path, not musical identity. Reload/file copies
    may share namespace and IDs but always get fresh application instance tokens.
@@ -60,7 +64,9 @@ contract. Acceptance of a specification is not implementation qualification.
    Reordering/recompile/Save As preserves seed inputs. Independent copies create
    new inputs and may sound different. Hashing complete inputs for a PRNG seed
    is allowed; compacting/truncating logical identity is not. V1 random-stream
-   fidelity is a separate converter obligation, never inferred from ID remapping.
+   equality is not required by native V2 or the best-effort project importer.
+   Differences or unevidenced equality are reported as unqualified behavior
+   under FORMAT-INV-006, never inferred from ID remapping.
 6. **PID-INV-006** — Validate uniqueness, positive entity ordinals, allocation
    bounds, declared reference kind and permitted ownership before publication.
    Namespace encoding is exactly 32 lowercase hex digits. Ordinals and high-water

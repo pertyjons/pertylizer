@@ -1,0 +1,538 @@
+{
+  "scope": "STATE-0044 declared-source component field addresses with exact ownership, delegation, inverse witness coverage and explicit unresolved value/storage/constructor laws; no converter or model/API change.",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "counts": {
+    "source_paths": 104,
+    "addressed_paths": 85,
+    "gap_paths": 19,
+    "python_tests": 35,
+    "documentation_tests": 51,
+    "rust_oracle_tests": 7
+  },
+  "source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+    "crates/synth_project_v2/src/mod_grid.rs": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+    "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+    "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+    "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "51a2e8f35ccdef767212d19eda0f0f5ad0b95a603f60493d3f2aa20b44a2b4ab",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "evidence_source_sha256": {
+    "scripts/check_v2_docs.py": "1bc255942180f807a91da1610db4ffd50afb9ad394f484d84aeb363e6f4f1feb",
+    "scripts/test_check_v2_docs.py": "59e4123a4e91a5b26014162e9739848032265837c0ecc199902c4f52c5d89645",
+    "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+    "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+    "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+    "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+    "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+    "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+    "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+    "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+    "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.82473187299911,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.24567540099815233,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/02-attempt-1.log",
+      "log_sha256": "3d0bb442644aa43a96c853701031da095c307e220ec0db35002ebce288cc01df"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 4.30519926299894,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 0.30925287600257434,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/04-attempt-1.log",
+      "log_sha256": "056ab6cbbe3ed28e4e1edc0b5afd4254ebff85a89e77a90ec7efa1456c518948"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 0.6049490779987536,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/05-attempt-1.log",
+      "log_sha256": "a9039c9df2338ce14ab2c99e4b11c9f70c6ba1bfb4d2b48a578c01f3ccc960f8"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.5172593489987776,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/06-attempt-1.log",
+      "log_sha256": "a9070204fff92e14ecbd56f3cce97001b246e3d6bd26c6bc36b364aa4039b58e"
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 48.29884664800193,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/07-attempt-1.log",
+      "log_sha256": "622accc237ae889f984173105b3fcab8de89c0a1468684c689d6446f7a57748c"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 0.15121821600041585,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/08-attempt-1.log",
+      "log_sha256": "c7bc5afff770914005f3cd9d856fd01239fcf83e471c9a7053682229dcebfcda"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.2631251560014789,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/09-attempt-1.log",
+      "log_sha256": "0282deecfe7caf9692951e540757d4d31ff703851a05fd621cb47c02ba009e20"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.12206301399419317,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/10-attempt-1.log",
+      "log_sha256": "03ee011e4cdde69145bb4a9384d6caf6132e6eeae1b9f6c673275a3d53431d58"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.61087369800225,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/11-attempt-1.log",
+      "log_sha256": "d15c123c5e9b629d1fb25db78f37a65d770e75fe61e40eced235ffbb2d50cc1b"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 5.574028838003869,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/12-attempt-1.log",
+      "log_sha256": "10a8a3e3e66cfb17b9ac29fbee9278b9085e1145d692a39efd7908d544b70c3b"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.3208818740022252,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/13-attempt-1.log",
+      "log_sha256": "be9627721e92de645974381a9d2e219b789b9a3b143272a346acbbd5773b387d"
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.17937446100404486,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/14-attempt-1.log",
+      "log_sha256": "bf407c5f01067fab815737b53ca1cdcadc55c305a559876ae780aaa26f2d21ba"
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.14161699800024508,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/15-attempt-1.log",
+      "log_sha256": "d56f8017fdb688aa91018f9770a87762a9dac78927956b2b519f59a185d481a0"
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 3.697913818003144,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/16-attempt-1.log",
+      "log_sha256": "ee4cf4613e6014dcfe1af9c2652d0207786848b74a6ea7959246fbaca5c495b8"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 0.5633641130043543,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/17-attempt-1.log",
+      "log_sha256": "281139053898333482722f132d75d1469edf42c848c4feb78af5060d9cb64b50"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 0.7861082079980406,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/18-attempt-1.log",
+      "log_sha256": "c10c7528d926123504624a5a2456629a36c838b805864eac65ff6ba49d54ea8f"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.24223260299913818,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/19-attempt-1.log",
+      "log_sha256": "b0504daf326e9e93e4090e585549cc99c534a99742b3d646959d0867d7f0b410"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.27136191700265044,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/20-attempt-1.log",
+      "log_sha256": "0e6aef79709f71dd41dfd89bbf5314f1d89c70569e2bdcc807fcea29b0e6254b"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.43800026300596073,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/21-attempt-1.log",
+      "log_sha256": "20c657f4a3382c1f9e9f3d88fc11579a49d3134154ceb92c69745c9ab676d71e"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 28.843626389003475,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/22-attempt-1.log",
+      "log_sha256": "8e15cd2a7b390cbd86519d69dab2f355736650e6ab6f9376cc4839bd5066ac76"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.2606757120011025,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/23-attempt-1.log",
+      "log_sha256": "048005be742130cbe7260ed9151c6379e946416b77a8aa55ab0905ae9b174159"
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 0.3061092429998098,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/24-attempt-1.log",
+      "log_sha256": "943945add9488f46a6af47c633768bfc6bd9b56aca7e806a68f8a5121a127d6c"
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.54161255100189,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.7056992150028236,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/26-attempt-1.log",
+      "log_sha256": "da8475e8febf1dcfde943186790017c270d3fdeca0b5a63d4a1ffd9db6020f2b"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.03130104300362291,
+      "log": "/tmp/pertylizer-10a-graph-fields-full-main-3/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "independent_reviews": [
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "log": "/tmp/pertylizer-10a-graph-fields-review.txt",
+      "log_sha256": "d08f5a7ae4219bf37e280adedacfb4eb094b092cb2a4f711cfdb2f9517078b6e",
+      "exit_code": 0
+    },
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "log": "/tmp/pertylizer-10a-graph-fields-rereview.txt",
+      "log_sha256": "b84ab0a32a8a7cff9b12e76d3ad4abc3836c271237f15c17efd9ab1b63cad550",
+      "exit_code": 0
+    },
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "log": "/tmp/pertylizer-10a-graph-fields-final-rereview.txt",
+      "log_sha256": "ca96980d4b7561b619223d6eeb88da57c3c6b5af5c622e193c73514a0d26526d",
+      "exit_code": 0
+    }
+  ],
+  "qualified": true,
+  "source_guard": "All 32 changed Rust and eleven evidence/schema/checker inputs frozen and checked after every full gate command; original 31 implementation Rust hashes remain unchanged.",
+  "limits": [
+    "No value/default reconstruction, source admission, V1 conversion or audible fidelity is established.",
+    "Target cases are typed canonical components, not a complete published ProjectDocument.",
+    "Port/target/descriptor resolution, orphan metadata disposition and graph terminal derivation remain conversion work.",
+    "Literal numeric pointer selectors name fixed RGBA roles only; source RGB channels and target-only alpha are distinct. Vector wildcards retain every element and never identify entities.",
+    "The Chord bank/count proposal and ModGrid root pool require their pending explicit model approvals.",
+    "Graph/node/layout witnesses delegate their nested component collections/configurations to separate typed cases; source addresses cannot tunnel through those composition paths.",
+    "All witnessed nondelegated leaves must be addressed or explicitly reserved. This is projected component coverage, not complete ProjectDocument/root coverage."
+  ],
+  "proposal_alignment": {
+    "root": {
+      "record": "plans/v2/reviews/phase-10a-mod-grid-root-proposal-quality-results.json",
+      "changed_rust_files": 40,
+      "patch_files": 14,
+      "approval": "pending"
+    },
+    "field_fixes": {
+      "record": "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal-quality-results.json",
+      "changed_rust_files": 39,
+      "patch_files": 10,
+      "approval": "pending"
+    },
+    "composition": {
+      "changed_rust_files": 46,
+      "commands": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "exit_code": 0,
+          "seconds": 14.13335901100072,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/01-attempt-1.log",
+          "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.25941627100110054,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/02-attempt-1.log",
+          "log_sha256": "5e055fe4aee40f7da3d2a6ce8b7c5f0f15b52f32a6feda85d70fefb76c89ea66"
+        },
+        {
+          "command": "cargo fmt --check",
+          "exit_code": 0,
+          "seconds": 4.5981897189994925,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/03-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "cargo build --workspace",
+          "exit_code": 0,
+          "seconds": 11.880458793006255,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/04-attempt-1.log",
+          "log_sha256": "bfe773244840095e3d65f8eb3221be3fd4ac3b67d3eb87b01b451b8f8fbc7e18"
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "exit_code": 0,
+          "seconds": 6.810366801000782,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/05-attempt-1.log",
+          "log_sha256": "4c8d7f06faaedce3b0b4425722afa2ecb132e6df13393d8fb6d39d63226cb892"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 0.3771738950017607,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/06-attempt-1.log",
+          "log_sha256": "fef136149c522e7b08fddf98917b3c38a066be7a78ab6ebdfa38d2b64fe19ee9"
+        },
+        {
+          "command": "cargo test --workspace",
+          "exit_code": 0,
+          "seconds": 74.37996689699503,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/07-attempt-1.log",
+          "log_sha256": "4309c8e510f1d8b2961f81291ee7fef799b71ce1c3086dc1ae15dbfdc006ac1f"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+          "exit_code": 0,
+          "seconds": 0.21283493199734949,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/08-attempt-1.log",
+          "log_sha256": "738d159d1ebcf5bcae0a33fa6be0cd1b82f3af93ff2d5a9dd4583a6536ab944b"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 0.2709285289965919,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/09-attempt-1.log",
+          "log_sha256": "1ceec08a82fa36959e2ba97b11e05ea831f5cd24f41df2fa25d306b87f645f39"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+          "exit_code": 0,
+          "seconds": 0.13050794399896404,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/10-attempt-1.log",
+          "log_sha256": "309ef4a099dfc3182cf8603820d1068e9de9cf1143764a704ab18529b45a099b"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+          "exit_code": 0,
+          "seconds": 25.623868025002594,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/11-attempt-1.log",
+          "log_sha256": "3c3e0c0aba5a439b3351f22acad5019ac1bffc9af6b0df2e79f54341a9d1131b"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 7.238025489998108,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/12-attempt-1.log",
+          "log_sha256": "21fc1b7ec2ed3dc352898abfd6bd59f0d93a7030bbe0264858b7ed3ed624f964"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+          "exit_code": 0,
+          "seconds": 1.3916787990019657,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/13-attempt-1.log",
+          "log_sha256": "669ca3f3d8a2fc4514ea37103b2d3fd00e5d894f10e35a0daceb602620f38b67"
+        },
+        {
+          "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+          "exit_code": 0,
+          "seconds": 0.19092328799888492,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/14-attempt-1.log",
+          "log_sha256": "bf407c5f01067fab815737b53ca1cdcadc55c305a559876ae780aaa26f2d21ba"
+        },
+        {
+          "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+          "exit_code": 0,
+          "seconds": 0.15651566000451567,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/15-attempt-1.log",
+          "log_sha256": "294510796736ee06c02cd5097a227502e83b332b4b7516aaa49007058637afc4"
+        },
+        {
+          "command": "cargo doc --workspace --no-deps",
+          "exit_code": 0,
+          "seconds": 3.06170637300238,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/16-attempt-1.log",
+          "log_sha256": "a4226c7a544fee8c96254cedb747bfafc6fb52e3e48bf13265536f9ce4efae75"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --no-default-features",
+          "exit_code": 0,
+          "seconds": 7.106591657000536,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/17-attempt-1.log",
+          "log_sha256": "76b92b1f5cdeb486b769ed2a5fa4a0f0575d1a27245d7ea5df1fd9b71f272ecc"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --all-features",
+          "exit_code": 0,
+          "seconds": 4.4491993869960424,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/18-attempt-1.log",
+          "log_sha256": "1d7a8740543626fff887c6b750ff9372d62b285125ced0af2d76f5055324b791"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 0.23785250099899713,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/19-attempt-1.log",
+          "log_sha256": "bc8ac4cd1392d058657b217b230598c5bf5ec686e2d8919db577986efc1c5e8f"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 0.1780029569999897,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/20-attempt-1.log",
+          "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 0.3333481079971534,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/21-attempt-1.log",
+          "log_sha256": "bc8ac4cd1392d058657b217b230598c5bf5ec686e2d8919db577986efc1c5e8f"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+          "exit_code": 0,
+          "seconds": 28.855647003998456,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/22-attempt-1.log",
+          "log_sha256": "56348d683e85a86fbe2de981a10401b7c5bb2b3a32bad14d2ecfa7906f55c80d"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 0.2754916019985103,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/23-attempt-1.log",
+          "log_sha256": "80fc66cc066c3cf2b40503eca3b8c53fd551e76f6e960c4d50731ad05ff51720"
+        },
+        {
+          "command": "cargo +1.98.0 check --workspace",
+          "exit_code": 0,
+          "seconds": 4.834010747006687,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/24-attempt-1.log",
+          "log_sha256": "a433c3c08d5134f2771902d0fc92f1f7c5e1e8758618f3ea8990d443332bd3cc"
+        },
+        {
+          "command": "python3 -B scripts/check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.9154701639999985,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/25-attempt-1.log",
+          "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.9481339379999554,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/26-attempt-1.log",
+          "log_sha256": "843bd27eabf8931b931fb0ac0e0c5bba20dec248fd76263f7d219ecc073d5768"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.03647630200430285,
+          "log": "/tmp/pertylizer-10a-graph-fields-full-combined-3/27-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "restoration_audit": {
+        "combined_verified": true,
+        "combined_rust_count": 46,
+        "standalone_restored": true,
+        "standalone_rust_count": 39,
+        "exact_standalone_path_set": true,
+        "root_reapply_exit_code": 0
+      }
+    }
+  },
+  "failed_attempts": [
+    {
+      "scope": "Initial isolated Root documentation gate",
+      "log": "/tmp/pertylizer-10a-graph-field-gate-root/01.log",
+      "reason": "Three linked published proposal artifacts were absent in the isolated tree. Copied existing artifacts and reran; failed attempt never counted as passing."
+    }
+  ],
+  "qualification": "Addresses and projected typed-witness coverage only. No whole 10A exit, V1 value/default reconstruction, source/runtime fidelity, published Root admission or pending model approval is inferred.",
+  "field_address_post_review_checks": [
+    {
+      "scope": "main",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-main.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "root",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-root.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "fixes",
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-docs-fixes.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "scope": "main",
+      "command": "git diff --check",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-graph-fields-delivery-diff.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reverse_order_composition_apply_check_exit_code": 0
+}

@@ -1,0 +1,294 @@
+{
+  "scope": "Repair declaration-level state-ownership census for explicit schema maps, keys and tuples; no Rust model, API, persisted contract or conversion qualification change.",
+  "date": "2026-10-23",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "risk_selected_gate": "Evidence method and documentation-checker repair: evidence documentation gate, documentation unit controls, ownership controls, author diff audit and independent different-family semantic review. Existing Rust gates remain scoped to their unchanged source snapshots.",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "source_sha256": {
+    "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+    "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+    "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948"
+  },
+  "source_guard": "Final walker/schema hashes match the accepted code read. Only the hosted ownership control changed afterward; its final hash was frozen after passing controls and verified after the register reread. Exact unchanged Rust path set and all 31 hashes match the prior complete gate.",
+  "counts": {
+    "old_paths": 1359,
+    "paths": 1451,
+    "removed_opaque_paths": 12,
+    "added_map_tuple_paths": 90,
+    "added_scalar_alternative_paths": 14,
+    "added_declared_paths": 104,
+    "rules": 83,
+    "entries": 65,
+    "outside": 17
+  },
+  "removed_paths": [
+    ".global.master_effects[].scripts",
+    ".global.return_bus_effects[].effects[].scripts",
+    ".instruments[].key_range",
+    ".instruments[].patch.connections[].from",
+    ".instruments[].patch.connections[].to",
+    ".instruments[].patch.modules[].scripts",
+    ".song.mod_graphs[].node_descriptions",
+    ".song.mod_graphs[].node_positions",
+    ".song.mod_graphs[].nodes",
+    ".song.note_graphs[].node_descriptions",
+    ".song.note_graphs[].node_positions",
+    ".song.note_graphs[].nodes"
+  ],
+  "added_paths": [
+    ".author",
+    ".global.master_effects[].scripts{key}",
+    ".global.master_effects[].scripts{}",
+    ".global.return_bus_effects[].effects[].scripts{key}",
+    ".global.return_bus_effects[].effects[].scripts{}",
+    ".instruments[].key_range[0]",
+    ".instruments[].key_range[1]",
+    ".instruments[].patch.author",
+    ".instruments[].patch.connections[].from[0]",
+    ".instruments[].patch.connections[].from[1]",
+    ".instruments[].patch.connections[].to[0]",
+    ".instruments[].patch.connections[].to[1]",
+    ".instruments[].patch.modules[].scripts{key}",
+    ".instruments[].patch.modules[].scripts{}",
+    ".instruments[].patch.settings.canvas_size",
+    ".song.mod_graphs[].color",
+    ".song.mod_graphs[].node_descriptions{key}",
+    ".song.mod_graphs[].node_descriptions{}",
+    ".song.mod_graphs[].node_positions{key}",
+    ".song.mod_graphs[].node_positions{}.x",
+    ".song.mod_graphs[].node_positions{}.y",
+    ".song.mod_graphs[].nodes{key}",
+    ".song.mod_graphs[].nodes{}.AudioTap.source",
+    ".song.mod_graphs[].nodes{}.AudioTap.source.Track",
+    ".song.mod_graphs[].nodes{}.Macro.name",
+    ".song.mod_graphs[].nodes{}.Macro.value",
+    ".song.mod_graphs[].nodes{}.MidiCc.cc",
+    ".song.mod_graphs[].nodes{}.MidiCc.channel",
+    ".song.mod_graphs[].nodes{}.Module.module_type",
+    ".song.mod_graphs[].nodes{}.Module.params{key}",
+    ".song.mod_graphs[].nodes{}.Module.params{}",
+    ".song.mod_graphs[].nodes{}.Module.seed",
+    ".song.mod_graphs[].nodes{}.Target.amount",
+    ".song.mod_graphs[].nodes{}.Target.combine",
+    ".song.mod_graphs[].nodes{}.Target.target.Global",
+    ".song.mod_graphs[].nodes{}.Target.target.Instrument.instrument",
+    ".song.mod_graphs[].nodes{}.Target.target.Instrument.param",
+    ".song.mod_graphs[].nodes{}.Target.target.Module.instance",
+    ".song.mod_graphs[].nodes{}.Target.target.Module.instrument",
+    ".song.mod_graphs[].nodes{}.Target.target.Module.module_type",
+    ".song.mod_graphs[].nodes{}.Target.target.Module.param_id",
+    ".song.mod_graphs[].nodes{}.Target.target.Track.param",
+    ".song.mod_graphs[].nodes{}.Target.target.Track.track",
+    ".song.mod_graphs[].nodes{}.Transport.source",
+    ".song.note_graphs[].color",
+    ".song.note_graphs[].node_descriptions{key}",
+    ".song.note_graphs[].node_descriptions{}",
+    ".song.note_graphs[].node_positions{key}",
+    ".song.note_graphs[].node_positions{}.x",
+    ".song.note_graphs[].node_positions{}.y",
+    ".song.note_graphs[].nodes{key}",
+    ".song.note_graphs[].nodes{}.Euclidean.pitch",
+    ".song.note_graphs[].nodes{}.Euclidean.pulses",
+    ".song.note_graphs[].nodes{}.Euclidean.rotation",
+    ".song.note_graphs[].nodes{}.Euclidean.step_len",
+    ".song.note_graphs[].nodes{}.Euclidean.steps",
+    ".song.note_graphs[].nodes{}.Euclidean.velocity",
+    ".song.note_graphs[].nodes{}.NoteDelay.delay_ticks",
+    ".song.note_graphs[].nodes{}.NoteDelay.feedback",
+    ".song.note_graphs[].nodes{}.NoteDelay.repeats",
+    ".song.note_graphs[].nodes{}.NoteEnvelope.attack",
+    ".song.note_graphs[].nodes{}.NoteEnvelope.decay",
+    ".song.note_graphs[].nodes{}.NoteEnvelope.peak",
+    ".song.note_graphs[].nodes{}.NoteEnvelope.trigger",
+    ".song.note_graphs[].nodes{}.NoteLfo.depth",
+    ".song.note_graphs[].nodes{}.NoteLfo.period",
+    ".song.note_graphs[].nodes{}.NoteLfo.phase",
+    ".song.note_graphs[].nodes{}.NoteLfo.shape",
+    ".song.note_graphs[].nodes{}.NoteScriptTransform.source",
+    ".song.note_graphs[].nodes{}.ProbabilityGate.probability",
+    ".song.note_graphs[].nodes{}.ProbabilityGate.seed",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.continuous_phase",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.custom[]",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.gate",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.latch",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.legato",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.mode",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.octaves",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.MilliHz",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.Ticks",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.swing",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.velocity",
+    ".song.note_graphs[].nodes{}.Processor.Chord.count",
+    ".song.note_graphs[].nodes{}.Processor.Chord.direction",
+    ".song.note_graphs[].nodes{}.Processor.Chord.intervals[]",
+    ".song.note_graphs[].nodes{}.Processor.Chord.strum",
+    ".song.note_graphs[].nodes{}.Processor.Humanize.gate",
+    ".song.note_graphs[].nodes{}.Processor.Humanize.seed",
+    ".song.note_graphs[].nodes{}.Processor.Humanize.velocity",
+    ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.mask",
+    ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.root",
+    ".song.note_graphs[].nodes{}.Ratchet.count",
+    ".song.note_graphs[].nodes{}.Ratchet.decay",
+    ".song.note_graphs[].nodes{}.Ratchet.sub_ticks",
+    ".song.note_graphs[].nodes{}.StepLfo.step_len",
+    ".song.note_graphs[].nodes{}.StepLfo.steps[]",
+    ".song.patterns[].automation[].points[].curve",
+    ".song.patterns[].notes[].expression",
+    ".song.patterns[].notes[].expression.vibrato",
+    ".song.patterns[].notes[].glide",
+    ".song.patterns[].notes[].ornament",
+    ".song.patterns[].processors[].Arpeggiator.rate",
+    ".song.transport_loop"
+  ],
+  "scalar_alternative_paths": [
+    ".author",
+    ".instruments[].patch.author",
+    ".instruments[].patch.settings.canvas_size",
+    ".song.mod_graphs[].color",
+    ".song.mod_graphs[].nodes{}.AudioTap.source",
+    ".song.note_graphs[].color",
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate",
+    ".song.patterns[].automation[].points[].curve",
+    ".song.patterns[].notes[].expression",
+    ".song.patterns[].notes[].expression.vibrato",
+    ".song.patterns[].notes[].glide",
+    ".song.patterns[].notes[].ornament",
+    ".song.patterns[].processors[].Arpeggiator.rate",
+    ".song.transport_loop"
+  ],
+  "ownership": {
+    "hosted_module_params": "STATE-0044: SharedSong, song revision, SetModGraph undo; canonical standalone ModGridDefinition.nodes[].config.module.definition. Descriptor conversion and root/compilation qualification remain open.",
+    "module_state_params": "STATE-0026: instrument graph / SetModuleParameter; master and return EngineState effect snapshots / global fingerprint / SetChainEffectParameter. Both GUI undo actions merge within 600 ms."
+  },
+  "limits": [
+    "Union alternatives merge equal paths; this is not a type-qualified conversion map.",
+    "Only explicitly declared container children are expanded; implicit unconstrained extra properties are excluded.",
+    "Dynamic Script descriptor names absent from the generated schema remain outside the census.",
+    "Parent ownership of a graph field does not establish a V2 destination or qualified conversion law.",
+    "Historical EVD measurements retain their original traversal figures."
+  ],
+  "commands": [
+    {
+      "command": "CARGO_TARGET_DIR=/home/per/github/pertylizer/target/10a-binding-table-private python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-evidence-qualified.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-doc-controls-qualified.log",
+      "log_sha256": "1637911b0d9aca68b22a3e0c7effafbac5a62f7074b927a266d5f4bc134ea91d"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_state_ownership_coverage.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-controls-final.log",
+      "log_sha256": "7f2e837142cc65080c4281592c403bc6d62ca793c68ee500d59391460b60abae"
+    }
+  ],
+  "independent_reviews": [
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "scope": "review",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-review.txt",
+      "log_sha256": "2860b93272d38417e8f45f63d63d5a8249577477a805f6b8c301547f00ad296a",
+      "findings": "Blocking ownership contradiction and two method/control gaps; repaired before reread."
+    },
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "scope": "rereview",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-rereview.txt",
+      "log_sha256": "0153635d80efd8217b5ea0eee59a741c53a9ca04bcc7eb1ba2c77d304c4b7254",
+      "findings": "Walker code, 27 controls and 1451 paths accepted; row ownership mismatch and count wording required repair."
+    },
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "scope": "owner-rereview",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-owner-rereview.txt",
+      "log_sha256": "bfcbfd6d3eeb20dd751f3fdaa26a330d8d1d72ecb09013ba0234255dd62334b2",
+      "findings": "Hosted STATE-0044 ownership, canonical route/control and 83-rule arithmetic accepted; STATE-0026 master/return dirty/undo description required repair."
+    },
+    {
+      "reader": "Claude Code, fresh context, Read/Grep/Glob only, slash commands and MCP disabled; no delegation",
+      "scope": "register-rereview",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-register-rereview.txt",
+      "log_sha256": "7eb987f17c09353bc4ef151f123356293e20987b0727f3677173e7ff4654f314",
+      "findings": "No blocking defects. Final register facts match source. Optional arithmetic wording clarified by author audit; pending quality record refreshed."
+    }
+  ],
+  "unchanged_rust_snapshot": {
+    "record": "plans/v2/reviews/phase-10a-note-rack-quality-results.json",
+    "changed_rust_files": 31,
+    "all_hashes_and_exact_path_set_match": true,
+    "qualification": "Reused existing Rust checks only for their unchanged Rust source scope; this census repair has its own evidence/documentation gate."
+  },
+  "proposal_checks": [
+    {
+      "command": "git apply --check plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch",
+      "exit_code": 0
+    },
+    {
+      "command": "git apply --check plans/v2/reviews/phase-10a-canonical-field-fixes-proposal.patch",
+      "exit_code": 0
+    }
+  ],
+  "superseded_initial_attempt": {
+    "status": "Superseded after independent findings; not the final qualification.",
+    "source_sha256": {
+      "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+      "scripts/check_state_ownership_coverage.py": "86d027b9bd2761283729cf4aea1743c4c700564c27706e8a45f26f41006f3c47",
+      "scripts/test_check_state_ownership_coverage.py": "c2b7ab07186a487815353ef392249eabc9700f5b3b9bf2f57eedd1de308a4d6a"
+    },
+    "counts": {
+      "old_paths": 1359,
+      "paths": 1437,
+      "removed_opaque_paths": 12,
+      "added_declared_paths": 90,
+      "rules": 83,
+      "entries": 65,
+      "outside": 17
+    },
+    "commands": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-source-census-evidence.log",
+        "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-source-census-doc-controls.log",
+        "log_sha256": "04ea445105340a388a9f937ac2034a1ff503faf2f6cff2d37187f4cb0c324f94"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_state_ownership_coverage.py",
+        "exit_code": 0,
+        "log": "/tmp/pertylizer-10a-source-census-controls.log",
+        "log_sha256": "a785afdabba4116bff0e67e984fbb4679b7a2a96384cab919b340db73ceef615"
+      }
+    ]
+  },
+  "qualified": true,
+  "qualification": "Declaration-level ownership method and documented source facts only; no V1 conversion, missing V2 destination, pending model break, production execution or whole Phase 10A acceptance is inferred.",
+  "post_review_checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-post-review-docs.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10a-source-census-final-diff.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

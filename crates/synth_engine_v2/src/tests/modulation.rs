@@ -66,6 +66,7 @@ fn run(
     let mut ramps = vec![rate; Q];
     ramps.extend(std::iter::repeat_n(depth, Q));
     let mut io = NodeIo {
+        sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -133,11 +134,11 @@ fn the_phase_offset_is_applied_where_the_shape_is_read_and_a_reset_restarts_the_
     // there again, which is the offset surviving the reset rather than being consumed by it.
     let prepared = prepared(LfoWaveform::Sine, LfoPolarity::Bipolar, 0.25);
     let mut state = NodeState::initial(&prepared);
-    let reset = [TimedControl {
-        offset: QuantumOffset::new(40).expect("inside the quantum"),
-        control: ControlIndex::RESET,
-        value: ParameterValue::ZERO,
-    }];
+    let reset = [TimedControl::parameter(
+        QuantumOffset::new(40).expect("inside the quantum"),
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
     let out = run(&prepared, &mut state, PERIOD_PER_QUANTUM, 1.0, &reset);
     assert!(
         (out[0] - 1.0).abs() < 1e-6,
@@ -163,6 +164,7 @@ fn the_rate_is_read_per_frame_from_the_ramps() {
     ramps.extend(std::iter::repeat_n(PERIOD_PER_QUANTUM, Q / 2));
     ramps.extend(std::iter::repeat_n(1.0, Q));
     let mut io = NodeIo {
+        sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],

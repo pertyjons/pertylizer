@@ -44,6 +44,7 @@
 #[cfg(test)]
 mod table_tests;
 
+pub(crate) mod crossing;
 mod live;
 mod mixed;
 #[cfg(feature = "mixed-transfer-rehearsal")]
@@ -102,7 +103,7 @@ use crate::identity::{IdentityTable, NoteIdentity, ProducerId};
 use crate::plan::{CompiledPlan, NodeSlot, PlanId};
 use crate::quantities::HeldNoteCount;
 use crate::render::PreparedRenderer;
-use crate::schedule::{AdmittedCompiledStream, CompiledPayload, SchedulePrepareError};
+use crate::schedule::{AdmittedCompiledStream, NoteAddress, SchedulePrepareError, StampPayload};
 use crate::time::{Located, PlanPosition, SampleTime, StreamAnchor, StreamEpoch, issue_epoch};
 use crate::transport::{ActivationSequence, LoopInterval, TransportActivation};
 
@@ -149,6 +150,14 @@ pub struct ActivationRequest {
 /// copy is dropped and the authoritative table never saw a mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ActivationBuildError {
+    #[error("crossing gate expansion has invalid admitted group geometry")]
+    CrossingGateLayout,
+    #[error("crossing gate expansion exceeds the compiled event share: {source}")]
+    CrossingGateShare {
+        source: crate::admit::AdmissionError,
+    },
+    #[error("note-context trigger history for {slot:?} is not zero")]
+    NoteContextHistory { slot: crate::plan::ParameterSlot },
     /// A note slot's gate is not a prepared parameter target, so its omitted crossing
     /// release has no row to carry its gate write.
     ///
@@ -752,6 +761,62 @@ impl StreamControl {
         stream: &AdmittedCompiledStream,
         request: ActivationRequest,
     ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        self.plan_activation_crossing(stream, request, crossing::CrossingMode::Expand)
+    }
+    pub(crate) fn plan_activation_for_loop(
+        &mut self,
+        stream: &AdmittedCompiledStream,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        self.plan_activation_crossing(stream, request, crossing::CrossingMode::Logical)
+    }
+    fn plan_activation_crossing(
+        &mut self,
+        stream: &AdmittedCompiledStream,
+        request: ActivationRequest,
+        mode: crossing::CrossingMode,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        self.plan_addressed_activation(stream.plan(), stream.events(), request, mode)
+    }
+
+    /// Build a seek candidate without losing exact note occurrence references.
+    ///
+    /// History, catch-up, offer, adoption and collection use the ordinary transport
+    /// lifecycle. Notes already sounding at the destination are cut; only future
+    /// note-ons are played. The complete admitted stream supplies the history.
+    pub fn plan_exact_activation(
+        &mut self,
+        stream: &crate::schedule::exact::AdmittedExactCompiledStream,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        self.plan_addressed_activation(
+            stream.plan(),
+            stream.events(),
+            request,
+            crossing::CrossingMode::Expand,
+        )
+    }
+
+    pub(crate) fn plan_exact_activation_for_loop(
+        &mut self,
+        stream: &crate::schedule::exact::AdmittedExactCompiledStream,
+        request: ActivationRequest,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
+        self.plan_addressed_activation(
+            stream.plan(),
+            stream.events(),
+            request,
+            crossing::CrossingMode::Logical,
+        )
+    }
+
+    fn plan_addressed_activation<E: crossing::ActivationInput>(
+        &mut self,
+        plan: PlanId,
+        events: &[E],
+        request: ActivationRequest,
+        mode: crossing::CrossingMode,
+    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
         // **A candidate needs a schedule to be offered to, and one that does not exist yet
         // cannot be created afterwards**: preparing it stamps against the authoritative
         // minter, and an outstanding candidate is exactly what forbids that. Building here
@@ -776,10 +841,10 @@ impl StreamControl {
         if let Some(store) = self.ingress_store {
             return Err(ActivationBuildError::LiveIngressAdopted { store });
         }
-        if stream.plan() != self.plan.id() {
+        if plan != self.plan.id() {
             return Err(ActivationBuildError::ForeignPlan {
                 expected: self.plan.id(),
-                actual: stream.plan(),
+                actual: plan,
             });
         }
         // The effective point must exist before anything is stamped for it.
@@ -830,8 +895,9 @@ impl StreamControl {
         // One pass over the whole stream, and the anchor itself is what separates history
         // from suffix: `locate` already answers "is this before the destination?", so a
         // second comparison here would be a second authority on the same question.
-        // Note-ons before the anchor, per node **and key**. A release pairs with the most
-        // recent unreleased note-on of its key on its node (`SOUND-INV-025`), so which side
+        // Note-ons before the anchor retain their complete address. Keyed releases pair
+        // newest-first by node and key (`SOUND-INV-025`); exact releases pair by their
+        // reference. Neither walk may erase that distinction. Which side
         // that note-on is on is what decides whether the release belongs in the suffix at
         // all — and a table keyed by node alone would let a key opened after the anchor
         // absorb the release of one opened before it, which `stamp_into` then refuses as
@@ -851,8 +917,8 @@ impl StreamControl {
                     .copied()
             })
             .map_or(0, crate::quantities::HeldNoteCount::get);
-        // ADR-0058 and `SOUND-INV-025` in one place: `OpenNotes` pairs a release with the
-        // newest open note of its key on its node and steals under the plan's policy when a
+        // ADR-0058 and `SOUND-INV-025` in one place: `OpenNotes` pairs by the complete
+        // address and steals under the plan's policy when a
         // producer is full. Two books, because the boundary release ends every history note
         // at the anchor: the suffix begins with nothing sounding, so it must not see the
         // history's notes as held, while a release in the suffix must still learn that its
@@ -864,12 +930,12 @@ impl StreamControl {
             crate::schedule::OpenNotes::new(admitted_notes, policy);
         let mut released_after_steal = 0_usize;
         let mut omitted_expressions = 0_usize;
-        let mut placed = Vec::with_capacity(stream.events().len());
+        let mut placed = Vec::with_capacity(events.len());
         // Where each placed event came from in the caller's admitted stream. The suffix drops
         // history and crossing-note releases, so a stamping error's index would otherwise name
         // a position in a list the caller has never seen — an independent review found it
         // reporting the fourth event of a stream as its first.
-        let mut sources = Vec::with_capacity(stream.events().len());
+        let mut sources = Vec::with_capacity(events.len());
         let mut omitted_releases = 0_usize;
         // ADR-0051. The last write before the destination, per prepared target. Note edges
         // write here too: a gate raised by automation and then dropped by a note-off before
@@ -889,22 +955,25 @@ impl StreamControl {
         // then re-opens a gate nothing will lower.
         let mut open_at_anchor = vec![0_u32; self.plan.note_targets().len()];
 
-        for (event_index, event) in stream.events().iter().copied().enumerate() {
+        for (event_index, event) in events.iter().copied().enumerate() {
             let time = match anchor.locate(event.position()) {
                 Located::At(time) => time,
                 Located::BeforeAnchor => {
                     // History. Only the note depth is read from it: what a locate restores
                     // to a parameter target is clause 7's catch-up batch, which this slice
                     // does not build.
-                    match event.payload() {
-                        CompiledPayload::Controller(change) => {
+                    match event.addressed() {
+                        StampPayload::CrossingGate(_) => {
+                            return Err(ActivationBuildError::CrossingGateLayout);
+                        }
+                        StampPayload::Controller(change) => {
                             if let Some(entry) =
                                 controllers.get_mut(change.slot().parameter().index())
                             {
                                 *entry = change.value();
                             }
                         }
-                        CompiledPayload::SetParameter { slot, value } => {
+                        StampPayload::SetParameter { slot, value } => {
                             if let Some(entry) = values.get_mut(slot.index()) {
                                 *entry = Some(value);
                             }
@@ -912,12 +981,9 @@ impl StreamControl {
                         // A bend in the history moves a note the boundary release ends; the
                         // catch-up restores the destination's override, never a note's own
                         // layer, so there is nothing of it to carry.
-                        CompiledPayload::Bend { .. } | CompiledPayload::Expression { .. } => {}
-                        CompiledPayload::NoteOn {
-                            slot,
-                            key,
-                            velocity,
-                        } => {
+                        StampPayload::Bend { .. } | StampPayload::Expression { .. } => {}
+                        StampPayload::NoteOn { note, velocity } => {
+                            let NoteAddress { slot, key, .. } = note;
                             require_note_producer(&self.plan, event_index)?;
                             write_gate(
                                 &mut values,
@@ -929,7 +995,7 @@ impl StreamControl {
                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
                                 *depth = depth.saturating_add(1);
                             }
-                            match before_anchor.open(event.position().as_u64(), slot, key, ()) {
+                            match before_anchor.open_at(event.position().as_u64(), note, ()) {
                                 crate::schedule::Opened::Admitted => {}
                                 // The book's `Refused` is the minter's over-emission, which
                                 // the history never reaches `stamp_into` to have reported —
@@ -971,9 +1037,10 @@ impl StreamControl {
                                 }
                             }
                         }
-                        CompiledPayload::NoteOff { slot, key } => {
+                        StampPayload::NoteOff { note } => {
+                            let slot = note.slot;
                             require_note_producer(&self.plan, event_index)?;
-                            match before_anchor.close(event.position().as_u64(), slot, key) {
+                            match before_anchor.close_at(event.position().as_u64(), note) {
                                 crate::schedule::Closed::Paired(_) => {}
                                 // ADR-0058 clause 5: the note was taken before this release
                                 // arrived; nothing to lower, and the release is counted.
@@ -1013,19 +1080,23 @@ impl StreamControl {
                 }
             };
 
-            match event.payload() {
-                CompiledPayload::NoteOn { slot, key, .. } => {
+            match event.addressed() {
+                StampPayload::CrossingGate(_) => {
+                    return Err(ActivationBuildError::CrossingGateLayout);
+                }
+                StampPayload::NoteOn { note, .. } => {
                     // The suffix's own steals are `stamp_into`'s to perform; the book here
                     // only has to agree with it about which notes are open, which it does by
                     // holding the same rule.
-                    let _ = in_suffix.open(event.position().as_u64(), slot, key, ());
+                    let _ = in_suffix.open_at(event.position().as_u64(), note, ());
                 }
-                CompiledPayload::NoteOff { slot, key } => {
+                StampPayload::NoteOff { note } => {
+                    let slot = note.slot;
                     // Paired in the suffix, or the release of a note the suffix's own steal
                     // took: either way `stamp_into` handles it, the latter by dropping and
                     // counting it.
                     let paired_here = !matches!(
-                        in_suffix.close(event.position().as_u64(), slot, key),
+                        in_suffix.close_at(event.position().as_u64(), note),
                         crate::schedule::Closed::Unmatched
                     );
                     // Asked once: a close that pairs removes the entry, so asking twice would
@@ -1033,7 +1104,7 @@ impl StreamControl {
                     let crossing = if paired_here {
                         crate::schedule::Closed::Unmatched
                     } else {
-                        before_anchor.close(event.position().as_u64(), slot, key)
+                        before_anchor.close_at(event.position().as_u64(), note)
                     };
                     if let crate::schedule::Closed::DroppedAfterSteal(()) = crossing {
                         // ADR-0058 clause 5: its note was taken before the anchor. No note
@@ -1050,44 +1121,39 @@ impl StreamControl {
                         // stream able to lower it — a note sounding that playing through
                         // would have ended. The identity goes; the gate write stays, at the
                         // release's own position.
-                        let Some(row) = gate_rows.get(slot.index()).and_then(|rows| rows.first())
-                        else {
-                            return Err(ActivationBuildError::NoteGateNotPrepared {
-                                event_index,
-                                slot,
-                            });
-                        };
-                        placed.push(crate::schedule::CompiledEvent::new(
-                            time,
-                            CompiledPayload::SetParameter {
-                                slot: crate::plan::ParameterSlot::new(self.plan.id(), *row),
-                                value: crate::quantities::ParameterValue::ZERO,
-                            },
-                        ));
+                        let restore =
+                            crate::render::ScopedParameterRestore::crossing_gate(&self.plan, slot)
+                                .ok_or(ActivationBuildError::NoteGateNotPrepared {
+                                    event_index,
+                                    slot,
+                                })?;
+                        placed.push(crossing::ActivationEvent::crossing(time, restore));
                         sources.push(event_index);
                         continue;
                     }
                     // Neither side has a note-on for it. That is a malformed list rather
                     // than a seek, and stamping refuses it by name.
                 }
-                CompiledPayload::SetParameter { .. } | CompiledPayload::Controller(_) => {}
+                StampPayload::SetParameter { .. } | StampPayload::Controller(_) => {}
                 // A bend of a note the suffix opened is stamped there; one whose note-on
                 // precedes the anchor moves a note the boundary release ended, and is
                 // omitted and counted, as its release would be.
-                CompiledPayload::Bend { slot, key, .. }
-                | CompiledPayload::Expression { slot, key, .. } => {
+                StampPayload::Bend { note, .. } | StampPayload::Expression { note, .. } => {
                     let now = event.position().as_u64();
-                    if in_suffix.find(now, slot, key).is_none()
-                        && !in_suffix.taken(slot, key)
-                        && (before_anchor.find(now, slot, key).is_some()
-                            || before_anchor.taken(slot, key))
+                    if in_suffix.find_at(now, note).is_none()
+                        && !in_suffix.taken_at(note)
+                        && (before_anchor.find_at(now, note).is_some()
+                            || before_anchor.taken_at(note))
                     {
                         omitted_expressions = omitted_expressions.saturating_add(1);
                         continue;
                     }
                 }
             }
-            placed.push(crate::schedule::CompiledEvent::new(time, event.payload()));
+            placed.push(crossing::ActivationEvent::addressed(
+                time,
+                event.addressed(),
+            ));
             sources.push(event_index);
         }
 
@@ -1115,7 +1181,7 @@ impl StreamControl {
         // a third, and it had no enforcement point — so a loop needing more identity than the
         // producer holds could be recorded here and would over-emit at its first real wrap.
         if let Some(interval) = request.loop_interval {
-            let repeating = self.repeating_pass(stream, interval);
+            let repeating = self.repeating_pass(events, interval);
             crate::admit::admit_loop(
                 &repeating.positions,
                 interval.start(),
@@ -1177,11 +1243,36 @@ impl StreamControl {
                 }
             }
         }
+        for address in self.plan.parameter_addresses() {
+            let Some(target) = self.plan.parameter_targets().get(address.slot.index()) else {
+                continue;
+            };
+            if target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                && (values
+                    .get(address.slot.index())
+                    .copied()
+                    .flatten()
+                    .unwrap_or(target.base)
+                    != crate::quantities::ParameterValue::ZERO
+                    || controllers
+                        .get(address.slot.index())
+                        .copied()
+                        .flatten()
+                        .is_some())
+            {
+                return Err(ActivationBuildError::NoteContextHistory { slot: address.slot });
+            }
+        }
         let catch_up = self.catch_up(request.at, &values, &controllers);
 
-        let stamped = crate::schedule::stamp_all(&mut minter, &self.plan, self.epoch, &placed)
+        let stamped = crate::schedule::commit(&mut minter, &self.plan, self.epoch, &placed)
             .map_err(|error| ActivationBuildError::Stamp(rebase(error, &sources)))?;
-        let (events, outstanding) = (stamped.events, stamped.outstanding);
+        let events = if mode == crossing::CrossingMode::Expand {
+            crossing::expand(&self.plan, stamped.events)?
+        } else {
+            stamped.events
+        };
+        let outstanding = stamped.outstanding;
         let ended = vec![None; self.index_space()];
 
         self.last_issued = sequence;
@@ -1416,8 +1507,8 @@ impl StreamControl {
     /// nothing sounding. Inheriting a depth would count notes twice — once where they open
     /// and once in every later pass — and refuse loops that hold nothing.
     ///
-    /// A release inside the interval closes the most recent unclosed on edge for its slot
-    /// **and key**, which is the pairing `stamp_into` performs. A release whose on edge lies **before**
+    /// A release inside the interval closes its complete address: newest-first for a keyed
+    /// edge, by reference for an exact edge. A release whose on edge lies **before**
     /// the interval is ADR-0051 clause 5's crossing release: it carries a bare gate-down and
     /// no note contract, so it lowers nothing here. Its own depth is spent, so a second
     /// release for that slot cannot claim to cross too.
@@ -1427,13 +1518,13 @@ impl StreamControl {
     /// `stamp_into` refuses one in the suffix — and a second authority here is how the two
     /// come to disagree. Leaving it unpaired can only leave `live` higher than the truth, so
     /// a malformed stream is refused by this check or by its owner, never admitted by both.
-    fn repeating_pass(
+    fn repeating_pass<E: crossing::ActivationInput>(
         &self,
-        stream: &AdmittedCompiledStream,
+        events: &[E],
         interval: LoopInterval,
     ) -> RepeatingPass {
-        let mut positions = Vec::with_capacity(stream.events().len());
-        // Open on edges per slot and key, on each side of the loop's start. Two tables rather
+        let mut positions = Vec::with_capacity(events.len());
+        // Open on edges by complete address, on each side of the loop's start. Two tables rather
         // than one, because a release consults them in order and a shared counter could not
         // say which side the note it pairs with is on.
         // Two books, as the anchored walk keeps: the wrap's mass release ends every note the
@@ -1457,30 +1548,32 @@ impl StreamControl {
             crate::schedule::OpenNotes::new(admitted, self.plan.stealing());
         let mut live = 0_u32;
         let mut peak = 0_u32;
-        for event in stream.events().iter().copied() {
+        for event in events.iter().copied() {
             let position = event.position();
             if position < interval.start() {
-                match event.payload() {
-                    CompiledPayload::NoteOn { slot, key, .. } => {
-                        let _ = before.open(position.as_u64(), slot, key, ());
+                match event.addressed() {
+                    StampPayload::NoteOn { note, .. } => {
+                        let _ = before.open_at(position.as_u64(), note, ());
                     }
-                    CompiledPayload::NoteOff { slot, key } => {
-                        let _ = before.close(position.as_u64(), slot, key);
+                    StampPayload::NoteOff { note } => {
+                        let _ = before.close_at(position.as_u64(), note);
                     }
-                    CompiledPayload::Controller(_)
-                    | CompiledPayload::SetParameter { .. }
-                    | CompiledPayload::Bend { .. }
-                    | CompiledPayload::Expression { .. } => {}
+                    StampPayload::CrossingGate(_)
+                    | StampPayload::Controller(_)
+                    | StampPayload::SetParameter { .. }
+                    | StampPayload::Bend { .. }
+                    | StampPayload::Expression { .. } => {}
                 }
                 continue;
             }
             if position >= interval.end() {
                 break;
             }
-            match event.payload() {
-                CompiledPayload::NoteOn { slot, key, .. } => {
+            match event.addressed() {
+                StampPayload::NoteOn { note, .. } => {
+                    let NoteAddress { slot, key, .. } = note;
                     positions.push(position);
-                    match inside.open(position.as_u64(), slot, key, ()) {
+                    match inside.open_at(position.as_u64(), note, ()) {
                         // A steal ends one note as it starts another: the count is unmoved.
                         // Its **expansion** is charged where it lands (ADR-0058 clause 7): a
                         // retrigger is a release beside the note-on, and a fade-then-start
@@ -1508,8 +1601,8 @@ impl StreamControl {
                         }
                     }
                 }
-                CompiledPayload::NoteOff { slot, key } => {
-                    match inside.close(position.as_u64(), slot, key) {
+                StampPayload::NoteOff { note } => {
+                    match inside.close_at(position.as_u64(), note) {
                         crate::schedule::Closed::Paired(note) => {
                             live = live.saturating_sub(1);
                             // Where the release lands, displaced with a delayed note.
@@ -1520,14 +1613,15 @@ impl StreamControl {
                         crate::schedule::Closed::DroppedAfterSteal(()) => {}
                         crate::schedule::Closed::Unmatched => {
                             positions.push(position);
-                            let _ = before.close(position.as_u64(), slot, key);
+                            let _ = before.close_at(position.as_u64(), note);
                         }
                     }
                 }
-                CompiledPayload::Controller(_)
-                | CompiledPayload::SetParameter { .. }
-                | CompiledPayload::Bend { .. }
-                | CompiledPayload::Expression { .. } => {
+                StampPayload::CrossingGate(_)
+                | StampPayload::Controller(_)
+                | StampPayload::SetParameter { .. }
+                | StampPayload::Bend { .. }
+                | StampPayload::Expression { .. } => {
                     positions.push(position);
                 }
             }

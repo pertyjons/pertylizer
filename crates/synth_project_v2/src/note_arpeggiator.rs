@@ -382,7 +382,7 @@ impl ArpProcessor<'_> {
             _ => {}
         }
         let count = u32::try_from(held.len()).map_err(|_| self.arithmetic())?;
-        let octaves = u32::from(arp.octaves.get());
+        let octaves = u32::from(arp.octaves.effective().get());
         let total = count * octaves;
         if arp.mode == ArpMode::Chord {
             let octave = small_mod(step.index, octaves).ok_or_else(|| self.arithmetic())?;

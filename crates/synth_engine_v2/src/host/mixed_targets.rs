@@ -17,7 +17,10 @@ use crate::plan::{
     CompiledPlan, ControlRate, NodeRole, NodeSlot, NoteSlot, ParameterInstanceSpan, ParameterRow,
     ParameterSlot, PlanId, PlanOp, VoiceInstanceIndex,
 };
-use crate::schedule::{AdmittedCompiledStream, CompiledPayload};
+use crate::schedule::{AdmittedCompiledStream, StampPayload, exact::AdmittedExactCompiledStream};
+mod input;
+pub use input::MixedCompiledInput;
+pub(crate) use input::PlacedInputEvent;
 
 /// Why the first target-binding shape cannot be admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -265,7 +268,7 @@ impl MixedInstancePartition {
 /// Named transfer of the bound values into their two range owners.
 pub(crate) struct MixedTargetParts {
     pub(crate) plan: Arc<CompiledPlan>,
-    pub(crate) stream: AdmittedCompiledStream,
+    pub(crate) stream: MixedCompiledInput,
     pub(crate) live_slot: NoteSlot,
     pub(crate) compiled_slots: Vec<NoteSlot>,
     pub(crate) partition: Arc<MixedInstancePartition>,
@@ -285,7 +288,7 @@ pub(crate) struct MixedTargetParts {
 pub struct MixedTargetFailure {
     reason: MixedTargetError,
     plan: CompiledPlan,
-    stream: AdmittedCompiledStream,
+    stream: MixedCompiledInput,
     live_slot: NoteSlot,
 }
 
@@ -296,7 +299,7 @@ impl MixedTargetFailure {
     }
 
     /// Recover every input the failed admission took.
-    pub fn into_inputs(self: Box<Self>) -> (CompiledPlan, AdmittedCompiledStream, NoteSlot) {
+    pub fn into_inputs(self: Box<Self>) -> (CompiledPlan, MixedCompiledInput, NoteSlot) {
         let failure = *self;
         (failure.plan, failure.stream, failure.live_slot)
     }
@@ -310,7 +313,7 @@ impl MixedTargetFailure {
 #[must_use]
 pub struct MixedTargetAdmission {
     plan: Arc<CompiledPlan>,
-    stream: AdmittedCompiledStream,
+    stream: MixedCompiledInput,
     live_slot: NoteSlot,
     live_producer: ProducerId,
     compiled_span: Range,
@@ -331,14 +334,48 @@ impl MixedTargetAdmission {
         Self::admit_with_controllers(plan, stream, live_slot, Vec::new())
     }
 
-    /// [`Self::admit`], also binding the live controller cells `controllers` writes.
-    ///
-    /// Each route must name a quantum-rate global controller source of this plan whose
-    /// declared kind is MIDI CC of the route's number, and each cell may appear once. A
-    /// global source is neither producer's local row, so no note writer reaches it.
+    /// Bind an exact source without losing same-key occurrence pairing.
+    pub fn admit_exact(
+        plan: CompiledPlan,
+        stream: AdmittedExactCompiledStream,
+        live_slot: NoteSlot,
+    ) -> Result<Self, Box<MixedTargetFailure>> {
+        Self::admit_exact_with_controllers(plan, stream, live_slot, Vec::new())
+    }
+
+    /// Bind keyed input and distinct quantum-rate global MIDI CC routes.
     pub fn admit_with_controllers(
         plan: CompiledPlan,
         stream: AdmittedCompiledStream,
+        live_slot: NoteSlot,
+        controllers: Vec<MixedControllerRoute>,
+    ) -> Result<Self, Box<MixedTargetFailure>> {
+        Self::admit_input(
+            plan,
+            MixedCompiledInput::Keyed(stream),
+            live_slot,
+            controllers,
+        )
+    }
+
+    /// Bind exact input and the same checked live controller routes.
+    pub fn admit_exact_with_controllers(
+        plan: CompiledPlan,
+        stream: AdmittedExactCompiledStream,
+        live_slot: NoteSlot,
+        controllers: Vec<MixedControllerRoute>,
+    ) -> Result<Self, Box<MixedTargetFailure>> {
+        Self::admit_input(
+            plan,
+            MixedCompiledInput::Exact(stream),
+            live_slot,
+            controllers,
+        )
+    }
+
+    fn admit_input(
+        plan: CompiledPlan,
+        stream: MixedCompiledInput,
         live_slot: NoteSlot,
         mut controllers: Vec<MixedControllerRoute>,
     ) -> Result<Self, Box<MixedTargetFailure>> {
@@ -388,13 +425,15 @@ impl MixedTargetAdmission {
             let mut compiled_slots = BTreeSet::new();
             for (event_index, event) in stream.events().iter().enumerate() {
                 match event.payload() {
-                    CompiledPayload::NoteOn { slot, .. }
-                    | CompiledPayload::NoteOff { slot, .. }
-                    | CompiledPayload::Expression { slot, .. }
-                    | CompiledPayload::Bend { slot, .. } => {
-                        compiled_slots.insert(slot);
+                    StampPayload::NoteOn { note, .. }
+                    | StampPayload::NoteOff { note }
+                    | StampPayload::Expression { note, .. }
+                    | StampPayload::Bend { note, .. } => {
+                        compiled_slots.insert(note.slot);
                     }
-                    CompiledPayload::Controller(_) | CompiledPayload::SetParameter { .. } => {
+                    StampPayload::CrossingGate(_)
+                    | StampPayload::Controller(_)
+                    | StampPayload::SetParameter { .. } => {
                         return Err(MixedTargetError::UnsupportedCompiledWriter { event_index });
                     }
                 }
@@ -501,7 +540,7 @@ impl MixedTargetAdmission {
     }
 
     /// The exact compiled stream that was checked.
-    pub fn stream(&self) -> &AdmittedCompiledStream {
+    pub fn stream(&self) -> &MixedCompiledInput {
         &self.stream
     }
 

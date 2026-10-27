@@ -20,7 +20,8 @@ use crate::{
     editor::EditorMetadata,
     graph::GraphDefinition,
     identity::{
-        AllocationState, BusId, ChannelId, InstrumentId, PatchId, PersistentId, TrackId, TuningId,
+        AllocationState, BusId, ChannelId, GraphId, InstrumentId, PatchId, PersistentId, TrackId,
+        TuningId,
     },
     identity_table::{
         EntityDeclaration, EntityIdentity, EntityOwner, IdentityTable, IdentityTableError,
@@ -36,6 +37,24 @@ use crate::{
 
 #[derive(Debug, Error)]
 pub enum DocumentError {
+    #[error("invalid parameter reference at {field} on {owner:?}: {cause}")]
+    ParameterReference {
+        field: &'static str,
+        owner: TargetOwner,
+        #[source]
+        cause: crate::parameter_reference::ParameterReferenceError,
+    },
+    #[error("Mod Grid tap node {node} requires an instrument track, but {track} has another role")]
+    ModGridTapRole {
+        node: crate::identity::NodeId,
+        track: TrackId,
+    },
+    #[error("Script {owner} has an invalid retained binding: {cause}")]
+    ScriptBinding {
+        owner: crate::identity::NodeId,
+        #[source]
+        cause: crate::script_bindings::ScriptBindingError,
+    },
     #[error("document identity census failed: {0}")]
     Identity(#[from] IdentityTableError),
     #[error("invalid reference at {field}: {error}")]
@@ -67,6 +86,13 @@ pub enum DocumentError {
     },
     #[error("more than one editor layout declares intent for graph {0}")]
     DuplicateGraphLayout(crate::identity::GraphId),
+    #[error("editor scope instrument {0} is not declared")]
+    EditorInstrumentMissing(InstrumentId),
+    #[error("editor node {node:?} must be owned directly by one of {graphs:?}")]
+    EditorNodeScope {
+        node: EntityIdentity,
+        graphs: Vec<GraphId>,
+    },
     #[error("group membership or exposed-port endpoints are repeated")]
     DuplicateGroupReference,
     #[error("node {0} belongs to more than one editor group")]
@@ -82,6 +108,11 @@ pub enum DocumentError {
     EditorGridOverflow,
     #[error("more than one editor voice lane is assigned to the same note")]
     DuplicateNoteLane,
+    #[error("reference at {field} requires a Note Grid, but {target:?} has another role")]
+    GraphRole {
+        field: &'static str,
+        target: EntityIdentity,
+    },
     #[error("reference at {field} requires a DSP node, but {target:?} has another role")]
     NodeRole {
         field: &'static str,
@@ -93,16 +124,37 @@ pub(crate) struct DocumentWalk {
     declarations: Vec<EntityDeclaration>,
     references: Vec<Reference>,
     dsp_nodes: BTreeSet<EntityIdentity>,
+    mod_grid_modules: BTreeSet<EntityIdentity>,
+    note_graphs: BTreeSet<EntityIdentity>,
 }
 
-pub(crate) struct DspGraphCapture<'a> {
-    pub graph: &'a GraphDefinition,
-    pub role: crate::graph::DspGraphRole,
-    pub order: Option<&'a [crate::identity::NodeId]>,
+/// An immutable captured graph together with its authored role and processing order.
+/// This is authoring metadata, not an execution-scope or rendering qualification.
+#[derive(Debug, Clone, Copy)]
+#[must_use]
+pub struct DspGraphCapture<'a> {
+    pub(crate) graph: &'a GraphDefinition,
+    pub(crate) role: crate::graph::DspGraphRole,
+    pub(crate) order: Option<&'a [crate::identity::NodeId]>,
+}
+impl<'a> DspGraphCapture<'a> {
+    pub const fn graph(self) -> &'a GraphDefinition {
+        self.graph
+    }
+    pub const fn role(self) -> crate::graph::DspGraphRole {
+        self.role
+    }
+    /// Present for channel, master and return effect chains, including empty chains.
+    pub const fn processing_order(self) -> Option<&'a [crate::identity::NodeId]> {
+        self.order
+    }
 }
 enum ReferenceRole {
     Any,
     DspNode,
+    ModGridModule,
+    EditorGraphs(Vec<GraphId>),
+    NoteGraph,
 }
 struct Reference {
     target: EntityIdentity,
@@ -116,6 +168,8 @@ impl DocumentWalk {
             declarations: vec![],
             references: vec![],
             dsp_nodes: BTreeSet::new(),
+            mod_grid_modules: BTreeSet::new(),
+            note_graphs: BTreeSet::new(),
         }
     }
     pub(crate) fn root<I: PersistentId>(&mut self, id: I) {
@@ -145,8 +199,55 @@ impl DocumentWalk {
             field,
         });
     }
+    pub(crate) fn editor_node_reference(
+        &mut self,
+        node: crate::identity::NodeId,
+        graphs: Vec<GraphId>,
+        field: &'static str,
+    ) {
+        if let [graph] = graphs.as_slice() {
+            self.owned_reference(node, EntityOwner::Entity(EntityIdentity::of(*graph)), field);
+            return;
+        }
+        self.references.push(Reference {
+            target: EntityIdentity::of(node),
+            owner: None,
+            role: ReferenceRole::EditorGraphs(graphs),
+            field,
+        });
+    }
+    pub(crate) fn register_note_graph(&mut self, graph: crate::identity::GraphId) {
+        self.note_graphs.insert(EntityIdentity::of(graph));
+    }
+    pub(crate) fn note_graph_reference(
+        &mut self,
+        graph: crate::identity::GraphId,
+        field: &'static str,
+    ) {
+        self.references.push(Reference {
+            target: EntityIdentity::of(graph),
+            owner: Some(EntityOwner::Document),
+            role: ReferenceRole::NoteGraph,
+            field,
+        });
+    }
     pub(crate) fn register_dsp_node(&mut self, node: crate::identity::NodeId) {
         self.dsp_nodes.insert(EntityIdentity::of(node));
+    }
+    pub(crate) fn register_mod_grid_module(&mut self, node: crate::identity::NodeId) {
+        self.mod_grid_modules.insert(EntityIdentity::of(node));
+    }
+    pub(crate) fn mod_grid_module_reference(
+        &mut self,
+        node: crate::identity::NodeId,
+        field: &'static str,
+    ) {
+        self.references.push(Reference {
+            target: EntityIdentity::of(node),
+            owner: None,
+            role: ReferenceRole::ModGridModule,
+            field,
+        });
     }
     pub(crate) fn dsp_node_reference(
         &mut self,
@@ -169,8 +270,36 @@ impl DocumentWalk {
                     field: reference.field,
                     error,
                 })?;
+            if let ReferenceRole::EditorGraphs(graphs) = &reference.role {
+                let owner = table.owner_of(reference.target)?;
+                if !graphs
+                    .iter()
+                    .any(|graph| owner == EntityOwner::Entity(EntityIdentity::of(*graph)))
+                {
+                    return Err(DocumentError::EditorNodeScope {
+                        node: reference.target,
+                        graphs: graphs.clone(),
+                    });
+                }
+            }
+            if matches!(reference.role, ReferenceRole::NoteGraph)
+                && !self.note_graphs.contains(&reference.target)
+            {
+                return Err(DocumentError::GraphRole {
+                    field: reference.field,
+                    target: reference.target,
+                });
+            }
             if matches!(reference.role, ReferenceRole::DspNode)
                 && !self.dsp_nodes.contains(&reference.target)
+            {
+                return Err(DocumentError::NodeRole {
+                    field: reference.field,
+                    target: reference.target,
+                });
+            }
+            if matches!(reference.role, ReferenceRole::ModGridModule)
+                && !self.mod_grid_modules.contains(&reference.target)
             {
                 return Err(DocumentError::NodeRole {
                     field: reference.field,
@@ -444,6 +573,8 @@ pub struct ProjectCandidate {
     pub sampling: SamplingData,
     pub patterns: Vec<crate::patterns::Pattern>,
     pub note_graphs: Vec<crate::note_grid::NoteGrid>,
+    /// Ordered invocation pool; each definition requires Mod Grid version 2.
+    pub mod_grids: Vec<crate::mod_grid::ModGridDefinition>,
     pub automation_clips: Vec<crate::timeline::AutomationClip>,
     pub placements: Vec<crate::timeline::Placement>,
     pub transport: crate::transport::Transport,
@@ -470,20 +601,33 @@ impl ProjectDocument {
     pub const fn data(&self) -> &ProjectCandidate {
         &self.0
     }
+
+    /// Borrow a captured DSP graph by its owned identity across patch, channel,
+    /// master and return locations. No execution scope or owner processing is inferred.
+    pub fn dsp_graph(&self, id: GraphId) -> Option<&GraphDefinition> {
+        self.dsp_graph_capture(id).map(DspGraphCapture::graph)
+    }
+    /// Borrow the graph and its authored role/order from the same central census.
+    pub fn dsp_graph_capture(&self, id: GraphId) -> Option<DspGraphCapture<'_>> {
+        self.0
+            .dsp_graph_captures()
+            .find(|capture| capture.graph.id == id)
+    }
     pub fn candidate(&self) -> ProjectCandidate {
         self.0.clone()
     }
     pub fn identity_table(&self) -> Result<IdentityTable, DocumentError> {
-        self.0.walk().validate(&self.0.allocation)
+        self.0.walk()?.validate(&self.0.allocation)
     }
 }
 
 impl ProjectCandidate {
     pub fn validate(mut self, assets: &CanonicalAssets) -> Result<ProjectDocument, DocumentError> {
         self.canonicalize();
-        let _identities = self.walk().validate(&self.allocation)?;
+        let _identities = self.walk()?.validate(&self.allocation)?;
         self.sampling.validate(&self.allocation, assets)?;
         self.validate_structure()?;
+        self.validate_parameter_references()?;
         Ok(ProjectDocument(self))
     }
 
@@ -559,8 +703,40 @@ impl ProjectCandidate {
         self.dsp_graphs_mut()
             .flat_map(|graph| graph.nodes.iter_mut())
     }
+    pub(crate) fn for_each_script<E>(
+        &self,
+        visit: &mut impl FnMut(
+            crate::identity::NodeId,
+            &crate::scripts::ScriptDefinition,
+        ) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for node in self.dsp_nodes() {
+            node.definition.for_each_script(node.id, visit)?;
+        }
+        for grid in &self.mod_grids {
+            for (node, definition) in grid.module_definitions() {
+                definition.for_each_script(node, visit)?;
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn for_each_script_mut<E>(
+        &mut self,
+        visit: &mut impl FnMut(
+            crate::identity::NodeId,
+            &mut crate::scripts::ScriptDefinition,
+        ) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for node in self.dsp_nodes_mut() {
+            node.definition.for_each_script_mut(node.id, visit)?;
+        }
+        for grid in &mut self.mod_grids {
+            grid.for_each_script_mut(visit)?;
+        }
+        Ok(())
+    }
 
-    fn walk(&self) -> DocumentWalk {
+    fn walk(&self) -> Result<DocumentWalk, DocumentError> {
         let mut walk = DocumentWalk::new();
         walk.reference(self.default_tuning, "project.default_tuning");
         for tuning in &self.tunings {
@@ -643,6 +819,9 @@ impl ProjectCandidate {
         for graph in &self.note_graphs {
             graph.walk(&mut walk);
         }
+        for graph in &self.mod_grids {
+            graph.walk(&mut walk);
+        }
         for pattern in &self.patterns {
             pattern.walk(&mut walk);
         }
@@ -653,11 +832,41 @@ impl ProjectCandidate {
             placement.walk(&mut walk);
         }
         self.transport.walk(&mut walk);
-        self.editor.walk(&mut walk);
-        walk
+        self.editor.walk(&mut walk, &self.instruments)?;
+        Ok(walk)
     }
 
     fn validate_structure(&self) -> Result<(), DocumentError> {
+        for grid in &self.mod_grids {
+            let modules = grid.module_definitions().collect::<Vec<_>>();
+            for (node, definition) in &modules {
+                definition.for_each_script(*node, &mut |owner, script| {
+                    script
+                        .bindings()
+                        .validate_in_nodes(&modules)
+                        .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
+                })?;
+            }
+            for node in &grid.data().nodes {
+                if let crate::mod_grid::ModGridConfig::AudioTap {
+                    source: crate::mod_grid::ModGridAudioTap::TrackSourceChannel { track, .. },
+                } = node.config
+                    && !self.tracks.iter().any(|candidate| matches!(candidate, Track::Instrument(value) if value.id == track)) {
+                    return Err(DocumentError::ModGridTapRole { node: node.id, track });
+                }
+            }
+        }
+        for graph in self.dsp_graphs() {
+            for node in &graph.nodes {
+                node.definition
+                    .for_each_script(node.id, &mut |owner, script| {
+                        script
+                            .bindings()
+                            .validate_in_graph(graph)
+                            .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
+                    })?;
+            }
+        }
         let returns: BTreeSet<_> = self.returns.iter().map(|bus| bus.id).collect();
         for track in &self.tracks {
             let (lanes, relative_allowed) = match track {
@@ -732,7 +941,7 @@ impl ProjectCandidate {
             placement.validate_structure(&self.patterns, &self.automation_clips, &self.tracks)?;
         }
         self.transport.validate_structure()?;
-        self.editor.validate_structure()?;
+        self.editor.validate_structure(&self.instruments)?;
         Ok(())
     }
 }

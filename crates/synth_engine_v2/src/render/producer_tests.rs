@@ -49,11 +49,11 @@ fn internal_controls_merge_by_offset_with_external_first_on_equal_offsets() {
     renderer.control_starts[1] = 3;
     renderer.control_fill[0] = 2;
     for (index, offset) in [5, 10].into_iter().enumerate() {
-        renderer.timed_controls[index] = TimedControl {
-            offset: QuantumOffset::new(offset).unwrap(),
-            control: ControlIndex::RESET,
-            value: ParameterValue::ZERO,
-        };
+        renderer.timed_controls[index] = TimedControl::parameter(
+            QuantumOffset::new(offset).unwrap(),
+            ControlIndex::RESET,
+            ParameterValue::ZERO,
+        );
     }
     renderer.producer_runtime.arena = vec![Some(InternalEvent {
         node: NodeSlot::new(0),
@@ -76,7 +76,7 @@ fn internal_controls_merge_by_offset_with_external_first_on_equal_offsets() {
     assert_eq!(
         controls
             .iter()
-            .map(|control| control.value)
+            .map(|control| control.scalar().unwrap().value)
             .collect::<Vec<_>>(),
         [
             ParameterValue::ZERO,

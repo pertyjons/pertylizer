@@ -1,0 +1,464 @@
+diff --git a/crates/pertylizer/tests/native_project_parameters.rs b/crates/pertylizer/tests/native_project_parameters.rs
+--- a/crates/pertylizer/tests/native_project_parameters.rs
++++ b/crates/pertylizer/tests/native_project_parameters.rs
+@@ -12112,3 +12112,38 @@
+         );
+     }
+ }
++
++#[test]
++fn every_canonical_mod_midi_request_reads_the_actual_v1_cell_without_losing_storage() {
++    use synth_project_v2::{
++        document::MidiChannelSelection,
++        mod_grid::{ModMidiChannelRequest, ModMidiChannelSelection},
++    };
++    let mut state = synth_engine::mod_grid::MidiCcState::default();
++    for channel in 0..16_u8 {
++        state.set(channel, 127, f32::from(channel + 1) / 17.0);
++    }
++    for raw in u8::MIN..=u8::MAX {
++        let source: synth_sequencer::MidiCcNode =
++            serde_json::from_str(&json!({"cc":127,"channel":raw}).to_string()).unwrap();
++        let request = ModMidiChannelRequest::new(source.channel.unwrap());
++        let selector = ModMidiChannelSelection::ChannelRequest(request);
++        let MidiChannelSelection::Channel(effective) = selector.effective() else {
++            panic!("a channel request cannot become omni");
++        };
++        assert_eq!(
++            state.get(127, Some(raw)),
++            state.get(127, Some(effective.as_index()))
++        );
++        assert_eq!(
++            serde_json::to_value(selector).unwrap(),
++            json!({"channel_request":raw})
++        );
++        assert_eq!(request.as_u8(), raw);
++    }
++    assert_eq!(
++        ModMidiChannelSelection::Omni {}.effective(),
++        MidiChannelSelection::Omni {}
++    );
++    assert_eq!(state.get(127, None), state.get(127, Some(15)));
++}
+diff --git a/crates/synth_engine_v2/tests/crate_boundary.rs b/crates/synth_engine_v2/tests/crate_boundary.rs
+--- a/crates/synth_engine_v2/tests/crate_boundary.rs
++++ b/crates/synth_engine_v2/tests/crate_boundary.rs
+@@ -1191,6 +1191,7 @@
+         named,
+         [
+             "tests/delay_semantic_audit.rs",
++            "tests/mod_midi_request.rs",
+             "tests/note_request_source_values.rs",
+             "tests/support/owned_patch_note_corpus.rs",
+             "tests/support/owned_patch_saved_joins.rs",
+diff --git a/crates/synth_project_v2/src/authoring/copy/mod_grid.rs b/crates/synth_project_v2/src/authoring/copy/mod_grid.rs
+--- a/crates/synth_project_v2/src/authoring/copy/mod_grid.rs
++++ b/crates/synth_project_v2/src/authoring/copy/mod_grid.rs
+@@ -147,7 +147,12 @@
+                 ModTransportSource::PositionBeats => ModTransportSource::PositionBeats,
+             },
+         },
+-        ModGridConfig::MidiCc { cc, channel } => ModGridConfig::MidiCc {
++        ModGridConfig::MidiCc {
++            version,
++            cc,
++            channel,
++        } => ModGridConfig::MidiCc {
++            version: *version,
+             cc: *cc,
+             channel: *channel,
+         },
+diff --git a/crates/synth_project_v2/src/mod_grid/midi.rs b/crates/synth_project_v2/src/mod_grid/midi.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/synth_project_v2/src/mod_grid/midi.rs
+@@ -0,0 +1,71 @@
++//! Saved channel requests and the separately derived V1 cell selection.
++use serde::{Deserialize, Serialize};
++use synth_core::MidiChannel;
++
++use crate::document::MidiChannelSelection;
++
++/// Component version 2 rejects the previous one-based-only prototype.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(try_from = "u32", into = "u32")]
++#[must_use]
++pub struct ModMidiCcVersion;
++
++#[derive(Debug, Clone, Copy, thiserror::Error)]
++#[error("unsupported Mod Grid MIDI CC version; expected 2")]
++pub struct ModMidiCcVersionError;
++impl TryFrom<u32> for ModMidiCcVersion {
++    type Error = ModMidiCcVersionError;
++    fn try_from(value: u32) -> Result<Self, Self::Error> {
++        if value == 2 {
++            Ok(Self)
++        } else {
++            Err(ModMidiCcVersionError)
++        }
++    }
++}
++impl From<ModMidiCcVersion> for u32 {
++    fn from(_: ModMidiCcVersion) -> Self {
++        2
++    }
++}
++
++/// The complete saved zero-based u8 request, including values above 15.
++/// Deriving its effective cell never replaces this authored value.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(transparent)]
++#[must_use]
++pub struct ModMidiChannelRequest(u8);
++impl ModMidiChannelRequest {
++    pub const fn new(value: u8) -> Self {
++        Self(value)
++    }
++    pub const fn as_u8(self) -> u8 {
++        self.0
++    }
++    /// V1 reads the channel cell at min(request, 15). The returned domain
++    /// channel uses one-based numbering; the original request stays unchanged.
++    pub const fn effective_channel(self) -> MidiChannel {
++        let one_based = if self.0 > 15 { 16 } else { self.0 + 1 };
++        MidiChannel::new(one_based)
++    }
++}
++
++/// Authored omni or a complete saved channel request, distinct from a resolved
++/// one-based MIDI channel and from an instrument's channel selection.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case", deny_unknown_fields)]
++pub enum ModMidiChannelSelection {
++    Omni {},
++    ChannelRequest(ModMidiChannelRequest),
++}
++impl ModMidiChannelSelection {
++    /// Explicitly derive the read selector without changing authored storage.
++    pub const fn effective(self) -> MidiChannelSelection {
++        match self {
++            Self::Omni {} => MidiChannelSelection::Omni {},
++            Self::ChannelRequest(request) => {
++                MidiChannelSelection::Channel(request.effective_channel())
++            }
++        }
++    }
++}
+diff --git a/crates/synth_project_v2/src/mod_grid.rs b/crates/synth_project_v2/src/mod_grid.rs
+--- a/crates/synth_project_v2/src/mod_grid.rs
++++ b/crates/synth_project_v2/src/mod_grid.rs
+@@ -7,9 +7,14 @@
+ use synth_core::MidiCcNumber;
+ use thiserror::Error;
+ 
++mod midi;
++pub use midi::{
++    ModMidiCcVersion, ModMidiCcVersionError, ModMidiChannelRequest, ModMidiChannelSelection,
++};
++
+ use crate::{
+     automation::AbsoluteTarget,
+-    document::{AudioTap, MidiChannelSelection, TapPosition},
++    document::{AudioTap, TapPosition},
+     graph::{GraphEndpoint, NodeDefinition},
+     identity::{EdgeId, EntityOrdinal, GraphId, NodeId, PersistentId, TrackId},
+     sampling::UnitValue,
+@@ -129,8 +134,9 @@
+         source: ModTransportSource,
+     },
+     MidiCc {
++        version: ModMidiCcVersion,
+         cc: MidiCcNumber,
+-        channel: MidiChannelSelection,
++        channel: ModMidiChannelSelection,
+     },
+     AudioTap {
+         source: ModGridAudioTap,
+diff --git a/crates/synth_project_v2/src/schema/json.rs b/crates/synth_project_v2/src/schema/json.rs
+--- a/crates/synth_project_v2/src/schema/json.rs
++++ b/crates/synth_project_v2/src/schema/json.rs
+@@ -221,11 +221,11 @@
+                 {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true}},"seed":"18446744073709551615"}}},
+                 {"id":"3","description":"Macro","config":{"macro":{"name":"Amount","value":0.375}}},
+                 {"id":"4","description":"Clock","config":{"transport":{"source":"beat_phase"}}},
+-                {"id":"5","description":"CC","config":{"midi_cc":{"cc":127,"channel":{"channel":16}}}},
++                {"id":"5","description":"CC","config":{"midi_cc":{"version":2,"cc":127,"channel":{"channel_request":255}}}},
+                 {"id":"6","description":"Source tap","config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"pre_fader"}}}}},
+                 {"id":"7","description":"Pitch","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":12.5,"combine":"add"}}},
+                 {"id":"8","description":"Bus tap","config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"pre_fader"}}}}},
+-                {"id":"9","description":"Omni","config":{"midi_cc":{"cc":0,"channel":{"omni":{}}}}}
++                {"id":"9","description":"Omni","config":{"midi_cc":{"version":2,"cc":0,"channel":{"omni":{}}}}}
+             ],
+             "edges":[{"id":"20","from":{"node":"2","port":"out"},"to":{"node":"7","port":"in"}},{"id":"21","from":{"node":"3","port":"out"},"to":{"node":"2","port":"rate_cv"}}]
+         });
+diff --git a/crates/synth_project_v2/tests/document.rs b/crates/synth_project_v2/tests/document.rs
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -21632,8 +21632,11 @@
+             (
+                 midi,
+                 ModGridConfig::MidiCc {
++                    version: ModMidiCcVersion,
+                     cc: synth_core::MidiCcNumber::new(127).unwrap(),
+-                    channel: MidiChannelSelection::Omni {},
++                    channel: ModMidiChannelSelection::ChannelRequest(ModMidiChannelRequest::new(
++                        255,
++                    )),
+                 },
+             ),
+             (
+@@ -21768,6 +21771,14 @@
+             .unwrap();
+         assert_eq!(restored, document);
+         let grid = &restored.data().mod_grids[0];
++        assert!(grid.data().nodes.iter().any(|node| matches!(
++            node.config,
++            ModGridConfig::MidiCc {
++                version: ModMidiCcVersion,
++                channel: ModMidiChannelSelection::ChannelRequest(request),
++                ..
++            } if request.as_u8() == 255
++        )));
+         let census = restored.identity_table().unwrap();
+         census
+             .require_owner(grid.data().id, EntityOwner::Document)
+diff --git a/crates/synth_project_v2/tests/mod_grid.rs b/crates/synth_project_v2/tests/mod_grid.rs
+--- a/crates/synth_project_v2/tests/mod_grid.rs
++++ b/crates/synth_project_v2/tests/mod_grid.rs
+@@ -18,12 +18,12 @@
+                 "seed":"18446744073709551615"}}},
+             {"id":"3", "description":"Macro note", "config":{"macro":{"name":"Amount", "value":0.375}}},
+             {"id":"4", "description":"Beat clock", "config":{"transport":{"source":"beat_phase"}}},
+-            {"id":"5", "description":"External control", "config":{"midi_cc":{"cc":127, "channel":{"channel":16}}}},
++            {"id":"5", "description":"External control", "config":{"midi_cc":{"version":2,"cc":127, "channel":{"channel_request":255}}}},
+             {"id":"6", "description":"Explicit source-channel tap", "config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"pre_fader"}}}}},
+             {"id":"7", "description":"Host pitch", "config":{"target":{"target":{"relative":"this_track_pitch"}, "amount":12.5, "combine":"add"}}},
+             {"id":"8", "description":"Another instrument", "config":{"target":{"target":{"absolute":{"owner":{"node":"900"}, "parameter":{"native":"cutoff"}}}, "amount":-24.0, "combine":"add"}}},
+             {"id":"9", "description":"Concrete bus point", "config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"pre_fader"}}}}},
+-            {"id":"10", "description":"Omni", "config":{"midi_cc":{"cc":0, "channel":{"omni":{}}}}}
++            {"id":"10", "description":"Omni", "config":{"midi_cc":{"version":2,"cc":0, "channel":{"omni":{}}}}}
+         ],
+         "edges": [
+             {"id":"20", "from":{"node":"2", "port":"out"}, "to":{"node":"7", "port":"in"}},
+@@ -162,8 +162,11 @@
+         ("/nodes/3/config/midi_cc/cc", json!(128)),
+         ("/nodes/3/config/midi_cc/cc", json!(-1)),
+         ("/nodes/3/config/midi_cc/cc", json!(1.5)),
+-        ("/nodes/3/config/midi_cc/channel/channel", json!(0)),
+-        ("/nodes/3/config/midi_cc/channel/channel", json!(17)),
++        ("/nodes/3/config/midi_cc/channel/channel_request", json!(-1)),
++        (
++            "/nodes/3/config/midi_cc/channel/channel_request",
++            json!(256),
++        ),
+         ("/nodes/2/config/transport/source", json!("unknown")),
+         ("/nodes/5/config/target/target/relative", json!("unknown")),
+         ("/nodes/5/config/target/combine", json!("replace")),
+diff --git a/crates/synth_project_v2/tests/mod_midi_request.rs b/crates/synth_project_v2/tests/mod_midi_request.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/synth_project_v2/tests/mod_midi_request.rs
+@@ -0,0 +1,126 @@
++//! Full saved requests remain authored data; effective reads are derived.
++use std::collections::BTreeSet;
++
++use serde_json::{Value, json};
++use synth_project_v2::{
++    document::MidiChannelSelection,
++    mod_grid::{
++        ModGridConfig, ModGridDefinition, ModMidiCcVersion, ModMidiChannelRequest,
++        ModMidiChannelSelection,
++    },
++};
++
++fn config(channel: Value) -> Value {
++    json!({"midi_cc":{"version":2,"cc":127,"channel":channel}})
++}
++fn decode(value: &Value) -> Result<ModGridConfig, serde_json::Error> {
++    serde_json::from_str(&value.to_string())
++}
++fn grid(config: Value) -> Value {
++    json!({"id":"1","name":"Stored requests","description":"","color":null,
++        "scope":"global","assigned_tracks":[],"nodes":[
++            {"id":"2","description":"CC","config":config}],"edges":[]})
++}
++
++#[test]
++fn every_saved_request_survives_complete_grid_serialization_without_collapsing() {
++    let mut distinct = BTreeSet::new();
++    for raw in u8::MIN..=u8::MAX {
++        let legacy: synth_sequencer::MidiCcNode =
++            serde_json::from_str(&json!({"cc":127,"channel":raw}).to_string()).unwrap();
++        assert_eq!(legacy.channel, Some(raw));
++        let request = ModMidiChannelRequest::new(legacy.channel.unwrap());
++        assert_eq!(request.as_u8(), raw);
++        let input = config(json!({"channel_request":request}));
++        let actual = decode(&input).unwrap();
++        assert!(matches!(actual, ModGridConfig::MidiCc {
++            version: ModMidiCcVersion,
++            channel: ModMidiChannelSelection::ChannelRequest(stored), ..
++        } if stored.as_u8() == raw));
++        assert_eq!(serde_json::to_value(actual).unwrap(), input);
++        let grid: ModGridDefinition = serde_json::from_str(&grid(input).to_string()).unwrap();
++        let encoded = serde_json::to_vec(&grid).unwrap();
++        let restored: ModGridDefinition = serde_json::from_slice(&encoded).unwrap();
++        assert_eq!(restored, grid);
++        assert!(distinct.insert(encoded));
++        assert_eq!(request.as_u8(), raw);
++        let effective = ModMidiChannelSelection::ChannelRequest(request).effective();
++        assert_eq!(
++            effective,
++            MidiChannelSelection::Channel(synth_core::MidiChannel::new(raw.min(15) + 1))
++        );
++        assert_eq!(request.as_u8(), raw, "derivation cannot rewrite storage");
++    }
++    assert_eq!(distinct.len(), 256);
++}
++
++#[test]
++fn omni_has_an_explicit_version_and_stays_distinct_from_channel_zero() {
++    for legacy in [json!({}), json!({"channel":null})] {
++        let legacy: synth_sequencer::MidiCcNode =
++            serde_json::from_str(&legacy.to_string()).unwrap();
++        assert_eq!(legacy.channel, None);
++    }
++    let omni = config(json!({"omni":{}}));
++    assert_eq!(serde_json::to_value(decode(&omni).unwrap()).unwrap(), omni);
++    assert_eq!(
++        ModMidiChannelSelection::Omni {}.effective(),
++        MidiChannelSelection::Omni {}
++    );
++    assert_ne!(omni, config(json!({"channel_request":0})));
++}
++
++#[test]
++fn older_one_based_shapes_never_acquire_the_new_request_meaning() {
++    for channel in [
++        json!({"channel":1}),
++        json!({"channel":16}),
++        json!({"omni":{}}),
++    ] {
++        let old = json!({"midi_cc":{"cc":127,"channel":channel}});
++        assert!(decode(&old).is_err());
++    }
++    for old_channel in [1, 16] {
++        assert!(decode(&config(json!({"channel":old_channel}))).is_err());
++    }
++    for version in [
++        json!(0),
++        json!(1),
++        json!(3),
++        json!(u32::MAX),
++        json!(null),
++        json!("2"),
++        json!(2.0),
++    ] {
++        let mut value = config(json!({"channel_request":255}));
++        value["midi_cc"]["version"] = version;
++        assert!(decode(&value).is_err());
++    }
++}
++
++#[test]
++fn closed_requests_reject_missing_unknown_null_and_out_of_domain_fields() {
++    let valid = config(json!({"channel_request":255}));
++    for field in ["version", "cc", "channel"] {
++        let mut value = valid.clone();
++        value["midi_cc"].as_object_mut().unwrap().remove(field);
++        assert!(decode(&value).is_err(), "missing {field}");
++    }
++    for channel in [
++        json!(null),
++        json!({}),
++        json!({"channel_request":null}),
++        json!({"channel_request":-1}),
++        json!({"channel_request":256}),
++        json!({"channel_request":1.5}),
++        json!({"channel_request":1.0}),
++        json!({"channel_request":"255"}),
++        json!({"omni":{"extra":0}}),
++        json!({"channel_request":0,"omni":{}}),
++    ] {
++        assert!(decode(&config(channel)).is_err());
++    }
++    let mut extra = valid;
++    extra["midi_cc"]["extra"] = json!(0);
++    assert!(decode(&extra).is_err());
++}
+diff --git a/crates/synth_project_v2/tests/note_mod_graph_fields.rs b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+--- a/crates/synth_project_v2/tests/note_mod_graph_fields.rs
++++ b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+@@ -108,11 +108,11 @@
+         ),
+         (
+             "mod.midi_cc.channel",
+-            json!({"midi_cc":{"cc":127,"channel":{"channel":16}}}),
++            json!({"midi_cc":{"version":2,"cc":127,"channel":{"channel_request":255}}}),
+         ),
+         (
+             "mod.midi_cc.omni",
+-            json!({"midi_cc":{"cc":12,"channel":{"omni":{}}}}),
++            json!({"midi_cc":{"version":2,"cc":12,"channel":{"omni":{}}}}),
+         ),
+         (
+             "mod.audio_tap.track",
+diff --git a/plans/v2/inventories/note-mod-graph-fields.json b/plans/v2/inventories/note-mod-graph-fields.json
+--- a/plans/v2/inventories/note-mod-graph-fields.json
++++ b/plans/v2/inventories/note-mod-graph-fields.json
+@@ -243,7 +243,7 @@
+     ".song.mod_graphs[].nodes{}.MidiCc.channel": {
+       "status": "gap",
+       "code": "midi_channel_selector",
+-      "reason": "V1 stores None or a zero-based raw u8 and reads Some(c) using min(c,15). V2 has Omni or a one-based channel 1..16. The effective-channel translation would be min(raw,15)+1, but distinct saved raw values 16..255 cannot be retained in that field. Those V1 values are defined, not invalid. A representation or explicit normalization/retention/refusal disposition remains required; no verbatim copy, silent clamp or removal is approved. The existing Phase 9 MidiCcSelector::from_saved in pertylizer/src/lowering/midi_cc.rs already refuses saved indices above 15. That strict runtime-lowering policy must be reconciled with canonical storage/conversion; this evidence neither changes nor silently adopts it."
++      "reason": "The proposed version-2 component retains every raw zero-based u8 request and derives min(raw,15)+1 separately, preserving distinct stored16..255 values. The isolated model proposal does not implement complete source presence/default reconstruction, root conversion or runtime lowering. Existing Phase9 lowering still refuses saved indices above15; no storage change lifts that capability refusal."
+     },
+     ".song.mod_graphs[].nodes{}.Module.module_type": {
+       "status": "gap",
+@@ -977,11 +977,11 @@
+   },
+   "unqualified_targets": {
+     "midi_channel_selector": {
+-      "reason": "These native selector positions exist; they do not qualify retention of the raw zero-based V1 selector or its saturating playback semantics.",
++      "reason": "The versioned component stores the full u8 request and derives its effective cell separately. Complete source conversion, missing/null/default reconstruction and publication remain unqualified here.",
+       "targets": [
+         {
+           "case": "mod.midi_cc.channel",
+-          "pointer": "/midi_cc/channel/channel"
++          "pointer": "/midi_cc/channel/channel_request"
+         },
+         {
+           "case": "mod.midi_cc.omni",
+@@ -1173,6 +1173,20 @@
+         }
+       ],
+       "reason": "Approved layout v2 discriminants and instrument-wide owner scope are introduced native metadata. Source partition/group conversion remains separately qualified."
++    },
++    "midi_component_version": {
++      "reason": "Required native component version 2 rejects the older one-based-only prototype; it has no corresponding V1 field.",
++      "targets": [
++        {
++          "case": "mod.midi_cc.channel",
++          "pointer": "/midi_cc/version"
++        },
++        {
++          "case": "mod.midi_cc.omni",
++          "pointer": "/midi_cc/version"
++        }
++      ],
++      "scope": "field"
+     }
+   }
+ }
+diff --git a/scripts/check_note_mod_graph_fields.py b/scripts/check_note_mod_graph_fields.py
+--- a/scripts/check_note_mod_graph_fields.py
++++ b/scripts/check_note_mod_graph_fields.py
+@@ -40,7 +40,8 @@
+     'legacy_mod_target': {('mod.target', '/target/target')},
+     'editor_layout_groups': {('editor.layout', '/groups')},
+     'editor_layout_viewport': {('editor.layout', '/viewport')},
+-    'midi_channel_selector': {('mod.midi_cc.channel', '/midi_cc/channel/channel'), ('mod.midi_cc.omni', '/midi_cc/channel/omni')},
++    'midi_component_version': {('mod.midi_cc.channel', '/midi_cc/version'), ('mod.midi_cc.omni', '/midi_cc/version')},
++    'midi_channel_selector': {('mod.midi_cc.channel', '/midi_cc/channel/channel_request'), ('mod.midi_cc.omni', '/midi_cc/channel/omni')},
+     'note_input_resolution': {('note.edge', '/input/control'), ('note.edge.notes', '/input')},
+     'track_tap_position': {('mod.audio_tap.track', '/audio_tap/source/track_source_channel/position')},
+     'note_terminal': {('note.graph.null', '/output'), ('note.graph.node_terminal', '/output/node')},

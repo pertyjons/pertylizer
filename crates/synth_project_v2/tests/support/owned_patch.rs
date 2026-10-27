@@ -1,0 +1,1163 @@
+//! Actual captured owned-graph development compiler; unsupported fields refuse atomically.
+//! It is not a shipping consumer or a whole-performance fidelity certificate.
+use super::sampler_core_bridge::{self, SamplerResourceBank};
+use std::collections::{BTreeMap, BTreeSet};
+use synth_engine_v2::{
+    compile::{RenderConfig, compile as compile_core},
+    controller::BipolarLevel,
+    diagnostics::CompileError,
+    ir::{
+        ChannelTag, ExecutionScope, GraphIr, IrNode, IrNodeKind, NodeId as CoreNode,
+        NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain, StealingPolicy,
+    },
+    logical::{
+        DerivedNodeIdentity, DerivedNodeRole, LogicalBusIdentity, LogicalChannelIdentity,
+        LogicalGraphIdentity, LogicalInstrumentIdentity, LogicalNodeIdentity, LogicalPatchIdentity,
+        LogicalTrackIdentity, ProjectNamespace as CoreNamespace,
+    },
+    plan::{CompiledPlan, NoteSlot},
+    profile::HostProfile,
+    quantities::{
+        Amplitude, ChannelLayout, EdgeCount, EventCount, HeldNoteCount, NodeCount, NormalizedLevel,
+        PreparedBytes, SamplerSelectionWork, SamplerZoneCount, Seconds, VoiceCount,
+    },
+    report::{ResourceAmount, ResourceField},
+    sample::selection::SelectionRequirements,
+    schedule::exact::notes::{AdmittedProjectedNotes, ExactNoteBuildLimits},
+    tempo::projection::ProjectionLimits,
+};
+use synth_project_v2::{
+    authoring::revision::ProjectSnapshot,
+    document::{
+        AllocationMode, InstrumentInstance, InstrumentTrack, Oversampling, StealingStrategy, Track,
+    },
+    graph::{GraphDefinition, NodeDefinition},
+    identity::{GraphId, NodeId, NoteId, PersistentId, ProjectNamespace},
+    identity_table::EntityIdentity,
+    note_clock::NoteClockSegmentCount,
+    note_sources::NoteSourceCount,
+    note_transforms::{NoteMaterialCount, NoteTransformLimits, NoteTransformWork},
+    placement_source::{PlacementSourceContext, PlacementSourceRequest},
+    timeline::{PatternPlacement, Placement},
+    tuning::TuningSelection,
+};
+use thiserror::Error;
+#[path = "owned_patch_effects.rs"]
+mod effects;
+#[path = "owned_patch_modulation.rs"]
+mod modulation;
+#[path = "owned_patch_sources.rs"]
+mod sources;
+pub use modulation::{LoweredModulation, NativeModulationIdentity};
+pub use sources::{NativeIntent, VoiceFilter};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MixPolicy {
+    FloatHeadroom,
+    V1Saturation,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SourcePassCount(usize);
+impl SourcePassCount {
+    pub const fn new(value: usize) -> Self {
+        Self(value)
+    }
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy)]
+pub struct NativeLimits {
+    pub passes: SourcePassCount,
+    pub graph_nodes: NodeCount,
+    pub graph_edges: EdgeCount,
+    pub source: NoteTransformLimits,
+    pub clock: NoteClockSegmentCount,
+    pub projection: ProjectionLimits,
+    pub notes: ExactNoteBuildLimits,
+    pub pcm: PreparedBytes,
+}
+#[derive(Debug, Error)]
+pub enum Fault {
+    #[error("{owner:?}.{field} is not qualified by this development compiler")]
+    Unsupported {
+        owner: EntityIdentity,
+        field: &'static str,
+    },
+    #[error("project {namespace:?}.{field} is not qualified by this development compiler")]
+    Project {
+        namespace: ProjectNamespace,
+        field: &'static str,
+    },
+    #[error("source requests need {required:?}, capacity {limit:?}")]
+    Passes {
+        required: SourcePassCount,
+        limit: SourcePassCount,
+    },
+    #[error("authored graph needs {required:?}, capacity {limit:?}")]
+    Graph {
+        required: NodeCount,
+        limit: NodeCount,
+    },
+    #[error("authored graph edges need {required:?}, capacity {limit:?}")]
+    GraphEdges {
+        required: EdgeCount,
+        limit: EdgeCount,
+    },
+    #[error("raw plus ornamented sources need {required:?}, capacity {limit:?}")]
+    Sources {
+        required: NoteSourceCount,
+        limit: NoteSourceCount,
+    },
+    #[error("source material needs {required:?}, capacity {limit:?}")]
+    Material {
+        required: NoteMaterialCount,
+        limit: NoteMaterialCount,
+    },
+    #[error("source work needs {required:?}, capacity {limit:?}")]
+    Work {
+        required: NoteTransformWork,
+        limit: NoteTransformWork,
+    },
+    #[error("checked {0} preflight is unrepresentable")]
+    Overflow(&'static str),
+    #[cfg(feature = "mixed-source-rehearsal")]
+    #[error("invalid host voice split {compiled:?}/{live:?}")]
+    InvalidMixedVoiceSplit {
+        compiled: HeldNoteCount,
+        live: HeldNoteCount,
+    },
+    #[cfg(feature = "mixed-source-rehearsal")]
+    #[error("host split total {total:?} differs from authored voices {authored:?}")]
+    MixedVoiceTotal {
+        total: HeldNoteCount,
+        authored: VoiceCount,
+    },
+    #[error("{field}: needs {required}, capacity {available}")]
+    Preflight {
+        field: ResourceField,
+        required: ResourceAmount,
+        available: ResourceAmount,
+    },
+    #[error("node {node}: {source}")]
+    Sampler {
+        node: NodeId,
+        #[source]
+        source: sampler_core_bridge::BridgeError,
+    },
+    #[error("{0}")]
+    Detail(String),
+    #[error("placement {placement}: {source}")]
+    Source {
+        placement: synth_project_v2::identity::PlacementId,
+        #[source]
+        source: synth_project_v2::placement_source::PlacementSourceError,
+    },
+    #[error("time projection: {0}")]
+    Projection(#[from] synth_engine_v2::tempo::projection::IntervalProjectionError),
+    #[error("exact note admission: {0}")]
+    Notes(#[from] synth_engine_v2::schedule::exact::notes::ExactNoteBuildError),
+    #[error("Core admission: {0}")]
+    Core(#[from] CompileError),
+}
+type Result<T> = std::result::Result<T, Fault>;
+fn unsupported<I: PersistentId>(owner: I, field: &'static str) -> Fault {
+    Fault::Unsupported {
+        owner: EntityIdentity::of(owner),
+        field,
+    }
+}
+fn checked<T, E: std::fmt::Display>(result: std::result::Result<T, E>) -> Result<T> {
+    result.map_err(|error| Fault::Detail(error.to_string()))
+}
+fn amplitude(value: f32) -> Result<Amplitude> {
+    checked(Amplitude::new(value))
+}
+fn unit(value: f32) -> Result<NormalizedLevel> {
+    checked(NormalizedLevel::new(value))
+}
+fn pan(value: f32) -> Result<BipolarLevel> {
+    checked(BipolarLevel::new(value))
+}
+fn namespace(snapshot: &ProjectSnapshot) -> CoreNamespace {
+    CoreNamespace::from_bytes(*snapshot.document().data().allocation.namespace().as_bytes())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Disposition {
+    /// This program deliberately makes no complete V1 performance claim.
+    UnqualifiedWholePerformance,
+    /// Compiler policy, not a claim that an inert node emitted: full configured
+    /// native timing/history; no V1 gain/product/depth/tick-buffer truncation.
+    /// Explicit source and exact-note capacities refuse the whole program.
+    NativeConfiguredNoteResources,
+    /// Admitted native full-window timing; V1 single-note timing is dry-only.
+    NativeNoteScopeTiming {
+        note: NoteId,
+        graph: GraphId,
+        node: NodeId,
+    },
+    InertNode(NodeId),
+    ModulationContainer(NodeId),
+    /// V1-derived static destination law under either output policy. A newly
+    /// captured program is required to change its base fader or Macro value.
+    StaticMasterModGrid {
+        graph: GraphId,
+        target: NodeId,
+    },
+    DormantEffectField {
+        node: NodeId,
+        field: &'static str,
+    },
+    V1InertPlacementGain(synth_project_v2::identity::PlacementId),
+}
+#[derive(Debug)]
+pub struct NativeProgram {
+    snapshot: ProjectSnapshot,
+    plan: CompiledPlan,
+    #[cfg(feature = "mixed-source-rehearsal")]
+    target: NoteSlot,
+    notes: AdmittedProjectedNotes<NativeIntent>,
+    contexts: Vec<PlacementSourceContext>,
+    authored: BTreeMap<NodeId, CoreNode>,
+    derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
+    lowered_nodes: Vec<IrNode>,
+    lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
+    modulations: Vec<LoweredModulation>,
+    dispositions: Vec<Disposition>,
+}
+impl NativeProgram {
+    pub const fn snapshot(&self) -> &ProjectSnapshot {
+        &self.snapshot
+    }
+    pub fn lowered_edges(&self) -> &[synth_engine_v2::ir::IrEdge] {
+        &self.lowered_edges
+    }
+    pub const fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub const fn target(&self) -> NoteSlot {
+        self.target
+    }
+    pub const fn notes(&self) -> &AdmittedProjectedNotes<NativeIntent> {
+        &self.notes
+    }
+    pub fn contexts(&self) -> &[PlacementSourceContext] {
+        &self.contexts
+    }
+    pub const fn authored(&self) -> &BTreeMap<NodeId, CoreNode> {
+        &self.authored
+    }
+    pub const fn derived(&self) -> &BTreeMap<DerivedNodeIdentity, CoreNode> {
+        &self.derived
+    }
+    pub fn dispositions(&self) -> &[Disposition] {
+        &self.dispositions
+    }
+    pub fn modulations(&self) -> &[LoweredModulation] {
+        &self.modulations
+    }
+    pub fn lowered_nodes(&self) -> &[IrNode] {
+        &self.lowered_nodes
+    }
+}
+/// A host resource partition; never canonical instrument data.
+#[cfg(feature = "mixed-source-rehearsal")]
+#[derive(Debug, Clone, Copy)]
+#[must_use]
+pub struct MixedVoiceSplit {
+    compiled: HeldNoteCount,
+    live: HeldNoteCount,
+}
+#[cfg(feature = "mixed-source-rehearsal")]
+impl MixedVoiceSplit {
+    pub fn new(compiled: HeldNoteCount, live: HeldNoteCount) -> Result<Self> {
+        if compiled.get() == 0
+            || live.get() == 0
+            || compiled.get().checked_add(live.get()).is_none()
+        {
+            return Err(Fault::InvalidMixedVoiceSplit { compiled, live });
+        }
+        Ok(Self { compiled, live })
+    }
+}
+#[derive(Clone, Copy)]
+enum VoiceOwnership {
+    Exclusive,
+    #[cfg(feature = "mixed-source-rehearsal")]
+    Mixed(MixedVoiceSplit),
+}
+impl VoiceOwnership {
+    fn declarations(self, voices: VoiceCount) -> Result<PlanDeclarations> {
+        let compiled = |count| NoteProducerDeclaration {
+            compiled: true,
+            simultaneous_notes: count,
+            simultaneous_holds: EventCount::NONE,
+        };
+        let producers = match self {
+            Self::Exclusive => vec![compiled(HeldNoteCount::measured(voices.get()))],
+            #[cfg(feature = "mixed-source-rehearsal")]
+            Self::Mixed(split) => {
+                let total = split.compiled.get().checked_add(split.live.get()).ok_or(
+                    Fault::InvalidMixedVoiceSplit {
+                        compiled: split.compiled,
+                        live: split.live,
+                    },
+                )?;
+                if total != voices.get() {
+                    return Err(Fault::MixedVoiceTotal {
+                        total: HeldNoteCount::measured(total),
+                        authored: voices,
+                    });
+                }
+                vec![
+                    compiled(split.compiled),
+                    NoteProducerDeclaration {
+                        compiled: false,
+                        simultaneous_notes: split.live,
+                        simultaneous_holds: EventCount::measured(split.live.get()),
+                    },
+                ]
+            }
+        };
+        Ok(PlanDeclarations {
+            note_producers: producers,
+            held_notes: HeldNoteCount::measured(voices.get()),
+            voices_per_instrument: voices,
+            stealing: StealingPolicy::None,
+            ..PlanDeclarations::default()
+        })
+    }
+}
+
+struct Binding<'a> {
+    instance: &'a InstrumentInstance,
+    track: &'a InstrumentTrack,
+    shared_tracks: bool,
+    placements: Vec<&'a PatternPlacement>,
+}
+fn binding<'a>(
+    snapshot: &'a ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    limits: &NativeLimits,
+) -> Result<Binding<'a>> {
+    let data = snapshot.document().data();
+    if requests.len() > limits.passes.get() {
+        return Err(Fault::Passes {
+            required: SourcePassCount::new(requests.len()),
+            limit: limits.passes,
+        });
+    }
+    let first = requests.first().ok_or(Fault::Project {
+        namespace: data.allocation.namespace(),
+        field: "empty note source request",
+    })?;
+    let mut placements = Vec::new();
+    let mut instance = None;
+    for request in requests {
+        if request.stop() != first.stop() {
+            return Err(unsupported(
+                request.placement(),
+                "program stop disagreement",
+            ));
+        }
+        let placed = data
+            .placements
+            .iter()
+            .find_map(|placement| match placement {
+                Placement::Pattern(placed) if placed.id == request.placement() => Some(placed),
+                _ => None,
+            })
+            .ok_or_else(|| unsupported(request.placement(), "pattern placement"))?;
+        let track = data
+            .tracks
+            .iter()
+            .find_map(|track| match track {
+                Track::Instrument(track) if track.id == placed.track => Some(track),
+                _ => None,
+            })
+            .ok_or_else(|| unsupported(placed.id, "instrument track binding"))?;
+        let id = track
+            .instrument
+            .ok_or_else(|| unsupported(track.id, "unbound instrument"))?;
+        if instance.is_some_and(|previous| previous != id) {
+            return Err(unsupported(
+                track.id,
+                "multiple instrument policies in one Core plan",
+            ));
+        }
+        instance = Some(id);
+        if placed.transpose.as_semitones().as_f32().abs() > 127.0 {
+            return Err(unsupported(
+                placed.id,
+                "transpose outside supported keyboard-offset domain",
+            ));
+        }
+        if !placed.node_bindings.is_empty() {
+            return Err(unsupported(placed.id, "relative node automation bindings"));
+        }
+        let pattern = data
+            .patterns
+            .iter()
+            .find(|pattern| pattern.id == placed.pattern)
+            .ok_or_else(|| unsupported(placed.id, "pattern"))?;
+        if !pattern.automation.is_empty() {
+            return Err(unsupported(pattern.id, "clip automation"));
+        }
+        placements.push(placed);
+    }
+    let id = instance.ok_or(Fault::Project {
+        namespace: data.allocation.namespace(),
+        field: "missing instance",
+    })?;
+    let instance = data
+        .instruments
+        .iter()
+        .find(|candidate| candidate.id == id)
+        .ok_or_else(|| unsupported(id, "instance"))?;
+    // Equal shared controls use an instance-owned stage. Choose its value
+    // witness deterministically so request/declaration order cannot change errors.
+    let track = data
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            Track::Instrument(track) if track.instrument == Some(id) => Some(track),
+            _ => None,
+        })
+        .min_by_key(|track| track.id)
+        .ok_or_else(|| unsupported(id, "source track"))?;
+    let mut track_count = 0_usize;
+    for candidate in &data.tracks {
+        if let Track::Instrument(candidate) = candidate
+            && candidate.instrument == Some(id)
+        {
+            track_count += 1;
+            if candidate.mix != track.mix || candidate.sends != track.sends {
+                return Err(unsupported(
+                    candidate.id,
+                    "differing shared-instance controls/sends",
+                ));
+            }
+            if !candidate.sends.is_empty() || !candidate.automation.is_empty() {
+                return Err(unsupported(candidate.id, "sends or track automation"));
+            }
+        }
+    }
+    Ok(Binding {
+        instance,
+        track,
+        shared_tracks: track_count > 1,
+        placements,
+    })
+}
+fn validate_settings(
+    snapshot: &ProjectSnapshot,
+    instance: &InstrumentInstance,
+    host: HostProfile,
+) -> Result<()> {
+    let data = snapshot.document().data();
+    let perf = &instance.performance;
+    if host.capabilities().channel_layout() != ChannelLayout::Stereo {
+        return Err(unsupported(instance.id, "stereo program layout"));
+    }
+    if perf.allocation_mode != AllocationMode::Polyphonic
+        || perf.stealing_strategy != StealingStrategy::None
+    {
+        return Err(unsupported(instance.id, "allocation/stealing policy"));
+    }
+    if perf.oversampling != Oversampling::One {
+        return Err(unsupported(instance.id, "oversampling"));
+    }
+    if perf.unison_detune.as_cents().as_f32() != 0.0
+        || perf.unison_spread.as_normalized().as_f32() != 0.0
+    {
+        return Err(unsupported(instance.id, "unison"));
+    }
+    if perf.velocity_filter_sensitivity.as_normalized().as_f32() != 0.0 {
+        return Err(unsupported(instance.id, "velocity filter sensitivity"));
+    }
+    if perf.glide_override.is_some() || data.default_glide.as_seconds().as_f32() != 0.0 {
+        return Err(unsupported(instance.id, "effective glide"));
+    }
+    if perf.sidechain.is_some() {
+        return Err(unsupported(instance.id, "sidechain"));
+    }
+    if perf.transpose.as_semitones().as_f32().abs() > 24.0 {
+        return Err(unsupported(
+            instance.id,
+            "transpose outside supported instance domain",
+        ));
+    }
+    if !data.returns.is_empty()
+        || !data.automation.is_empty()
+        || data
+            .placements
+            .iter()
+            .any(|value| matches!(value, Placement::Automation(_)))
+    {
+        return Err(Fault::Project {
+            namespace: data.allocation.namespace(),
+            field: "returns or automation execution",
+        });
+    }
+    Ok(())
+}
+/// Constant-fold only the closed static Macro-to-master shape. Other grid intent
+/// still refuses rather than acquiring unqualified execution or being discarded.
+fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposition>)> {
+    use synth_project_v2::{
+        automation::TargetOwner,
+        mod_grid::{ModCombine, ModGridConfig, ModGridScope, ModGridTarget},
+        parameter_reference::ParameterSelector,
+    };
+    let data = snapshot.document().data();
+    let base = data.master.volume.as_gain().as_f32();
+    if data.mod_grids.is_empty() {
+        return Ok((amplitude(base)?, None));
+    }
+    let refuse = || Fault::Project {
+        namespace: data.allocation.namespace(),
+        field: "Mod Grid execution",
+    };
+    // V1 bounds its stored fader before composing the grid offset. Qualify
+    // only bases already inside that domain; retain other native gain intent.
+    if !(0.0..=2.0).contains(&base) {
+        return Err(refuse());
+    }
+    let [grid] = data.mod_grids.as_slice() else {
+        return Err(refuse());
+    };
+    let grid = grid.data();
+    if grid.scope != ModGridScope::Global
+        || !grid.assigned_tracks.is_empty()
+        || grid.nodes.len() != 2
+    {
+        return Err(refuse());
+    }
+    let macro_node = grid.nodes.iter().find_map(|node| match &node.config {
+        ModGridConfig::Macro { value, .. } => Some((node.id, *value)),
+        _ => None,
+    });
+    let target_node = grid.nodes.iter().find_map(|node| match &node.config {
+        ModGridConfig::Target {
+            target: ModGridTarget::Absolute(target),
+            amount,
+            combine: ModCombine::Add,
+        } if target.owner == TargetOwner::Bus(data.master.id)
+            && matches!(&target.parameter, ParameterSelector::Native(key) if key.as_str() == "volume") =>
+        {
+            Some((node.id, *amount))
+        }
+        _ => None,
+    });
+    let (Some((source, value)), Some((target, amount))) = (macro_node, target_node) else {
+        return Err(refuse());
+    };
+    let [edge] = grid.edges.as_slice() else {
+        return Err(refuse());
+    };
+    if edge.from.node != source
+        || edge.from.port.as_str() != "out"
+        || edge.to.node != target
+        || edge.to.port.as_str() != "in"
+    {
+        return Err(refuse());
+    }
+    let value = value.as_normalized().as_f32();
+    let amount = amount.as_f32();
+    if base.is_subnormal() || value.is_subnormal() || amount.is_subnormal() {
+        return Err(refuse());
+    }
+    // Admission must not depend on the caller's flush-to-zero flags. Widen
+    // only the cold underflow check; the admitted coefficient uses f32 steps.
+    let tiny = |value: f64| value != 0.0 && value.abs() < f64::from(f32::MIN_POSITIVE);
+    if tiny(f64::from(value) * f64::from(amount)) {
+        return Err(refuse());
+    }
+    // Finite unit value, finite depth and bounded base cannot overflow here.
+    let contribution = value * amount;
+    // V1 starts each block at positive zero and skips zero contributions.
+    let mut offset = 0.0_f32;
+    if contribution != 0.0 {
+        offset += contribution;
+    }
+    if tiny(f64::from(base) + f64::from(offset)) {
+        return Err(refuse());
+    }
+    let effective = base + offset;
+    Ok((
+        amplitude(effective.clamp(0.0, 2.0))?,
+        Some(Disposition::StaticMasterModGrid {
+            graph: grid.id,
+            target,
+        }),
+    ))
+}
+fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<BTreeSet<NodeId>> {
+    let limit = limits.graph_nodes;
+    let count = NodeCount::measured(
+        u32::try_from(graph.nodes.len()).map_err(|_| Fault::Overflow("source graph nodes"))?,
+    );
+    if count > limit {
+        return Err(Fault::Graph {
+            required: count,
+            limit,
+        });
+    }
+    let edges = EdgeCount::measured(
+        u32::try_from(graph.edges.len()).map_err(|_| Fault::Overflow("source graph edges"))?,
+    );
+    if edges > limits.graph_edges {
+        return Err(Fault::GraphEdges {
+            required: edges,
+            limit: limits.graph_edges,
+        });
+    }
+    let output = graph
+        .output
+        .as_ref()
+        .ok_or_else(|| unsupported(graph.id, "missing graph output"))?;
+    if output.port.as_str() != "out" {
+        return Err(unsupported(graph.id, "output port"));
+    }
+    // Note routing is an undirected voice-island property, including side branches.
+    let mut active = BTreeSet::from([output.node]);
+    loop {
+        let before = active.len();
+        for edge in &graph.edges {
+            if active.contains(&edge.from.node) || active.contains(&edge.to.node) {
+                active.insert(edge.from.node);
+                active.insert(edge.to.node);
+            }
+        }
+        if active.len() == before {
+            break;
+        }
+    }
+    Ok(active)
+}
+fn selector_preflight(
+    snapshot: &ProjectSnapshot,
+    graph: &GraphDefinition,
+    active: &BTreeSet<NodeId>,
+    host: HostProfile,
+) -> Result<()> {
+    let mut zones = 0_u32;
+    let mut work = 0_u64;
+    let mut prepared = 0_u64;
+    let mut scratch = 0_u64;
+    for node in graph.nodes.iter().filter(|node| active.contains(&node.id)) {
+        if let NodeDefinition::Sampler(sampler) = &node.definition {
+            let map = snapshot
+                .document()
+                .data()
+                .sampling
+                .maps()
+                .iter()
+                .find(|map| map.id() == sampler.map)
+                .ok_or_else(|| unsupported(node.id, "sample map"))?;
+            if map.zones().is_empty() {
+                return Err(unsupported(node.id, "empty runtime map"));
+            }
+            let count = SamplerZoneCount::measured(
+                u32::try_from(map.zones().len())
+                    .map_err(|_| Fault::Overflow("selector zone count"))?,
+            );
+            let required = checked(SelectionRequirements::for_zone_count(count))?;
+            zones = zones
+                .checked_add(count.get())
+                .ok_or(Fault::Overflow("selector zones"))?;
+            work = work
+                .checked_add(required.work().get())
+                .ok_or(Fault::Overflow("selector work"))?;
+            prepared = prepared
+                .checked_add(checked(required.prepared_map_bytes())?.get())
+                .ok_or(Fault::Overflow("selector prepared layout"))?;
+            scratch = scratch.max(required.scratch().get());
+        }
+    }
+    let cap = host.limits().sampler_selection();
+    let rows = [
+        (
+            ResourceField::SamplerSelectionZones,
+            ResourceAmount::SamplerZones(SamplerZoneCount::measured(zones)),
+            ResourceAmount::SamplerZones(cap.map_or(SamplerZoneCount::NONE, |cap| cap.zones())),
+            zones > cap.map_or(0, |cap| cap.zones().get()),
+        ),
+        (
+            ResourceField::SamplerSelectionWork,
+            ResourceAmount::SamplerWork(SamplerSelectionWork::measured(work)),
+            ResourceAmount::SamplerWork(
+                cap.map_or(SamplerSelectionWork::measured(0), |cap| cap.work()),
+            ),
+            work > cap.map_or(0, |cap| cap.work().get()),
+        ),
+        (
+            ResourceField::SamplerSelectionPreparedBytes,
+            ResourceAmount::Bytes(PreparedBytes::measured(prepared)),
+            ResourceAmount::Bytes(cap.map_or(PreparedBytes::NONE, |cap| cap.prepared())),
+            prepared > cap.map_or(0, |cap| cap.prepared().get()),
+        ),
+        (
+            ResourceField::SamplerSelectionScratchBytes,
+            ResourceAmount::Bytes(PreparedBytes::measured(scratch)),
+            ResourceAmount::Bytes(cap.map_or(PreparedBytes::NONE, |cap| cap.scratch())),
+            scratch > cap.map_or(0, |cap| cap.scratch().get()),
+        ),
+    ];
+    for (field, required, available, exceeds) in rows {
+        if exceeds {
+            return Err(Fault::Preflight {
+                field,
+                required,
+                available,
+            });
+        }
+    }
+    Ok(())
+}
+#[path = "owned_patch_native_kinds.rs"]
+mod native_kinds;
+
+fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
+    Ok(Some(match &node.definition {
+        NodeDefinition::Sampler(sampler) => {
+            if sampler.direction != synth_core::params::PlayDirection::Forward {
+                return Err(unsupported(node.id, "direction"));
+            }
+            return Ok(None);
+        }
+        NodeDefinition::Envelope(env) => {
+            if env.time_scale.as_f32() != 1.0 {
+                return Err(unsupported(node.id, "time_scale"));
+            }
+            for (name, value) in [
+                ("attack_curve", env.attack_curve.as_f32()),
+                ("decay_curve", env.decay_curve.as_f32()),
+                ("release_curve", env.release_curve.as_f32()),
+            ] {
+                if value != 0.0 {
+                    return Err(unsupported(node.id, name));
+                }
+            }
+            IrNodeKind::Envelope {
+                attack: checked(Seconds::new(env.attack.as_seconds().as_f32()))?,
+                decay: checked(Seconds::new(env.decay.as_seconds().as_f32()))?,
+                sustain: unit(env.sustain.as_normalized().as_f32())?,
+                release: checked(Seconds::new(env.release.as_seconds().as_f32()))?,
+                velocity_sensitivity: unit(env.velocity_sensitivity.as_normalized().as_f32())?,
+            }
+        }
+        NodeDefinition::Amplifier(amp) => {
+            if amp.level.as_gain().as_f32() != 1.0 {
+                return Err(unsupported(node.id, "level smoothing"));
+            }
+            if amp.cv_bipolar {
+                return Err(unsupported(node.id, "cv_bipolar"));
+            }
+            IrNodeKind::VoiceAmplifier {
+                pan: pan(amp.pan.as_f32())?,
+            }
+        }
+        _ => return native_kinds::kind(node),
+    }))
+}
+struct GraphProduct {
+    plan: CompiledPlan,
+    target: NoteSlot,
+    authored: BTreeMap<NodeId, CoreNode>,
+    derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
+    lowered_nodes: Vec<IrNode>,
+    lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
+    modulations: Vec<LoweredModulation>,
+    dispositions: Vec<Disposition>,
+}
+fn lower_graph(
+    snapshot: &ProjectSnapshot,
+    binding: &Binding<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    policy: MixPolicy,
+    ownership: VoiceOwnership,
+) -> Result<GraphProduct> {
+    let data = snapshot.document().data();
+    let instance = binding.instance;
+    let graph = &instance.patch.graph;
+    validate_settings(snapshot, instance, host)?;
+    let (master_gain, master_disposition) = master_gain(snapshot)?;
+    let extra_edges = effects::source_budget(snapshot, instance, limits)?;
+    let channel_effects = effects::PreparedChain::prepare(
+        &instance.channel.inserts,
+        &instance.channel.insert_order,
+        ExecutionScope::Channel(ChannelTag::new(0)),
+        namespace(snapshot),
+    )?;
+    let master_effects = effects::PreparedChain::prepare(
+        &data.master.effects,
+        &data.master.effect_order,
+        ExecutionScope::Global,
+        namespace(snapshot),
+    )?;
+    let mut active = active_nodes(graph, limits)?;
+    let routes = modulation::routes(graph, &mut active, namespace(snapshot), limits, extra_edges)?;
+    let mut nodes: Vec<_> = graph
+        .nodes
+        .iter()
+        .filter(|node| active.contains(&node.id))
+        .collect();
+    nodes.sort_by_key(|node| node.id);
+    let mut simple = BTreeMap::new();
+    let mut gate = None;
+    for node in &nodes {
+        let kind = simple_kind(node)?;
+        if matches!(kind, Some(IrNodeKind::Envelope { .. })) && gate.replace(node.id).is_some() {
+            return Err(unsupported(graph.id, "multiple playable targets"));
+        }
+        simple.insert(node.id, kind);
+    }
+    let gate = gate.ok_or_else(|| unsupported(graph.id, "missing authored playable target"))?;
+    selector_preflight(snapshot, graph, &active, host)?;
+    let tuning_id = match instance.performance.tuning {
+        TuningSelection::ProjectDefault {} => data.default_tuning,
+        TuningSelection::Definition { tuning } => tuning,
+    };
+    let tuning = data
+        .tunings
+        .iter()
+        .find(|tuning| tuning.id() == tuning_id)
+        .ok_or_else(|| unsupported(instance.id, "tuning binding"))?;
+    let prepared_tuning = checked(sampler_core_bridge::prepare_tuning(tuning))?;
+    let ns = namespace(snapshot);
+    let mut builder = GraphIr::builder();
+    let mut authored = BTreeMap::new();
+    let mut next = 1_u32;
+    let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
+    let mut map_index = 0_u32;
+    for node in &nodes {
+        let id = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("execution node address"))?;
+        let kind = match &node.definition {
+            NodeDefinition::Sampler(sampler) => {
+                let content =
+                    bank.prepare(sampler, tuning, host)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                let mut kind = content.kind;
+                if let IrNodeKind::Sampler { map, .. } = &mut kind {
+                    *map = synth_engine_v2::sample::SampleMapRef::new(map_index);
+                }
+                map_index = map_index
+                    .checked_add(1)
+                    .ok_or(Fault::Overflow("map table"))?;
+                builder = builder.sample_map(content.map);
+                kind
+            }
+            _ => simple
+                .get(&node.id)
+                .copied()
+                .flatten()
+                .ok_or_else(|| unsupported(node.id, "prepared kind"))?,
+        };
+        let logical = checked(LogicalNodeIdentity::new(ns, node.id.as_u64()))?;
+        builder = builder.logical_node(id, logical, kind, ExecutionScope::Voice);
+        authored.insert(node.id, id);
+    }
+    for sample in bank.samples() {
+        builder = builder.sample(sample.clone());
+    }
+    let core = |id: NodeId| {
+        authored
+            .get(&id)
+            .copied()
+            .ok_or_else(|| unsupported(id, "execution address"))
+    };
+    for edge in graph
+        .edges
+        .iter()
+        .filter(|edge| active.contains(&edge.from.node) && active.contains(&edge.to.node))
+    {
+        if edge.from.port.as_str() != "out" {
+            return Err(unsupported(edge.id, "source port"));
+        }
+        let source = graph
+            .nodes
+            .iter()
+            .find(|node| node.id == edge.from.node)
+            .ok_or_else(|| unsupported(edge.id, "source"))?;
+        let target = graph
+            .nodes
+            .iter()
+            .find(|node| node.id == edge.to.node)
+            .ok_or_else(|| unsupported(edge.id, "target"))?;
+        if matches!(source.definition, NodeDefinition::Lfo(_))
+            || matches!(target.definition, NodeDefinition::Lfo(_))
+        {
+            return Err(unsupported(edge.id, "direct LFO cable"));
+        }
+        if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
+            return Err(unsupported(edge.id, "terminating output source"));
+        }
+        let domain = if matches!(source.definition, NodeDefinition::Envelope(_)) {
+            SignalDomain::Control
+        } else {
+            SignalDomain::Audio
+        };
+        let port = match (&target.definition, edge.to.port.as_str(), domain) {
+            (
+                NodeDefinition::Amplifier(_)
+                | NodeDefinition::Filter(_)
+                | NodeDefinition::StereoOutput(_),
+                "in",
+                SignalDomain::Audio,
+            ) => PortId::FIRST,
+            (NodeDefinition::Amplifier(_), "cv", SignalDomain::Control) => {
+                synth_engine_v2::node::AMPLIFIER_CONTROL
+            }
+            _ => return Err(unsupported(edge.id, "target port/domain")),
+        };
+        builder = builder.connect(
+            (core(edge.from.node)?, PortId::FIRST),
+            (core(edge.to.node)?, port),
+            domain,
+        );
+    }
+    for route in &routes {
+        builder = builder.modulate(
+            (core(route.source)?, PortId::FIRST),
+            (core(route.target)?, route.parameter),
+            route.depth,
+        );
+    }
+    let endpoint = graph
+        .output
+        .as_ref()
+        .ok_or_else(|| unsupported(graph.id, "output"))?;
+    if matches!(
+        graph
+            .nodes
+            .iter()
+            .find(|node| node.id == endpoint.node)
+            .map(|node| &node.definition),
+        Some(NodeDefinition::Envelope(_))
+    ) {
+        return Err(unsupported(graph.id, "control output is not audio"));
+    }
+    let mut previous = core(endpoint.node)?;
+    let gate_address = core(gate)?;
+    let mut derived = BTreeMap::new();
+    let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
+    let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
+    let track_owner = checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
+    let channel_owner = checked(LogicalChannelIdentity::new(
+        ns,
+        instance.channel.id.as_u64(),
+    ))?;
+    let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
+    let mut stages = vec![
+        (
+            DerivedNodeRole::PatchOutputTrim { owner: patch_owner },
+            IrNodeKind::Trim {
+                level: amplitude(instance.patch.output_trim.as_gain().as_f32())?,
+            },
+            ExecutionScope::Voice,
+        ),
+        (
+            DerivedNodeRole::InstrumentVelocity {
+                owner: instance_owner,
+            },
+            IrNodeKind::StereoVelocityScaler {
+                sensitivity: unit(
+                    instance
+                        .performance
+                        .velocity_amp_sensitivity
+                        .as_normalized()
+                        .as_f32(),
+                )?,
+            },
+            ExecutionScope::Voice,
+        ),
+        (
+            if binding.shared_tracks {
+                DerivedNodeRole::SharedInstanceTrackMix {
+                    owner: instance_owner,
+                }
+            } else {
+                DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
+            },
+            IrNodeKind::Balance {
+                level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
+                pan: pan(binding.track.mix.pan.as_f32())?,
+                muted: binding.track.mix.mute,
+            },
+            ExecutionScope::Voice,
+        ),
+        (
+            DerivedNodeRole::InstanceTrim {
+                owner: instance_owner,
+            },
+            IrNodeKind::Trim {
+                level: amplitude(instance.trim.as_gain().as_f32())?,
+            },
+            ExecutionScope::InstrumentInstance,
+        ),
+        (
+            DerivedNodeRole::ChannelMix {
+                owner: channel_owner,
+            },
+            IrNodeKind::Channel {
+                fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
+                pan: pan(instance.channel.mix.pan.as_f32())?,
+                muted: instance.channel.mix.mute,
+            },
+            ExecutionScope::Channel(ChannelTag::new(0)),
+        ),
+    ];
+    if policy == MixPolicy::V1Saturation {
+        stages.push((
+            DerivedNodeRole::ChannelLimiter {
+                owner: channel_owner,
+            },
+            IrNodeKind::SoftClip,
+            ExecutionScope::Channel(ChannelTag::new(0)),
+        ));
+    }
+    stages.push((
+        DerivedNodeRole::MasterFader {
+            owner: master_owner,
+        },
+        IrNodeKind::Trim { level: master_gain },
+        ExecutionScope::Global,
+    ));
+    if policy == MixPolicy::V1Saturation {
+        stages.push((
+            DerivedNodeRole::MasterLimiter {
+                owner: master_owner,
+            },
+            IrNodeKind::HardClamp,
+            ExecutionScope::Global,
+        ));
+    }
+    stages.push((
+        DerivedNodeRole::GraphOutput {
+            owner: checked(LogicalGraphIdentity::new(
+                ns,
+                data.master.effects.id.as_u64(),
+            ))?,
+        },
+        IrNodeKind::Output,
+        ExecutionScope::Global,
+    ));
+    for (role, kind, scope) in stages {
+        if matches!(role, DerivedNodeRole::ChannelMix { .. }) {
+            (builder, previous) =
+                channel_effects.emit(builder, previous, &mut next, &mut authored)?;
+        }
+        if matches!(role, DerivedNodeRole::MasterFader { .. }) {
+            (builder, previous) =
+                master_effects.emit(builder, previous, &mut next, &mut authored)?;
+        }
+        let id = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("derived node address"))?;
+        let identity = checked(DerivedNodeIdentity::new(role))?;
+        builder = builder.derived_node(id, identity, kind, scope).connect(
+            (previous, PortId::FIRST),
+            (id, PortId::FIRST),
+            SignalDomain::Audio,
+        );
+        derived.insert(identity, id);
+        previous = id;
+    }
+    let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
+    let ir = checked(
+        builder
+            .tuning(ExecutionScope::Voice, prepared_tuning)
+            .declaring(ownership.declarations(voices)?)
+            .build(),
+    )?;
+    let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;
+    let lowered_nodes = ir.nodes().to_vec();
+    let lowered_edges = ir.edges().to_vec();
+    if routes.len() != ir.modulations().len() {
+        return Err(unsupported(graph.id, "modulation record count"));
+    }
+    let modulations = routes
+        .iter()
+        .zip(ir.modulations())
+        .map(|(route, ir)| LoweredModulation::new(route.identity, *ir))
+        .collect();
+    let matrices: BTreeSet<_> = routes.iter().map(|r| r.matrix).collect();
+    let target = plan
+        .resolve_note(gate_address)
+        .ok_or_else(|| unsupported(gate, "compiled note address"))?;
+    let mut dispositions = vec![Disposition::UnqualifiedWholePerformance];
+    dispositions.extend(master_disposition);
+    dispositions.extend_from_slice(channel_effects.dispositions());
+    dispositions.extend_from_slice(master_effects.dispositions());
+    dispositions.extend(
+        matrices
+            .iter()
+            .copied()
+            .map(Disposition::ModulationContainer),
+    );
+    dispositions.extend(
+        graph
+            .nodes
+            .iter()
+            .filter(|node| !active.contains(&node.id) && !matrices.contains(&node.id))
+            .map(|node| Disposition::InertNode(node.id)),
+    );
+    Ok(GraphProduct {
+        plan,
+        target,
+        authored,
+        derived,
+        lowered_nodes,
+        lowered_edges,
+        modulations,
+        dispositions,
+    })
+}
+
+pub fn compile(
+    snapshot: &ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    host: HostProfile,
+    limits: NativeLimits,
+    policy: MixPolicy,
+) -> Result<NativeProgram> {
+    sources::compile(
+        snapshot,
+        requests,
+        host,
+        limits,
+        policy,
+        VoiceOwnership::Exclusive,
+    )
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+pub fn compile_mixed(
+    snapshot: &ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    host: HostProfile,
+    limits: NativeLimits,
+    policy: MixPolicy,
+    split: MixedVoiceSplit,
+) -> Result<NativeProgram> {
+    sources::compile(
+        snapshot,
+        requests,
+        host,
+        limits,
+        policy,
+        VoiceOwnership::Mixed(split),
+    )
+}

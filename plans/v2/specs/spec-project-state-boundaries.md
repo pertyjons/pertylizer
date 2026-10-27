@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 0B/10A/10C/10D/10E/11 |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-21 |
-| Based on | ADR-0013, ADR-0018, ADR-0034, ADR-0035, ADR-0101 |
+| Last reviewed | 2026-10-26 |
+| Based on | ADR-0013, ADR-0018, ADR-0034, ADR-0035, ADR-0101, ADR-0102 |
 | Invariant prefix | STATE |
 | Supersedes | — |
 | Superseded by | — |
@@ -65,9 +65,12 @@ contract. Acceptance of a specification is not implementation qualification.
    collapsed or accepted as faithful conversion. Expanded routing laws require
    the 10A/10D consumer decision before admission; no retained field is dropped.
    These values can exist in a valid native V2 editing-only document. Ordinary
-   V1 conversion still refuses an unqualified source musical behavior before
-   open; value storage alone is not faithful conversion. A qualified conversion
-   with only a subsequent host/compile failure follows editing-only open.
+   V1 project import uses the separate best-effort policy in FORMAT-INV-006.
+   Preserve supported authored values in this ownership model; unavailable
+   execution may open editing-only with diagnostics. Report every source
+   omission, replacement and unqualified behavior. Do not require V1 DSP
+   compatibility or claim parity from data transfer. Standalone patch/template
+   import retains its existing strict policy.
 5. **STATE-INV-005** — Host/service configuration owns endpoints, filesystem/device
    access and resource profiles; projects cannot authorize themselves. Default
    service bindings are local-only. Remote binding remains disabled until 10E
@@ -97,16 +100,20 @@ valid document to open editing-only with explicit diagnostics and playback
 disabled, allowing repair/save. End/retire the old runtime before publishing the
 new document instance; it never plays old-project audio. Failed host transition
 preserves the old authored document and reports interruption explicitly. A
-separate salvage flow may produce a validated untitled dirty candidate with a
-loss report; ordinary editing-only open is not salvage. APP-INV-005 owns this
-lifetime distinction.
+separate native salvage flow may produce a validated untitled dirty candidate
+with a loss report; ordinary native editing-only open is not salvage. V1 project
+conversion is explicitly best effort and produces a new unsaved V2 document
+with its session conversion report under FORMAT-INV-006. APP-INV-005 owns the
+runtime lifetime distinction.
 
 ## Failure and diagnostics
 
-Unknown, missing or invalid fields/references and unsupported input-conversion semantics refuse before
-publication. Audio compilation/admission diagnostics do not invalidate otherwise valid authored content.
-V1 conversion reports the disposition of octave, solo, canvas size and every other non-transferred field.
-Project authority must never depend on whether a GUI is running.
+Native unknown, missing or invalid fields/references refuse before publication.
+V1 project source conversion follows FORMAT-INV-006's explicit report/default/
+omission policy, then validates the complete native result. Audio compilation
+or admission diagnostics do not invalidate valid authored content. The import
+report includes octave, solo, canvas size and every other non-transferred field.
+Project authority never depends on whether a GUI is running.
 
 ## Real-time and resource constraints
 

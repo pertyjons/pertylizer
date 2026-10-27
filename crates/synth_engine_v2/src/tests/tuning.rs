@@ -190,3 +190,20 @@ fn the_twelve_tone_table_is_v1s_formula_bit_for_bit() {
         );
     }
 }
+
+#[test]
+fn complete_derived_tables_preserve_the_existing_digest_and_refuse_unusable_keys() {
+    let authored = TuningTable::equal_temperament_19();
+    let mut values = [synth_core::Hertz::ZERO; 128];
+    for key in 0..128_u8 {
+        values[usize::from(key)] = authored.note_to_freq(synth_core::MidiNote::new(key));
+    }
+    let expected = PreparedTuning::prepare(&authored).unwrap();
+    assert_eq!(PreparedTuning::from_frequencies(values).unwrap(), expected);
+    for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let mut broken = values;
+        broken[37] = synth_core::Hertz::new(invalid);
+        assert!(matches!(PreparedTuning::from_frequencies(broken),
+            Err(TuningError::KeyNotUsable { key, .. }) if key.as_u8() == 37));
+    }
+}

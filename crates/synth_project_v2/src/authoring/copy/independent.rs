@@ -188,6 +188,7 @@ fn provisional(
         sampling: SamplingData::new(vec![], vec![])?,
         patterns: vec![],
         note_graphs: vec![],
+        mod_grids: vec![],
         automation_clips: vec![],
         placements: vec![],
         transport: crate::transport::Transport {

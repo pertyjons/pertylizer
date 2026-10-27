@@ -1,4 +1,4 @@
-//! Standalone retained Script history and authored values, before root integration.
+//! Checked retained Script history and authored values for Script definitions.
 //! Source compilation and active-range admission are deliberately separate.
 
 use crate::{

@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0102`.
+Next free identifier: `ADR-0103`.
 
 ## Status vocabulary
 
@@ -152,6 +152,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0099 | Structural native mixed continuation | Accepted | 9 | [ADR](decisions/ADR-0099-structural-mixed-continuation.md) | Authored prospective bindings, pre-owned recovery metadata and lineage-gated mixed application inheritance; qualification remains separate |
 | ADR-0100 | Software MIDI CC in the mixed owner | Accepted | 9 | [ADR](decisions/ADR-0100-software-midi-cc-mixed-owner.md) | Bounded controller packet custody, causal coalescing, credit feasibility and whole-owner reset seeding; independent source/document reviews and all 27 integrated checks passed |
 | ADR-0101 | Phase 0B migration scope and consumer gates | Accepted | 0B/10A/10D/10E/11/12 | [ADR](decisions/ADR-0101-phase-00b-migration-scope.md) | Approved 22/4/49 catalog, named simplifications, retained OSC/contracts and Linux priority |
+| ADR-0102 | Best-effort V1 project import | Accepted | 10A/10D/12 | [ADR](decisions/ADR-0102-best-effort-v1-project-import.md) | User-selected one-way conversion with explicit losses; native V2 semantics and safety remain authoritative |
 
 ### Reversible decisions
 

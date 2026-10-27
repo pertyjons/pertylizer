@@ -481,6 +481,32 @@ catalog! {
         tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
         mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
     } => IrNodeKind::Distortion { .. },
+    IrNodeKind::HardClipDistortion {
+        drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+    } => IrNodeKind::HardClipDistortion { .. },
+    IrNodeKind::TubeDistortion {
+        drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+    } => IrNodeKind::TubeDistortion { .. },
+    IrNodeKind::FoldbackDistortion {
+        drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+    } => IrNodeKind::FoldbackDistortion { .. },
+    IrNodeKind::BitcrushDistortion {
+        drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        bit_depth: synth_engine_v2::quantities::BitDepth::DEFAULT,
+    } => IrNodeKind::BitcrushDistortion { .. },
+    IrNodeKind::VariableDistortion {
+        drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+    } => IrNodeKind::VariableDistortion { .. },
     IrNodeKind::Delay {
         time_left: synth_engine_v2::quantities::DelayTime::MIN,
         time_right: synth_engine_v2::quantities::DelayTime::MIN,
@@ -491,6 +517,8 @@ catalog! {
     IrNodeKind::Latency { frames: FrameCount::new(7) } => IrNodeKind::Latency { .. },
     IrNodeKind::Compressor { settings: synth_engine_v2::dynamics::CompressorSettings::default() } => IrNodeKind::Compressor { .. },
     IrNodeKind::Sampler {
+        pitch_tracking: synth_engine_v2::sample::PitchTracking::Follow,
+        fine_tune: synth_engine_v2::quantities::Cents::ZERO,
         map: synth_engine_v2::sample::SampleMapRef::new(0),
         level: level(1.0),
         velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
@@ -573,6 +601,11 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::SoftClip
                 | IrNodeKind::HardClamp
                 | IrNodeKind::Distortion { .. }
+                | IrNodeKind::HardClipDistortion { .. }
+                | IrNodeKind::TubeDistortion { .. }
+                | IrNodeKind::FoldbackDistortion { .. }
+                | IrNodeKind::BitcrushDistortion { .. }
+                | IrNodeKind::VariableDistortion { .. }
                 | IrNodeKind::Delay { .. }
                 | IrNodeKind::Compressor { .. }
                 | IrNodeKind::FeedbackDelay

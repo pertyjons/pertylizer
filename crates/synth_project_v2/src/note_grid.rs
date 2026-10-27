@@ -2,11 +2,13 @@
 //! Topology analysis does not admit an event source or qualify V1 conversion.
 
 mod analysis;
+mod delay;
 pub use analysis::{
     GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysis, NoteGridAnalysisError,
     NoteGridAnalysisLimits, NoteGridRead, NoteGridReadSource, NoteGridSeedInput,
     PatternNoteGridAnalysis, SeededNoteSource,
 };
+pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
 
 use serde::{Deserialize, Serialize};
 use synth_core::MidiNote;
@@ -58,6 +60,31 @@ bounded!(ArpOctaves, u8, "u8", |v| (1..=4).contains(&v));
 bounded!(DelayTicks, u64, "u64", |v| v <= 7680);
 bounded!(DelayRepeats, u32, "u32", |v| v <= 16);
 
+/// Authored octave request retained exactly, independently of its effective count.
+/// All u8 values are valid intent: execution deliberately saturates to 1..4,
+/// matching the existing saved arpeggiator law without rewriting stored input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct ArpOctaveRequest(u8);
+impl ArpOctaveRequest {
+    pub const fn new(requested: u8) -> Self {
+        Self(requested)
+    }
+    pub const fn requested(self) -> u8 {
+        self.0
+    }
+    pub const fn effective(self) -> ArpOctaves {
+        // Construct only a proven in-range effective value, without discarding
+        // the independently retained request or adding a fallible runtime path.
+        ArpOctaves(match self.0 {
+            0 => 1,
+            1..=4 => self.0,
+            _ => 4,
+        })
+    }
+}
+
 macro_rules! integer_value {
     ($name:ident, $raw:ty) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +107,32 @@ integer_value!(EuclideanPulseCount, u32);
 integer_value!(EuclideanRotation, u32);
 integer_value!(RatchetCount, u32);
 integer_value!(ArpMilliHertz, u32);
+integer_value!(ChordPrefixCount, u32);
+
+/// Active selection in an ordered authored bank. Prefix stores the requested
+/// count unchanged; only its effective view saturates at the bank's length.
+/// All retains native all-active intent without deriving a persisted count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[must_use]
+pub enum ChordSelection {
+    All,
+    Prefix(ChordPrefixCount),
+}
+impl ChordSelection {
+    /// Stored count and inactive intervals are preserved. A request beyond the
+    /// platform's index range necessarily selects its complete addressable bank.
+    pub fn active_intervals(self, bank: &[ChromaticInterval]) -> &[ChromaticInterval] {
+        let count = match self {
+            Self::All => bank.len(),
+            Self::Prefix(count) => usize::try_from(count.get())
+                .unwrap_or(usize::MAX)
+                .min(bank.len()),
+        };
+        // Both branches prove count <= bank.len().
+        &bank[..count]
+    }
+}
 
 /// Processor-local random salt, distinct from the root project seed and entity
 /// identity. Uses the same canonical decimal encoding, never a JSON float.
@@ -146,7 +199,7 @@ pub enum ArpRate {
 pub struct Arpeggiator {
     pub mode: ArpMode,
     pub rate: ArpRate,
-    pub octaves: ArpOctaves,
+    pub octaves: ArpOctaveRequest,
     pub gate: UnitValue,
     pub swing: UnitValue,
     pub velocity: ArpVelocity,
@@ -183,6 +236,7 @@ pub enum NoteGridConfig {
     },
     Chord {
         intervals: Vec<ChromaticInterval>,
+        selection: ChordSelection,
         strum: TickSpan,
         direction: StrumDirection,
     },
@@ -224,8 +278,9 @@ pub enum NoteGridConfig {
         source: String,
     },
     Delay {
-        delay: DelayTicks,
-        repeats: DelayRepeats,
+        version: NoteDelayVersion,
+        delay: DelayTickRequest,
+        repeats: DelayRepeatRequest,
         feedback: UnitValue,
     },
     Ratchet {
@@ -339,10 +394,14 @@ impl NoteGridConfig {
                     .ok_or(NoteGridDataError::Span)?;
             }
             Self::Chord {
-                intervals, strum, ..
-            } if !intervals.is_empty() => {
-                let gaps =
-                    u64::try_from(intervals.len() - 1).map_err(|_| NoteGridDataError::Span)?;
+                intervals,
+                selection,
+                strum,
+                ..
+            } => {
+                let active = selection.active_intervals(intervals);
+                let gaps = u64::try_from(active.len().saturating_sub(1))
+                    .map_err(|_| NoteGridDataError::Span)?;
                 gaps.checked_mul(strum.as_u64())
                     .ok_or(NoteGridDataError::Span)?;
             }
@@ -432,6 +491,7 @@ impl NoteGrid {
     }
     pub(crate) fn walk(&self, walk: &mut DocumentWalk) {
         walk.root(self.id);
+        walk.register_note_graph(self.id);
         let owner = EntityOwner::Entity(EntityIdentity::of(self.id));
         for node in &self.nodes {
             walk.owned(node.id, self.id);
@@ -470,7 +530,7 @@ impl<'de> Deserialize<'de> for NoteGridNode {
             config: Box<serde_json::value::RawValue>,
         }
         let boundary = Boundary::deserialize(deserializer)?;
-        let config = serde_json::from_str(boundary.config.get()).map_err(|error| {
+        let config = crate::schema::json::from_str(boundary.config.get()).map_err(|error| {
             serde::de::Error::custom(format!("note node {}: {error}", boundary.id))
         })?;
         Ok(Self {

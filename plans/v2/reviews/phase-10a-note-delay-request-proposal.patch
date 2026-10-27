@@ -1,0 +1,1290 @@
+diff --git a/crates/pertylizer/tests/native_project_parameters.rs b/crates/pertylizer/tests/native_project_parameters.rs
+--- a/crates/pertylizer/tests/native_project_parameters.rs
++++ b/crates/pertylizer/tests/native_project_parameters.rs
+@@ -11411,6 +11411,9 @@
+             other => panic!("unknown oracle kind {other}"),
+         };
+         let map = body.as_object_mut().unwrap();
++        if kind == "NoteDelay" {
++            let _prior = map.insert("version".into(), json!(2));
++        }
+         for (old, new) in [
+             ("step_len", "step_length"),
+             ("delay_ticks", "delay"),
+@@ -11682,8 +11685,12 @@
+             (json!({"Euclidean":{}}), "pitch", json!(128)),
+             (json!({"NoteLfo":{}}), "shape", json!("sine")),
+             (json!({"NoteLfo":{}}), "phase", json!(null)),
+-            (json!({"NoteDelay":{}}), "delay_ticks", json!(7681)),
+-            (json!({"NoteDelay":{}}), "repeats", json!(17)),
++            (
++                json!({"NoteDelay":{}}),
++                "delay_ticks",
++                json!(u64::from(u32::MAX) + 1),
++            ),
++            (json!({"NoteDelay":{}}), "repeats", json!(256)),
+             (json!({"NoteEnvelope":{}}), "attack", json!(-1)),
+             (json!({"ProbabilityGate":{}}), "seed", json!("13")),
+             (json!({"StepLfo":{}}), "steps", json!([true])),
+diff --git a/crates/synth_project_v2/src/authoring/copy/note_grid.rs b/crates/synth_project_v2/src/authoring/copy/note_grid.rs
+--- a/crates/synth_project_v2/src/authoring/copy/note_grid.rs
++++ b/crates/synth_project_v2/src/authoring/copy/note_grid.rs
+@@ -181,6 +181,7 @@
+         } => {}
+         NoteGridConfig::Script { source: _ } => {}
+         NoteGridConfig::Delay {
++            version: _,
+             delay: _,
+             repeats: _,
+             feedback: _,
+diff --git a/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs b/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs
+--- a/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs
++++ b/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs
+@@ -284,15 +284,14 @@
+ fn delay(f: &Fields, rows: &mut Vec<LegacyNoteConfigField>) -> ConfigResult<NoteGridConfig> {
+     let raw = field(f, "delay_ticks");
+     let ticks: u32 = read(raw.unwrap_or("480"), "delay_ticks")?;
+-    let delay = DelayTicks::try_from(u64::from(ticks))
+-        .map_err(|e| invalid("delay_ticks", e.to_string()))?;
++    let delay = DelayTickRequest::new(ticks);
+     record(rows, "delay_ticks", raw, &delay, Retained)?;
+     let raw = field(f, "repeats");
+     let requested: u8 = read(raw.unwrap_or("3"), "repeats")?;
+-    let repeats = DelayRepeats::try_from(u32::from(requested))
+-        .map_err(|e| invalid("repeats", e.to_string()))?;
++    let repeats = DelayRepeatRequest::new(requested);
+     record(rows, "repeats", raw, &repeats, Retained)?;
+     Ok(NoteGridConfig::Delay {
++        version: NoteDelayVersion,
+         delay,
+         repeats,
+         feedback: unit_field(f, "feedback", "0.6", rows)?,
+diff --git a/crates/synth_project_v2/src/note_grid.rs b/crates/synth_project_v2/src/note_grid.rs
+--- a/crates/synth_project_v2/src/note_grid.rs
++++ b/crates/synth_project_v2/src/note_grid.rs
+@@ -2,11 +2,13 @@
+ //! Topology analysis does not admit an event source or qualify V1 conversion.
+ 
+ mod analysis;
++mod delay;
+ pub use analysis::{
+     GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysis, NoteGridAnalysisError,
+     NoteGridAnalysisLimits, NoteGridRead, NoteGridReadSource, NoteGridSeedInput,
+     PatternNoteGridAnalysis, SeededNoteSource,
+ };
++pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
+ 
+ use serde::{Deserialize, Serialize};
+ use synth_core::MidiNote;
+@@ -276,8 +278,9 @@
+         source: String,
+     },
+     Delay {
+-        delay: DelayTicks,
+-        repeats: DelayRepeats,
++        version: NoteDelayVersion,
++        delay: DelayTickRequest,
++        repeats: DelayRepeatRequest,
+         feedback: UnitValue,
+     },
+     Ratchet {
+diff --git a/crates/synth_project_v2/src/note_grid/delay.rs b/crates/synth_project_v2/src/note_grid/delay.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/synth_project_v2/src/note_grid/delay.rs
+@@ -0,0 +1,70 @@
++//! Full saved requests and separately bounded native materialization values.
++use serde::{Deserialize, Serialize};
++
++use super::{DelayRepeats, DelayTicks};
++
++/// Version 2 retains requests instead of restricting the persisted integers to
++/// the derived active domains. The previous unversioned component rejects.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(try_from = "u32", into = "u32")]
++#[must_use]
++pub struct NoteDelayVersion;
++#[derive(Debug, Clone, Copy, thiserror::Error)]
++#[error("unsupported Note Delay version; expected 2")]
++pub struct NoteDelayVersionError;
++impl TryFrom<u32> for NoteDelayVersion {
++    type Error = NoteDelayVersionError;
++    fn try_from(value: u32) -> Result<Self, Self::Error> {
++        if value == 2 {
++            Ok(Self)
++        } else {
++            Err(NoteDelayVersionError)
++        }
++    }
++}
++impl From<NoteDelayVersion> for u32 {
++    fn from(_: NoteDelayVersion) -> Self {
++        2
++    }
++}
++
++/// Full authored V1 Duration request, independent of an active echo spacing.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(transparent)]
++#[must_use]
++pub struct DelayTickRequest(u32);
++impl DelayTickRequest {
++    pub const fn new(requested: u32) -> Self {
++        Self(requested)
++    }
++    pub const fn requested(self) -> u32 {
++        self.0
++    }
++    /// Zero or a spacing above 7680 produces dry material only. In particular,
++    /// an oversized request never becomes a new echo at a clamped spacing.
++    pub fn effective_spacing(self) -> Option<DelayTicks> {
++        if (1..=7680).contains(&self.0) {
++            Some(DelayTicks(u64::from(self.0)))
++        } else {
++            None
++        }
++    }
++}
++
++/// Full authored repeat request. Its derived echo count saturates at 16;
++/// deriving that count never rewrites the independently stored request.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(transparent)]
++#[must_use]
++pub struct DelayRepeatRequest(u8);
++impl DelayRepeatRequest {
++    pub const fn new(requested: u8) -> Self {
++        Self(requested)
++    }
++    pub const fn requested(self) -> u8 {
++        self.0
++    }
++    pub fn effective(self) -> DelayRepeats {
++        DelayRepeats(u32::from(self.0.min(16)))
++    }
++}
+diff --git a/crates/synth_project_v2/src/note_transforms.rs b/crates/synth_project_v2/src/note_transforms.rs
+--- a/crates/synth_project_v2/src/note_transforms.rs
++++ b/crates/synth_project_v2/src/note_transforms.rs
+@@ -1579,13 +1579,14 @@
+                         delay,
+                         repeats,
+                         feedback,
++                        ..
+                     } => {
+                         ledger.emit(&mut out, source.clone(), Some(node))?;
+-                        if delay.get() == 0 {
++                        let Some(delay) = delay.effective_spacing() else {
+                             continue;
+-                        }
++                        };
+                         let mut factor = 1.0;
+-                        for ordinal in 1..=repeats.get() {
++                        for ordinal in 1..=repeats.effective().get() {
+                             factor *= feedback.as_normalized().as_f32();
+                             let offset = delay
+                                 .get()
+diff --git a/crates/synth_project_v2/src/occurrence.rs b/crates/synth_project_v2/src/occurrence.rs
+--- a/crates/synth_project_v2/src/occurrence.rs
++++ b/crates/synth_project_v2/src/occurrence.rs
+@@ -371,7 +371,11 @@
+                     (
+                         NoteGridConfig::Delay { delay, repeats, .. },
+                         EmissionRole::DelayEcho(index),
+-                    ) => delay.get() > 0 && index.get() > 0 && index.get() <= repeats.get(),
++                    ) => {
++                        delay.effective_spacing().is_some()
++                            && index.get() > 0
++                            && index.get() <= repeats.effective().get()
++                    }
+                     (
+                         NoteGridConfig::Ratchet {
+                             step_length, count, ..
+diff --git a/crates/synth_project_v2/tests/delay_semantic_audit.rs b/crates/synth_project_v2/tests/delay_semantic_audit.rs
+--- a/crates/synth_project_v2/tests/delay_semantic_audit.rs
++++ b/crates/synth_project_v2/tests/delay_semantic_audit.rs
+@@ -10,8 +10,8 @@
+     document::ProjectDocument,
+     identity::{GraphId, NodeId, PlacementId},
+     note_grid::{
+-        DelayRepeats, DelayTicks, NoteGrid, NoteGridAnalysisLimits, NoteGridConfig, NoteGridNode,
+-        NoteGridOutput,
++        DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteGrid, NoteGridAnalysisLimits,
++        NoteGridConfig, NoteGridNode, NoteGridOutput,
+     },
+     note_sources::NoteSourceCount,
+     note_transforms::{NoteMaterialCount, NoteTransformLimits, NoteTransformWork},
+@@ -61,13 +61,7 @@
+ #[serde(rename_all = "snake_case", deny_unknown_fields)]
+ enum NativeExpectation {
+     Material { onsets: Vec<u32> },
+-    Refusal { domain: RangeDomain },
+-}
+-#[derive(Debug, Deserialize)]
+-#[serde(rename_all = "snake_case")]
+-enum RangeDomain {
+-    Spacing,
+-    Repeats,
++    StoredOnly,
+ }
+ #[derive(Debug, Deserialize)]
+ #[serde(rename_all = "snake_case")]
+@@ -88,15 +82,15 @@
+         "../../../plans/v2/inventories/delay-semantic-cases.json"
+     ))
+     .unwrap();
+-    assert_eq!(corpus.format_version, 1);
++    assert_eq!(corpus.format_version, 2);
+     assert_eq!(
+         corpus.scope,
+         "single_node_kernel_and_unfiltered_material_only"
+     );
+-    assert_eq!(corpus.cases.len(), 16);
++    assert_eq!(corpus.cases.len(), 17);
+     let names: std::collections::BTreeSet<_> =
+         corpus.cases.iter().map(|case| case.name.as_str()).collect();
+-    assert_eq!(names.len(), 16, "duplicate corpus labels");
++    assert_eq!(names.len(), 17, "duplicate corpus labels");
+     let control = corpus
+         .cases
+         .iter()
+@@ -163,7 +157,7 @@
+ }
+ fn native_json(delay: NoteDelay) -> Value {
+     // Explicit test projection, not a production import/default reconstruction law.
+-    json!({"delay":{"delay":delay.delay_ticks.0,"repeats":delay.repeats,"feedback":delay.feedback.as_f32()}})
++    json!({"delay":{"version":2,"delay":delay.delay_ticks.0,"repeats":delay.repeats,"feedback":delay.feedback.as_f32()}})
+ }
+ fn legacy(case: &Case, delay: NoteDelay) -> Vec<Observed> {
+     let node = NoteModuleId::new(1);
+@@ -350,12 +344,13 @@
+                     delay,
+                     repeats,
+                     feedback,
++                    ..
+                 } = config
+                 else {
+                     panic!()
+                 };
+-                assert_eq!(delay.get(), u64::from(case.spacing));
+-                assert_eq!(repeats.get(), u32::from(case.repeats));
++                assert_eq!(delay.requested(), case.spacing);
++                assert_eq!(repeats.requested(), case.repeats);
+                 assert_eq!(
+                     feedback.as_normalized().as_f32().to_bits(),
+                     source.feedback.as_f32().to_bits()
+@@ -385,24 +380,15 @@
+                     json!({"case":case.name,"source":report(old),"native":report(&current),"feedback_bits":source.feedback.as_f32().to_bits()})
+                 );
+             }
+-            NativeExpectation::Refusal { domain } => {
+-                let expected = match domain {
+-                    RangeDomain::Spacing => {
+-                        DelayTicks::try_from(u64::from(case.spacing)).unwrap_err()
+-                    }
+-                    RangeDomain::Repeats => {
+-                        DelayRepeats::try_from(u32::from(case.repeats)).unwrap_err()
+-                    }
+-                };
+-                let error = decoded.unwrap_err().to_string();
+-                assert!(
+-                    error.contains(&expected.to_string()),
+-                    "{}: {error}",
+-                    case.name
+-                );
++            NativeExpectation::StoredOnly => {
++                assert!(old.is_none());
++                let config = decoded.unwrap();
++                assert_eq!(serde_json::to_value(config).unwrap(), native_json(source));
+                 println!(
+                     "DELAY_AUDIT {}",
+-                    json!({"case":case.name,"source_observation":match old {Some(ref rows)=>json!({"kernel":report(rows)}),None=>json!({"retention_only":serde_json::to_value(source).unwrap()})},"native_refusal":expected.to_string()})
++                    json!({"case":case.name,
++                    "source_retention":serde_json::to_value(source).unwrap(),
++                    "native_retention":native_json(source)})
+                 );
+             }
+         }
+@@ -438,8 +424,7 @@
+ }
+ 
+ #[test]
+-fn all_raw_repeat_requests_survive_legacy_serde_but_only_seventeen_fit_native_storage() {
+-    let mut accepted = 0;
++fn every_raw_repeat_request_is_retained_and_uses_the_same_bounded_material_entitlement() {
+     let mut case = corpus()
+         .cases
+         .into_iter()
+@@ -450,34 +435,29 @@
+         panic!()
+     };
+     *window_end = 7681;
++    let mut distinct = std::collections::BTreeSet::new();
+     for raw in u8::MIN..=u8::MAX {
+         case.repeats = raw;
+         let source = source_delay(&case);
+-        let events = legacy(&case, source);
+-        assert_eq!(events.len(), usize::from(raw.min(16)) + 1);
+-        let decoded = serde_json::from_str::<NoteGridConfig>(&native_json(source).to_string());
+-        if raw <= 16 {
+-            let config = decoded.unwrap();
+-            let NoteGridConfig::Delay { repeats, .. } = &config else {
+-                panic!()
+-            };
+-            assert_eq!(repeats.get(), u32::from(raw));
+-            assert_eq!(
+-                serde_json::to_value(config).unwrap()["delay"]["repeats"],
+-                json!(raw)
+-            );
+-            accepted += 1;
+-        } else {
+-            let error = DelayRepeats::try_from(u32::from(raw)).unwrap_err();
+-            assert!(
+-                decoded
+-                    .unwrap_err()
+-                    .to_string()
+-                    .contains(&error.to_string())
+-            );
+-        }
++        let old = legacy(&case, source);
++        let config: NoteGridConfig =
++            serde_json::from_str(&native_json(source).to_string()).unwrap();
++        let NoteGridConfig::Delay { repeats, .. } = &config else {
++            panic!()
++        };
++        assert_eq!(repeats.requested(), raw);
++        assert_eq!(repeats.effective().get(), u32::from(raw.min(16)));
++        let saved = serde_json::to_vec(&config).unwrap();
++        assert!(distinct.insert(saved.clone()));
++        assert_eq!(
++            serde_json::from_slice::<NoteGridConfig>(&saved).unwrap(),
++            config
++        );
++        let current = native(&case, config);
++        assert_eq!(current.len(), usize::from(raw.min(16)) + 1);
++        assert_eq!(current, old, "raw request {raw}");
+     }
+-    assert_eq!(accepted, 17);
++    assert_eq!(distinct.len(), 256);
+ }
+ 
+ #[test]
+@@ -498,7 +478,7 @@
+             UnitValue::try_from(raw),
+             Err(synth_project_v2::sampling::SamplingError::InvalidUnitValue)
+         ));
+-        let raw_native = json!({"delay":{"delay":480,"repeats":3,"feedback":raw}});
++        let raw_native = json!({"delay":{"version":2,"delay":480,"repeats":3,"feedback":raw}});
+         let error = serde_json::from_str::<NoteGridConfig>(&raw_native.to_string()).unwrap_err();
+         assert!(
+             error
+@@ -514,7 +494,7 @@
+     );
+     assert!(
+         serde_json::from_str::<NoteGridConfig>(
+-            r#"{"delay":{"delay_ticks":7681,"repeats":2,"feedback":1.0}}"#
++            r#"{"delay":{"version":2,"delay_ticks":7681,"repeats":2,"feedback":1.0}}"#
+         )
+         .unwrap_err()
+         .to_string()
+@@ -1013,8 +993,10 @@
+     graph.nodes.push(NoteGridNode {
+         id: delay,
+         description: "History consumer".into(),
+-        config: serde_json::from_value(json!({"delay":{"delay":20,"repeats":1,"feedback":1.0}}))
+-            .unwrap(),
++        config: serde_json::from_value(
++            json!({"delay":{"version":2,"delay":20,"repeats":1,"feedback":1.0}}),
++        )
++        .unwrap(),
+     });
+     graph.edges.push(NoteGridEdge {
+         id: batch.allocate().unwrap(),
+@@ -1080,3 +1062,238 @@
+     assert_eq!(narrow.dispositions().iter().filter(|value| matches!(value, NoteIntervalDisposition::Interval(note) if note.start().as_local_tick() == start)).count(), 1,
+         "a narrow component request misses the earlier trigger; it must never certify full saved history");
+ }
++
++#[test]
++fn request_spacing_keeps_full_u32_data_and_uses_only_proven_active_values() {
++    for raw in 0..=7681 {
++        let request = DelayTickRequest::new(raw);
++        let active = request.effective_spacing();
++        assert_eq!(active.is_some(), (1..=7680).contains(&raw));
++        if let Some(active) = active {
++            assert_eq!(active.get(), u64::from(raw));
++        }
++        assert_eq!(request.requested(), raw);
++    }
++    for raw in [0, 1, 7680, 7681, 65_535, 1 << 31, u32::MAX - 1, u32::MAX] {
++        let request = DelayTickRequest::new(raw);
++        let encoded = serde_json::to_string(&request).unwrap();
++        assert_eq!(encoded, raw.to_string());
++        assert_eq!(
++            serde_json::from_str::<DelayTickRequest>(&encoded).unwrap(),
++            request
++        );
++        assert_eq!(request.requested(), raw);
++        if raw > 7680 {
++            assert_eq!(request.effective_spacing(), None);
++        }
++    }
++}
++
++#[test]
++fn source_projection_retains_full_requests_and_distinguishes_defaulted_fields() {
++    use synth_project_v2::authoring::saved_note_config::{
++        LegacyNoteConfigBytes, LegacyNoteConfigDisposition, LegacyNoteConfigEntries,
++        LegacyNoteConfigLimits, SavedLegacyNoteConfig,
++    };
++    let source_limits = LegacyNoteConfigLimits {
++        bytes: LegacyNoteConfigBytes::new(4096),
++        step_levels: LegacyNoteConfigEntries::new(32),
++        custom_offsets: LegacyNoteConfigEntries::new(32),
++    };
++    for raw in u8::MIN..=u8::MAX {
++        let text =
++            json!({"NoteDelay":{"delay_ticks":u32::MAX,"repeats":raw,"feedback":0.5}}).to_string();
++        let legacy: NoteDelay = serde_json::from_str(
++            &json!({"delay_ticks":u32::MAX,"repeats":raw,"feedback":0.5}).to_string(),
++        )
++        .unwrap();
++        let projection = SavedLegacyNoteConfig::parse(&text, source_limits)
++            .unwrap()
++            .project()
++            .unwrap();
++        let NoteGridConfig::Delay {
++            version: NoteDelayVersion,
++            delay,
++            repeats,
++            feedback,
++        } = projection.config()
++        else {
++            panic!()
++        };
++        assert_eq!(delay.requested(), legacy.delay_ticks.0);
++        assert_eq!(repeats.requested(), legacy.repeats);
++        assert_eq!(
++            feedback.as_normalized().as_f32().to_bits(),
++            legacy.feedback.as_f32().to_bits()
++        );
++        assert_eq!(delay.effective_spacing(), None);
++        let fields = projection.receipt().fields();
++        for (field, expected) in [
++            ("delay_ticks", u32::MAX.to_string()),
++            ("repeats", raw.to_string()),
++        ] {
++            let row = fields.iter().find(|row| row.field() == field).unwrap();
++            assert_eq!(row.raw(), Some(expected.as_str()));
++            assert_eq!(row.projected(), expected);
++            assert_eq!(row.disposition(), LegacyNoteConfigDisposition::Retained);
++        }
++    }
++    let defaults = SavedLegacyNoteConfig::parse(r#"{"NoteDelay":{}}"#, source_limits)
++        .unwrap()
++        .project()
++        .unwrap();
++    let NoteGridConfig::Delay {
++        delay,
++        repeats,
++        feedback,
++        ..
++    } = defaults.config()
++    else {
++        panic!()
++    };
++    assert_eq!(delay.requested(), 480);
++    assert_eq!(repeats.requested(), 3);
++    assert_eq!(
++        feedback.as_normalized().as_f32().to_bits(),
++        NoteDelay::default().feedback.as_f32().to_bits()
++    );
++    assert!(
++        defaults
++            .receipt()
++            .fields()
++            .iter()
++            .all(|row| row.raw().is_none()
++                && row.disposition() == LegacyNoteConfigDisposition::Defaulted)
++    );
++}
++
++#[test]
++fn versioned_request_shape_refuses_old_or_incomplete_or_invalid_input() {
++    let valid = json!({"delay":{"version":2,"delay":u32::MAX,"repeats":255,"feedback":0.5}});
++    let parsed: NoteGridConfig = serde_json::from_str(&valid.to_string()).unwrap();
++    assert_eq!(serde_json::to_value(parsed).unwrap(), valid);
++    for field in ["version", "delay", "repeats", "feedback"] {
++        let mut missing = valid.clone();
++        missing["delay"].as_object_mut().unwrap().remove(field);
++        assert!(serde_json::from_str::<NoteGridConfig>(&missing.to_string()).is_err());
++    }
++    for (field, value) in [
++        ("version", json!(1)),
++        ("version", json!(3)),
++        ("version", json!(2.0)),
++        ("version", Value::Null),
++        ("delay", json!(u64::from(u32::MAX) + 1)),
++        ("delay", json!(-1)),
++        ("delay", json!(1.5)),
++        ("delay", json!(1.0)),
++        ("delay", Value::Null),
++        ("repeats", json!(256)),
++        ("repeats", json!(-1)),
++        ("repeats", json!(1.5)),
++        ("repeats", json!("255")),
++        ("repeats", Value::Null),
++        ("unknown", json!(0)),
++    ] {
++        let mut invalid = valid.clone();
++        invalid["delay"][field] = value;
++        assert!(
++            serde_json::from_str::<NoteGridConfig>(&invalid.to_string()).is_err(),
++            "{field}"
++        );
++    }
++    assert!(
++        serde_json::from_str::<NoteGridConfig>(
++            r#"{"delay":{"delay":480,"repeats":3,"feedback":0.5}}"#
++        )
++        .is_err()
++    );
++}
++
++#[test]
++fn derived_repeat_entitlement_keeps_exact_work_and_material_refusals_atomic() {
++    use synth_project_v2::note_transforms::NoteTransformError;
++    let mut case = corpus()
++        .cases
++        .into_iter()
++        .find(|case| case.name == "positive_control")
++        .unwrap();
++    case.spacing = 100;
++    let SourceExpectation::Kernel { window_end, .. } = &mut case.source else {
++        panic!()
++    };
++    *window_end = 7681;
++    let build = |raw| {
++        let config = NoteGridConfig::Delay {
++            version: NoteDelayVersion,
++            delay: DelayTickRequest::new(100),
++            repeats: DelayRepeatRequest::new(raw),
++            feedback: UnitValue::try_from(1.0).unwrap(),
++        };
++        native_document(&case, config)
++    };
++    let (baseline, placement) = build(16);
++    let expected = baseline
++        .prepare_note_transforms(
++            placement,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++            limits(),
++        )
++        .unwrap();
++    assert_eq!(expected.notes().len(), 17);
++    let (document, placement) = build(255);
++    let before = serde_json::to_vec(&document).unwrap();
++    let prepared = document
++        .prepare_note_transforms(
++            placement,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++            limits(),
++        )
++        .unwrap();
++    assert_eq!(prepared.notes(), expected.notes());
++    assert_eq!(prepared.work(), expected.work());
++    let exact = NoteTransformLimits {
++        material: NoteMaterialCount::new(17),
++        work: prepared.work(),
++        ..limits()
++    };
++    let retry = || {
++        document.prepare_note_transforms(
++            placement,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++            exact,
++        )
++    };
++    assert_eq!(retry().unwrap(), prepared);
++    let less_material = NoteTransformLimits {
++        material: NoteMaterialCount::new(16),
++        ..exact
++    };
++    assert!(matches!(
++        document.prepare_note_transforms(
++            placement,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++            less_material
++        ),
++        Err(NoteTransformError::Material { .. })
++    ));
++    assert!(prepared.work().get() > 0);
++    let less_work = NoteTransformLimits {
++        work: NoteTransformWork::new(prepared.work().get() - 1),
++        ..exact
++    };
++    assert!(matches!(
++        document.prepare_note_transforms(
++            placement,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++            less_work
++        ),
++        Err(NoteTransformError::Work { .. })
++    ));
++    assert_eq!(retry().unwrap(), prepared);
++    assert_eq!(serde_json::to_vec(&document).unwrap(), before);
++}
+diff --git a/crates/synth_project_v2/tests/document.rs b/crates/synth_project_v2/tests/document.rs
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -1207,7 +1207,7 @@
+             r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up"}}"#,
+         ),
+         arp_config("up", json!({"ticks":5})),
+-        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":1.0}}"#),
++        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":1.0}}"#),
+     ];
+     let (document, assets, placement) = arp_fixture(configs);
+     let mut candidate = document.candidate();
+@@ -1787,7 +1787,7 @@
+ fn arpeggiator_reads_upstream_echo_records_and_runs_after_note_scope() {
+     use synth_project_v2::occurrence::{EmissionStep, NoteHost};
+     let (document, assets, placement) = arp_fixture(vec![
+-        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":0.5}}"#),
++        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":0.5}}"#),
+         arp_config("as_played", json!({"ticks":1})),
+     ]);
+     let mut candidate = document.candidate();
+@@ -3828,7 +3828,7 @@
+         r#"{"step_lfo":{"steps":[1.0,0.2,0.5],"step_length":120}}"#,
+         r#"{"envelope":{"attack":0,"decay":480,"peak":0.9,"trigger":"source_onset"}}"#,
+         r#"{"script":{"source":"This is deliberately not compiled at document validation."}}"#,
+-        r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.5}}"#,
++        r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.5}}"#,
+         r#"{"ratchet":{"step_length":120,"count":32,"decay":0.5}}"#,
+     ];
+     let nodes: Vec<_> = configurations
+@@ -4449,7 +4449,7 @@
+     assert_eq!(failed, node);
+     assert_eq!(*cause, NoteGridDataError::Span);
+     let encoded = serde_json::to_string(&candidate).unwrap();
+-    let invalid = encoded.replace(r#""delay":7680"#, r#""delay":7681"#);
++    let invalid = encoded.replace(r#""delay":7680"#, r#""delay":4294967296"#);
+     // Match the exact original JSON field, without any f64 intermediate.
+     assert_ne!(invalid, encoded);
+     let error = serde_json::from_str::<ProjectCandidate>(&invalid)
+@@ -4459,8 +4459,8 @@
+         error.contains(&candidate.note_graphs[0].nodes[10].id.to_string()),
+         "{error}"
+     );
+-    assert!(error.contains("7681"), "{error}");
+-    assert!(error.contains("DelayTicks"), "{error}");
++    assert!(error.contains("4294967296"), "{error}");
++    assert!(error.contains("u32"), "{error}");
+ }
+ 
+ #[test]
+@@ -4600,7 +4600,7 @@
+         transform_config(
+             r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+         ),
+-        transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":0.5}}"#),
++        transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":0.5}}"#),
+     ];
+     let (document, assets, placement) = transform_fixture(configs);
+     let result = transform(&document, placement, transform_limits()).unwrap();
+@@ -5067,7 +5067,7 @@
+ fn generator_window_does_not_clip_downstream_echoes() {
+     let (document, _assets, placement) = empty_generator_fixture(vec![
+         euclidean(1, 1, 0, 10),
+-        transform_config(r#"{"delay":{"delay":20,"repeats":1,"feedback":1.0}}"#),
++        transform_config(r#"{"delay":{"version":2,"delay":20,"repeats":1,"feedback":1.0}}"#),
+     ]);
+     let result = generated(&document, placement, 0, 10, transform_limits()).unwrap();
+     assert_eq!(
+@@ -5336,7 +5336,7 @@
+     use synth_project_v2::note_grid::NoteSignal;
+     let (document, _assets, placement) = controlled_fixture(
+         vec![
+-            transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":1.0}}"#),
++            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":1.0}}"#),
+             pass_all_gate(),
+         ],
+         transform_config(r#"{"step_lfo":{"steps":[1.0,0.0],"step_length":10}}"#),
+@@ -5378,7 +5378,7 @@
+     use synth_project_v2::note_grid::NoteSignal;
+     let (document, assets, placement) = controlled_fixture(
+         vec![
+-            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
++            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
+             pass_all_gate(),
+         ],
+         transform_config(
+@@ -5417,7 +5417,7 @@
+     use synth_project_v2::note_grid::NoteSignal;
+     let (document, assets, placement) = controlled_fixture(
+         vec![
+-            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
++            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
+             pass_all_gate(),
+         ],
+         transform_config(
+@@ -5717,7 +5717,8 @@
+ 
+ #[test]
+ fn nested_delays_retain_full_tails_zero_velocity_and_unique_same_key_branches() {
+-    let delay = transform_config(r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.0}}"#);
++    let delay =
++        transform_config(r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.0}}"#);
+     let (document, _assets, placement) =
+         transform_fixture(vec![delay.clone(), delay.clone(), delay]);
+     let result = transform(&document, placement, transform_limits()).unwrap();
+@@ -5919,7 +5920,7 @@
+     let bypass = transform(&document, placement, transform_limits()).unwrap();
+     assert_eq!(bypass.notes(), bypass.sources().ornamented());
+     for config in [
+-        r#"{"delay":{"delay":0,"repeats":16,"feedback":0.0}}"#,
++        r#"{"delay":{"version":2,"delay":0,"repeats":16,"feedback":0.0}}"#,
+         r#"{"ratchet":{"step_length":0,"count":16,"decay":0.0}}"#,
+         r#"{"ratchet":{"step_length":10,"count":0,"decay":0.0}}"#,
+         r#"{"ratchet":{"step_length":10,"count":1,"decay":0.0}}"#,
+@@ -22487,3 +22488,108 @@
+ 
+ #[path = "support/reference_copy_cases.rs"]
+ mod reference_copy_cases;
++
++#[test]
++fn note_delay_request_copy_retains_maximum_raw_values_and_checked_version() {
++    use synth_project_v2::{
++        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
++        note_grid::*,
++    };
++    let (mut candidate, assets) = note_grid_fixture();
++    candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
++        version: NoteDelayVersion,
++        delay: DelayTickRequest::new(u32::MAX),
++        repeats: DelayRepeatRequest::new(255),
++        feedback: unit(0.5),
++    };
++    let document = candidate.validate(&assets).unwrap();
++    let bytes = serde_json::to_vec(&document).unwrap();
++    let restored = serde_json::from_slice::<ProjectCandidate>(&bytes)
++        .unwrap()
++        .validate(&assets)
++        .unwrap();
++    assert_eq!(document, restored);
++    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
++    let owner = registry
++        .open_with(restored.candidate(), assets, |bytes| {
++            bytes.fill(1);
++            Ok(())
++        })
++        .unwrap();
++    let source = owner.snapshot();
++    let copied = registry
++        .copy_independent_with(
++            source.clone(),
++            &[],
++            complete_copy_conformance::limits(),
++            |bytes| {
++                bytes.fill(42);
++                Ok(())
++            },
++            |bytes| {
++                bytes.fill(2);
++                Ok(())
++            },
++        )
++        .unwrap();
++    let copied = copied.snapshot();
++    assert_ne!(
++        source.document().data().allocation.namespace(),
++        copied.document().data().allocation.namespace()
++    );
++    for document in [source.document(), copied.document()] {
++        let NoteGridConfig::Delay {
++            version: NoteDelayVersion,
++            delay,
++            repeats,
++            ..
++        } = document.data().note_graphs[0].nodes[10].config
++        else {
++            panic!()
++        };
++        assert_eq!(delay.requested(), u32::MAX);
++        assert_eq!(repeats.requested(), 255);
++        assert_eq!(delay.effective_spacing(), None);
++        assert_eq!(repeats.effective().get(), 16);
++    }
++    assert!(owner.is_current(&source));
++}
++
++#[test]
++fn delay_occurrence_ordinals_use_effective_entitlement_instead_of_raw_request() {
++    use synth_project_v2::{note_grid::*, occurrence::*};
++    for raw_spacing in [0, 1, 7680, 7681, u32::MAX] {
++        let (document, assets, placement) = occurrence_fixture();
++        let mut candidate = document.candidate();
++        let node = candidate.note_graphs[0].nodes[10].id;
++        candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
++            version: NoteDelayVersion,
++            delay: DelayTickRequest::new(raw_spacing),
++            repeats: DelayRepeatRequest::new(255),
++            feedback: unit(1.0),
++        };
++        let document = candidate.validate(&assets).unwrap();
++        let pattern = &document.data().patterns[0];
++        let source = document
++            .note_occurrence(
++                placement,
++                pattern.notes[0].id,
++                PlacementPass::new(0),
++                TransportPass::new(0),
++            )
++            .unwrap();
++        for index in [0, 1, 16, 17, 255] {
++            let step = EmissionStep::Node {
++                host: NoteHost::Pattern(pattern.id),
++                node,
++                role: EmissionRole::DelayEcho(EmissionOrdinal::new(index)),
++            };
++            let emitted = document.append_note_emission(&source, step);
++            if (1..=7680).contains(&raw_spacing) && (1..=16).contains(&index) {
++                assert!(emitted.is_ok());
++            } else {
++                assert_eq!(emitted, Err(OccurrenceError::Ordinal));
++            }
++        }
++    }
++}
+diff --git a/crates/synth_project_v2/tests/note_mod_graph_fields.rs b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+--- a/crates/synth_project_v2/tests/note_mod_graph_fields.rs
++++ b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+@@ -48,7 +48,10 @@
+             "script",
+             json!({"source":"Authored source; not compiled by this oracle."}),
+         ),
+-        ("delay", json!({"delay":240,"repeats":3,"feedback":0.5})),
++        (
++            "delay",
++            json!({"version":2,"delay":240,"repeats":3,"feedback":0.5}),
++        ),
+         ("ratchet", json!({"step_length":120,"count":4,"decay":0.5})),
+     ];
+     let mut cases: BTreeMap<_, _> = configurations
+diff --git a/crates/synth_project_v2/tests/note_rack.rs b/crates/synth_project_v2/tests/note_rack.rs
+--- a/crates/synth_project_v2/tests/note_rack.rs
++++ b/crates/synth_project_v2/tests/note_rack.rs
+@@ -211,7 +211,7 @@
+      json!({"step_lfo":{"steps":[0.0,1.0],"step_length":120}}),
+      json!({"envelope":{"attack":120,"decay":240,"peak":1.0,"trigger":"source_onset"}}),
+      json!({"script":{"source":"emit 60"}}),
+-     json!({"delay":{"delay":120,"repeats":2,"feedback":0.5}}),
++     json!({"delay":{"version":2,"delay":120,"repeats":2,"feedback":0.5}}),
+      json!({"ratchet":{"step_length":120,"count":2,"decay":0.5}})].into_iter().map(config).collect()
+ }
+ #[test]
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_cases.rs b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+--- a/crates/synth_project_v2/tests/support/owned_patch_cases.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+@@ -615,7 +615,7 @@
+             id: processor,
+             description: String::new(),
+             config: serde_json::from_value(
+-                json!({"delay":{"delay":10,"repeats":1,"feedback":1.0}}),
++                json!({"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}),
+             )
+             .unwrap(),
+         }],
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs b/crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs
+--- a/crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs
+@@ -1165,6 +1165,69 @@
+     assert_eq!(render(&original, 8192), render(&program(&snapshot), 8192));
+ }
+ 
++#[test]
++fn fresh_source_delay_requests_keep_raw_values_through_audio_and_strict_reload() {
++    use synth_project_v2::{
++        json::{CanonicalJsonBytes, CanonicalJsonDepth, CanonicalJsonLimits},
++        note_grid::{NoteDelayVersion, NoteGridConfig},
++    };
++    for spacing in [100, u32::MAX] {
++        let mut recipe = recipe(LegacyNoteKind::Delay, Scope::Pattern);
++        recipe.notes = json!([{ "id":0, "start":0, "duration":60, "pitch":69, "velocity":0.5 }]);
++        recipe.nodes["0"]["NoteDelay"] =
++            json!({"delay_ticks":spacing,"repeats":255,"feedback":1.0});
++        let snapshot = captured_source_with_recipe(CapturedSource::FreshProject, Some(&recipe));
++        let config = snapshot
++            .document()
++            .data()
++            .note_graphs
++            .iter()
++            .flat_map(|graph| &graph.nodes)
++            .find_map(|node| match node.config {
++                NoteGridConfig::Delay {
++                    version: NoteDelayVersion,
++                    delay,
++                    repeats,
++                    ..
++                } => Some((delay, repeats)),
++                _ => None,
++            })
++            .unwrap();
++        assert_eq!(config.0.requested(), spacing);
++        assert_eq!(config.1.requested(), 255);
++        let actual = program(&snapshot);
++        let expected = legacy(&recipe);
++        assert_eq!(expected.len(), if spacing == 100 { 17 } else { 1 });
++        assert_eq!(admitted(&actual), expected);
++        let audio = render(&actual, 60000);
++        assert!(audio.iter().any(|sample| *sample != 0.0));
++        assert_eq!(
++            audio,
++            render(&program(&reference(&snapshot, &expected)), 60000)
++        );
++        let encoded = serde_json::to_string(snapshot.document()).unwrap();
++        let restored = synth_project_v2::document::ProjectDocument::decode_json(
++            &encoded,
++            snapshot.assets(),
++            CanonicalJsonLimits {
++                bytes: CanonicalJsonBytes::new(encoded.len()),
++                depth: CanonicalJsonDepth::MAX,
++            },
++        )
++        .unwrap();
++        assert_eq!(restored.data(), snapshot.document().data());
++        let reloaded = capture(restored.candidate(), snapshot.assets().clone());
++        assert_ne!(
++            reloaded.revision().instance(),
++            snapshot.revision().instance()
++        );
++        let replay = program(&reloaded);
++        assert_eq!(admitted(&replay), expected);
++        assert_eq!(render(&replay, 60000), audio);
++        assert_eq!(render(&actual, 60000), audio);
++    }
++}
++
+ #[cfg(feature = "mixed-source-rehearsal")]
+ #[path = "owned_patch_mixed.rs"]
+ mod mixed;
+diff --git a/plans/v2/inventories/delay-semantic-cases.json b/plans/v2/inventories/delay-semantic-cases.json
+--- a/plans/v2/inventories/delay-semantic-cases.json
++++ b/plans/v2/inventories/delay-semantic-cases.json
+@@ -1,5 +1,5 @@
+ {
+-  "format_version": 1,
++  "format_version": 2,
+   "scope": "single_node_kernel_and_unfiltered_material_only",
+   "cases": [
+     {
+@@ -400,8 +400,10 @@
+       "repeats": 1,
+       "feedback": 1.0,
+       "native": {
+-        "refusal": {
+-          "domain": "spacing"
++        "material": {
++          "onsets": [
++            0
++          ]
+         }
+       },
+       "source": {
+@@ -420,11 +422,7 @@
+       "spacing": 4294967295,
+       "repeats": 16,
+       "feedback": 1.0,
+-      "native": {
+-        "refusal": {
+-          "domain": "spacing"
+-        }
+-      },
++      "native": "stored_only",
+       "source": "retention_only"
+     },
+     {
+@@ -433,12 +431,7 @@
+       "repeats": 17,
+       "feedback": 1.0,
+       "native": {
+-        "refusal": {
+-          "domain": "repeats"
+-        }
+-      },
+-      "source": {
+-        "kernel": {
++        "material": {
+           "onsets": [
+             0,
+             100,
+@@ -457,21 +450,7 @@
+             1400,
+             1500,
+             1600
+-          ],
+-          "window_end": 7681,
+-          "velocity": 1.0,
+-          "velocity_check": "exact_bits"
+-        }
+-      }
+-    },
+-    {
+-      "name": "raw_repeats_255",
+-      "spacing": 100,
+-      "repeats": 255,
+-      "feedback": 1.0,
+-      "native": {
+-        "refusal": {
+-          "domain": "repeats"
++          ]
+         }
+       },
+       "source": {
+@@ -502,21 +481,101 @@
+       }
+     },
+     {
++      "name": "raw_repeats_255",
++      "spacing": 100,
++      "repeats": 255,
++      "feedback": 1.0,
++      "native": {
++        "material": {
++          "onsets": [
++            0,
++            100,
++            200,
++            300,
++            400,
++            500,
++            600,
++            700,
++            800,
++            900,
++            1000,
++            1100,
++            1200,
++            1300,
++            1400,
++            1500,
++            1600
++          ]
++        }
++      },
++      "source": {
++        "kernel": {
++          "onsets": [
++            0,
++            100,
++            200,
++            300,
++            400,
++            500,
++            600,
++            700,
++            800,
++            900,
++            1000,
++            1100,
++            1200,
++            1300,
++            1400,
++            1500,
++            1600
++          ],
++          "window_end": 7681,
++          "velocity": 1.0,
++          "velocity_check": "exact_bits"
++        }
++      }
++    },
++    {
+       "name": "dormant_repeat_intent",
+       "spacing": 0,
+       "repeats": 255,
+       "feedback": 1.0,
+       "native": {
+-        "refusal": {
+-          "domain": "repeats"
+-        }
+-      },
+-      "source": {
+-        "kernel": {
+-          "onsets": [
+-            0
+-          ],
+-          "window_end": 961,
++        "material": {
++          "onsets": [
++            0
++          ]
++        }
++      },
++      "source": {
++        "kernel": {
++          "onsets": [
++            0
++          ],
++          "window_end": 961,
++          "velocity": 1.0,
++          "velocity_check": "exact_bits"
++        }
++      }
++    },
++    {
++      "name": "full_u32_spacing_dry_kernel",
++      "spacing": 4294967295,
++      "repeats": 255,
++      "feedback": 1.0,
++      "native": {
++        "material": {
++          "onsets": [
++            0
++          ]
++        }
++      },
++      "source": {
++        "kernel": {
++          "onsets": [
++            0
++          ],
++          "window_end": 7682,
+           "velocity": 1.0,
+           "velocity_check": "exact_bits"
+         }
+diff --git a/plans/v2/inventories/note-mod-graph-fields.json b/plans/v2/inventories/note-mod-graph-fields.json
+--- a/plans/v2/inventories/note-mod-graph-fields.json
++++ b/plans/v2/inventories/note-mod-graph-fields.json
+@@ -585,9 +585,14 @@
+       "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+     },
+     ".song.note_graphs[].nodes{}.NoteDelay.delay_ticks": {
+-      "status": "gap",
+-      "code": "stored_note_parameter_range",
+-      "reason": "V1 retains full u32 Duration and raw u8 repeat requests while live evaluation bounds lookback and caps repeats at16. Native DelayTicks <=7680 and DelayRepeats <=16 cannot retain every raw request. A representation or explicit retention/refusal law remains required; a typical-value field address is not complete value mapping."
++      "status": "field_address",
++      "targets": [
++        {
++          "case": "note.delay",
++          "pointer": "/delay/delay"
++        }
++      ],
++      "constraint": "Version2 retains the full u32 spacing request; zero or above7680 derives no active spacing. This register proves the component address only; source/default/publication and material evidence are separate."
+     },
+     ".song.note_graphs[].nodes{}.NoteDelay.feedback": {
+       "status": "field_address",
+@@ -600,9 +605,14 @@
+       "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+     },
+     ".song.note_graphs[].nodes{}.NoteDelay.repeats": {
+-      "status": "gap",
+-      "code": "stored_note_parameter_range",
+-      "reason": "V1 retains full u32 Duration and raw u8 repeat requests while live evaluation bounds lookback and caps repeats at16. Native DelayTicks <=7680 and DelayRepeats <=16 cannot retain every raw request. A representation or explicit retention/refusal law remains required; a typical-value field address is not complete value mapping."
++      "status": "field_address",
++      "targets": [
++        {
++          "case": "note.delay",
++          "pointer": "/delay/repeats"
++        }
++      ],
++      "constraint": "Version2 retains the full u8 repeat request; effective count derives min(request,16). This register proves the component address only; source/default/publication and material evidence are separate."
+     },
+     ".song.note_graphs[].nodes{}.NoteEnvelope.attack": {
+       "status": "field_address",
+@@ -1088,19 +1098,15 @@
+       ],
+       "scope": "field"
+     },
+-    "stored_note_parameter_range": {
+-      "reason": "Delay retains its separate requested-range gaps; ArpOctaveRequest now retains the complete raw u8 octave domain.",
+-      "scope": "field",
++    "note_delay_component_version": {
++      "reason": "Required native Note Delay component version 2 separates complete saved requests from derived active values; no V1 field supplies this version.",
+       "targets": [
+         {
+           "case": "note.delay",
+-          "pointer": "/delay/delay"
+-        },
+-        {
+-          "case": "note.delay",
+-          "pointer": "/delay/repeats"
+-        }
+-      ]
++          "pointer": "/delay/version"
++        }
++      ],
++      "scope": "field"
+     },
+     "hosted_definition": {
+       "reason": "Hosted discriminator/descriptor conversion remains unresolved. The entire native definition subtree is reserved, not a place to hide source seed/metadata values.",
+diff --git a/plans/v2/inventories/resource-limits.md b/plans/v2/inventories/resource-limits.md
+--- a/plans/v2/inventories/resource-limits.md
++++ b/plans/v2/inventories/resource-limits.md
+@@ -178,7 +178,7 @@
+ |------------|------------------------------------------------|-----------------------:|------------------------------------------------------------|--------------------------------------------------------------------------------|----------------------------|---|------------------|------------|----------|-----|---------------|
+ | LIMIT-0043 | Note-processor expansion events per tick | 128 | `crates/synth_sequencer/src/note_processor.rs:45` | **Counted, not silent — and pass 4 got this wrong before review corrected it.** Overflow is handled at `ExpansionBuffer::push` (`note_processor.rs:1518-1527`): the note is rejected and `dropped` incremented, never reallocated. `sequencer_engine.rs:755` and `:880` accumulate it into `expansion_drops`. Pass 4 read the `.min()` at `:1318` and called it a silent truncation; it is a defensive no-op, since `push` guarantees `notes()` never exceeds capacity. **The real gap is the `LIMIT-0013` pattern**: `expansion_drops()` (`sequencer_engine.rs:1105`) has no caller outside its own module, so the count exists and reaches nobody. Backs the engine's `scratch_notes` pre-allocation (`sequencer_engine.rs:339`). | Configurable safety budget | `HostProfile` | Note expansion is event fan-out, which is a `HostProfile` field. Part 2 forbids trimming an expansion to fit, so an over-expanding tick is a refusal. | Preparation error naming the pattern and the tick that exceeds the budget | ADR-0021 §2, §4 |  | Classified |
+ | LIMIT-0044 | Ornament hits | 64 | `crates/synth_sequencer/src/note_processor.rs:52` |  | Platform capability | Node contract | An array length inside the ornament processor, declared by the node. | Compile error naming the processor and its hit count | ADR-0021 §1 |  | Classified |
+-| LIMIT-0045 | Note delay ticks / repeats | 7680 ticks, 16 repeats | `crates/synth_sequencer/src/note_processor.rs:57,73` |  | Configurable safety budget | Domain/format contract | Authored parameter ranges — a note delay of at most 7 680 ticks is part of what a note may say — so the document format validates them. | Validation error naming the note and the value | ADR-0021 §1 |  | Classified |
++| LIMIT-0045 | Note delay active spacing / repeats | 1–7680 active ticks, at most 16 echoes; stored requests use full u32 / u8 | `crates/synth_project_v2/src/note_grid/delay.rs`; `crates/synth_sequencer/src/note_processor.rs` |  | Configurable safety budget | Request format and derived materialization contract | Note Delay version 2 retains every requested integer; zero or above-7680 spacing gives dry-only material, repeat requests derive min(request,16). Existing native full tails and zero-velocity echoes remain; no V1 total-product or gain cap is added. | Missing/old version and invalid integer reject; valid requests retain their value independently of active entitlement | ADR-0021 §1; proposed Note Delay version-2 request contract |  | Classified |
+ | LIMIT-0046 | Note-processor lookback depth | 2 | `crates/synth_sequencer/src/note_processor.rs:68` |  | Platform capability | Node contract | A node-intrinsic lookback window, declared by the node. | Compile error naming the processor | ADR-0021 §1 |  | Classified |
+ | LIMIT-0047 | Ratchet subdivisions | 16 | `crates/synth_sequencer/src/note_processor.rs:78` |  | Platform capability | Node contract | A node-intrinsic array length. | Compile error naming the processor and the subdivision count | ADR-0021 §1 |  | Classified |
+ | LIMIT-0048 | Envelope-stream window | 960 ticks | `crates/synth_sequencer/src/note_processor.rs:86` |  | Platform capability | Node contract | A node-intrinsic window length. | Compile error naming the processor | ADR-0021 §1 |  | Classified |
+diff --git a/scripts/check_note_mod_graph_fields.py b/scripts/check_note_mod_graph_fields.py
+--- a/scripts/check_note_mod_graph_fields.py
++++ b/scripts/check_note_mod_graph_fields.py
+@@ -35,7 +35,6 @@
+     for kind in ('note', 'mod')
+ }
+ UNQUALIFIED = {
+-    'stored_note_parameter_range': {('note.delay', '/delay/delay'), ('note.delay', '/delay/repeats')},
+     'hosted_definition': {('mod.module.seed', '/module/definition'), ('mod.module.null', '/module/definition')},
+     'legacy_mod_target': {('mod.target', '/target/target')},
+     'editor_layout_groups': {('editor.layout', '/groups')},
+@@ -52,6 +51,7 @@
+     'native_chord_all_selection': {('note.chord', '/chord/selection')},
+     'editor_layout_scope_metadata': {('editor.layout', '/version'), ('editor.layout', '/scope/kind'), ('editor.layout.instrument', '/scope/instrument')},
+     'mod_graph_alpha': {('mod.graph.color', '/color/3')},
++    'note_delay_component_version': {('note.delay', '/delay/version')},
+ }
+ 
+ SUBTREES = {'hosted_definition', 'legacy_mod_target'}
+@@ -110,8 +110,6 @@
+         return 'note_input_ordinal'
+     if path in {mod + 'Module.' + field for field in ('module_type', 'params{key}', 'params{}')}:
+         return 'hosted_descriptor_mapping'
+-    if path in {note + '.nodes{}.NoteDelay.delay_ticks', note + '.nodes{}.NoteDelay.repeats'}:
+-        return 'stored_note_parameter_range'
+     if path == mod + 'MidiCc.channel':
+         return 'midi_channel_selector'
+     if path == mod + 'AudioTap.source':
+diff --git a/scripts/test_check_note_mod_graph_fields.py b/scripts/test_check_note_mod_graph_fields.py
+--- a/scripts/test_check_note_mod_graph_fields.py
++++ b/scripts/test_check_note_mod_graph_fields.py
+@@ -189,10 +189,16 @@
+         self.data['unqualified_targets'].pop('editor_layout_groups')
+         self.rejects('unqualified target laws differ')
+ 
+-    def test_delay_ranges_remain_explicit_gaps(self):
+-        for suffix in ['NoteDelay.delay_ticks','NoteDelay.repeats']:
+-            row = self.data['fields']['.song.note_graphs[].nodes{}.' + suffix]
+-            self.assertEqual(row['code'], 'stored_note_parameter_range')
++    def test_delay_requests_address_raw_scalars_and_cannot_claim_component_version(self):
++        for suffix, pointer in [('delay_ticks', '/delay/delay'), ('repeats', '/delay/repeats')]:
++            path = '.song.note_graphs[].nodes{}.NoteDelay.' + suffix
++            row = self.data['fields'][path]
++            self.assertEqual(row['targets'], [{'case': 'note.delay', 'pointer': pointer}])
++            self.validate()
++            original = copy.deepcopy(self.data)
++            row['targets'] = [{'case': 'note.delay', 'pointer': '/delay/version'}]
++            self.rejects('source claims an unqualified target field')
++            self.data = original
+ 
+     def test_approved_requests_have_distinct_addresses(self):
+         fields = self.data['fields']

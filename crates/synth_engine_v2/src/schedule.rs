@@ -173,6 +173,11 @@ impl PlanEvent {
 /// Why a compiled stream was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum CompiledStreamError {
+    #[error("compiled event {event_index} writes a note-context-only trigger {slot:?}")]
+    NoteContextWrite {
+        event_index: usize,
+        slot: crate::plan::ParameterSlot,
+    },
     /// The stream is not monotone in plan time.
     ///
     /// Refused rather than sorted, for the reason preparation used to give: ADR-0023 has
@@ -269,6 +274,29 @@ impl AdmittedCompiledStream {
                     expected,
                     actual,
                 });
+            }
+            let invalid = match event.payload() {
+                CompiledPayload::SetParameter { slot, value } => plan
+                    .parameter_targets()
+                    .get(slot.index())
+                    .is_some_and(|target| {
+                        target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                            && value != crate::quantities::ParameterValue::ZERO
+                    })
+                    .then_some(slot),
+                CompiledPayload::Controller(change) => {
+                    let slot = change.slot().parameter();
+                    plan.parameter_targets()
+                        .get(slot.index())
+                        .is_some_and(|target| {
+                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                        })
+                        .then_some(slot)
+                }
+                _ => None,
+            };
+            if let Some(slot) = invalid {
+                return Err(CompiledStreamError::NoteContextWrite { event_index, slot });
             }
             positions.push(event.position());
         }
@@ -1205,10 +1233,20 @@ impl<T: Copy> OpenNotes<T> {
         key: crate::quantities::KeyIdentity,
         tag: T,
     ) {
+        self.record_at(now, NoteAddress::keyed(slot, key), tag);
+    }
+
+    /// Record a refused note without erasing its exact occurrence address.
+    pub(crate) fn record_at(&mut self, now: u64, address: NoteAddress, tag: T) {
+        let NoteAddress {
+            slot,
+            key,
+            reference,
+        } = address;
         self.entries.push(OpenNote {
             slot,
             key,
-            reference: None,
+            reference,
             tag,
             delay: crate::time::FrameCount::ZERO,
             opened: now,
@@ -1306,6 +1344,7 @@ fn compiled_capacity(plan: &CompiledPlan) -> (Option<crate::identity::ProducerId
 /// A placed compiled payload as the commit walk reads it: note edges carry their address.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum StampPayload {
+    CrossingGate(crate::render::ScopedParameterRestore),
     Controller(crate::controller::ControllerChange),
     SetParameter {
         slot: crate::plan::ParameterSlot,
@@ -1494,6 +1533,9 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
             }
         });
         match event.stamp_payload() {
+            StampPayload::CrossingGate(restore) => {
+                stamped.push(stamp(time, EventPayload::ScopedRestore(restore)))
+            }
             StampPayload::Controller(change) => {
                 stamped.push(stamp(time, EventPayload::Controller(change)))
             }

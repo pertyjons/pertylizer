@@ -1,0 +1,446 @@
+{
+  "date": "2026-10-26",
+  "scope": "Four additive native authored observation definitions, exhaustive visitors/copy, field-register controls and normal-dependency conformance. No observation runtime, V1 product converter or phase acceptance.",
+  "status": "Complete 49-command repository/conformance gate passed without warnings. Independent code read accepted implementation and PID seed-scope fix. Focused read accepted field semantics; three remaining factual documentation findings are repaired and author-audited.",
+  "source_hashes": {
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "4f437808a5ee44d990bbec73df22f25824fc240c0348c333b0d121b920114b53",
+    "crates/synth_project_v2/src/graph.rs": "a810f40137731d9fd0d828fbf051feb61e23cd25e722c8f3789db4424e4e71a9",
+    "crates/synth_project_v2/src/mod_grid.rs": "29406e8404df512fa1b7f23365cd2767f2fb5c6e1b3c75405198ef54b4b2ee0f",
+    "crates/synth_project_v2/src/native.rs": "021d6c1c17ab83fe9b55feeb62fa96120140832f1711ffe119f0caaedf2601e1",
+    "crates/synth_project_v2/src/parameter_reference/project.rs": "b9f68c8e607879d2b037017e3aa400f5e997964cc8571bfe88de2461f91b5ace",
+    "crates/synth_project_v2/src/script_bindings.rs": "ac6cbec83417bfba5549887fcf68d6223f64ef3b36ec0ec466441f2b121a5788",
+    "crates/synth_project_v2/tests/document.rs": "2db7e7198340ef7bd47bdbb66a69a9a28306f1406415824cbd874b8e7df3a87c",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "18c7f0027374b18ea4a84d398f2d4e25eb61e27ae0d3920bb9c50c7ad0846ff5",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/strict_json.rs": "209d4bf92a80c3f800ac94bbde5439279d47cdf80a68a2ea983731ac5617d3ca",
+    "crates/synth_project_v2/tests/module_parameter_fields.rs": "aa3f6fb52ebf3125afb65552a35ac6dd25ea35cb908c2841efb026552b17ca40",
+    "crates/synth_project_v2/tests/native.rs": "cd4524331139d9d52c60d1119324b8f3dbe6f2650c3be1daccdcd14e45f8b30b",
+    "crates/synth_project_v2/tests/support/native_configurations.rs": "3e18aa5bfee37ad2752e6c8cd88bbffe43fb66e1cb41e4fe439f543e7ffe03a8",
+    "plans/v2/inventories/module-parameter-fields.json": "ab8a3b6ea35e2e53a74fd0ddc88c3b75056e08835773c047d9248e7e1b7becdb",
+    "scripts/check_module_parameter_fields.py": "b597784eab5a0be830bea9edbf681dba83251b4344a791c0c2fb5078baa016aa"
+  },
+  "complete_gate": {
+    "results": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "exit_code": 0,
+        "elapsed_seconds": 16.9,
+        "log": "/tmp/pertylizer-10a-observation-gate/01.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.26,
+        "log": "/tmp/pertylizer-10a-observation-gate/02.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+      },
+      {
+        "command": "cargo fmt --check",
+        "exit_code": 0,
+        "elapsed_seconds": 5.61,
+        "log": "/tmp/pertylizer-10a-observation-gate/03.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo build --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 31.18,
+        "log": "/tmp/pertylizer-10a-observation-gate/04.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e9d3d15bf3d386043da8d3039e369e0b9bf64c59e2bf5b5c6dfcad7f05f7f05a"
+      },
+      {
+        "command": "cargo clippy --workspace --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 10.23,
+        "log": "/tmp/pertylizer-10a-observation-gate/05.log",
+        "warnings_or_errors": [],
+        "log_sha256": "119610713bba0f1931a442da938b13bf2617528ea3c722f36a0447d76938b50e"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+        "exit_code": 0,
+        "elapsed_seconds": 3.3,
+        "log": "/tmp/pertylizer-10a-observation-gate/06.log",
+        "warnings_or_errors": [],
+        "log_sha256": "5ed3277982192242ecccc234c59768d9c7007df1ce4304712759119605085a2d"
+      },
+      {
+        "command": "cargo test --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 161.64,
+        "log": "/tmp/pertylizer-10a-observation-gate/07.log",
+        "warnings_or_errors": [],
+        "log_sha256": "bf16a57131935cc06f4abab944d21533c08c4490bcf494c5fe62b3ae874e5859"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+        "exit_code": 0,
+        "elapsed_seconds": 2.98,
+        "log": "/tmp/pertylizer-10a-observation-gate/08.log",
+        "warnings_or_errors": [],
+        "log_sha256": "739be33d0bc65edaaddad546bf19c0289e7a9f4caafedd9de934a5e8ad2e3462"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "elapsed_seconds": 3.58,
+        "log": "/tmp/pertylizer-10a-observation-gate/09.log",
+        "warnings_or_errors": [],
+        "log_sha256": "b099244997dd3b314cf8f51ecf8eac33c73cfa5dbbde7add4992166d4311317a"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 0.14,
+        "log": "/tmp/pertylizer-10a-observation-gate/10.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e592230204e09d9b03031abb5f02371907e4b039b4760d9f3dfaf41fb81d7098"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 25.68,
+        "log": "/tmp/pertylizer-10a-observation-gate/11.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d37a35fcaa151bd6a3cd9b8b9e31c06e4304a3e8540fc659a56fae7d7637cd38"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+        "exit_code": 0,
+        "elapsed_seconds": 6.44,
+        "log": "/tmp/pertylizer-10a-observation-gate/12.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ebcbe274f68cb47034e583c43b288a1329e2019bfdc7ba93f4fd0d48289e90bc"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+        "exit_code": 0,
+        "elapsed_seconds": 1.19,
+        "log": "/tmp/pertylizer-10a-observation-gate/13.log",
+        "warnings_or_errors": [],
+        "log_sha256": "8182bc1f03493511740fef0e872a907cc9e605aeb8683dcb9ebe710d7bb11179"
+      },
+      {
+        "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 0.2,
+        "log": "/tmp/pertylizer-10a-observation-gate/14.log",
+        "warnings_or_errors": [],
+        "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b"
+      },
+      {
+        "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+        "exit_code": 0,
+        "elapsed_seconds": 0.17,
+        "log": "/tmp/pertylizer-10a-observation-gate/15.log",
+        "warnings_or_errors": [],
+        "log_sha256": "3175822f99dcf4d6367cd9eaef33d106c129c05a663174fcd39475ec45e722c1"
+      },
+      {
+        "command": "cargo doc --workspace --no-deps",
+        "exit_code": 0,
+        "elapsed_seconds": 11.39,
+        "log": "/tmp/pertylizer-10a-observation-gate/16.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a09fb5deda154085ab2c3c65a3899825e8aceee40481bfa0b2c3bb2146870e95"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 6.89,
+        "log": "/tmp/pertylizer-10a-observation-gate/17.log",
+        "warnings_or_errors": [],
+        "log_sha256": "51b6d8205f7d250b14558acbc0e31951ca9c9cc17a2ecb3e6d2cb81aeee4b63f"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --all-features",
+        "exit_code": 0,
+        "elapsed_seconds": 10.62,
+        "log": "/tmp/pertylizer-10a-observation-gate/18.log",
+        "warnings_or_errors": [],
+        "log_sha256": "fdbeeee8b306bdad03d025b37f6fe0b2dccef1a5bdfa278f01b97391e19dd5ca"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+        "exit_code": 0,
+        "elapsed_seconds": 0.18,
+        "log": "/tmp/pertylizer-10a-observation-gate/19.log",
+        "warnings_or_errors": [],
+        "log_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "elapsed_seconds": 0.12,
+        "log": "/tmp/pertylizer-10a-observation-gate/20.log",
+        "warnings_or_errors": [],
+        "log_sha256": "8aeedd3aad4fb614e692047ac14998dd18e85e30d29610200baf283679f0587a"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "elapsed_seconds": 4.12,
+        "log": "/tmp/pertylizer-10a-observation-gate/21.log",
+        "warnings_or_errors": [],
+        "log_sha256": "1267ecfe9cfdd00c696278a162e0c2b5c8e8415a9e24a75e47b36f7e4289bbf1"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+        "exit_code": 0,
+        "elapsed_seconds": 33.12,
+        "log": "/tmp/pertylizer-10a-observation-gate/22.log",
+        "warnings_or_errors": [],
+        "log_sha256": "03b71b49c8ed80401d3a6195cf1b1a54a78bb728eac2e71d6fa212da6fd6ee31"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "elapsed_seconds": 3.86,
+        "log": "/tmp/pertylizer-10a-observation-gate/23.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d684a704ff89a62c05ec768ec1ba663c97da4dae4985e6c1f6d3c72214fcd767"
+      },
+      {
+        "command": "cargo +1.98.0 check --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 8.14,
+        "log": "/tmp/pertylizer-10a-observation-gate/24.log",
+        "warnings_or_errors": [],
+        "log_sha256": "9d7c44e562732f035a8612a53db1a9d1126d9f234a6b7990cffb494e5f796682"
+      },
+      {
+        "command": "python3 -B scripts/check_capability_coverage.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.94,
+        "log": "/tmp/pertylizer-10a-observation-gate/25.log",
+        "warnings_or_errors": [],
+        "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.96,
+        "log": "/tmp/pertylizer-10a-observation-gate/26.log",
+        "warnings_or_errors": [],
+        "log_sha256": "f50438515f861eac5dfffff3b5de4672e94479692675db4d264558fc40ac72ab"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "elapsed_seconds": 8.33,
+        "log": "/tmp/pertylizer-10a-observation-gate/27.log",
+        "warnings_or_errors": [],
+        "log_sha256": "f8a0ef6d86de9f98ea83f0a6488c17d290aedac7d299524b7d26effb2cddd126"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 8.58,
+        "log": "/tmp/pertylizer-10a-observation-gate/28.log",
+        "warnings_or_errors": [],
+        "log_sha256": "55431fb30e9860c6266f2508a9c6971dc3562faa6663bd8b5ddc4f50e47c5077"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "elapsed_seconds": 7.58,
+        "log": "/tmp/pertylizer-10a-observation-gate/29.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d389bd0cc916fc8a19bfda03776f8824f543a7884b4f6a3128cbedbf7b5f16dc"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 7.88,
+        "log": "/tmp/pertylizer-10a-observation-gate/30.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d67ae65a57914951ef979c312111bec16c794dc7fe7e1850a20c9be3a3522fd6"
+      },
+      {
+        "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "elapsed_seconds": 2.25,
+        "log": "/tmp/pertylizer-10a-observation-gate/31.log",
+        "warnings_or_errors": [],
+        "log_sha256": "aff172bf68bfcd4fb5b93ec75a7ef8702629ba84b0067a71f7d78876e6a66b6d"
+      },
+      {
+        "command": "git diff --check",
+        "exit_code": 0,
+        "elapsed_seconds": 0.1,
+        "log": "/tmp/pertylizer-10a-observation-gate/32.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters source_projects::",
+        "exit_code": 0,
+        "elapsed_seconds": 0.41,
+        "log": "/tmp/pertylizer-10a-observation-gate/33.log",
+        "warnings_or_errors": [],
+        "log_sha256": "2e58701805603620ab2faaeec16047fa0352d2a299e7a30c54bb0b3e9bc474c7"
+      },
+      {
+        "command": "cargo check -p synth_engine_v2 --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 0.14,
+        "log": "/tmp/pertylizer-10a-observation-gate/34.log",
+        "warnings_or_errors": [],
+        "log_sha256": "31572136c18a3d64d3961b792e0860b281c093f3d378c7358ca796f6977f5bb2"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --lib",
+        "exit_code": 0,
+        "elapsed_seconds": 0.17,
+        "log": "/tmp/pertylizer-10a-observation-gate/35.log",
+        "warnings_or_errors": [],
+        "log_sha256": "fb4a8e1b3fde371d80f4d6929aa48d973955a1452655daf9f3b2d2622329dc40"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters",
+        "exit_code": 0,
+        "elapsed_seconds": 0.76,
+        "log": "/tmp/pertylizer-10a-observation-gate/36.log",
+        "warnings_or_errors": [],
+        "log_sha256": "346dff7ef287f20e2512af11c86e3cc9a6a3fb3a3115a206d3bd52504fa2afea"
+      },
+      {
+        "command": "cargo fmt --check --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "elapsed_seconds": 0.08,
+        "log": "/tmp/pertylizer-10a-observation-gate/37.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 21.68,
+        "log": "/tmp/pertylizer-10a-observation-gate/38.log",
+        "warnings_or_errors": [],
+        "log_sha256": "0867d03a00f714bba64f66858c1470e57027befb98311cda2477e8692ccaa91d"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --doc",
+        "exit_code": 0,
+        "elapsed_seconds": 1.66,
+        "log": "/tmp/pertylizer-10a-observation-gate/39.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a691a3c856be073bdd8c665273239594fef843cb37baddcfd3af85ff496d5e3a"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test note_request_source_values --test note_mod_graph_fields",
+        "exit_code": 0,
+        "elapsed_seconds": 5.4,
+        "log": "/tmp/pertylizer-10a-observation-gate/40.log",
+        "warnings_or_errors": [],
+        "log_sha256": "4098aa39be078a5c0542f19a606d92b4d05cdc72a97ae900cfd99e32011106e4"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_note_mod_graph_fields.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.55,
+        "log": "/tmp/pertylizer-10a-observation-gate/41.log",
+        "warnings_or_errors": [],
+        "log_sha256": "0cd56138ed85b3161a7394ce43d0a31d5ca7d6b339f0c4494add8d802a90f8e4"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test document reference_copy_cases:: -- --nocapture",
+        "exit_code": 0,
+        "elapsed_seconds": 4.08,
+        "log": "/tmp/pertylizer-10a-observation-gate/42.log",
+        "warnings_or_errors": [],
+        "log_sha256": "cc518f90d7420091bda16330ce721c2e43100cf22c91d8c70ed9c0b17de7c1d9"
+      },
+      {
+        "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 9.42,
+        "log": "/tmp/pertylizer-10a-observation-gate/43.log",
+        "warnings_or_errors": [],
+        "log_sha256": "de0823163ed3c5f5f87357cc286a2cd1042fdb02376ddd789d659d79209322e8"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 52.43,
+        "log": "/tmp/pertylizer-10a-observation-gate/44.log",
+        "warnings_or_errors": [],
+        "log_sha256": "02395e5768ed78f20db6c1c8178515480641e33d5f51eab995489da29021de09"
+      },
+      {
+        "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 9.94,
+        "log": "/tmp/pertylizer-10a-observation-gate/45.log",
+        "warnings_or_errors": [],
+        "log_sha256": "723626123ab819d68afa18550a4ab663a61b6208d9b195ebbc932f0636556e58"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --test mod_grid_render",
+        "exit_code": 0,
+        "elapsed_seconds": 0.87,
+        "log": "/tmp/pertylizer-10a-observation-gate/46.log",
+        "warnings_or_errors": [],
+        "log_sha256": "08767f4727dea9ac980a520d18d10a8354be248a2ccf929bcb4b40874b76c79b"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --lib mod_grid_build::tests::saved_",
+        "exit_code": 0,
+        "elapsed_seconds": 2.72,
+        "log": "/tmp/pertylizer-10a-observation-gate/47.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ac4e7e569cbdd8b5f75294c3283dedc09857b3a33b1c861c47a489601934a691"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --test native_project_parameters",
+        "exit_code": 0,
+        "elapsed_seconds": 21.05,
+        "log": "/tmp/pertylizer-10a-observation-gate/48.log",
+        "warnings_or_errors": [],
+        "log_sha256": "3c869695ef54896c3604f394861905ae03728043e4ef155a8b81157ddc28f46d"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 3.37,
+        "log": "/tmp/pertylizer-10a-observation-gate/49.log",
+        "warnings_or_errors": [],
+        "log_sha256": "221407c1643ed230ffcdf9678611ca1a9fd36fba30ff9f5d88f632e7af274fb6"
+      }
+    ]
+  },
+  "independent_reviews": {
+    "review": {
+      "process_exit_code": 0,
+      "path": "/tmp/pertylizer-10a-observation-review.txt",
+      "report": "I found **two consequential defects** and nothing that blocks the code. The PID-INV-005 repair holds. I only had read and search tools, so I didn't run any gate or test; everything below comes from reading the files.\n\n## Defects\n\n**1. Several current records still say the four observation kinds have no model.**\n\n- **`plans/v2/inventories/state-ownership.md`:**\n  - **Line 547 (STATE-0025):** \"observation replacements still lack canonical variants\".\n  - **Line 548 (STATE-0026):** \"Observation settings lack a model\".\n  - **Lines 591-594:** the \"Blocking gaps\" section lists them as having \"no authored Project definition\".\n  - **Lines 689-690:** \"The four observation replacements retain explicit gaps for all ten keys. No canonical observation shape \u2026 is invented here.\" That describes `module-parameter-fields.json`, which this patch changes to real targets, so the sentence is now false about the file it describes.\n- **`plans/v2/NOW.md:604`:** \"It records the four observation gaps\". Line 615 also lists \"observation shapes\" as open.\n- **`plans/v2/inventories/automation-only-track-boundary.md:73-75`:** says adding observation shapes \"requires rechecking this criterion\". This patch adds them, and nothing records that recheck.\n- **Why it matters:** `phase-10a-work.md:33-52` says the opposite of all of these. An implementer or the next reviewer can't tell which is true.\n\n**2. `trigger_level` (and to a lesser degree `time_scale`) is a new persisted field with no stated meaning.**\n\n- **What V1 does:** the stored 0..1 knob is not an amplitude. V1 compares `trigger_level * 2.0 - 1.0` against the raw, pre-gain left sample (`synth_engine/src/visualizers/oscilloscope.rs:173-187`; `synth_modules/src/signal_monitor.rs:241-250`). So 0.5 means a zero-crossing trigger.\n- **What V2 says:** `trigger_level: UnitValue` (`native.rs:86,92`). Neither the field-map note nor the code comment says how it maps to a threshold, so the name reads as an amplitude from 0 to 1.\n- **`time_scale`:** the V1 enum doc says \"seconds per division\", but the code uses it as the whole capture window (`time_scale * sample_rate` samples, `oscilloscope.rs:61-63`).\n- **Why it matters:** these fields will now be written to native files. Choosing the meaning later means reinterpreting files already written, which CLAUDE.md's serialized-contract rule forbids. The fix is to state each field's meaning where it is introduced, either the V1 law or an explicit native one.\n\n## Checked, no defect\n\n- **Model and copy:**\n  - All four definitions use only existing checked types: `AuthoredSeconds` (\u22650), `LinearGain` (\u22650) and `UnitValue`, plus a bool.\n  - The `PlainNativeValue` bound means the copy helper can't compile if a field holds a reference.\n  - The structs carry no buffer, frame, peak, snapshot or subscriber field, which satisfies ADR-0027 clause 2.\n- **`initially_frozen`:** it matches what V1 does on reload (the display is frozen, but nothing has been captured yet). `phase-10a-work.md:39` keeps it separate from a subscription's live state.\n- **Exhaustive visitors and copy:**\n  - The identity walk, `for_each_script`/`_mut`, the Mod Grid hosted-reference check and the parameter-owner check all list every variant.\n  - The central `node_definition` copy is also exhaustive, and Mod Grid copy routes through it.\n  - The remaining `_ =>` arms are correct for kinds that host no Script, ModMatrix or reference.\n- **Serialization:**\n  - `NodeDefinition` is externally tagged JSON, and the crate has no other serializer, so adding variants first in the enum changes nothing.\n  - The four tags were previously refused as unknown variants, so no input that used to be valid changes meaning.\n  - Strict JSON reload and the serialization probe count 25 distinct kinds.\n- **Consumers that don't support the kinds:**\n  - The legacy adapters (`convert_native_parameters` and `native_parameter_assignment`) still refuse V1 observation modules, either as a whole module or per parameter.\n  - No production crate matches on `NodeDefinition`.\n  - The graph oracle refuses the kinds through an exhaustive match. No test exercises that refusal for an observation node; only amplifier is exercised.\n- **Do the tests back the claims?**\n  - The Rust field oracle now visits the observation entries. A text-gap entry would panic on `p[\"targets\"]`, and skipping an entry fails the `visited` check, so the \"real addresses\" claim holds even though Python has no observation-specific negative control.\n  - The unknown-field half of the new `native.rs` test adds nothing over `deny_unknown_fields`, which the round-trip test already covers. The value-rejection half adds real coverage.\n- **PID-INV-005:** lines 66-69 now say V1 random-stream equality isn't required by native V2 or the importer, and that differences or unevidenced equality are reported as unqualified under FORMAT-INV-006. That agrees with FORMAT-INV-006:109-110 and ADR-0102:173. Nothing else in the spec still claims a random-stream obligation, so the earlier blocking note is resolved.\n"
+    },
+    "focused-review": {
+      "process_exit_code": 0,
+      "path": "/tmp/pertylizer-10a-observation-focused-review.txt",
+      "report": "The repairs mostly hold. Three things are still unresolved. Each is a current-tense statement that contradicts the repaired records or is factually false. I only read files; I didn't run any gate or test.\n\n## Unresolved\n\n**1. `plans/v2/inventories/state-ownership.md:706-708`: the module-register paragraph still lists observation as an open gap.**\n- Lines 697-699 now say the four replacements \"have native authored definitions and real addresses for all ten keys.\"\n- Nine lines later, in the same current section, it says: \"The existing full leaf-map, **observation**, pattern automation, group-color and constant-track-mode gaps remain open.\"\n- A reader can't tell whether the observation *shape* gap or only the observation *conversion/runtime* is still open. That is the same contradiction the original finding raised.\n- Fix: narrow it to the observation runtime and V1 conversion, or remove \"observation\" from the list.\n\n**2. `plans/v2/NOW.md:511-515`: an undated, current-tense sentence still calls observation shapes unresolved.**\n- The sentence: \"The current field-routing audit \u2026 identifies pending Mod Grid root integration and authored observation shapes \u2026 as unresolved model/conversion boundaries.\"\n- `state-ownership.md:591-597` now marks that audit's missing-shape statements as a superseded, dated historical baseline.\n- `NOW.md:29-30` says the four configurations \"are implemented with qualification in progress.\"\n- So NOW still calls the audit \"current\" and repeats the claim it no longer makes. This is the same kind of statement as the line 604 one you fixed. The \"pending Mod Grid root integration\" clause looks equally out of date.\n\n**3. `plans/v2/inventories/automation-only-track-boundary.md:76-78`: the recheck names a control that doesn't exist.**\n- It says the normal consumer \"runs the existing automation-only publication/reload/copy controls.\"\n- The three tests in `serialization_probe/src/automation_only.rs` are:\n  - round-trip/reload (`:195`)\n  - rejection of audio fields and missing targets (`:219`)\n  - publication (`:284`)\n- None of them copies anything. \"Copy\" is wrong and the rejection control isn't mentioned. This doesn't affect the recheck's conclusion; the wording just needs to name the actual controls.\n\n## Checked, consistent\n\n- **Field meanings:** the `native.rs:78-86` comment, the per-field notes in `module-parameter-fields.json` and `phase-10a-work.md:40-45` agree on all four fields:\n  - `time_scale` is the full capture window in seconds, never per division; zero is kept for editing only and needs a host diagnostic.\n  - `trigger_level` maps to a threshold of `2*v-1` on the left input before display gain; 0.5 is a zero crossing. This matches V1 `oscilloscope.rs:173-187`.\n  - `gain` is display-only and applied after the trigger comparison.\n  - `peak_hold` is in seconds.\n  - `initially_frozen` means the display starts paused; no captured frame is stored.\n- **STATE-0025/0026 rows (`state-ownership.md:549-550`):** 25 = 21 musical variants + 4 observation variants, ten observation addresses out of 559 keys, and no runtime or converter claim.\n- **Historical bullets (`state-ownership.md:591-600`):** explicitly dated and superseded.\n- **NOW lines 604-606:** updated.\n- **Normal consumer:**\n  - 43 `#[test]` functions across the probe crate, three of them in `automation_only.rs`.\n  - `lib.rs:88-114` lists all 25 variants, and `:199` asserts 25.\n  - \"All twenty-five node variants available\" is accurate. The automation fixture itself holds no nodes, and the text doesn't claim it does.\n- **No implemented observation runtime or V1 converter is claimed** in any of the repaired places.\n"
+    }
+  },
+  "self_audit_repairs": [
+    "Current observation-gap statements replaced or explicitly marked historical.",
+    "Automation-only recheck names publication/reload/rejection controls; it does not claim a nonexistent copy test.",
+    "Field meanings: full capture window in seconds; normalized trigger 2*v-1 on pre-display-gain left input; display-only gain; initial paused display without saved frames."
+  ],
+  "conformance": {
+    "reference_free_configurations": 20,
+    "native_node_variants": 25,
+    "module_types": 75,
+    "type_qualified_source_keys": 559,
+    "observation_field_addresses": 10,
+    "normal_consumer_tests": 43,
+    "joined_reference_declarations": 334,
+    "joined_reference_paths": 315,
+    "joined_missing_wrong_kind_controls": 630
+  },
+  "phase_10a_complete": false
+}

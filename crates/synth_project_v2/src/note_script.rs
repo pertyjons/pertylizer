@@ -41,6 +41,15 @@ pub struct NoteScriptDiagnostic {
     pub diagnostic: Diagnostic,
 }
 
+/// Authored Script outside the graph's selected stream spine; retained without
+/// compilation. This reports scope, not successful source admission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct InactiveNoteScript {
+    pub graph: GraphId,
+    pub node: NodeId,
+}
+
 pub(crate) struct PreparedScript<'a> {
     pub(crate) graph: GraphId,
     program: PortableNoteProgram,

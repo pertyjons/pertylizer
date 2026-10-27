@@ -6,6 +6,15 @@
 //! fade as a linear ramp over V1's 512 frames. A tolerance would hide the rounding the
 //! record says is a defect.
 
+#[path = "sampler/loop_bound.rs"]
+mod loop_bound;
+
+#[path = "sampler/pitch_state.rs"]
+mod pitch_state;
+
+#[path = "sampler/control_run.rs"]
+mod control_run;
+
 use crate::compile::{RenderConfig, compile};
 use crate::diagnostics::CompileError;
 use crate::ir::{
@@ -16,7 +25,7 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, GainFactor, HeldNoteCount, KeyIdentity, NormalizedLevel,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
     NoteVelocity, SampleRate, Seconds,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
@@ -85,6 +94,8 @@ fn zone(sample: SampleRef, loop_region: Option<LoopRegion>) -> SampleZone {
 /// What the sampler is authored with, beyond its zone.
 #[derive(Clone, Copy)]
 struct Authored {
+    pitch_tracking: crate::sample::PitchTracking,
+    fine_tune: crate::quantities::Cents,
     play_mode: PlayMode,
     direction: PlayDirection,
     start_offset: NormalizedLevel,
@@ -92,6 +103,8 @@ struct Authored {
 }
 
 const PLAIN: Authored = Authored {
+    pitch_tracking: crate::sample::PitchTracking::Follow,
+    fine_tune: crate::quantities::Cents::ZERO,
     play_mode: PlayMode::Sustain,
     direction: PlayDirection::Forward,
     start_offset: NormalizedLevel::ZERO,
@@ -129,7 +142,35 @@ fn voice_wired(
     direct: bool,
     tuning: crate::tuning::PreparedTuning,
 ) -> GraphIr {
+    voice_wired_with_polyphony(
+        samples,
+        map,
+        authored,
+        direct,
+        tuning,
+        NoteProducerDeclaration {
+            compiled: true,
+            simultaneous_notes: HeldNoteCount::measured(1),
+            simultaneous_holds: EventCount::NONE,
+        },
+        StealingPolicy::None,
+    )
+}
+
+fn voice_wired_with_polyphony(
+    samples: Vec<PreparedSample>,
+    map: SampleMap,
+    authored: Authored,
+    direct: bool,
+    tuning: crate::tuning::PreparedTuning,
+    producer: NoteProducerDeclaration,
+    stealing: StealingPolicy,
+) -> GraphIr {
     let mut builder = GraphIr::builder();
+    if producer.simultaneous_notes.get() > 1 {
+        // An earlier voice node makes state and shared prepared indices diverge.
+        builder = builder.node(NodeId::new(0), IrNodeKind::Silence, ExecutionScope::Voice);
+    }
     for sample in samples {
         builder = builder.sample(sample);
     }
@@ -138,6 +179,8 @@ fn voice_wired(
         .node(
             SAMPLER,
             IrNodeKind::Sampler {
+                pitch_tracking: authored.pitch_tracking,
+                fine_tune: authored.fine_tune,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: authored.velocity_sensitivity,
@@ -198,13 +241,9 @@ fn voice_wired(
     builder
         .tuning(ExecutionScope::Voice, tuning)
         .declaring(PlanDeclarations {
-            note_producers: vec![NoteProducerDeclaration {
-                compiled: true,
-                simultaneous_notes: HeldNoteCount::measured(1),
-                simultaneous_holds: EventCount::NONE,
-            }],
-            held_notes: HeldNoteCount::measured(1),
-            stealing: StealingPolicy::None,
+            note_producers: vec![producer],
+            held_notes: producer.simultaneous_notes,
+            stealing,
             ..PlanDeclarations::default()
         })
         .build()
@@ -302,9 +341,12 @@ fn drive(
         let mut samples = vec![0.0_f32; this];
         let output =
             AudioBlockMut::new(&mut samples, this, ChannelLayout::Mono).expect("a shaped block");
-        scheduler
-            .render(renderer, arbiter, output)
-            .expect("the stream renders");
+        let allocations = crate::render_allocation::count_allocs(|| {
+            scheduler
+                .render(renderer, arbiter, output)
+                .expect("the stream renders");
+        });
+        assert_eq!(allocations, 0, "sampler rendering must not allocate");
         out.extend_from_slice(&samples);
         done += this;
     }
@@ -600,6 +642,148 @@ fn a_note_outside_the_zone_plays_nothing_and_is_counted() {
 }
 
 #[test]
+fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
+    let narrow = zone(SampleRef::new(0), None)
+        .selected_by_keys(KeyRange::new(key(60), key(64)).expect("a range"))
+        .selected_by_velocities(
+            VelocityRange::new(
+                NoteVelocity::saturating(0.5),
+                NoteVelocity::saturating(0.75),
+            )
+            .expect("a range"),
+        );
+    let plan = admit(&voice_wired_with_polyphony(
+        vec![mono_sample()],
+        SampleMap::new(vec![narrow]),
+        PLAIN,
+        false,
+        twelve_tet(),
+        NoteProducerDeclaration {
+            compiled: true,
+            simultaneous_notes: HeldNoteCount::measured(3),
+            simultaneous_holds: EventCount::NONE,
+        },
+        StealingPolicy::None,
+    ));
+    let trigger = plan
+        .note_magnitudes()
+        .iter()
+        .find(|target| target.magnitude == crate::node::NoteMagnitude::Trigger)
+        .expect("the sampler has a trigger");
+    let step = plan
+        .ops()
+        .iter()
+        .find_map(|op| match op {
+            crate::plan::PlanOp::Node(step) if step.node() == trigger.node => Some(step),
+            _ => None,
+        })
+        .expect("the sampler is scheduled");
+    assert_ne!(trigger.node.index(), step.prepared().index());
+    assert_eq!(trigger.prepared.slot(), step.prepared());
+    assert!(matches!(
+        plan.prepared_nodes()[step.prepared().index()],
+        crate::node::kernels::PreparedNode::Sampler { .. }
+    ));
+    for (played, velocity, accepted) in [
+        (59, 0.5, false),
+        (60, 0.5, true),
+        (64, 0.75, true),
+        (65, 0.75, false),
+        (62, 0.25, false),
+        (62, 1.0, false),
+    ] {
+        let velocity = NoteVelocity::saturating(velocity);
+        assert_eq!(
+            plan.magnitude_value(trigger, key(played), velocity)
+                .is_some(),
+            accepted,
+            "key {played}, velocity {velocity:?}"
+        );
+        let (output, misses) =
+            render_reporting(&plan, &[struck(&plan, played, velocity, 0, 4 * Q)], 6);
+        assert_eq!(output.iter().any(|sample| *sample != 0.0), accepted);
+        assert_eq!(misses, u64::from(!accepted));
+    }
+    let lower = struck(&plan, 60, NoteVelocity::saturating(0.5), 0, 4 * Q);
+    let upper = struck(&plan, 64, NoteVelocity::saturating(0.75), 0, 4 * Q);
+    let rejected = struck(&plan, 65, NoteVelocity::saturating(0.75), 0, 4 * Q);
+    let (together, misses) = render_reporting(&plan, &[lower.clone(), upper.clone(), rejected], 6);
+    let lower = render(&plan, &[lower], 6);
+    let upper = render(&plan, &[upper], 6);
+    assert_eq!(misses, 1);
+    for ((actual, lower), upper) in together.iter().zip(&lower).zip(&upper) {
+        assert_eq!(*actual, lower + upper);
+    }
+    // Every adversarial case starts from a note that the real target accepts.
+    let velocity = NoteVelocity::saturating(0.5);
+    assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
+    let other = admit(&plain_voice());
+    assert!(other.magnitude_value(trigger, key(60), velocity).is_none());
+    let mut invalid = *trigger;
+    invalid.prepared = crate::plan::NotePreparedBinding::new(
+        plan.id(),
+        trigger.node,
+        crate::plan::PreparedSlot::new(plan.prepared_nodes().len()),
+    );
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    let foreign = other
+        .note_magnitudes()
+        .iter()
+        .find(|target| target.magnitude == crate::node::NoteMagnitude::Trigger)
+        .expect("a foreign trigger");
+    invalid.prepared = foreign.prepared;
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    // Isolate the binding's owner check from local index and record-kind checks.
+    invalid.prepared =
+        crate::plan::NotePreparedBinding::new(other.id(), trigger.node, trigger.prepared.slot());
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    let another = plan
+        .note_magnitudes()
+        .iter()
+        .find(|target| target.node != trigger.node)
+        .expect("the envelope also has magnitudes");
+    invalid.prepared = another.prepared;
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    // Isolate the binding's node check while retaining the real Sampler record.
+    invalid.prepared =
+        crate::plan::NotePreparedBinding::new(plan.id(), another.node, trigger.prepared.slot());
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    // Simulate a broken internal binder: same owner/node, wrong in-range record kind.
+    invalid.prepared =
+        crate::plan::NotePreparedBinding::new(plan.id(), trigger.node, another.prepared.slot());
+    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    let mut mismatched = *trigger;
+    mismatched.parameter = another.parameter;
+    assert!(
+        plan.magnitude_value(&mismatched, key(60), velocity)
+            .is_none()
+    );
+    let different_control = plan
+        .note_magnitudes()
+        .iter()
+        .find(|target| target.node == trigger.node && target.control != trigger.control)
+        .expect("the sampler also has other magnitude controls");
+    mismatched = *trigger;
+    mismatched.parameter = different_control.parameter;
+    assert!(
+        plan.magnitude_value(&mismatched, key(60), velocity)
+            .is_none()
+    );
+    // Keep the parameter's node correct but mismatch only its control.
+    mismatched = *trigger;
+    mismatched.control = different_control.control;
+    assert!(
+        plan.magnitude_value(&mismatched, key(60), velocity)
+            .is_none()
+    );
+    let allocations = crate::render_allocation::count_allocs(|| {
+        assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
+        assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
 fn a_map_of_two_zones_and_a_direction_not_built_are_refused_by_name() {
     // ADR-0026 clauses 2 and 7: refused, not played from the first zone or forwards.
     let two = voice(
@@ -653,6 +837,8 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
         .node(
             SAMPLER,
             IrNodeKind::Sampler {
+                pitch_tracking: crate::sample::PitchTracking::Follow,
+                fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedLevel::FULL,
@@ -693,10 +879,10 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
 }
 
 #[test]
-fn equal_samples_are_held_once_and_the_charge_is_what_the_plan_holds() {
+fn equal_samples_share_pcm_and_combined_map_charge_counts_each_address_once() {
     // ADR-0026 clause 3: two references to one content are one entry, compared by the
-    // frames; the IR's charge is that entry's bytes plus a slot per sampler, which is what
-    // the compiled plan carries.
+    // frames. The legacy sample attribution and additional map attribution together
+    // count each zone address once, alongside the retained map headers and zone data.
     let ir = voice(
         vec![mono_sample(), mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(1), None)]),
@@ -709,14 +895,22 @@ fn equal_samples_are_held_once_and_the_charge_is_what_the_plan_holds() {
         1,
         "the plan holds the content once"
     );
-    let held: u64 = plan
+    let pcm = plan
         .prepared_samples()
         .iter()
         .map(PreparedSample::prepared_bytes)
-        .sum::<u64>()
-        + size_of::<crate::plan::SampleSlot>() as u64;
-    assert_eq!(ir.sample_bytes(), held);
-    assert!(held > (FRAMES * size_of::<f32>()) as u64);
+        .sum::<u64>();
+    let maps = plan
+        .prepared_sampler_maps()
+        .iter()
+        .map(|map| map.retained_bytes().get())
+        .sum::<u64>();
+    assert_eq!(
+        ir.sample_bytes(),
+        pcm + size_of::<crate::plan::SampleSlot>() as u64
+    );
+    assert_eq!(ir.sample_bytes() + ir.sampler_map_bytes().get(), pcm + maps);
+    assert!(pcm + maps > (FRAMES * size_of::<f32>()) as u64);
     let frames = mono_frames();
     let out = render(&plan, &[note(&plan, 60, 0, 30 * Q)], 2);
     assert_eq!(
@@ -771,16 +965,17 @@ fn the_kernel_alone_plays_from_the_on_edge() {
     use crate::time::QuantumOffset;
     let plan = admit(&plain_voice());
     let samples = [mono_sample()];
+    let maps = [crate::sample::prepared::PreparedSamplerMap::singleton(
+        crate::sample::prepared::PreparedSamplerZone::prepare(
+            crate::plan::SampleSlot::new(plan.id(), 0),
+            &zone(SampleRef::new(0), None),
+            Frequency::new(261.62555).expect("finite"),
+        ),
+    )];
+    let resources = crate::sample::prepared::SamplerMapResources::new(plan.id(), &maps);
     let prepared = PreparedNode::Sampler {
-        sample: crate::plan::SampleSlot::new(plan.id(), 0),
-        keys: KeyRange::FULL,
-        velocities: VelocityRange::FULL,
-        root: key(60),
-        root_frequency: Frequency::new(261.62555).expect("finite"),
-        fine_factor: 1.0,
-        region: region(0, FRAMES as u32),
-        loop_region: None,
-        gain: GainFactor::UNITY,
+        pitch_tracking: crate::sample::PitchTracking::Follow,
+        map: crate::sample::prepared::SamplerMapSlot::new(plan.id(), 0),
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedLevel::FULL,
         start_offset: NormalizedLevel::ZERO,
@@ -788,25 +983,22 @@ fn the_kernel_alone_plays_from_the_on_edge() {
     };
     let mut state = NodeState::initial(&prepared);
     let controls = [
-        TimedControl {
-            offset: QuantumOffset::ZERO,
-            control: SAMPLER_PITCH,
-            value: ParameterValue::from_frequency(Frequency::new(261.62555).expect("finite")),
-        },
-        TimedControl {
-            offset: QuantumOffset::ZERO,
-            control: SAMPLER_VELOCITY,
-            value: ParameterValue::from_note_velocity(NoteVelocity::saturating(0.5)),
-        },
-        TimedControl {
-            offset: QuantumOffset::ZERO,
-            control: SAMPLER_TRIGGER,
-            value: ParameterValue::ONE,
-        },
+        TimedControl::parameter(
+            QuantumOffset::ZERO,
+            SAMPLER_PITCH,
+            ParameterValue::from_frequency(Frequency::new(261.62555).expect("finite")),
+        ),
+        TimedControl::parameter(
+            QuantumOffset::ZERO,
+            SAMPLER_VELOCITY,
+            ParameterValue::from_note_velocity(NoteVelocity::saturating(0.5)),
+        ),
+        TimedControl::parameter(QuantumOffset::ZERO, SAMPLER_TRIGGER, ParameterValue::ONE),
     ];
     let ramps = [1.0_f32; 2 * QUANTUM_FRAMES as usize];
     let mut out = vec![0.0_f32; QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
+        sampler_maps: resources,
         out: &mut out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -915,13 +1107,21 @@ fn a_sample_no_sampler_reaches_is_not_prepared_into_the_plan() {
         plan.prepared_samples()[0].frames(),
         mono_frames().as_slice()
     );
-    let held: u64 = plan
+    let pcm = plan
         .prepared_samples()
         .iter()
         .map(PreparedSample::prepared_bytes)
-        .sum::<u64>()
-        + size_of::<crate::plan::SampleSlot>() as u64;
-    assert_eq!(ir.sample_bytes(), held);
+        .sum::<u64>();
+    let maps = plan
+        .prepared_sampler_maps()
+        .iter()
+        .map(|map| map.retained_bytes().get())
+        .sum::<u64>();
+    assert_eq!(
+        ir.sample_bytes(),
+        pcm + size_of::<crate::plan::SampleSlot>() as u64
+    );
+    assert_eq!(ir.sample_bytes() + ir.sampler_map_bytes().get(), pcm + maps);
 }
 
 #[test]
@@ -981,3 +1181,9 @@ fn the_rate_is_the_scopes_tunings_ratio_under_a_non_twelve_tone_scale() {
         position += ratio;
     }
 }
+
+#[path = "sampler/first_match.rs"]
+mod first_match;
+
+#[path = "sampler/selection_budget.rs"]
+mod selection_budget;

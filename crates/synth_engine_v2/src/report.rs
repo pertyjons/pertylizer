@@ -148,11 +148,15 @@ pub enum ResourceField {
     MaxProjectionTicks,
     /// Recording configuration: `capture_lateness_allowance`.
     CaptureLatenessAllowance,
+    SamplerSelectionZones,
+    SamplerSelectionWork,
+    SamplerSelectionPreparedBytes,
+    SamplerSelectionScratchBytes,
 }
 
 impl ResourceField {
     /// How many fields carry an amount.
-    pub const COUNT: usize = 58;
+    pub const COUNT: usize = 62;
 
     /// Every field, once.
     pub const ALL: [Self; Self::COUNT] = [
@@ -182,6 +186,11 @@ impl ResourceField {
         Self::MaxMixChannels,
         Self::MaxBuses,
         Self::MaxSendsPerChannel,
+        // Exact selector bounds must refuse before lowering performs their work.
+        Self::SamplerSelectionZones,
+        Self::SamplerSelectionWork,
+        Self::SamplerSelectionPreparedBytes,
+        Self::SamplerSelectionScratchBytes,
         Self::PreparedImmutableBytes,
         Self::MutableStateBytes,
         Self::BufferScratchBytes,
@@ -265,38 +274,42 @@ impl ResourceField {
             Self::MaxMixChannels => 23,
             Self::MaxBuses => 24,
             Self::MaxSendsPerChannel => 25,
-            Self::PreparedImmutableBytes => 26,
-            Self::MutableStateBytes => 27,
-            Self::BufferScratchBytes => 28,
-            Self::MaxInstructionsPerProgram => 29,
-            Self::MaxSourcesPerProgram => 30,
-            Self::MaxStateSlotsPerProgram => 31,
-            Self::MaxLocalsPerProgram => 32,
-            Self::MaxEvalStackDepth => 33,
-            Self::MaxArraysPerProgram => 34,
-            Self::MaxArrayElements => 35,
-            Self::MaxEmitsPerProgram => 36,
-            Self::ModMatrixSlotsPerVoice => 37,
-            Self::ScriptHostSlotsPerVoice => 38,
-            Self::MaxHeldNotesPerTake => 39,
-            Self::MaxRecordedEventsPerTake => 40,
-            Self::PredictedQuantumCostRatio => 41,
-            Self::CompiledEventShare => 42,
-            Self::AuthoredRuntimeEventShare => 43,
-            Self::LiveEventShare => 44,
-            Self::SessionEventShare => 45,
-            Self::InternalEventShare => 46,
-            Self::ReleaseEventShare => 47,
-            Self::ReleaseHoldCapacity => 48,
-            Self::PerformanceIngressCapacity => 49,
-            Self::MaxTrackedInputNotes => 50,
-            Self::MaxCaptureSources => 51,
-            Self::MaxCapturePasses => 52,
-            Self::MaxPendingCaptureResults => 53,
-            Self::MaxCaptureBytes => 54,
-            Self::MaxAudioCaptureFrames => 55,
-            Self::MaxProjectionTicks => 56,
-            Self::CaptureLatenessAllowance => 57,
+            Self::PreparedImmutableBytes => 30,
+            Self::MutableStateBytes => 31,
+            Self::BufferScratchBytes => 32,
+            Self::MaxInstructionsPerProgram => 33,
+            Self::MaxSourcesPerProgram => 34,
+            Self::MaxStateSlotsPerProgram => 35,
+            Self::MaxLocalsPerProgram => 36,
+            Self::MaxEvalStackDepth => 37,
+            Self::MaxArraysPerProgram => 38,
+            Self::MaxArrayElements => 39,
+            Self::MaxEmitsPerProgram => 40,
+            Self::ModMatrixSlotsPerVoice => 41,
+            Self::ScriptHostSlotsPerVoice => 42,
+            Self::MaxHeldNotesPerTake => 43,
+            Self::MaxRecordedEventsPerTake => 44,
+            Self::PredictedQuantumCostRatio => 45,
+            Self::CompiledEventShare => 46,
+            Self::AuthoredRuntimeEventShare => 47,
+            Self::LiveEventShare => 48,
+            Self::SessionEventShare => 49,
+            Self::InternalEventShare => 50,
+            Self::ReleaseEventShare => 51,
+            Self::ReleaseHoldCapacity => 52,
+            Self::PerformanceIngressCapacity => 53,
+            Self::MaxTrackedInputNotes => 54,
+            Self::MaxCaptureSources => 55,
+            Self::MaxCapturePasses => 56,
+            Self::MaxPendingCaptureResults => 57,
+            Self::MaxCaptureBytes => 58,
+            Self::MaxAudioCaptureFrames => 59,
+            Self::MaxProjectionTicks => 60,
+            Self::CaptureLatenessAllowance => 61,
+            Self::SamplerSelectionZones => 26,
+            Self::SamplerSelectionWork => 27,
+            Self::SamplerSelectionPreparedBytes => 28,
+            Self::SamplerSelectionScratchBytes => 29,
         }
     }
 
@@ -362,6 +375,10 @@ impl ResourceField {
             Self::MaxAudioCaptureFrames => "max_audio_capture_frames",
             Self::MaxProjectionTicks => "max_projection_ticks",
             Self::CaptureLatenessAllowance => "capture_lateness_allowance",
+            Self::SamplerSelectionZones => "sampler_selection_zones",
+            Self::SamplerSelectionWork => "sampler_selection_work",
+            Self::SamplerSelectionPreparedBytes => "sampler_selection_prepared_bytes",
+            Self::SamplerSelectionScratchBytes => "sampler_selection_scratch_bytes",
         }
     }
 
@@ -503,6 +520,10 @@ impl std::fmt::Display for EventsBeyondCount {
 /// One amount, with its unit intact.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ResourceAmount {
+    /// Checked selector preflight failed; no numeric estimate is asserted.
+    SamplerPreparationUnavailable,
+    SamplerZones(crate::quantities::SamplerZoneCount),
+    SamplerWork(crate::quantities::SamplerSelectionWork),
     /// Capture has not been configured; never interpreted as zero capacity.
     NotConfigured,
     TrackedInputNotes(crate::quantities::TrackedInputNoteCount),
@@ -588,6 +609,12 @@ impl ResourceAmount {
     #[must_use]
     pub fn fits_within(self, available: Self) -> Fit {
         let within = match (self, available) {
+            (
+                Self::SamplerPreparationUnavailable,
+                Self::SamplerZones(_) | Self::SamplerWork(_) | Self::Bytes(_),
+            ) => return Fit::Exceeds,
+            (Self::SamplerZones(a), Self::SamplerZones(b)) => a <= b,
+            (Self::SamplerWork(a), Self::SamplerWork(b)) => a <= b,
             (Self::NotConfigured, Self::NotConfigured) => return Fit::NotConfigured,
             (Self::TrackedInputNotes(a), Self::TrackedInputNotes(b)) => a <= b,
             (Self::CaptureSources(a), Self::CaptureSources(b)) => a <= b,
@@ -647,6 +674,11 @@ impl std::fmt::Display for ResourceAmount {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotConfigured => f.write_str("not configured"),
+            Self::SamplerPreparationUnavailable => {
+                f.write_str("checked sampler preflight unavailable")
+            }
+            Self::SamplerZones(v) => write!(f, "{v}"),
+            Self::SamplerWork(v) => write!(f, "{v}"),
             Self::TrackedInputNotes(value) => write!(f, "{value}"),
             Self::CaptureSources(value) => write!(f, "{value}"),
             Self::CapturePasses(value) => write!(f, "{value}"),
@@ -951,8 +983,12 @@ mod tests {
         // profile field with no report row, which is the failure `HOST-INV-006`
         // exists to prevent.
         let mut seen = [false; ResourceField::COUNT];
-        for field in ResourceField::ALL {
+        for (position, field) in ResourceField::ALL.into_iter().enumerate() {
             let index = field.index();
+            assert_eq!(
+                index, position,
+                "field index must be its canonical position"
+            );
             assert!(
                 !seen[index],
                 "{field} shares index {index} with another field"

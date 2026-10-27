@@ -1,0 +1,55 @@
+{
+  "scope": "Full timed-selection integration design proposal; no runtime implementation or phase acceptance",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "proposal": "plans/v2/phase-10a-sampler-runtime-integration.md",
+  "proposal_sha256": "791cbfb4291c1230c0cf3ff66560287bed2e1b8a8c12593a4b33451fef0d5c89",
+  "final_consultation_input": "/tmp/pertylizer-10a-sampler-runtime-contract-draft.md",
+  "final_consultation_input_sha256": "4eabf9aa2bfb945202221e50157859d132243043a4a9fe02a136af2dc411d637",
+  "repository_promotion_changes": "Title, implementation/waiver status and factual consultation record only; reviewed contract unchanged",
+  "reviews": {
+    "initial": {
+      "log": "/tmp/pertylizer-10a-sampler-runtime-design-review.txt",
+      "sha256": "b45e085bdbeccc2c380ceccf7d4f01cb080f501eca17e0826bf54935afff7976",
+      "exit_code": 0,
+      "findings": "The consultation draft leaves two concrete trigger-capability and mixed-coverage contracts unresolved. This is a design-only review under the stated fresh-context same-family waiver, not an independent-review claim or a verdict on the separately reviewed effective-pitch implementation; no writes or tests were performed.\n\nFull review comments:\n\n- [P2] Close the public magnitude-slot route to hidden triggers \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:82-87\n  Removing trigger addresses does not make scalar gate-on inaccessible: `CompiledPlan::note_magnitudes_of` remains public (`crates/synth_engine_v2/src/plan.rs:1943`), and each returned `NoteMagnitudeTarget` exposes its `ParameterSlot` publicly (`plan.rs:1106`). A caller can copy the trigger slot into `EventPayload::SetParameter`; resolution currently accepts it directly from the target table (`crates/synth_engine_v2/src/render/hot.rs:1528-1537`). Thus private slot constructors and address omission alone cannot prevent restarting the retained cursor without selection. The contract needs to resolve this existing capability leak explicitly, rather than only requiring coverage of public builders.\n\n- [P2] Resolve mixed restoration coverage for private trigger rows \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:94-98\n  Keeping the internal trigger target while removing its parameter address makes the current mixed partition impossible to construct. `crates/synth_engine_v2/src/host/mixed_targets.rs:648-664` includes every physical parameter target in the partition, but lines 668-715 derive restoration coverage exclusively from `parameter_addresses()`, and lines 716-718 reject unless every compiled row is covered. Hidden FirstMatch trigger rows therefore produce `MixedTargetError::InstancePartition` before adoption or cut behavior can be exercised. The draft needs an explicit internal restoration/coverage contract for these rows; its allowance for boundary zero-trigger restoration does not establish how those rows remain covered without reopening external trigger access.\nThe consultation draft leaves two concrete trigger-capability and mixed-coverage contracts unresolved. This is a design-only review under the stated fresh-context same-family waiver, not an independent-review claim or a verdict on the separately reviewed effective-pitch implementation; no writes or tests were performed.\n\nFull review comments:\n\n- [P2] Close the public magnitude-slot route to hidden triggers \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:82-87\n  Removing trigger addresses does not make scalar gate-on inaccessible: `CompiledPlan::note_magnitudes_of` remains public (`crates/synth_engine_v2/src/plan.rs:1943`), and each returned `NoteMagnitudeTarget` exposes its `ParameterSlot` publicly (`plan.rs:1106`). A caller can copy the trigger slot into `EventPayload::SetParameter`; resolution currently accepts it directly from the target table (`crates/synth_engine_v2/src/render/hot.rs:1528-1537`). Thus private slot constructors and address omission alone cannot prevent restarting the retained cursor without selection. The contract needs to resolve this existing capability leak explicitly, rather than only requiring coverage of public builders.\n\n- [P2] Resolve mixed restoration coverage for private trigger rows \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:94-98\n  Keeping the internal trigger target while removing its parameter address makes the current mixed partition impossible to construct. `crates/synth_engine_v2/src/host/mixed_targets.rs:648-664` includes every physical parameter target in the partition, but lines 668-715 derive restoration coverage exclusively from `parameter_addresses()`, and lines 716-718 reject unless every compiled row is covered. Hidden FirstMatch trigger rows therefore produce `MixedTargetError::InstancePartition` before adoption or cut behavior can be exercised. The draft needs an explicit internal restoration/coverage contract for these rows; its allowance for boundary zero-trigger restoration does not establish how those rows remain covered without reopening external trigger access.",
+      "qualifying_independent": false,
+      "waiver": "Fresh-context same-family review: Claude quota and Gemini unsupported-client/authentication failure. Must be named in any eventual commit; cannot qualify merge to main or release.",
+      "delegated": false
+    },
+    "mixed_and_capability": {
+      "log": "/tmp/pertylizer-10a-sampler-runtime-focused-review.txt",
+      "sha256": "65975404d3f13656d6734e952a5113a1e22350b7cedb80975fcd6205da943ab6",
+      "exit_code": 0,
+      "findings": "The repaired contract still leaves exclusive generated restoration incompatible with its resolver fence. No additional concrete defects were identified in the focused invalid-context state law or mixed restoration repairs.\n\nReview comment:\n\n- [P2] Resolve the exclusive catch-up route under the write fence \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:107-112\n  For exclusive seek/catch-up, `stream.rs:1338\u20131386` generates ordinary `SetParameter` payloads for every non-controller address, including trigger zeroes; `schedule/hot.rs:563\u2013578` publishes those through the normal renderer path. The proposed unconditional resolver rejection therefore rejects these generated restores too. The zero-only `ScopedRestore` exception cannot cover them: `render/hot.rs:66` requires a mixed partition. Off-thread zero validation alone does not resolve this payload/authority mismatch. Specify how exclusive generated restoration satisfies the fence without also admitting caller-constructed zero writes.\nThe repaired contract still leaves exclusive generated restoration incompatible with its resolver fence. No additional concrete defects were identified in the focused invalid-context state law or mixed restoration repairs.\n\nReview comment:\n\n- [P2] Resolve the exclusive catch-up route under the write fence \u2014 /tmp/pertylizer-10a-sampler-runtime-contract-draft.md:107-112\n  For exclusive seek/catch-up, `stream.rs:1338\u20131386` generates ordinary `SetParameter` payloads for every non-controller address, including trigger zeroes; `schedule/hot.rs:563\u2013578` publishes those through the normal renderer path. The proposed unconditional resolver rejection therefore rejects these generated restores too. The zero-only `ScopedRestore` exception cannot cover them: `render/hot.rs:66` requires a mixed partition. Off-thread zero validation alone does not resolve this payload/authority mismatch. Specify how exclusive generated restoration satisfies the fence without also admitting caller-constructed zero writes.",
+      "qualifying_independent": false,
+      "waiver": "Fresh-context same-family review: Claude quota and Gemini unsupported-client/authentication failure. Must be named in any eventual commit; cannot qualify merge to main or release.",
+      "delegated": false
+    },
+    "exclusive_zero": {
+      "log": "/tmp/pertylizer-10a-sampler-runtime-exclusive-review.txt",
+      "sha256": "18e1a0f8a222500b13b8459a24683f2db7e8b936ae328da77b3d411abf0cc224",
+      "exit_code": 0,
+      "findings": "No defects found in the focused repair. Under the stated admission restrictions, either signed zero composes to zero and cannot select or start a sample. Exclusive SetParameter and mixed ScopedRestore now have implementable zero-only restoration routes. This verdict concerns the draft repair, not implementation or acceptance.\nNo defects found in the focused repair. Under the stated admission restrictions, either signed zero composes to zero and cannot select or start a sample. Exclusive SetParameter and mixed ScopedRestore now have implementable zero-only restoration routes. This verdict concerns the draft repair, not implementation or acceptance.",
+      "qualifying_independent": false,
+      "waiver": "Fresh-context same-family review: Claude quota and Gemini unsupported-client/authentication failure. Must be named in any eventual commit; cannot qualify merge to main or release.",
+      "delegated": false
+    }
+  },
+  "repairs": [
+    "Keep parameter addresses and mixed row coverage; do not rely on slot-constructor privacy",
+    "Guard all external nonzero trigger writes with compiler-owned policy, including public magnitude slots",
+    "Allow scalar zero for exclusive SetParameter and mixed ScopedRestore; no trusted-origin fiction",
+    "Prove zero base and absence of controller/modulation/trigger-expression layers",
+    "Specify exact pre-invalid-action state retention and actual-fill control run boundaries"
+  ],
+  "future_implementation_required": true,
+  "production_multizone_enabled": false,
+  "full_sampler_exit_accepted": false,
+  "phase_exit_checked": 5,
+  "phase_exit_open": 3,
+  "pending_approvals_unchanged": true,
+  "new_unsafe": false,
+  "schema_or_wire_break_applied": false,
+  "actual_control_run_prerequisite": "phase-10a-control-run-quality-results.json"
+}

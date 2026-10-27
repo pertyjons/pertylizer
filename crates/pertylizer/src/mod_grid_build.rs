@@ -506,6 +506,171 @@ mod tests {
         }
     }
 
+    /// Raw saved assignments bypass the UI's deduplication. Repeated hosts own
+    /// independent DSP state even when their authored seed and host are equal.
+    #[test]
+    fn saved_assignment_order_and_multiplicity_build_independent_instances() {
+        use synth_core::{AudioBuffer, ProcessContext, SampleCount};
+
+        let mut song = Song::new("saved assignments");
+        let a = song.create_track("a");
+        let b = song.create_track("b");
+        let gid = song.create_mod_graph("random");
+        let graph = song.mod_graph_mut(gid).unwrap();
+        graph
+            .try_insert_node(
+                ModNodeId::new(0),
+                ModNodeConfig::Module(ModuleNode {
+                    module_type: ModuleType::RandomGates,
+                    params: Default::default(),
+                    seed: Some(7),
+                }),
+            )
+            .unwrap();
+        graph
+            .try_insert_node(
+                ModNodeId::new(1),
+                ModNodeConfig::Target(ModTarget {
+                    target: AutomationTarget::Track {
+                        track: None,
+                        param: TrackParam::Volume,
+                    },
+                    amount: synth_sequencer::ModulationAmount::new(1.0),
+                    combine: Default::default(),
+                }),
+            )
+            .unwrap();
+        graph
+            .try_connect(ModConnection::new(
+                ModNodeId::new(0),
+                "cv",
+                ModNodeId::new(1),
+                TARGET_INPUT_PORT,
+            ))
+            .unwrap();
+        let mut saved = serde_json::to_value(&song).unwrap();
+        saved["mod_graphs"][0]["scope"] = serde_json::json!("Track");
+        saved["mod_graphs"][0]["assigned_tracks"] = serde_json::json!([b, a, b]);
+        let saved = serde_json::to_string(&saved).unwrap();
+        let mut restored: Song = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.mod_graph(gid).unwrap().assigned_tracks, [b, a, b]);
+
+        let mut runtime = build_mod_grid_runtime(&restored);
+        let hosts: Vec<_> = runtime.instances.iter().map(|i| i.host_track).collect();
+        assert_eq!(hosts, [Some(b), Some(a), Some(b)]);
+        for instance in &runtime.instances {
+            assert_eq!(
+                instance.targets[0].target,
+                AutomationTarget::Track {
+                    track: instance.host_track,
+                    param: TrackParam::Volume,
+                }
+            );
+        }
+        let render = |instance: &mut ModGridInstance| {
+            let Some(ModSource::Dsp(module, port)) = instance.targets[0].source else {
+                panic!("expected hosted random source");
+            };
+            let context = ProcessContext {
+                samples: SampleCount::new(64_000),
+                ..ProcessContext::default()
+            };
+            instance
+                .dsp
+                .process(&mut AudioBuffer::new(64_000), &context);
+            instance
+                .dsp
+                .get_module_output(module, port)
+                .unwrap()
+                .as_slice()
+                .to_vec()
+        };
+        let first = render(&mut runtime.instances[0]);
+        let advanced = render(&mut runtime.instances[0]);
+        let other_host = render(&mut runtime.instances[1]);
+        let duplicate = render(&mut runtime.instances[2]);
+        assert_eq!(first, duplicate, "equal seed and host reproduce output");
+        assert_ne!(first, advanced, "processing advances this instance's state");
+        assert_ne!(first, other_host, "host folding decorrelates the seed");
+
+        assert!(restored.assign_mod_graph(gid, &[b, a, b]));
+        let ui_runtime = build_mod_grid_runtime(&restored);
+        assert_eq!(ui_runtime.instances.len(), 2, "UI assignment deduplicates");
+        assert_eq!(restored.mod_graph(gid).unwrap().assigned_tracks, [b, a]);
+    }
+
+    /// Pool order is independent of graph identity; target order follows numeric
+    /// source-node keys rather than node insertion or cable order.
+    #[test]
+    fn saved_pool_and_target_orders_follow_actual_v1_builder() {
+        use synth_sequencer::{GlobalParam, MacroNode, ModGraphId};
+
+        let mut song = Song::new("saved order");
+        let graph_ids = [ModGraphId::new(80), ModGraphId::new(3)];
+        for id in graph_ids {
+            let mut graph = ModGraph::new(id, "ordered");
+            graph
+                .try_insert_node(
+                    ModNodeId::new(0),
+                    ModNodeConfig::Macro(MacroNode {
+                        name: "constant".into(),
+                        value: 1.0.into(),
+                    }),
+                )
+                .unwrap();
+            for (node, amount) in [(90, 0.9), (2, 0.2), (10, 0.1)] {
+                graph
+                    .try_insert_node(
+                        ModNodeId::new(node),
+                        ModNodeConfig::Target(ModTarget {
+                            target: AutomationTarget::Global(GlobalParam::MasterVolume),
+                            amount: synth_sequencer::ModulationAmount::new(amount),
+                            combine: Default::default(),
+                        }),
+                    )
+                    .unwrap();
+            }
+            for node in [10, 90, 2] {
+                graph
+                    .try_connect(ModConnection::new(
+                        ModNodeId::new(0),
+                        "out",
+                        ModNodeId::new(node),
+                        TARGET_INPUT_PORT,
+                    ))
+                    .unwrap();
+            }
+            assert!(song.insert_mod_graph(graph));
+        }
+        let saved = serde_json::to_string(&song).unwrap();
+        let restored: Song = serde_json::from_str(&saved).unwrap();
+        let runtime = build_mod_grid_runtime(&restored);
+        assert_eq!(
+            runtime
+                .instances
+                .iter()
+                .map(|i| i.graph_id)
+                .collect::<Vec<_>>(),
+            graph_ids
+        );
+        for instance in &runtime.instances {
+            let amounts: Vec<_> = instance
+                .targets
+                .iter()
+                .map(|target| target.amount)
+                .collect();
+            assert_eq!(amounts, [0.2, 0.1, 0.9]);
+            assert_ne!(amounts, [0.9, 0.2, 0.1], "node insertion order differs");
+            assert_ne!(amounts, [0.1, 0.9, 0.2], "cable order differs");
+            assert!(
+                instance
+                    .targets
+                    .iter()
+                    .all(|target| matches!(target.source, Some(ModSource::Constant(1.0))))
+            );
+        }
+    }
+
     #[test]
     fn global_scope_drops_relative_track_targets() {
         let mut song = Song::new("t");

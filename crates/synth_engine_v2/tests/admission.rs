@@ -14,6 +14,9 @@
 
 mod common;
 
+#[path = "support/sampler_admission.rs"]
+mod sampler_admission;
+
 use common::{OUTPUT, SOURCE, declaring, profile, source_plan};
 
 use synth_engine_v2::compile::{RenderConfig, compile};
@@ -943,6 +946,9 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
             recording(32, 1),
         ),
     ]
+    .into_iter()
+    .chain(sampler_admission::cases(host))
+    .collect()
 }
 
 #[test]
@@ -977,7 +983,7 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
     // them. `session_event_share` and `release_hold_capacity` joined in the two slices
     // before that, each for the same kind of reason, and `mod_matrix_slots_per_voice`
     // joined with `P07-S001`, when a modulation edge became a slot a plan can spend.
-    assert_eq!(checked.len(), 34, "the admission-checked set changed size");
+    assert_eq!(checked.len(), 38, "the admission-checked set changed size");
 }
 
 #[test]
@@ -1218,6 +1224,10 @@ fn ground_of(field: ResourceField) -> Ground {
         | ResourceField::MaxAudioCaptureFrames
         | ResourceField::MaxProjectionTicks
         | ResourceField::CaptureLatenessAllowance
+        | ResourceField::SamplerSelectionZones
+        | ResourceField::SamplerSelectionWork
+        | ResourceField::SamplerSelectionPreparedBytes
+        | ResourceField::SamplerSelectionScratchBytes
         => AcceptedDecision,
 
         // Ground 3, the enumerated residual: the six no-antecedent fields other than the
@@ -1333,6 +1343,10 @@ fn every_field_is_admitted_by_exactly_one_rule() {
         by_decision,
         vec![
             ResourceField::ForwardEventHorizon,
+            ResourceField::SamplerSelectionZones,
+            ResourceField::SamplerSelectionWork,
+            ResourceField::SamplerSelectionPreparedBytes,
+            ResourceField::SamplerSelectionScratchBytes,
             ResourceField::CompiledEventShare,
             ResourceField::AuthoredRuntimeEventShare,
             ResourceField::LiveEventShare,

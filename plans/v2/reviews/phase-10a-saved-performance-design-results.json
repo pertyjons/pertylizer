@@ -1,0 +1,28 @@
+{
+  "scope": "Saved performance integration source coverage/selection consultation; not consumer enabling",
+  "date": "2026-10-24",
+  "frame": "plans/v2/phase-10a-saved-performance-integration.md",
+  "frame_sha256": "b24b92b728bab2a7fea753b60e6e91cebfc00cdd8a8d7edc3b3621a1c8dcb50a",
+  "qualifying_independent_review": false,
+  "waiver": "Fresh-context same-family branch consultation: Claude quota and Gemini client/auth failures; not merge/release review.",
+  "readers": [
+    {
+      "log": "/tmp/pertylizer-10a-saved-performance-design-review.txt",
+      "sha256": "2e072d5186527871cd0b33edb60d4a781a758f6f8349d0b341f80921a2a9969e",
+      "exit_code": 0,
+      "defects": 2
+    },
+    {
+      "log": "/tmp/pertylizer-10a-saved-performance-design-focused-review.txt",
+      "sha256": "8331a42ec42b897645b920c5f6be75563d29d8f6114c503c30df08ae03d9f562",
+      "exit_code": 0,
+      "defects": 0
+    }
+  ],
+  "repairs": [
+    "Explicit [0,pass-end) onset selection distinct from natural release/program stop and full-program seek",
+    "Stage-by-stage stream eligibility excludes negative/intermediate out-of-pass inputs while RawNotes remains intact"
+  ],
+  "source_consumer_enabled": false,
+  "phase_exit_accepted": false
+}

@@ -1,0 +1,667 @@
+{
+  "scope": "Saved Note Grid/rack source-to-owned-audio corpus; bounded integration evidence, not P07 or phase acceptance",
+  "date": "2026-10-25",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "baseline_file_count": 1834,
+  "frame": "plans/v2/phase-10a-saved-note-corpus.md",
+  "source_delta_sha256": {
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "cfa2e27570afb8f72fba533ef72270e9f7a7bfdd9c94f14aed60da97f5be0cd1",
+    "crates/synth_project_v2/tests/support/owned_patch.rs": "1c5b282459751e267d6cab9e717a0ad6dbeae88580f9fbe76bf0a02be3596430",
+    "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "9f84776790ed6194a8c75538a6bf46f1a6c3c49423cf855138a02eadf59b955e",
+    "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "3aaa3cd59f3d78b223879f336a4194f2a79da697dfd6250044f7dd4b4d1ac8b5",
+    "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "c14edecc89c9525223a71684d3b6f8625d2eb4c73955d69215e3aa2ade47c223"
+  },
+  "cases": {
+    "new_test_functions": 7,
+    "whole_bridge_tests": 34,
+    "preserved_old_bridge_tests": 27,
+    "audio_configurations": 41,
+    "nominal": {
+      "kinds": [
+        "ScaleQuantize",
+        "Chord",
+        "Arpeggiator",
+        "Humanize",
+        "Euclidean",
+        "ProbabilityGate",
+        "NoteLfo",
+        "StepLfo",
+        "Envelope",
+        "Script",
+        "Delay",
+        "Ratchet"
+      ],
+      "contexts": [
+        "Pattern",
+        "Note"
+      ],
+      "configurations": 24
+    },
+    "additional": "Four MilliHz/nontrivial-probability contexts; Scale -> Chord -> Delay plus three single-stage removal controls; Euclidean -> Delay; four active retired racks and one pool-shadowed rack; inert timing node; two pattern-generator-bypassed note timing configurations.",
+    "aggregate": "Two actual saved arrangement placements, same source root, each independently admissible under measured raw/material/work caps but their combined requests refused; duplicate request refused; immutable capture and successful subsequent compilation retained."
+  },
+  "oracles": {
+    "deterministic_v1": 34,
+    "native_random_coupling": 5,
+    "native_full_window_note_timing": 2,
+    "deterministic": "Same serialized source graph/rack and source notes evaluated by actual owning V1 graph/Pattern APIs, compiled real script, zero dropped V1 buffer entries, exact chronological tick/pitch/velocity/duration equality, separate flattened DSP/tuning/PCM reference with fresh typed IDs and rebuilt note order.",
+    "random": "Three Humanize and two nontrivial probability configurations use qualified native identity-seeded randomness. Bounds/nonneutral/subset checks, contrast with actual V1 draws, deterministic pool/node/edge/storage reorder and owned-audio coupling. Flattening admitted native intents is not an independent RNG-math proof or V1 random-stream parity.",
+    "timing": "Actual V1 single-note Delay/Ratchet dry-only contrast retained. Independent V1 full-pattern evaluator per source note uses note host, excludes recursive graph and merges chronologically. Native full-window events match. Typed admitted-site dispositions apply only to seeded hosts and analyzed active timing spine; do not promise emitted-event counts.",
+    "audio": "100000 stereo frames at 44100 Hz per comparison covers the 3840-tick pass at 120 BPM and relevant tails; 8000-tick explicit program stop. Exact saved-DSP reference and source omission controls; every callback including the first is measured allocation-free. Full voice, transport and fidelity qualification is not inferred."
+  },
+  "review": {
+    "kind": "Fresh-context same-family branch-only waiver",
+    "why": "Established Claude quota exhaustion until October 26 evening Stockholm and unavailable Gemini client/authentication; no qualifying different-family reader. This waiver cannot qualify merge or release.",
+    "reads": [
+      {
+        "scope": "design",
+        "log": "/tmp/pertylizer-10a-note-corpus-design-review.txt",
+        "sha256": "63396d3db77f6a3b23341a644ed808df78e5574a84ea2cd527a5078671340fa1",
+        "exit_code": 0,
+        "conclusion": "Accepted initial deterministic/random asymmetry method."
+      },
+      {
+        "scope": "timing-design",
+        "log": "/tmp/pertylizer-10a-note-corpus-timing-design-review.txt",
+        "sha256": "47f474d48da5721752192597062e553983d7932f6e5c5ab0983bdb6710d791b5",
+        "exit_code": 0,
+        "conclusion": "Accepted explicit native full-window note timing contrast and envelope Value-edge omission method."
+      },
+      {
+        "scope": "code",
+        "log": "/tmp/pertylizer-10a-note-corpus-code-review.txt",
+        "sha256": "569886c049c6aa91d4e96dc0f4a8194fd43359279d1bc664655d8fa24b73f776",
+        "exit_code": 0,
+        "conclusion": "P2: generator-bypassed note hosts were incorrectly analyzed/reported as native timing sites; repaired and regression retained."
+      },
+      {
+        "scope": "focused",
+        "log": "/tmp/pertylizer-10a-note-corpus-focused-review.txt",
+        "sha256": "72e54cf8552dfe067a7c113b83e09ee16ccba7196cf38a8bdd64a884b1207982",
+        "exit_code": 0,
+        "conclusion": "No remaining consequential defect in seeded-host repair or exact named test-only dependency/source allowlists."
+      }
+    ],
+    "author_review": "Complete bounded delta read against byte baseline; all other worktree changes preserved. Reviewer P2 read and reported before repair; focused reread accepted repair and separately declared boundary-pin scope."
+  },
+  "preliminary_failures": [
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-initial.log",
+      "sha256": "4438bd569f665fcb9450a26241045729348badb90acce972b8457c3dabd62fcc",
+      "exit_code": 101,
+      "interpretation": "Module path declaration did not match an inline module directory; corrected at actual support-file scope.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-2.log",
+      "sha256": "9a4346d7a09daf2d4ca1cb19915582ae2e58503e4af4e7e6e62cd29c9448fe60",
+      "exit_code": 101,
+      "interpretation": "Separate flattened oracle did not rebuild note_order after fresh NoteIds; corrected oracle integrity.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-3.log",
+      "sha256": "dfc313b8061ea6133b99a64c2c844f1b0daecc04058a944832a1615d9726edf3",
+      "exit_code": 101,
+      "interpretation": "Envelope whole-graph omission was neutral; per-note Delay exposed the actual V1/native timing difference. Large assertion output is excluded from passing evidence.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-ratchet-reproduction.log",
+      "sha256": "befab2283bf9d455c4e6302257004bbcb111176b97702254fa2bbc42d28e3dce",
+      "exit_code": 101,
+      "interpretation": "Actual V1 single-note Ratchet also differs from native full-window timing; method classified before using an independent full-window oracle.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-5.log",
+      "sha256": "d5c076fc67a0d9e13a0e4cbd4d0be5250cc9f412b096eb5931401d1180fd1e9b",
+      "exit_code": 101,
+      "interpretation": "Test fixture called a nonexistent ClipTick accessor; corrected typed comparison.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-6.log",
+      "sha256": "cf41afd88b805ff52b2661adc4f053e37ec97f8e281d4c87cf4478e6a02a95de",
+      "exit_code": 101,
+      "interpretation": "Chord chain used a partial count requiring pending approval; kept full eight-slot bank, spaced notes, removed stages for ablation instead.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-8.log",
+      "sha256": "ad54f54a0df1da83724595dcbce5ed6a01ccf14f1a3a4bb692aa48572e074ba4",
+      "exit_code": 101,
+      "interpretation": "Aggregate test capped below the individual raw-plus-ornamented source requirement; corrected independently admissible premise.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-tests-9.log",
+      "sha256": "ed2a90deb80da16ea5c650c294b070df101ceddffe6eda92ddc9249ffdb997e3",
+      "exit_code": 101,
+      "interpretation": "Aggregate material fixture omitted interval bodies from the single-pass requirement; corrected measured complete count.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-gate-progress.log",
+      "sha256": "b603fe8efe5db3a68bf1d59320e73650660713224392743947807573e5eeccd8",
+      "exit_code": 101,
+      "interpretation": "Retained first gate progress includes the failing command output tail: boundary pins correctly refused a newly named conformance source. The numbered command log was overwritten by the clean rerun; this is the original retained failure tail. Added that exact test file, retaining normal/build/shipping exclusions.",
+      "passing_evidence": false
+    },
+    {
+      "log": "/tmp/pertylizer-10a-note-corpus-unseeded-reproduction.log",
+      "sha256": "fcdc6f21fb6c13e84d22b6567c10a9a06e64095ecdab3b43798120941a668ffe",
+      "exit_code": 101,
+      "interpretation": "Reviewer P2 reproduced: generator-bypassed per-note graph incorrectly reported as active timing. Repaired via existing pattern seeded-source analysis.",
+      "passing_evidence": false
+    }
+  ],
+  "main_gate": {
+    "kind": "Complete repository gate plus existing conformance/probe/MSRV/no-default/direct bridge controls",
+    "commands": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "exit_code": 0,
+        "seconds": 16.072877083992353,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/01-attempt-1.log"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "seconds": 0.2698493790230714,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/02-attempt-1.log"
+      },
+      {
+        "command": "cargo fmt --check",
+        "exit_code": 0,
+        "seconds": 5.3124143019958865,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/03-attempt-1.log"
+      },
+      {
+        "command": "cargo build --workspace",
+        "exit_code": 0,
+        "seconds": 0.2569990640040487,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/04-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy --workspace --all-targets",
+        "exit_code": 0,
+        "seconds": 0.9913599500141572,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/05-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+        "exit_code": 0,
+        "seconds": 0.3980901949980762,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/06-attempt-1.log"
+      },
+      {
+        "command": "cargo test --workspace",
+        "exit_code": 0,
+        "seconds": 45.41719722599373,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/07-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+        "exit_code": 0,
+        "seconds": 0.2148076570010744,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/08-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "seconds": 0.26824333201511763,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/09-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+        "exit_code": 0,
+        "seconds": 0.1305468940117862,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/10-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+        "exit_code": 0,
+        "seconds": 25.624810654990142,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/11-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+        "exit_code": 0,
+        "seconds": 8.696279538999079,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/12-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+        "exit_code": 0,
+        "seconds": 1.283105192007497,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/13-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+        "exit_code": 0,
+        "seconds": 0.3735465460049454,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/14-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+        "exit_code": 0,
+        "seconds": 0.15437715902226046,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/15-attempt-1.log"
+      },
+      {
+        "command": "cargo doc --workspace --no-deps",
+        "exit_code": 0,
+        "seconds": 8.32825543099898,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/16-attempt-1.log"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --no-default-features",
+        "exit_code": 0,
+        "seconds": 8.953262327006087,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/17-attempt-1.log"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --all-features",
+        "exit_code": 0,
+        "seconds": 12.236969682999188,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/18-attempt-1.log"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+        "exit_code": 0,
+        "seconds": 6.939964390010573,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/19-attempt-1.log"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "seconds": 7.950171501986915,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/20-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "seconds": 12.930350406008074,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/21-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+        "exit_code": 0,
+        "seconds": 57.68054592498811,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/22-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "seconds": 25.325885791011387,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/23-attempt-1.log"
+      },
+      {
+        "command": "cargo +1.98.0 check --workspace",
+        "exit_code": 0,
+        "seconds": 4.00016892599524,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/24-attempt-1.log"
+      },
+      {
+        "command": "python3 -B scripts/check_capability_coverage.py",
+        "exit_code": 0,
+        "seconds": 2.531985106994398,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/25-attempt-1.log"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+        "exit_code": 0,
+        "seconds": 2.6391614979947917,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/26-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "seconds": 0.14066926098894328,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/27-attempt-1.log"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "seconds": 0.07664066998404451,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/28-attempt-1.log"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "seconds": 0.14276162901660427,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/29-attempt-1.log"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "seconds": 0.1020563909842167,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/30-attempt-1.log"
+      },
+      {
+        "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "seconds": 1.937980378017528,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/31-attempt-1.log"
+      },
+      {
+        "command": "git diff --check",
+        "exit_code": 0,
+        "seconds": 0.08957719200407155,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/32-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters source_projects::",
+        "exit_code": 0,
+        "seconds": 0.400618391984608,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/33-attempt-1.log"
+      },
+      {
+        "command": "cargo check -p synth_engine_v2 --all-targets --no-default-features",
+        "exit_code": 0,
+        "seconds": 3.845670207985677,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/34-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --lib",
+        "exit_code": 0,
+        "seconds": 0.18838798700016923,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/35-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters",
+        "exit_code": 0,
+        "seconds": 0.8662641400005668,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/36-attempt-1.log"
+      },
+      {
+        "command": "cargo fmt --check --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "seconds": 0.09088792899274267,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/37-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+        "exit_code": 0,
+        "seconds": 2.707401438994566,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/38-attempt-1.log"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --doc",
+        "exit_code": 0,
+        "seconds": 1.513772129022982,
+        "log": "/tmp/pertylizer-10a-note-corpus-complete-1/39-attempt-1.log"
+      }
+    ],
+    "frozen_inputs": {
+      "source-hashes.json": {
+        "path": "/tmp/pertylizer-10a-note-corpus-complete-1/source-hashes.json",
+        "sha256": "f9314f1a896cf841f46be54278038efbb104dd67bfbecdfe59d5eab5958f9bab",
+        "files": 171
+      },
+      "evidence-source-hashes.json": {
+        "path": "/tmp/pertylizer-10a-note-corpus-complete-1/evidence-source-hashes.json",
+        "sha256": "8b1191aa5293bacbe6d14d5ce1c793816381f676fd0de5ca950986fa3733cca5",
+        "files": 91
+      }
+    },
+    "diagnostics": "No warning/error diagnostics in successful retained commands."
+  },
+  "private_proposals": {
+    "commands": {
+      "editor": [
+        {
+          "command": "cargo test -p pertylizer --test native_project_parameters",
+          "exit_code": 0,
+          "seconds": 45.096442059992114,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/01.log"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --test native_project_parameters",
+          "exit_code": 0,
+          "seconds": 8.933520271995803,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/02.log"
+        },
+        {
+          "command": "cargo test -p pertylizer --test native_project_parameters source_projects::",
+          "exit_code": 0,
+          "seconds": 9.942507808998926,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/03.log"
+        },
+        {
+          "command": "cargo fmt --check --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+          "exit_code": 0,
+          "seconds": 0.08182114799274132,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/04.log"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --test document",
+          "exit_code": 0,
+          "seconds": 53.45620200299891,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/05.log"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+          "exit_code": 0,
+          "seconds": 10.88230091301375,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/06.log"
+        },
+        {
+          "command": "cargo clippy -p synth_project_v2 --all-targets",
+          "exit_code": 0,
+          "seconds": 12.794826297991676,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/07.log"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary project_native_value_oracle",
+          "exit_code": 0,
+          "seconds": 11.997303176991409,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-editor-checks/08.log"
+        }
+      ],
+      "all-proposals": [
+        {
+          "command": "cargo test -p pertylizer --test native_project_parameters",
+          "exit_code": 0,
+          "seconds": 50.529207073006546,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/01.log"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --test native_project_parameters",
+          "exit_code": 0,
+          "seconds": 8.948225842003012,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/02.log"
+        },
+        {
+          "command": "cargo test -p pertylizer --test native_project_parameters source_projects::",
+          "exit_code": 0,
+          "seconds": 11.54095083597349,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/03.log"
+        },
+        {
+          "command": "cargo fmt --check --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+          "exit_code": 0,
+          "seconds": 0.06784355899435468,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/04.log"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --test document",
+          "exit_code": 0,
+          "seconds": 52.99453608697513,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/05.log"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+          "exit_code": 0,
+          "seconds": 9.838795306015527,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/06.log"
+        },
+        {
+          "command": "cargo clippy -p synth_project_v2 --all-targets",
+          "exit_code": 0,
+          "seconds": 13.05280154698994,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/07.log"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary project_native_value_oracle",
+          "exit_code": 0,
+          "seconds": 11.432124434009893,
+          "log": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals-checks/08.log"
+        }
+      ]
+    },
+    "full_tree_application_proof": {
+      "path": "/tmp/pertylizer-10a-note-corpus-final-1-patch-application-results.json",
+      "sha256": "fc191254137a75685df7e6255206207d992591905eeda0108c3100919e8e1149",
+      "base_file_count": 1836,
+      "cases": {
+        "editor": {
+          "tree": "/tmp/pertylizer-10a-note-corpus-final-1-editor",
+          "patches": {
+            "phase-10a-editor-surface-proposal.patch": "455d70ccd9a12f5f8a21fa8fe54bfbec185bf97585a4675dac0acad329c17bc4",
+            "phase-10a-library-graph-editor-integration.patch": "b4644f6a73ede04b371c0426308a6be410e65361d7811aec2a60bb8e3ef02147",
+            "phase-10a-note-pool-editor-integration.patch": "898263393d1c07e55698e32260010b8eaa3eb988137542b51ce8f391bd9bd4a0"
+          },
+          "before_file_count": 1836,
+          "after_file_count": 1837,
+          "forward_delta_sha256": {
+            "crates/synth_engine_v2/tests/crate_boundary.rs": "13c545177f9a9f2b19addc988f1f9705eaa0224c48c305bc983a8b521c1fc1af",
+            "crates/synth_project_v2/src/authoring/copy/bus.rs": "a4eb481d8bc48a6054b2f2c70ceeafacc757da701a369a3a13959fad08c4103d",
+            "crates/synth_project_v2/src/authoring/copy/composite.rs": "509228ca8bba9b33d4de77f2aec0bff0ab53d10ac0e36f8707ab9307ab783a63",
+            "crates/synth_project_v2/src/authoring/copy/editor.rs": "f498a77bc3f194965387668d6d2cb0b38a3bccd7480700e9582c92f175e401b8",
+            "crates/synth_project_v2/src/authoring/copy/instrument.rs": "a31a26b7cea7f114bb8cc30d4f719e5b7c594c08c78f3756ab1189ba0735e8f3",
+            "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline/note_pool/stage.rs": "446ead50aa129cd2da905bf560c74a8463920f55aa267af596075faadf939d2a",
+            "crates/synth_project_v2/src/authoring/copy/model.rs": "9abc0a1af8e4a076bb7c5b6b19a16e418697fba97e8b9c8e1c0b948da81009f1",
+            "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "b0f6fa20e95a980d77593a8ddb739ef38851fb654764d92fae7fb69a72807db4",
+            "crates/synth_project_v2/src/document.rs": "b759410725be68b25b2bf4620169afea140240cd916cd4ab072b2f1eb1077ce0",
+            "crates/synth_project_v2/src/editor.rs": "c380dd70f94de3fdbac5b0b0f7f8d400894187f4a60c1789a5943adc9ff3baa1",
+            "crates/synth_project_v2/src/identity_table.rs": "4754c6e1cbc3f0af890fdc6c1a5e6b9836f40cb893795a9f1a0c0a24d8997de5",
+            "crates/synth_project_v2/tests/document.rs": "df9ecbd691667248daf84b313d674714dd387172164f2d90e140e71c587b2735",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "7f5dddbb13dfdc7304c00a616a5ff9c0d8a99546e8b705ed2b1aa3bf2fed7566",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/editor_surface.rs": "7cc96471456f0eef7dccb423ef8f9df031ddc63a27bd6c810deaaca26b84e35f",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "dfe11a7a3681d2fc5dca353073354c2276c686457c377a0643e72cae7462332b",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "c4fab3ea9e7a878f427568a49ee09745ff3ce48381f800fa72a11d842ebfca18",
+            "crates/synth_project_v2/tests/mod_grid.rs": "bad78bd525dccddf93e05dbec26863ab8362e0e77148a4981d7d2024dd43ad6c",
+            "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "6b7c8388710b8e3d8de667f5196a923d765474fc294799b9fc336f0776ace2bd",
+            "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "968805d0c43294a57a73f4aa2f5677b42462b7443bbcc6512cd8db8f90212561",
+            "crates/synth_project_v2/tests/support/sample_map_fixture.rs": "b5ec84d15f6c747ab50710ded002ea81b81a9d007a51d528c1714156e7ed7647"
+          },
+          "exact_reverse_to_full_base": true,
+          "exact_reapplication": true
+        },
+        "all-proposals": {
+          "tree": "/tmp/pertylizer-10a-note-corpus-final-1-all-proposals",
+          "patches": {
+            "phase-10a-mod-grid-root-proposal.patch": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+            "phase-10a-canonical-field-fixes-proposal.patch": "ae4836d3986760640206d4781c94429c488adfbde49cd54786892705a67268f1",
+            "phase-10a-arp-octave-request-proposal.patch": "9f1a5b96cb874a2c88ad647fc8d0ceaaca95e56405023dc36148c8287cc0463b",
+            "phase-10a-parameter-reference-proposal.patch": "bbf2dd948fb150efc13a37c56aa5dad3a022a7ff740823fb0d93c8d71e85ff68",
+            "phase-10a-editor-surface-with-pending-proposals.patch": "ca1d5dd9c14a0217d8979aeb821154b1c87290dcb52e8fe65850d4b261e9d74b",
+            "phase-10a-library-graph-editor-integration.patch": "b4644f6a73ede04b371c0426308a6be410e65361d7811aec2a60bb8e3ef02147",
+            "phase-10a-note-config-contract-integration.patch": "aad62f2765efd4b7ed3b9db9d75303ee1683649ea7b5ed36f14af8e1b2f6e7e9",
+            "phase-10a-note-pool-editor-integration.patch": "898263393d1c07e55698e32260010b8eaa3eb988137542b51ce8f391bd9bd4a0"
+          },
+          "before_file_count": 1836,
+          "after_file_count": 1844,
+          "forward_delta_sha256": {
+            "crates/synth_engine_v2/tests/crate_boundary.rs": "a228868691f4921fb8178727c4dc08b17ecb0892ef61d1dcb84be648c2e720ef",
+            "crates/synth_project_v2/src/authoring/copy/bus.rs": "a4eb481d8bc48a6054b2f2c70ceeafacc757da701a369a3a13959fad08c4103d",
+            "crates/synth_project_v2/src/authoring/copy/composite.rs": "2325515cf32485fef84ae79ff7e32b767aa8e09b594421385242af0069c0df33",
+            "crates/synth_project_v2/src/authoring/copy/editor.rs": "f498a77bc3f194965387668d6d2cb0b38a3bccd7480700e9582c92f175e401b8",
+            "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+            "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+            "crates/synth_project_v2/src/authoring/copy/instrument.rs": "a31a26b7cea7f114bb8cc30d4f719e5b7c594c08c78f3756ab1189ba0735e8f3",
+            "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline/note_pool/stage.rs": "446ead50aa129cd2da905bf560c74a8463920f55aa267af596075faadf939d2a",
+            "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+            "crates/synth_project_v2/src/authoring/copy/model.rs": "e7fd1858e521e5401818d3f5b1c23bc2265cd78d579583176747ab4d2336bd5b",
+            "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "d0dc7b355804509440279a463f5bdf30983e811e2285f585d244ea2693cdac3d",
+            "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+            "crates/synth_project_v2/src/authoring/copy.rs": "923e703cabd1ad4f183f0848dc687cb9b6c12fa6b82299ce380e3b44538c9a37",
+            "crates/synth_project_v2/src/authoring/saved_note_config/projection.rs": "c1122c92a64ceb4d3847a674d46615ecf3c06883094fb69d1cbfc6e77fdfd156",
+            "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+            "crates/synth_project_v2/src/document.rs": "7994e5c6f2b813828c0ac67c05888a0fd945f4573ae07b73d07bc2d4dfebc75f",
+            "crates/synth_project_v2/src/editor.rs": "5f2fc39abfa10a86e4f4d054f2c16e94ecb4a618516fb08dcdcb8726f4cf7d60",
+            "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+            "crates/synth_project_v2/src/identity_table.rs": "4754c6e1cbc3f0af890fdc6c1a5e6b9836f40cb893795a9f1a0c0a24d8997de5",
+            "crates/synth_project_v2/src/lib.rs": "e7866162a43ca54a813925a6a9c726ea4676862fcb1a6d9b7fd3bd3384b97d37",
+            "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+            "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+            "crates/synth_project_v2/src/note_arpeggiator.rs": "7cf0abbfa97187d8787356cdd4ebeaae743fc8df5fa6a35bc09873c77fa96a8d",
+            "crates/synth_project_v2/src/note_grid.rs": "6a10f37d1a235f98144f0f81ca8634b4c9e4488da8b8ebb95b7a8ff0b136f7d0",
+            "crates/synth_project_v2/src/note_transforms.rs": "9aa5f47dcd5b8dcea340cf910349b3b9d85087a7a42c6d60f7423edb262fb96b",
+            "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+            "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+            "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+            "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+            "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+            "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+            "crates/synth_project_v2/tests/arp_octave_request.rs": "e96b36d0f6b763f67e3cf15847827b57492f06a62a09239af74fc7a109dfa8ff",
+            "crates/synth_project_v2/tests/chord_selection.rs": "6902cc85359e496285a3eb6f0ac8e2bc351ab4aa78389024a49733a947d23788",
+            "crates/synth_project_v2/tests/document.rs": "4453ab2e23ec4878226d55e7eff40dd5c32e4465dded175368e7958c3f502c08",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "7f5dddbb13dfdc7304c00a616a5ff9c0d8a99546e8b705ed2b1aa3bf2fed7566",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "e79984cff94904b7569ca6455a2b40b9d86968354a09708119c683a8e083bdc5",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/editor_surface.rs": "7cc96471456f0eef7dccb423ef8f9df031ddc63a27bd6c810deaaca26b84e35f",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/instrument_ownership.rs": "d6a09b46b2e38547943e548c5e2719a1691c999f373030069665dee49585e9bf",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "607682e295bb771979857e8c5898c12160803ddce661be0db29cbc908f2c4316",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+            "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+            "crates/synth_project_v2/tests/group_color.rs": "355c4a1430f0865c35c799b16bc94eee57822002dfd6d99f6f0396d81078540d",
+            "crates/synth_project_v2/tests/mod_grid.rs": "7fca46043097ecf7ff549947197c43f4ed7d3e215639eeb5d404557287989446",
+            "crates/synth_project_v2/tests/mod_matrix.rs": "4a0b81c70f487b82d1382308611dc8daf5931bbf389d6eee4bd418371c6f198d",
+            "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "5298ff721e3ee4ad0217a62e6e088ad86f28f1aaed28855bc5075aaece108888",
+            "crates/synth_project_v2/tests/note_rack.rs": "e3d5a81da995895a049cd95b2c4c1db3372254e76d8e446ca0774f30684348d1",
+            "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+            "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "968805d0c43294a57a73f4aa2f5677b42462b7443bbcc6512cd8db8f90212561",
+            "crates/synth_project_v2/tests/support/sample_map_fixture.rs": "b5ec84d15f6c747ab50710ded002ea81b81a9d007a51d528c1714156e7ed7647"
+          },
+          "exact_reverse_to_full_base": true,
+          "exact_reapplication": true
+        }
+      }
+    },
+    "interpretation": "Private copied source trees only; all nine pending artifacts unchanged in main, no approval implied."
+  },
+  "remaining": "Full accepted Work/S007/P07 and saved-performance frames bind: resource/fidelity ceilings and history, retained DSP catalogue/logical identity, multi-instrument routing, voice/expression/stealing/seek, exhaustive source/schema joins and fresh-namespace full opening. Five master criteria checked, three open; six serialized approval scopes pending/unapplied. UnqualifiedWholePerformance retained.",
+  "delivery": "No stage, commit, merge or push. Final evidence semantic read accepted; post-receipt fast documentation/unit/whitespace checks run separately. Full phase and P07 remain open.",
+  "final_evidence_review": {
+    "kind": "Fresh-context same-family branch-only waiver, no consequential defects in bounded scope",
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10a-note-corpus-semantic-review.txt",
+    "sha256": "5915fad57616d24ee9a983c15ce0ee11e3031700650b0a969e5d7e1c98d55a18",
+    "reviewed_quality_candidate_sha256": "7bf444b4b4b7ca3fd019b2268254db16446371b4395177c8f0b600d3f3a777de",
+    "accepted": "41 configurations; 34/5/2 oracle classifications; 34 tests preserving27; complete39/private16 checks; all phase/P07/approval limits explicit."
+  },
+  "preservation": {
+    "baseline_files": 1834,
+    "candidate_files": 1837,
+    "declared_delta": [
+      "crates/synth_engine_v2/tests/crate_boundary.rs",
+      "crates/synth_project_v2/tests/support/owned_patch.rs",
+      "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+      "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs",
+      "crates/synth_project_v2/tests/support/owned_patch_sources.rs",
+      "plans/v2/phase-10a-execution-readiness-audit.md",
+      "plans/v2/phase-10a-saved-note-corpus.md",
+      "plans/v2/phase-10a-work.md",
+      "plans/v2/reviews/phase-10a-saved-note-corpus-quality-results.json"
+    ],
+    "no_unexplained_delta": true,
+    "no_baseline_file_deleted": true,
+    "pending_artifact_sha256": {
+      "plans/v2/reviews/phase-10a-arp-octave-request-proposal.patch": "9f1a5b96cb874a2c88ad647fc8d0ceaaca95e56405023dc36148c8287cc0463b",
+      "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal.patch": "ae4836d3986760640206d4781c94429c488adfbde49cd54786892705a67268f1",
+      "plans/v2/reviews/phase-10a-editor-surface-proposal.patch": "455d70ccd9a12f5f8a21fa8fe54bfbec185bf97585a4675dac0acad329c17bc4",
+      "plans/v2/reviews/phase-10a-editor-surface-with-pending-proposals.patch": "ca1d5dd9c14a0217d8979aeb821154b1c87290dcb52e8fe65850d4b261e9d74b",
+      "plans/v2/reviews/phase-10a-library-graph-editor-integration.patch": "b4644f6a73ede04b371c0426308a6be410e65361d7811aec2a60bb8e3ef02147",
+      "plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+      "plans/v2/reviews/phase-10a-note-config-contract-integration.patch": "aad62f2765efd4b7ed3b9db9d75303ee1683649ea7b5ed36f14af8e1b2f6e7e9",
+      "plans/v2/reviews/phase-10a-note-pool-editor-integration.patch": "898263393d1c07e55698e32260010b8eaa3eb988137542b51ce8f391bd9bd4a0",
+      "plans/v2/reviews/phase-10a-parameter-reference-proposal.patch": "bbf2dd948fb150efc13a37c56aa5dad3a022a7ff740823fb0d93c8d71e85ff68"
+    },
+    "head": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+    "empty_index": true,
+    "rust_source_gate_hashes_unchanged": true,
+    "candidate_quality_sha256": "7bf444b4b4b7ca3fd019b2268254db16446371b4395177c8f0b600d3f3a777de"
+  }
+}

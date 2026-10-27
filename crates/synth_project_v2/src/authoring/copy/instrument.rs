@@ -63,7 +63,14 @@ impl DocumentRevisionOwner {
                 data.editor
                     .layouts
                     .iter()
-                    .filter(|layout| graphs.contains(&layout.graph))
+                    .filter(|layout| match layout.scope {
+                        crate::editor::EditorLayoutScope::Graph { graph } => {
+                            graphs.contains(&graph)
+                        }
+                        crate::editor::EditorLayoutScope::Instrument { instrument: scope } => {
+                            scope == instrument
+                        }
+                    })
                     .map(|layout| EntityIdentity::of(layout.id)),
             )
             .collect::<Vec<_>>();
@@ -112,7 +119,12 @@ impl CopyContext {
             .editor
             .layouts
             .iter()
-            .filter(|layout| graphs.contains(&layout.graph))
+            .filter(|layout| match layout.scope {
+                crate::editor::EditorLayoutScope::Graph { graph } => graphs.contains(&graph),
+                crate::editor::EditorLayoutScope::Instrument { instrument: scope } => {
+                    scope == instrument
+                }
+            })
             .map(|layout| {
                 if !self.closure.contains(layout.id) {
                     return Err(CopyModelError::LayoutNotSelected(layout.id));

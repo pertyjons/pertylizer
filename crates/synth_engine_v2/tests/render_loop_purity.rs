@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 65] = [
+const REGION: [&str; 69] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -70,6 +70,7 @@ const REGION: [&str; 65] = [
     "src/recording/notes/loop_capture/hot.rs",
     "src/looping/journal/hot.rs",
     "src/looping/hot.rs",
+    "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
     "src/recording/hot.rs",
     "src/recording/notes/hot.rs",
@@ -119,6 +120,9 @@ const REGION: [&str; 65] = [
     "src/host/audio_input/hot.rs",
     "src/host/pulse/hot.rs",
     "src/node/kernels.rs",
+    "src/sample/prepared/hot.rs",
+    "src/sample/selection/hot.rs",
+    "src/plan/sampler_hot.rs",
     "src/script/hot.rs",
     "src/authored/hot.rs",
     "src/tempo/hot.rs",
@@ -830,10 +834,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "saturating",
         // `SOUND-INV-021`'s expansion, both halves of it. `CompiledPlan::note_magnitudes_of`
         // is a plan-identity comparison and one checked slice of a table the plan owns;
-        // `CompiledPlan::magnitude_value` is two array indexes and an infallible conversion,
-        // which is the whole reason a key resolves through a **prepared** table rather than
-        // through a formula. Neither allocates, locks, or panics: every lookup is `get`, and
-        // an out-of-range slot yields the empty slice or `None` rather than a substituted
+        // `CompiledPlan::magnitude_value` checks plan/node/control ownership, then uses
+        // bounded array access and scalar conversions/range comparisons. A key resolves
+        // through a prepared tuning table rather than a frequency formula. Neither allocates,
+        // locks, or panics: every lookup is `get`, and an out-of-range slot yields the empty slice or `None` rather than a substituted
         // frequency. They live on the plan rather than in the loop because the plan is what
         // owns the tables, and a copy of them in `hot.rs` would be a second authority on
         // where a note's magnitudes land.
@@ -1005,6 +1009,14 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // producer's span, clearing slots and reporting their nodes into storage the
         // candidate carries. It grows nothing and its bound is checked before it writes.
         "release_all",
+        // Exclusive crossing gates: the opaque scope readers match a Copy enum,
+        // exclusive_gate constructs its zero-only Copy variant. Span::checked uses
+        // len > 0, checked_add and a bounded comparison, returning a Copy span.
+        // Gate/trigger traversal itself is scanned in stream/crossing/hot.rs.
+        "crossing_note",
+        "is_exclusive_gate",
+        "exclusive_gate",
+        "checked",
         "note_targets",
         // CompiledPlan::compiled_note_producer is a const read of the admitted
         // Option<ProducerId>, with no traversal, allocation or identity minting.
@@ -1019,6 +1031,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // by the quantum. Clause 4 adds the other two: a step carries the layout of the
         // signal it writes, and the binding hands the kernel its channel count. All are
         // field reads on `Copy` types.
+        // CompiledPlan::sampler_map_resources borrows its boxed table with the plan owner;
+        // construction and all resolution/zone reads are scanned in sample/prepared/hot.rs.
+        // It performs no traversal, allocation, reference-count operation or mutable access.
+        "sampler_map_resources",
         "regions",
         "region",
         "offset",
@@ -1201,6 +1217,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // function addresses. It cannot allocate, lock, panic, or reach a device.
     let qualified_calls = [
         "std::ptr::fn_addr_eq",
+        // Borrowed selector identity only: compares addresses without dereferencing,
+        // allocating, changing ownership, locking, or invoking user equality code.
+        "std::ptr::eq",
         // ADR-0050's adoption exchanges the candidate's vectors with the scheduler's live
         // ones rather than building a second value, which is what keeps the audio thread
         // from allocating a container for the retired state. Both are moves between values

@@ -1,0 +1,18 @@
+[package]
+name = "sample_map_editor_probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+# Non-shipping native widget witness, separate from serialization's no-GUI probe.
+[workspace]
+
+[dependencies]
+synth_project_v2 = { path = "../../.." }
+synth_core = { path = "../../../../synth_core" }
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
+egui = { version = "=0.35.0", default-features = false, features = ["default_fonts"] }
+
+[lints.rust]
+unsafe_code = "forbid"

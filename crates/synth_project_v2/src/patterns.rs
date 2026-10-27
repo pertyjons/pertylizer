@@ -71,13 +71,13 @@ impl Pattern {
     pub(crate) fn walk(&self, walk: &mut DocumentWalk) {
         walk.root(self.id);
         if let Some(graph) = self.note_graph {
-            walk.owned_reference(graph, EntityOwner::Document, "pattern.note_graph");
+            walk.note_graph_reference(graph, "pattern.note_graph");
         }
         crate::timeline::walk_relative(self.id, &self.node_slots, &self.automation, walk);
         for note in &self.notes {
             walk.owned(note.id, self.id);
             if let Some(graph) = note.note_graph {
-                walk.owned_reference(graph, EntityOwner::Document, "note.note_graph");
+                walk.note_graph_reference(graph, "note.note_graph");
             }
         }
         for id in &self.note_order {

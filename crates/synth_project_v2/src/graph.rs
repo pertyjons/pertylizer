@@ -75,6 +75,11 @@ pub struct SamplerDefinition {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum NodeDefinition {
+    LevelMeter(crate::native::LevelMeterDefinition),
+    Oscilloscope(crate::native::OscilloscopeDefinition),
+    SignalMonitor(crate::native::SignalMonitorDefinition),
+    SpectrumAnalyzer(crate::native::SpectrumAnalyzerDefinition),
+
     Script(crate::scripts::ScriptDefinition),
     Oscillator(OscillatorDefinition),
     Amplifier(AmplifierDefinition),
@@ -142,31 +147,8 @@ impl GraphDefinition {
     pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
         walk.owned(self.id, owner);
         for node in &self.nodes {
-            walk.owned(node.id, self.id);
+            node.definition.walk(node.id, self.id, walk);
             walk.register_dsp_node(node.id);
-            match &node.definition {
-                NodeDefinition::Oscillator(_)
-                | NodeDefinition::Amplifier(_)
-                | NodeDefinition::AudioInput(_)
-                | NodeDefinition::Chorus(_)
-                | NodeDefinition::Compressor(_)
-                | NodeDefinition::Delay(_)
-                | NodeDefinition::Distortion(_)
-                | NodeDefinition::Envelope(_)
-                | NodeDefinition::Eq(_)
-                | NodeDefinition::Filter(_)
-                | NodeDefinition::Lfo(_)
-                | NodeDefinition::Limiter(_)
-                | NodeDefinition::Mixer(_)
-                | NodeDefinition::Mseg(_)
-                | NodeDefinition::Noise(_)
-                | NodeDefinition::Reverb(_)
-                | NodeDefinition::StereoOutput(_)
-                | NodeDefinition::WavetableOscillator(_) => {}
-                NodeDefinition::Script(script) => walk.owned(script.state(), node.id),
-                NodeDefinition::ModMatrix(matrix) => matrix.walk(node.id, self.id, walk),
-                NodeDefinition::Sampler(sampler) => walk.reference(sampler.map, "sampler.map"),
-            }
         }
         for edge in &self.edges {
             walk.owned(edge.id, self.id);
@@ -193,6 +175,52 @@ impl GraphDefinition {
 }
 
 impl NodeDefinition {
+    pub(crate) fn walk_in_mod_grid(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        if let Self::ModMatrix(matrix) = self {
+            walk.owned(node, graph);
+            matrix.walk_in_mod_grid(node, graph, walk);
+        } else {
+            self.walk(node, graph, walk);
+        }
+        walk.register_mod_grid_module(node);
+    }
+
+    pub(crate) fn walk(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        walk.owned(node, graph);
+        match self {
+            NodeDefinition::Oscillator(_)
+            | NodeDefinition::Amplifier(_)
+            | NodeDefinition::AudioInput(_)
+            | NodeDefinition::Chorus(_)
+            | NodeDefinition::Compressor(_)
+            | NodeDefinition::Delay(_)
+            | NodeDefinition::Distortion(_)
+            | NodeDefinition::Envelope(_)
+            | NodeDefinition::Eq(_)
+            | NodeDefinition::Filter(_)
+            | NodeDefinition::Lfo(_)
+            | NodeDefinition::Limiter(_)
+            | NodeDefinition::Mixer(_)
+            | NodeDefinition::Mseg(_)
+            | NodeDefinition::Noise(_)
+            | NodeDefinition::Reverb(_)
+            | NodeDefinition::StereoOutput(_)
+            | NodeDefinition::LevelMeter(_)
+            | NodeDefinition::Oscilloscope(_)
+            | NodeDefinition::SignalMonitor(_)
+            | NodeDefinition::SpectrumAnalyzer(_)
+            | NodeDefinition::WavetableOscillator(_) => {}
+            NodeDefinition::Script(script) => {
+                walk.owned(script.state(), node);
+                for target in script.bindings().referenced_nodes() {
+                    walk.reference(target, "script.binding.target");
+                }
+            }
+            NodeDefinition::ModMatrix(matrix) => matrix.walk(node, graph, walk),
+            NodeDefinition::Sampler(sampler) => walk.reference(sampler.map, "sampler.map"),
+        }
+    }
+
     pub(crate) fn for_each_script<E>(
         &self,
         owner: NodeId,
@@ -219,6 +247,10 @@ impl NodeDefinition {
             | Self::Noise(_)
             | Self::Reverb(_)
             | Self::StereoOutput(_)
+            | Self::LevelMeter(_)
+            | Self::Oscilloscope(_)
+            | Self::SignalMonitor(_)
+            | Self::SpectrumAnalyzer(_)
             | Self::WavetableOscillator(_) => Ok(()),
         }
     }
@@ -248,6 +280,10 @@ impl NodeDefinition {
             | Self::Noise(_)
             | Self::Reverb(_)
             | Self::StereoOutput(_)
+            | Self::LevelMeter(_)
+            | Self::Oscilloscope(_)
+            | Self::SignalMonitor(_)
+            | Self::SpectrumAnalyzer(_)
             | Self::WavetableOscillator(_) => Ok(()),
         }
     }

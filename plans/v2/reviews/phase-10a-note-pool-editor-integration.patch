@@ -1,0 +1,13 @@
+--- a/crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline/note_pool/stage.rs
++++ b/crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline/note_pool/stage.rs
+@@ -8,8 +8,9 @@
+ };
+ fn layout(id: EditorLayoutId, graph: GraphId, nodes: Vec<NodeLayout>) -> GraphLayout {
+     GraphLayout {
++        version: crate::editor::EditorLayoutVersion,
+         id,
+-        graph,
++        scope: crate::editor::EditorLayoutScope::Graph { graph },
+         nodes,
+         groups: Vec::new(),
+         viewport: None,

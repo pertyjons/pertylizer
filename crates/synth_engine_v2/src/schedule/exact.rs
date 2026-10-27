@@ -40,19 +40,33 @@
 //!
 //! # Capabilities, explicitly
 //!
-//! Supported: admission, and exclusive preparation through
+//! Supported: admission, exclusive preparation through
 //! [`CompiledEventScheduler::prepare_exact`] at an anchor no later than the stream's first
-//! position, with ordinary rendering.
+//! position, and ordinary seek candidates through [`StreamControl::plan_exact_activation`].
+//! The latter derives history and suffix from the full admitted exact stream, retaining
+//! exact references through pairing before publishing ordinary stamped identities.
+//!
+//! [`crate::looping::CompiledLoopStream::prepare_exact`] separately prepares a bounded
+//! exclusive repeating owner. It resolves references into the existing loop tokens during
+//! preparation, while each actual pass mints fresh runtime note identities. It retains the
+//! loop owner's profile, storage, density and no-stealing requirements.
+//!
+//! Mixed target admission accepts the original exact stream through
+//! [`crate::host::mixed_targets::MixedTargetAdmission::admit_exact`]. Shared cold pairing
+//! resolves references to the existing mixed tokens; seeks and fixed-content loops omit
+//! crossing releases while preserving live ownership. Compatible continuation refuses
+//! exact input until reference-pairing equivalence has an explicit proof.
 //!
 //! **Excluded by type**, never converted to keyed input: an exact stream is not an
-//! [`AdmittedCompiledStream`](super::AdmittedCompiledStream), so it cannot be an activation
-//! candidate (seek or loop), a repeating loop stream, a mixed owner's compiled stream, a
-//! structural-continuation witness, or input to `stamp_compiled`, `stamp_into` or offline
-//! rendering. A suffix is not re-derived from an exact stream either: a position before the
-//! anchor is refused as it is for keyed input. A keyed activation may still replace a
-//! running exact schedule; ADR-0050's boundary release ends the exact notes, and the
-//! candidate is walked by the keyed rules alone. Pass-varying content is outside this input:
-//! a fixed admitted list replays nothing, and this family has no loop owner.
+//! [`AdmittedCompiledStream`](super::AdmittedCompiledStream), so it cannot be a
+//! continuation witness or input to `stamp_compiled`,
+//! `stamp_into` or offline rendering. Direct scheduler `prepare_exact` still refuses a
+//! position before its anchor; use exact activation for a seek after preparing the existing
+//! schedule. Keyed and exact activations can replace either running schedule; ADR-0050's
+//! boundary release ends old notes, and the candidate retains its own address family.
+//! Ordinary activation loop requests are still refused by the runtime offer under ADR-0055;
+//! use the separate exclusive loop owner for wrapping. Pass-varying authored content remains
+//! outside this fixed admitted list.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -286,7 +300,7 @@ impl ExactCompiledPayload {
     }
 
     /// The payload as the commit walk reads it, with each note edge's exact address.
-    const fn addressed(self) -> StampPayload {
+    pub(crate) const fn addressed(self) -> StampPayload {
         const fn exact(
             slot: crate::plan::NoteSlot,
             key: crate::quantities::KeyIdentity,
@@ -363,6 +377,11 @@ impl ExactPlanEvent {
 /// Why an exact compiled stream was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ExactCompiledStreamError {
+    #[error("exact compiled event {event_index} writes note-context trigger {slot:?}")]
+    NoteContextWrite {
+        event_index: usize,
+        slot: crate::plan::ParameterSlot,
+    },
     /// The stream is not monotone in plan time.
     #[error(
         "exact compiled event {event_index} at {position} precedes the previous event at \
@@ -459,8 +478,9 @@ pub enum ExactCompiledStreamError {
 /// The exact counterpart of [`AdmittedCompiledStream`](super::AdmittedCompiledStream), and a
 /// separate type on purpose: nothing that accepts the keyed type accepts this one, so no
 /// keyed walk can reinterpret an exact list. It is stored apart from keyed streams, so the
-/// keyed event size and every prepared-byte charge derived from it are unchanged; no owner
-/// that charges prepared bytes accepts this type.
+/// keyed event size is unchanged. The exclusive loop owner consumes exact input only during
+/// preparation and charges its retained normalized templates and runtime storage by their
+/// actual sizes; exact reference labels do not enter those templates.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct AdmittedExactCompiledStream {
@@ -543,6 +563,29 @@ impl AdmittedExactCompiledStream {
                 });
             }
 
+            let forbidden = match event.payload().addressed() {
+                StampPayload::SetParameter { slot, value } => plan
+                    .parameter_targets()
+                    .get(slot.index())
+                    .is_some_and(|target| {
+                        target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                            && value != crate::quantities::ParameterValue::ZERO
+                    })
+                    .then_some(slot),
+                StampPayload::Controller(change) => {
+                    let slot = change.slot().parameter();
+                    plan.parameter_targets()
+                        .get(slot.index())
+                        .is_some_and(|target| {
+                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                        })
+                        .then_some(slot)
+                }
+                _ => None,
+            };
+            if let Some(slot) = forbidden {
+                return Err(ExactCompiledStreamError::NoteContextWrite { event_index, slot });
+            }
             if let Some((note, slot, key)) = event.payload().note() {
                 if note.issuer() != issued_by {
                     return Err(ExactCompiledStreamError::ForeignReference {
@@ -623,6 +666,18 @@ impl AdmittedExactCompiledStream {
         })
     }
 
+    /// Keep only the admitted prefix before an exclusive loop end.
+    ///
+    /// Every retained edge keeps its earlier on, issuer and complete address.
+    /// Removing a suffix cannot add a reference, density or capacity violation;
+    /// leaving notes open is already permitted by exact admission. This consumes
+    /// preparation input and never changes a caller's separately retained clone.
+    pub(crate) fn prefix_before(mut self, end: PlanPosition) -> Self {
+        let count = self.events.partition_point(|event| event.position() < end);
+        self.events.truncate(count);
+        self
+    }
+
     /// The plan this stream was admitted against.
     pub const fn plan(&self) -> PlanId {
         self.plan
@@ -698,3 +753,16 @@ impl CompiledEventScheduler {
 #[cfg(test)]
 #[path = "exact_tests.rs"]
 mod tests;
+
+#[cfg(feature = "mixed-transfer-rehearsal")]
+impl AdmittedExactCompiledStream {
+    pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
+        let bytes = self
+            .events
+            .capacity()
+            .checked_mul(size_of::<ExactPlanEvent>())?;
+        Some(crate::quantities::PreparedBytes::measured(
+            u64::try_from(bytes).ok()?,
+        ))
+    }
+}

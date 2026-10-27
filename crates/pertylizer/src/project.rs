@@ -91,6 +91,22 @@ impl ProjectFile {
     /// detect a format change (see `get_project_schema`).
     pub const FORMAT_VERSION: &'static str = "1.1";
 
+    /// Resolve the saved focus exactly as project application does. Zero is a
+    /// real source identity: match it before falling back to source list order.
+    #[must_use]
+    pub fn resolved_active_instrument(&self) -> Option<InstrumentId> {
+        let target = InstrumentId::new(self.active_instrument_id);
+        if self
+            .instruments
+            .iter()
+            .any(|instrument| instrument.id == target)
+        {
+            Some(target)
+        } else {
+            self.instruments.first().map(|instrument| instrument.id)
+        }
+    }
+
     /// Create a new project file with the given instruments and song.
     pub fn new(
         instruments: Vec<InstrumentState>,

@@ -25,6 +25,11 @@ use crate::time::{FrameCount, TimeError};
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
+    #[error("sampler {node} cannot be prepared: {message}")]
+    SamplerSelection {
+        node: crate::ir::NodeId,
+        message: &'static str,
+    },
     #[error("mixed producer program: {reason}")]
     ProducerProgram { reason: &'static str },
     /// No process-local plan identity remains; no plan may alias an older one.
@@ -436,6 +441,13 @@ pub enum CompileError {
     #[error("{node} declares a note destination on a parameter that admits no write")]
     DestinationWithoutSlot {
         /// The node whose declaration names the destination.
+        node: crate::ir::NodeId,
+    },
+
+    /// A note magnitude has state/control storage but no shared prepared record.
+    #[error("{node} declares a note magnitude without a prepared record")]
+    MagnitudeWithoutPreparedRecord {
+        /// The node whose lowering did not bind its prepared data.
         node: crate::ir::NodeId,
     },
 
@@ -960,6 +972,10 @@ impl std::fmt::Display for CompileWarning {
 /// whole callback, invalidate both carries and publish `needs_reprepare`.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum RenderError {
+    #[error(
+        "parameter {slot:?} permits only zero scalar writes; positive gates require note context"
+    )]
+    NoteContextWrite { slot: crate::plan::ParameterSlot },
     #[error("{class} producer runtime storage is inconsistent")]
     ProducerStorage {
         class: crate::publish::ProducerClass,

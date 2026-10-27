@@ -383,7 +383,10 @@ pub(crate) struct ControlSpec {
     /// The value discovery presents when nothing has been authored, in its own quantity
     /// type, which also states the unit and so the domain.
     ///
-    /// Not what the IR uses — every IR field is authored — and not what the lowerer uses,
+    /// Dynamic Script descriptors carry the installed initial value here for
+    /// execution; public installed discovery keeps its source declaration separate.
+    /// For static native declarations this is not what the IR uses — every IR
+    /// field is authored — and not what the lowerer uses,
     /// which takes V1's own descriptor default for a key V1 omits. It is the declaration's
     /// statement of the kind's resting value, which is also what its state starts at where
     /// the state has a resting value at all: a gate released, a velocity full.
@@ -411,6 +414,23 @@ pub(crate) struct ControlSpec {
     /// A `Source` is instead the note's quantum-rate modulation source (`P07-S004`), sampled
     /// at the next boundary. The declaration test holds each category to its own rate.
     pub(crate) magnitude: Option<NoteMagnitude>,
+}
+
+impl ControlSpec {
+    /// Discovery and installed interfaces project the same admitted declaration.
+    pub(crate) const fn description(self) -> ParameterDescription {
+        ParameterDescription {
+            controller: self.controller,
+            id: self.parameter,
+            name: self.name,
+            unit: self.default.unit(),
+            default: self.default,
+            law: self.law,
+            smoothing: self.smoothing,
+            rate: self.rate,
+            magnitude: self.magnitude,
+        }
+    }
 }
 
 /// Everything the compiler needs to know about a node kind.
@@ -457,7 +477,7 @@ fn audio_out() -> PortSpec {
 
 /// A declared kind's preparation: its prepared record from its IR fields and the rate.
 pub(crate) type PrepareFn =
-    fn(NodeId, IrNodeKind, &PrepareContext<'_>) -> Result<PreparedNode, CompileError>;
+    fn(NodeId, IrNodeKind, &mut PrepareContext<'_>) -> Result<PreparedNode, CompileError>;
 
 /// What a kind's prepared data is built against: the stream's rate, and the plan's tables
 /// for the kinds that reference one (ADR-0026).
@@ -473,6 +493,10 @@ pub(crate) struct PrepareContext<'a> {
     /// The plan slot each IR sample reference resolved to, by reference index; `None` for
     /// a sample no sampler reaches, which the plan does not prepare.
     pub(crate) samples: &'a [Option<crate::plan::SampleSlot>],
+    pub(crate) plan: crate::plan::PlanId,
+    pub(crate) tuning: Option<&'a crate::tuning::PreparedTuning>,
+    pub(crate) sampler_maps: &'a mut Vec<crate::sample::prepared::PreparedSamplerMap>,
+    pub(crate) sampler_preparation: &'a mut dyn crate::sample::preparation::SamplerPreparation,
 }
 
 /// What a declaration answers when handed a kind that is not its own.
@@ -489,7 +513,7 @@ fn seconds_per_frame(rate: SampleRate) -> f64 {
 fn prepare_silence(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Silence = kind else {
         return Err(declared_for_another_kind(node));
@@ -500,7 +524,7 @@ fn prepare_silence(
 fn prepare_constant(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Constant { level } = kind else {
         return Err(declared_for_another_kind(node));
@@ -511,7 +535,7 @@ fn prepare_constant(
 fn prepare_impulse(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Impulse { position } = kind else {
         return Err(declared_for_another_kind(node));
@@ -522,7 +546,7 @@ fn prepare_impulse(
 fn prepare_sine(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let rate = ctx.rate;
     let IrNodeKind::Sine {
@@ -542,7 +566,7 @@ fn prepare_sine(
 fn prepare_saw(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let rate = ctx.rate;
     let IrNodeKind::Saw {
@@ -562,7 +586,7 @@ fn prepare_saw(
 fn prepare_lfo(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Lfo {
         waveform,
@@ -587,7 +611,7 @@ fn prepare_lfo(
 fn prepare_gain(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Gain { factor } = kind else {
         return Err(declared_for_another_kind(node));
@@ -598,7 +622,7 @@ fn prepare_gain(
 fn prepare_amplifier(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Amplifier = kind else {
         return Err(declared_for_another_kind(node));
@@ -630,7 +654,7 @@ pub(crate) static MONITOR: NodeDeclaration = NodeDeclaration {
 fn prepare_monitor(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Monitor = kind else {
         return Err(declared_for_another_kind(node));
@@ -642,7 +666,7 @@ fn prepare_monitor(
 fn prepare_filter(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let rate = ctx.rate;
     let IrNodeKind::Filter { cutoff, resonance } = kind else {
@@ -654,7 +678,7 @@ fn prepare_filter(
 fn prepare_envelope(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let rate = ctx.rate;
     let IrNodeKind::Envelope {
@@ -696,7 +720,7 @@ fn prepare_envelope(
 fn prepare_velocityscaler(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::VelocityScaler { sensitivity } = kind else {
         return Err(declared_for_another_kind(node));
@@ -708,7 +732,7 @@ fn prepare_velocityscaler(
 fn prepare_channel(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Channel { fader, pan, muted } = kind else {
         return Err(declared_for_another_kind(node));
@@ -720,7 +744,7 @@ fn prepare_channel(
 fn prepare_mix(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Mix = kind else {
         return Err(declared_for_another_kind(node));
@@ -732,7 +756,7 @@ fn prepare_mix(
 fn prepare_balance(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Balance { level, pan, muted } = kind else {
         return Err(declared_for_another_kind(node));
@@ -744,7 +768,7 @@ fn prepare_balance(
 fn prepare_trim(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Trim { level } = kind else {
         return Err(declared_for_another_kind(node));
@@ -756,7 +780,7 @@ fn prepare_trim(
 fn prepare_send(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Send { level, muted } = kind else {
         return Err(declared_for_another_kind(node));
@@ -769,7 +793,7 @@ fn prepare_send(
 fn prepare_postfadersend(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::PostFaderSend {
         fader,
@@ -792,7 +816,7 @@ fn prepare_postfadersend(
 fn prepare_softclip(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::SoftClip = kind else {
         return Err(declared_for_another_kind(node));
@@ -804,7 +828,7 @@ fn prepare_softclip(
 fn prepare_hardclamp(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::HardClamp = kind else {
         return Err(declared_for_another_kind(node));
@@ -817,12 +841,100 @@ fn prepare_hardclamp(
 fn prepare_distortion(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Distortion { drive, tone, mix } = kind else {
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Distortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_hardclipdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::HardClipDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::HardClipDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_tubedistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::TubeDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::TubeDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_foldbackdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FoldbackDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::FoldbackDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_bitcrushdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::BitcrushDistortion {
+        drive,
+        tone,
+        mix,
+        bit_depth,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::BitcrushDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+        bit_depth,
+        levels: 2.0_f32.powf(bit_depth.as_f32().max(1.0)),
+    })
+}
+
+fn prepare_variabledistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::VariableDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::VariableDistortion {
         drive,
         tone,
         mix,
@@ -836,7 +948,7 @@ fn prepare_distortion(
 fn prepare_delay(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Delay {
         time_left,
@@ -878,7 +990,7 @@ pub(crate) fn delay_line_frames(rate: SampleRate) -> usize {
 fn prepare_latency(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Latency { frames } = kind else {
         return Err(declared_for_another_kind(node));
@@ -908,6 +1020,81 @@ fn timing_latency(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
 /// keeps, a one-pole whose coefficient is `e^(−2π f / rate)` for `f = 200 + tone² × 15000`.
 fn timing_distortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Distortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_hardclipdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::HardClipDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_tubedistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::TubeDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_foldbackdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::FoldbackDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_bitcrushdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::BitcrushDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_variabledistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::VariableDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
     let p = f64::from(kernels::distortion_tone_coefficient(
@@ -1014,18 +1201,12 @@ fn delay_loop_mode(feedback: f64, p: f64, left: f64, right: f64) -> f64 {
     high
 }
 
-/// Prepare a sampler: its one zone, resolved against the plan's sample table (ADR-0026).
-///
-/// The one-zone subset is enforced here by name — a map of two or more zones is refused as
-/// `MapBeyondOneZone` rather than played from its first — and so is the direction: only
-/// `Forward` is built, and the others are refused rather than played forwards. The zone's
-/// root is resolved through the scope's tuning at admission, not here: this function has
-/// no scope, and the frequency the kernel divides by is written into the record by
-/// `bind_note_magnitudes`, which has.
+/// Prepare a singleton or explicit FirstMatch map after validating its admission policy.
+/// Root frequency is resolved through this node's scope tuning off the audio thread.
 fn prepare_sampler(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Sampler {
         map,
@@ -1034,6 +1215,8 @@ fn prepare_sampler(
         start_offset,
         play_mode,
         direction,
+        pitch_tracking,
+        fine_tune,
     } = kind
     else {
         return Err(declared_for_another_kind(node));
@@ -1048,55 +1231,98 @@ fn prepare_sampler(
         });
     };
     let zones = map.zones();
-    let [zone] = zones else {
+    let selection = map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch;
+    let fault = |message: &'static str| CompileError::SamplerSelection { node, message };
+    if !selection && zones.len() != 1 {
         return Err(CompileError::MapBeyondOneZone {
             node,
             zones: zones.len(),
         });
-    };
-    let Some(sample) = ctx.samples.get(zone.sample().index()).copied().flatten() else {
-        return Err(CompileError::NodeNotPreparable {
-            node,
-            fault: PreparationFault::SampleMissing {
-                sample: zone.sample(),
-            },
-        });
-    };
-    // The prepared rate is the stream's: V1's speed formula never read a source rate
-    // either, so a sample recorded at another rate would play mis-pitched on both engines,
-    // and this crate refuses the silent substitution by name until a consumer decides the
-    // ratio. An independent read found the rate carried and never compared.
-    if let Some(audio) = ctx.ir.samples().get(zone.sample().index())
-        && audio.rate() != ctx.rate
-    {
-        return Err(CompileError::NodeNotPreparable {
-            node,
-            fault: PreparationFault::SampleRateMismatch {
-                sample: zone.sample(),
-                recorded: audio.rate(),
-                stream: ctx.rate,
-            },
-        });
     }
-    // `Loop` with no loop declared has no region to repeat; refused rather than played as
-    // `Sustain`, which is what a fallback would have silently substituted.
-    if play_mode == crate::sample::PlayMode::Loop && zone.loop_region().is_none() {
-        return Err(CompileError::NodeNotPreparable {
-            node,
-            fault: PreparationFault::LoopWithoutRegion,
-        });
+    if zones.is_empty() {
+        return Err(fault("an empty map has no playable zone"));
     }
+    if selection {
+        let islands = ctx.ir.note_islands();
+        let island = islands.get(&node);
+        let playable = ctx.ir.nodes().iter().any(|candidate| {
+            islands.get(&candidate.id()) == island
+                && declaration(candidate.kind()).is_some_and(|kind| kind.note_control.is_some())
+        });
+        if !ctx
+            .ir
+            .declarations()
+            .note_producers
+            .iter()
+            .any(|producer| producer.simultaneous_notes.get() > 0)
+            || ctx.ir.scope_of(node) != Some(crate::ir::ExecutionScope::Voice)
+            || !playable
+            || ctx.tuning.is_none()
+        {
+            return Err(fault(
+                "FirstMatch requires an allocator-backed playable voice island and scope tuning",
+            ));
+        }
+    }
+    let mut resolved = Vec::new();
+    ctx.sampler_preparation
+        .reserve_zones(node, &mut resolved, zones.len())
+        .map_err(|_error| fault("resolved-zone allocation failed"))?;
+    if resolved.capacity() != zones.len() {
+        return Err(fault("zone reservation exceeds preflight layout"));
+    }
+    for zone in zones {
+        let Some(sample) = ctx.samples.get(zone.sample().index()).copied().flatten() else {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::SampleMissing {
+                    sample: zone.sample(),
+                },
+            });
+        };
+        if let Some(audio) = ctx.ir.samples().get(zone.sample().index())
+            && audio.rate() != ctx.rate
+        {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::SampleRateMismatch {
+                    sample: zone.sample(),
+                    recorded: audio.rate(),
+                    stream: ctx.rate,
+                },
+            });
+        }
+        if play_mode == crate::sample::PlayMode::Loop && zone.loop_region().is_none() {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::LoopWithoutRegion,
+            });
+        }
+        let root = ctx
+            .tuning
+            .map_or(crate::quantities::Frequency::ZERO, |tuning| {
+                tuning.frequency_of(zone.root())
+            });
+        resolved.push(
+            crate::sample::prepared::PreparedSamplerZone::prepare_with_offset(
+                sample, zone, root, fine_tune,
+            ),
+        );
+    }
+    let prepared_map = if selection {
+        ctx.sampler_preparation
+            .first_match(node, resolved.into_boxed_slice(), map)
+            .map_err(|error| fault(crate::sample::preparation::selection_message(&error)))?
+    } else {
+        crate::sample::prepared::PreparedSamplerMap::try_singleton(resolved.into_boxed_slice())
+            .map_err(|_error| fault("singleton zone missing"))?
+    };
+    let map = crate::sample::prepared::SamplerMapSlot::new(ctx.plan, ctx.sampler_maps.len());
+    ctx.sampler_maps.push(prepared_map);
+
     Ok(PreparedNode::Sampler {
-        sample,
-        keys: zone.keys(),
-        velocities: zone.velocities(),
-        root: zone.root(),
-        // The root's frequency is filled in where the scope's tuning is known.
-        root_frequency: crate::quantities::Frequency::ZERO,
-        fine_factor: 2.0_f64.powf(f64::from(zone.fine_tune().as_f32()) / 1_200.0),
-        region: zone.region(),
-        loop_region: zone.loop_region(),
-        gain: zone.gain(),
+        pitch_tracking,
+        map,
         level,
         velocity_sensitivity,
         start_offset,
@@ -1180,6 +1406,16 @@ pub enum NodeKindId {
     HardClamp,
     /// V1's distortion insert, soft-clip mode (`P08-S003`, `SOUND-INV-033`).
     Distortion,
+    /// Fixed V1 HardClipDistortion processing law.
+    HardClipDistortion,
+    /// Fixed V1 TubeDistortion processing law.
+    TubeDistortion,
+    /// Fixed V1 FoldbackDistortion processing law.
+    FoldbackDistortion,
+    /// Fixed V1 BitcrushDistortion processing law.
+    BitcrushDistortion,
+    /// Fixed V1 VariableDistortion processing law.
+    VariableDistortion,
     /// V1's delay insert, mono mode, the first kind with a tail (`P08-S003`, `SOUND-INV-033`).
     Delay,
     /// A declared latency and nothing else, the first kind with one (`P08-S005`,
@@ -1600,7 +1836,7 @@ pub(crate) static SINE: NodeDeclaration = NodeDeclaration {
 fn prepare_control_source(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     match kind {
         IrNodeKind::Controller { kind } => Ok(PreparedNode::Controller { kind }),
@@ -2092,7 +2328,7 @@ static NOTE_SCRIPT: NodeDeclaration = NodeDeclaration {
 fn prepare_script(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Script { program: reference } = kind else {
         return Err(declared_for_another_kind(node));
@@ -2103,7 +2339,7 @@ fn prepare_script(
 fn prepare_audioscript(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::AudioScript { program: reference } = kind else {
         return Err(declared_for_another_kind(node));
@@ -2114,7 +2350,7 @@ fn prepare_audioscript(
 fn prepare_notescript(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::NoteScript { program: reference } = kind else {
         return Err(declared_for_another_kind(node));
@@ -2125,7 +2361,7 @@ fn prepare_notescript(
 fn prepare_script_program(
     node: NodeId,
     reference: crate::script::ScriptRef,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let fault = |fault| CompileError::Script { node, fault };
     let program = ctx
@@ -2157,7 +2393,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 42] = [
+static DECLARED: [&NodeDeclaration; 47] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2186,6 +2422,11 @@ static DECLARED: [&NodeDeclaration; 42] = [
     &SOFT_CLIP,
     &HARD_CLAMP,
     &DISTORTION,
+    &HARD_CLIP_DISTORTION,
+    &TUBE_DISTORTION,
+    &FOLDBACK_DISTORTION,
+    &BITCRUSH_DISTORTION,
+    &VARIABLE_CLIP_DISTORTION,
     &DELAY,
     &LATENCY,
     &COMPRESSOR,
@@ -2661,6 +2902,263 @@ pub(crate) static DISTORTION: NodeDeclaration = NodeDeclaration {
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
+/// Fixed V1 HardClipDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static HARD_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::HardClipDistortion,
+    name: "hard_clip_distortion",
+    kernel: kernels::HARD_CLIP_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_hardclipdistortion,
+    timing: timing_hardclipdistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 TubeDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static TUBE_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::TubeDistortion,
+    name: "tube_distortion",
+    kernel: kernels::TUBE_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_tubedistortion,
+    timing: timing_tubedistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 FoldbackDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static FOLDBACK_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FoldbackDistortion,
+    name: "foldback_distortion",
+    kernel: kernels::FOLDBACK_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_foldbackdistortion,
+    timing: timing_foldbackdistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 BitcrushDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static BITCRUSH_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::BitcrushDistortion,
+    name: "bitcrush_distortion",
+    kernel: kernels::BITCRUSH_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_bitcrushdistortion,
+    timing: timing_bitcrushdistortion,
+    prepared_bytes: size_of::<(
+        NormalizedLevel,
+        NormalizedLevel,
+        NormalizedLevel,
+        f32,
+        crate::quantities::BitDepth,
+        f32,
+    )>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 VariableDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static VARIABLE_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::VariableDistortion,
+    name: "variable_clip_distortion",
+    kernel: kernels::VARIABLE_CLIP_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_variabledistortion,
+    timing: timing_variabledistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
 /// V1's delay insert in its mono mode, declared once — `P08-S003`, `SOUND-INV-033`.
 ///
 /// Stereo in and stereo out, five quantum-rate controls and none smoothed: the two **times**
@@ -2786,8 +3284,10 @@ pub(crate) static LATENCY: NodeDeclaration = NodeDeclaration {
 /// address of none is what lets it sit beside the envelope that plays the voice without
 /// becoming a second playable node. Two quantum-rate controls are authored and read per
 /// frame: the level, V1's `level`, and the velocity sensitivity. The byte attributions name
-/// the kernel's layouts: the prepared zone, and a position, a rate, a velocity, a phase,
-/// a fade count and the trigger's held state kept between quanta.
+/// the kernel's layouts: map slot and common controls, plus a fixed cursor, position,
+/// rate, velocity, playback, fade count and trigger state kept between quanta. The map
+/// header/zone payload is charged separately before lowering. The fixed player also
+/// retains effective pitch so a resolved zone's root can rederive its rate.
 pub(crate) static SAMPLER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Sampler,
     name: "sampler",
@@ -2856,21 +3356,16 @@ pub(crate) static SAMPLER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_sampler,
     timing: undeclared_timing,
     prepared_bytes: size_of::<(
-        crate::plan::SampleSlot,
-        crate::sample::KeyRange,
-        crate::sample::VelocityRange,
-        crate::quantities::KeyIdentity,
-        crate::quantities::Frequency,
-        f64,
-        crate::sample::PlaybackRegion,
-        Option<crate::sample::LoopRegion>,
-        crate::quantities::GainFactor,
+        crate::sample::prepared::SamplerMapSlot,
         crate::quantities::Amplitude,
         NormalizedLevel,
         NormalizedLevel,
         crate::sample::PlayMode,
+        crate::sample::PitchTracking,
     )>() as u64,
     state_bytes: size_of::<(
+        crate::sample::prepared::SamplerCursor,
+        crate::quantities::Frequency,
         f64,
         f64,
         crate::quantities::NoteVelocity,
@@ -2916,6 +3411,27 @@ pub struct ParameterDescription {
     pub rate: ControlRate,
     /// Which note magnitude lands on it, where one does.
     pub magnitude: Option<NoteMagnitude>,
+}
+
+/// A parameter's declaration and its separately installed Script initial value.
+///
+/// Native authored bases remain on their typed IR nodes; they are not inferred
+/// from declaration defaults. A Script initial value may override its source
+/// declaration default without changing that declaration or its finite range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct InstalledParameterDescription {
+    pub(crate) declaration: ParameterDescription,
+    pub(crate) script_initial: Option<crate::quantities::ParameterValue>,
+}
+impl InstalledParameterDescription {
+    pub const fn declaration(self) -> ParameterDescription {
+        self.declaration
+    }
+    /// Present for installed Script knobs, including when their source default is used.
+    pub const fn script_initial(self) -> Option<crate::quantities::ParameterValue> {
+        self.script_initial
+    }
 }
 
 /// One observation tap, as discovery presents it.
@@ -2976,17 +3492,7 @@ pub fn catalog() -> Vec<KindDescription> {
             parameters: declared
                 .controls
                 .iter()
-                .map(|control| ParameterDescription {
-                    controller: control.controller,
-                    id: control.parameter,
-                    name: control.name,
-                    unit: control.default.unit(),
-                    default: control.default,
-                    law: control.law,
-                    smoothing: control.smoothing,
-                    rate: control.rate,
-                    magnitude: control.magnitude,
-                })
+                .map(|control| control.description())
                 .collect(),
             playable: declared.note_control.is_some(),
             in_place_safe: declared.in_place_safe,
@@ -3036,6 +3542,12 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::SoftClip => Some(&SOFT_CLIP),
         IrNodeKind::HardClamp => Some(&HARD_CLAMP),
         IrNodeKind::Distortion { .. } => Some(&DISTORTION),
+        IrNodeKind::HardClipDistortion { .. } => Some(&HARD_CLIP_DISTORTION),
+        IrNodeKind::TubeDistortion { .. } => Some(&TUBE_DISTORTION),
+        IrNodeKind::FoldbackDistortion { .. } => Some(&FOLDBACK_DISTORTION),
+        IrNodeKind::BitcrushDistortion { .. } => Some(&BITCRUSH_DISTORTION),
+        IrNodeKind::VariableDistortion { .. } => Some(&VARIABLE_CLIP_DISTORTION),
+
         IrNodeKind::Delay { .. } => Some(&DELAY),
         IrNodeKind::Latency { .. } => Some(&LATENCY),
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
@@ -3112,6 +3624,12 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor> {
         IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Distortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::HardClipDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::TubeDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FoldbackDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::BitcrushDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::VariableDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+
         IrNodeKind::Delay { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
@@ -3208,7 +3726,7 @@ pub(crate) fn control_slot_bytes(controls: &[ControlSpec]) -> u64 {
 pub(crate) fn prepare(
     node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     match declaration(kind) {
         Some(declared) => (declared.prepare)(node, kind, ctx),
@@ -3371,6 +3889,12 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::TubeDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FoldbackDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::BitcrushDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::VariableDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -3476,6 +4000,12 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::TubeDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FoldbackDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::BitcrushDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::VariableDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -3532,7 +4062,7 @@ static COMPRESSOR: NodeDeclaration = NodeDeclaration {
 fn prepare_compressor(
     _node: NodeId,
     kind: IrNodeKind,
-    ctx: &PrepareContext<'_>,
+    ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Compressor { settings } = kind else {
         return Ok(PreparedNode::Silence);
@@ -3586,7 +4116,7 @@ static FEEDBACK_DELAY: NodeDeclaration = NodeDeclaration {
 fn prepare_feedback(
     _: NodeId,
     _: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     Ok(PreparedNode::FeedbackDelay)
 }
@@ -3633,7 +4163,7 @@ pub(crate) static STEREO_TO_MONO: NodeDeclaration = NodeDeclaration {
 fn prepare_stereotomono(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     if !matches!(kind, IrNodeKind::StereoToMono) {
         return Err(declared_for_another_kind(node));
@@ -3660,7 +4190,7 @@ pub(crate) static STEREO_VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
 fn prepare_stereomonitor(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::StereoMonitor = kind else {
         return Err(declared_for_another_kind(node));
@@ -3671,7 +4201,7 @@ fn prepare_stereomonitor(
 fn prepare_stereovelocityscaler(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::StereoVelocityScaler { sensitivity } = kind else {
         return Err(declared_for_another_kind(node));
@@ -3698,7 +4228,7 @@ pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
 fn prepare_voiceamplifier(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::VoiceAmplifier { pan } = kind else {
         return Err(declared_for_another_kind(node));
@@ -3729,7 +4259,7 @@ pub(crate) static VOICE_OUTPUT: NodeDeclaration = NodeDeclaration {
 fn prepare_voiceoutput(
     node: NodeId,
     kind: IrNodeKind,
-    _: &PrepareContext<'_>,
+    _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::VoiceOutput {
         master,
@@ -3805,9 +4335,13 @@ mod tests {
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. } => None,
-                IrNodeKind::Distortion { .. } | IrNodeKind::Delay { .. } => {
-                    Some(timing.tail.expect("stated"))
-                }
+                IrNodeKind::Distortion { .. }
+                | IrNodeKind::HardClipDistortion { .. }
+                | IrNodeKind::TubeDistortion { .. }
+                | IrNodeKind::FoldbackDistortion { .. }
+                | IrNodeKind::BitcrushDistortion { .. }
+                | IrNodeKind::VariableDistortion { .. }
+                | IrNodeKind::Delay { .. } => Some(timing.tail.expect("stated")),
                 IrNodeKind::Latency { frames } => Some(frames),
                 _ => Some(FrameCount::ZERO),
             };
@@ -3904,6 +4438,8 @@ mod tests {
                 factor: GainFactor::UNITY,
             },
             IrNodeKind::Sampler {
+                pitch_tracking: crate::sample::PitchTracking::Follow,
+                fine_tune: crate::quantities::Cents::ZERO,
                 map: crate::sample::SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedLevel::FULL,
@@ -3941,6 +4477,32 @@ mod tests {
             IrNodeKind::SoftClip,
             IrNodeKind::HardClamp,
             IrNodeKind::Distortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::HardClipDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::TubeDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::FoldbackDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::BitcrushDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+                bit_depth: crate::quantities::BitDepth::DEFAULT,
+            },
+            IrNodeKind::VariableDistortion {
                 drive: NormalizedLevel::ZERO,
                 tone: NormalizedLevel::FULL,
                 mix: NormalizedLevel::FULL,
@@ -4231,13 +4793,18 @@ mod tests {
                 crate::plan::PlanId::FILL,
                 0,
             ))];
-            let context = PrepareContext {
+            let mut sampler_maps = Vec::new();
+            let mut context = PrepareContext {
                 rate,
                 ir: &ir,
                 samples: &slots,
+                plan: crate::plan::PlanId::FILL,
+                tuning: None,
+                sampler_maps: &mut sampler_maps,
+                sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
             };
             let prepared =
-                prepare(NodeId::new(0), kind, &context).expect("a declared kind prepares");
+                prepare(NodeId::new(0), kind, &mut context).expect("a declared kind prepares");
             let matches_kind = matches!(
                 (kind, &prepared),
                 (IrNodeKind::Silence, PreparedNode::Silence)
@@ -4270,6 +4837,26 @@ mod tests {
                     | (
                         IrNodeKind::Distortion { .. },
                         PreparedNode::Distortion { .. }
+                    )
+                    | (
+                        IrNodeKind::HardClipDistortion { .. },
+                        PreparedNode::HardClipDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::TubeDistortion { .. },
+                        PreparedNode::TubeDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::FoldbackDistortion { .. },
+                        PreparedNode::FoldbackDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::BitcrushDistortion { .. },
+                        PreparedNode::BitcrushDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::VariableDistortion { .. },
+                        PreparedNode::VariableDistortion { .. }
                     )
                     | (IrNodeKind::Delay { .. }, PreparedNode::Delay { .. })
                     | (IrNodeKind::Latency { .. }, PreparedNode::Latency { .. })
@@ -4342,6 +4929,11 @@ mod tests {
                 | IrNodeKind::NoteScript { .. }
                 | IrNodeKind::Lfo { .. }
                 | IrNodeKind::Distortion { .. }
+                | IrNodeKind::HardClipDistortion { .. }
+                | IrNodeKind::TubeDistortion { .. }
+                | IrNodeKind::FoldbackDistortion { .. }
+                | IrNodeKind::BitcrushDistortion { .. }
+                | IrNodeKind::VariableDistortion { .. }
                 | IrNodeKind::Delay { .. }
                 | IrNodeKind::Compressor { .. }
                 | IrNodeKind::Latency { .. } => (true, true),
@@ -4388,6 +4980,11 @@ mod tests {
                         | IrNodeKind::SoftClip
                         | IrNodeKind::HardClamp
                         | IrNodeKind::Distortion { .. }
+                        | IrNodeKind::HardClipDistortion { .. }
+                        | IrNodeKind::TubeDistortion { .. }
+                        | IrNodeKind::FoldbackDistortion { .. }
+                        | IrNodeKind::BitcrushDistortion { .. }
+                        | IrNodeKind::VariableDistortion { .. }
                         | IrNodeKind::Delay { .. }
                         | IrNodeKind::Compressor { .. }
                         | IrNodeKind::Latency { .. }

@@ -115,7 +115,7 @@ impl SampleRegion {
     pub const fn contains(self, other: Self) -> bool {
         self.start.0 <= other.start.0 && self.end.0 >= other.end.0
     }
-    fn validate_source(self, frames: SourceFrameCount) -> Result<(), SamplingError> {
+    pub(crate) fn validate_source(self, frames: SourceFrameCount) -> Result<(), SamplingError> {
         if self.end.as_u64() > frames.as_u64() {
             return Err(SamplingError::RegionOutsideSource);
         }

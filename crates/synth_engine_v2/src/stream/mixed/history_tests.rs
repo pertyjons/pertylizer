@@ -2568,6 +2568,8 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
             .node(
                 SOURCE,
                 IrNodeKind::Sampler {
+                    pitch_tracking: crate::sample::PitchTracking::Follow,
+                    fine_tune: crate::quantities::Cents::ZERO,
                     map: SampleMapRef::new(0),
                     level: Amplitude::UNITY,
                     velocity_sensitivity: NormalizedLevel::FULL,
@@ -4192,7 +4194,9 @@ fn tokenizer_refuses_a_span_that_disagrees_with_the_plan() {
     let control = &prepared.owner.control;
     let compiled = control.compiled_producer;
     let live = prepared.owner.audio.live_producer();
-    let placed = crate::schedule::place_admitted(&control.stream, control.anchor)
+    let placed = control
+        .stream
+        .place(control.anchor)
         .expect("placed bound stream");
     assert_eq!(
         tokenize_compiled(
@@ -4226,3 +4230,6 @@ fn tokenizer_refuses_a_span_that_disagrees_with_the_plan() {
     );
     assert!(prepared.owner.audio.compiled_minter.untouched_for_test());
 }
+
+#[path = "exact_tests.rs"]
+mod exact_tests;

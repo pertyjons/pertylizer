@@ -7,19 +7,33 @@ authors.workspace = true
 license.workspace = true
 description = "Experimental canonical authoring model for Pertylizer Core V2"
 
+[features]
+# Opt-in conformance only: the Core edge remains a development dependency.
+mixed-source-rehearsal = ["synth_engine_v2/mixed-transfer-rehearsal"]
+
 [lints]
 workspace = true
 
 [dependencies]
 getrandom = { workspace = true }
+hound = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 synth_core = { path = "../synth_core" }
 synth_script = { path = "../synth_script" }
 
 [dev-dependencies]
+# Actual bounded public mixed-rehearsal queues; never a normal model edge.
+ringbuf = { workspace = true }
+# Actual captured owned-patch rendering is checked for callback allocations.
+allocation-counter = { workspace = true }
 # Conformance oracle only; canonical authoring has no normal Sound Core dependency.
 synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
+# Legacy conformance oracle only; canonical authoring has no normal V1 dependency.
+synth_sequencer = { path = "../synth_sequencer" }
+# Actual legacy constructor/set/get value oracle; never a normal model edge.
+synth_modules = { path = "../synth_modules" }

@@ -42,7 +42,9 @@ use crate::ingress::{IngressPrepareError, IngressRefused, PerformanceIngress};
 use crate::{
     admit::AdmissionError,
     diagnostics::CompileError,
-    host::mixed_targets::{MixedInstancePartition, MixedTargetAdmission},
+    host::mixed_targets::{
+        MixedCompiledInput, MixedInstancePartition, MixedTargetAdmission, PlacedInputEvent,
+    },
     identity::{
         CompiledRangeMinter, IdentityError, IdentityTable, LiveRangeMinter, NoteIdentity,
         ProducerId, Range, Resolution, TableId,
@@ -60,8 +62,8 @@ use crate::{
         PreparedRenderer, ScopedParameterRestore, TimedEvent,
     },
     schedule::{
-        AdmittedCompiledStream, Closed, CompiledEvent, CompiledPayload, OpenNote, OpenNotes,
-        Opened, SchedulePrepareError,
+        Closed, NoteAddress, OpenNote, OpenNotes, Opened, SchedulePrepareError, StampPayload,
+        StampSource,
     },
     time::{
         FrameCount, Located, PlanPosition, QuantumOffset, SampleTime, StreamAnchor, StreamEpoch,
@@ -69,6 +71,9 @@ use crate::{
     },
     transport::{ActivationSequence, LoopInterval},
 };
+
+#[cfg(test)]
+use crate::schedule::{AdmittedCompiledStream, CompiledPayload};
 
 mod hot;
 #[cfg(feature = "mixed-transfer-rehearsal")]
@@ -1153,12 +1158,12 @@ enum MixedTokenizeError {
 /// lowest free token and its paired release frees it, so a list that would over-emit the
 /// span is refused here, at the event where stamping refused it. Pass one refuses foreign,
 /// unpaired and producer-less edges before any token is taken, as stamping does.
-fn tokenize_compiled(
+fn tokenize_compiled<E: StampSource>(
     plan: &CompiledPlan,
     producer: ProducerId,
     span: Range,
     epoch: StreamEpoch,
-    events: &[CompiledEvent],
+    events: &[E],
 ) -> Result<MixedTokenized, MixedTokenizeError> {
     use MixedTokenizeError::{Schedule, UnexpectedWriter};
 
@@ -1189,12 +1194,15 @@ fn tokenize_compiled(
 
     let mut sounding: OpenNotes<()> = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
     for (event_index, event) in events.iter().copied().enumerate() {
-        let now = event.time().as_u64();
-        match event.payload() {
-            CompiledPayload::Controller(_) | CompiledPayload::SetParameter { .. } => {
+        let now = event.stamp_time().as_u64();
+        match event.stamp_payload() {
+            StampPayload::CrossingGate(_)
+            | StampPayload::Controller(_)
+            | StampPayload::SetParameter { .. } => {
                 return Err(UnexpectedWriter { event_index });
             }
-            CompiledPayload::NoteOn { slot, key, .. } => {
+            StampPayload::NoteOn { note, .. } => {
+                let slot = note.slot;
                 if slot.plan() != expected {
                     return Err(foreign(event_index, slot.plan()));
                 }
@@ -1204,26 +1212,27 @@ fn tokenize_compiled(
                     }));
                 }
                 // Over-emission is pass two's to report; pairing continues as stamping's does.
-                if sounding.open(now, slot, key, ()) == Opened::Refused {
-                    sounding.record(now, slot, key, ());
+                if sounding.open_at(now, note, ()) == Opened::Refused {
+                    sounding.record_at(now, note, ());
                 }
             }
-            CompiledPayload::NoteOff { slot, key } => {
+            StampPayload::NoteOff { note } => {
+                let slot = note.slot;
                 if slot.plan() != expected {
                     return Err(foreign(event_index, slot.plan()));
                 }
-                if sounding.close(now, slot, key) == Closed::Unmatched {
+                if sounding.close_at(now, note) == Closed::Unmatched {
                     return Err(Schedule(SchedulePrepareError::UnmatchedRelease {
                         event_index,
                     }));
                 }
             }
-            CompiledPayload::Expression { slot, key, .. }
-            | CompiledPayload::Bend { slot, key, .. } => {
+            StampPayload::Expression { note, .. } | StampPayload::Bend { note, .. } => {
+                let slot = note.slot;
                 if slot.plan() != expected {
                     return Err(foreign(event_index, slot.plan()));
                 }
-                if sounding.find(now, slot, key).is_none() {
+                if sounding.find_at(now, note).is_none() {
                     return Err(Schedule(SchedulePrepareError::UnmatchedExpression {
                         event_index,
                     }));
@@ -1246,24 +1255,23 @@ fn tokenize_compiled(
     let mut occupied = vec![false; span.indices().len()];
     let mut tokenized = Vec::with_capacity(events.len());
     for (event_index, event) in events.iter().copied().enumerate() {
-        let now = event.time().as_u64();
+        let now = event.stamp_time().as_u64();
         let unmatched = Schedule(SchedulePrepareError::UnmatchedExpression { event_index });
-        let payload = match event.payload() {
-            CompiledPayload::Controller(_) | CompiledPayload::SetParameter { .. } => {
+        let payload = match event.stamp_payload() {
+            StampPayload::CrossingGate(_)
+            | StampPayload::Controller(_)
+            | StampPayload::SetParameter { .. } => {
                 return Err(UnexpectedWriter { event_index });
             }
-            CompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity,
-            } => {
+            StampPayload::NoteOn { note, velocity } => {
+                let NoteAddress { slot, key, .. } = note;
                 let free = occupied.iter().position(|held| !held);
                 let Some((cell, token)) =
                     free.and_then(|free| Some((free, MixedNoteToken(u16::try_from(free).ok()?))))
                 else {
                     return Err(over_emitted(event_index));
                 };
-                if open.open(now, slot, key, token) != Opened::Admitted {
+                if open.open_at(now, note, token) != Opened::Admitted {
                     return Err(over_emitted(event_index));
                 }
                 if let Some(held) = occupied.get_mut(cell) {
@@ -1276,8 +1284,8 @@ fn tokenize_compiled(
                     velocity,
                 }
             }
-            CompiledPayload::NoteOff { slot, key } => {
-                let Closed::Paired(note) = open.close(now, slot, key) else {
+            StampPayload::NoteOff { note } => {
+                let Closed::Paired(note) = open.close_at(now, note) else {
                     return Err(Schedule(SchedulePrepareError::UnmatchedRelease {
                         event_index,
                     }));
@@ -1287,21 +1295,17 @@ fn tokenize_compiled(
                 }
                 MixedCompiledPayload::Off(note.tag)
             }
-            CompiledPayload::Expression {
-                slot,
-                key,
-                expression,
-            } => match open.find(now, slot, key) {
+            StampPayload::Expression { note, expression } => match open.find_at(now, note) {
                 Some(note) => MixedCompiledPayload::Expression(note.tag, expression),
                 None => return Err(unmatched),
             },
-            CompiledPayload::Bend { slot, key, cents } => match open.find(now, slot, key) {
+            StampPayload::Bend { note, cents } => match open.find_at(now, note) {
                 Some(note) => MixedCompiledPayload::Bend(note.tag, cents),
                 None => return Err(unmatched),
             },
         };
         tokenized.push(MixedCompiledEvent::new(
-            EventEnvelope::new(epoch, event.time(), TimeSource::Compiled),
+            EventEnvelope::new(epoch, event.stamp_time(), TimeSource::Compiled),
             payload,
         ));
     }
@@ -3332,7 +3336,7 @@ pub struct MixedStreamControl {
     epoch: StreamEpoch,
     anchor: StreamAnchor,
     plan: Arc<CompiledPlan>,
-    stream: AdmittedCompiledStream,
+    stream: MixedCompiledInput,
     table: TableId,
     compiled_producer: ProducerId,
     compiled_span: Range,
@@ -4267,7 +4271,7 @@ impl MixedStreamControl {
     }
 
     /// The only compiled stream this owner may later place and pair by token.
-    pub const fn stream(&self) -> &AdmittedCompiledStream {
+    pub const fn stream(&self) -> &MixedCompiledInput {
         &self.stream
     }
 
@@ -4308,7 +4312,7 @@ impl MixedStreamControl {
         if self.plan.stealing() != crate::ir::StealingPolicy::None {
             return Err(MixedInitialPrepareError::UnexpectedSteal);
         }
-        let placed = crate::schedule::place_admitted(&self.stream, self.anchor)?;
+        let placed = self.stream.place(self.anchor)?;
         tokenize_compiled(
             &self.plan,
             self.compiled_producer,
@@ -5135,14 +5139,11 @@ impl MixedStreamControl {
         let mut book = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
         let mut values = vec![None; plan.parameter_targets().len()];
         let gates = super::gate_rows(plan);
-        for (event_index, event) in stream[..prefix_end].iter().copied().enumerate() {
+        for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
             match event.payload() {
-                CompiledPayload::NoteOn {
-                    slot,
-                    key,
-                    velocity,
-                } => {
-                    match book.open(event.position().as_u64(), slot, key, ()) {
+                StampPayload::NoteOn { note, velocity } => {
+                    let NoteAddress { slot, key, .. } = note;
+                    match book.open_at(event.position().as_u64(), note, ()) {
                         Opened::Admitted => {}
                         Opened::Refused | Opened::Stole(_) => {
                             return Err(MixedHistoryPrepareError::ProducerCapacity { event_index });
@@ -5151,9 +5152,10 @@ impl MixedStreamControl {
                     super::write_gate(&mut values, &gates, slot, ParameterValue::ONE);
                     super::write_magnitudes(&mut values, plan, slot, key, velocity);
                 }
-                CompiledPayload::NoteOff { slot, key } => {
+                StampPayload::NoteOff { note } => {
+                    let slot = note.slot;
                     if !matches!(
-                        book.close(event.position().as_u64(), slot, key),
+                        book.close_at(event.position().as_u64(), note),
                         Closed::Paired(_)
                     ) {
                         return Err(MixedHistoryPrepareError::UnmatchedRelease { event_index });
@@ -5162,8 +5164,10 @@ impl MixedStreamControl {
                 }
                 // An occurrence's expression and bend end at the boundary. The initial
                 // token pairing already checked their pairing with a note.
-                CompiledPayload::Expression { .. } | CompiledPayload::Bend { .. } => {}
-                CompiledPayload::Controller(_) | CompiledPayload::SetParameter { .. } => {
+                StampPayload::Expression { .. } | StampPayload::Bend { .. } => {}
+                StampPayload::CrossingGate(_)
+                | StampPayload::Controller(_)
+                | StampPayload::SetParameter { .. } => {
                     return Err(MixedHistoryPrepareError::UnexpectedWriter { event_index });
                 }
             }
@@ -5273,42 +5277,42 @@ impl MixedStreamControl {
         let mut omitted_expressions = 0_usize;
         for (event_index, event) in stream
             .iter()
-            .copied()
             .enumerate()
             .skip(candidate.prefix_end)
             .take_while(|(_, event)| end.is_none_or(|end| event.position() < end))
         {
             let now = event.position().as_u64();
             let refused = match event.payload() {
-                CompiledPayload::NoteOn { slot, key, .. } => {
-                    if matches!(suffix.open(now, slot, key, ()), Opened::Admitted) {
+                StampPayload::NoteOn { note, .. } => {
+                    if matches!(suffix.open_at(now, note, ()), Opened::Admitted) {
                         None
                     } else {
                         Some(MixedSuffixPrepareError::ProducerCapacity { event_index })
                     }
                 }
-                CompiledPayload::NoteOff { slot, key } => {
-                    if matches!(suffix.close(now, slot, key), Closed::Paired(_)) {
+                StampPayload::NoteOff { note } => {
+                    if matches!(suffix.close_at(now, note), Closed::Paired(_)) {
                         None
-                    } else if matches!(book.close(now, slot, key), Closed::Paired(_)) {
+                    } else if matches!(book.close_at(now, note), Closed::Paired(_)) {
                         omitted_releases += 1;
                         continue;
                     } else {
                         Some(MixedSuffixPrepareError::UnmatchedRelease { event_index })
                     }
                 }
-                CompiledPayload::Expression { slot, key, .. }
-                | CompiledPayload::Bend { slot, key, .. } => {
-                    if suffix.find(now, slot, key).is_some() {
+                StampPayload::Expression { note, .. } | StampPayload::Bend { note, .. } => {
+                    if suffix.find_at(now, note).is_some() {
                         None
-                    } else if book.find(now, slot, key).is_some() {
+                    } else if book.find_at(now, note).is_some() {
                         omitted_expressions += 1;
                         continue;
                     } else {
                         Some(MixedSuffixPrepareError::UnmatchedExpression { event_index })
                     }
                 }
-                CompiledPayload::Controller(_) | CompiledPayload::SetParameter { .. } => {
+                StampPayload::CrossingGate(_)
+                | StampPayload::Controller(_)
+                | StampPayload::SetParameter { .. } => {
                     Some(MixedSuffixPrepareError::UnexpectedWriter { event_index })
                 }
             };
@@ -5403,7 +5407,7 @@ impl MixedStreamControl {
                     ));
                 }
             };
-            placed.push(CompiledEvent::new(time, event.payload()));
+            placed.push(PlacedInputEvent::new(time, event.payload()));
         }
         if history.restoration_count.as_usize() != Some(history.restoration.len())
             || history.restoration.iter().any(|event| {

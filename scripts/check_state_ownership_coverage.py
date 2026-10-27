@@ -2,8 +2,8 @@
 """Check that the state-ownership ledger covers the persisted project schema.
 
 The ledger claims that every currently persisted field appears exactly once. This
-script is what makes that claim falsifiable: it enumerates every leaf-valued path
-in ``schemas/project.schema.json`` and requires each one to be claimed by exactly
+script checks the explicitly declared schema surface: it enumerates leaf and key
+paths in ``schemas/project.schema.json`` and requires each one to be claimed by exactly
 one ledger entry, using the coverage map the ledger itself carries.
 
 Four failures are the point of the check:
@@ -39,53 +39,74 @@ ENTRY_RE = re.compile(r"STATE-\d{4}")
 
 
 def leaf_paths(schema: dict) -> set[str]:
-    """Every leaf-valued path in the schema, with ``[]`` for an array element.
+    """Enumerate explicitly declared paths, merging union alternatives.
 
-    A container contributes no path of its own: it is covered when its leaves
-    are. Recursion through ``$ref`` is cut by remembering the resolved node on
-    the current branch, so a self-referential definition yields the path that
-    re-enters it and stops there.
+    ``[]`` denotes homogeneous elements, ``[index]`` tuple positions, ``{}``
+    map values and ``{key}`` persisted map keys. Implicit unconstrained extra
+    properties are not invented as fields. Containers contribute their leaves;
+    recursive definitions contribute a terminal path at the branch cutoff.
+    Scalar union alternatives retain their path even beside container branches.
+    This is a declaration census, not a JSON Schema instance validator.
     """
     defs = schema.get("$defs", {})
 
     def resolve(node):
+        refs: set[str] = set()
         while isinstance(node, dict) and "$ref" in node:
             ref = node["$ref"]
             if not ref.startswith("#/$defs/"):
                 raise ValueError(f"unsupported $ref: {ref}")
+            if ref in refs:
+                raise ValueError(f"cyclic reference alias: {ref}")
+            refs.add(ref)
             node = defs[ref[len("#/$defs/") :]]
         return node
 
     leaves: set[str] = set()
-    containers: set[str] = set()
 
     def walk(node, path: str, seen: frozenset) -> None:
         node = resolve(node)
-        if not isinstance(node, dict):
+        if node is False:
             return
+        if node is True:
+            if path:
+                leaves.add(path)
+            return
+        if not isinstance(node, dict):
+            raise ValueError(f"unsupported schema at {path}: {node!r}")
+        key = id(node)
+        if key in seen:
+            leaves.add(path)
+            return
+        seen = seen | {key}
+        expanded = any(name in node for name in ("properties", "patternProperties", "prefixItems"))
         for combinator in ("oneOf", "anyOf", "allOf"):
             for sub in node.get(combinator, []):
+                expanded = True
                 walk(sub, path, seen)
-        if "items" in node:
-            containers.add(path)
+        for index, sub in enumerate(node.get("prefixItems", [])):
+            expanded = True
+            walk(sub, path + f"[{index}]", seen)
+        if "items" in node and node["items"] is not False:
+            expanded = True
             walk(node["items"], path + "[]", seen)
-            return
-        properties = node.get("properties")
-        if properties:
-            containers.add(path)
-            for name, sub in properties.items():
-                child = path + "." + name
-                key = id(resolve(sub))
-                if key in seen:
-                    leaves.add(child)
-                    continue
-                walk(sub, child, seen | {key})
-            return
-        if path:
+        for name, sub in node.get("properties", {}).items():
+            expanded = True
+            walk(sub, path + "." + name, seen)
+        values = list(node.get("patternProperties", {}).values())
+        additional = node.get("additionalProperties", False)
+        if additional is not False:
+            values.append(additional)
+        if values:
+            expanded = True
+            leaves.add(path + "{key}")
+            for sub in values:
+                walk(sub, path + "{}", seen)
+        if not expanded and path:
             leaves.add(path)
 
     walk(schema, "", frozenset())
-    return leaves - containers
+    return leaves
 
 
 def parse_table(text: str, heading: str) -> list[tuple[str, str]]:
@@ -150,7 +171,7 @@ def claim(path: str, rules: list[tuple[str, str]]) -> tuple[str, str] | None:
     """The longest matching rule, so a field-level rule beats its container."""
     best: tuple[str, str] | None = None
     for prefix, entry in rules:
-        if path == prefix or path.startswith(prefix + ".") or path.startswith(prefix + "["):
+        if path == prefix or any(path.startswith(prefix + separator) for separator in (".", "[", "{")):
             if best is None or len(prefix) > len(best[0]):
                 best = (prefix, entry)
     return best
@@ -235,7 +256,7 @@ def main() -> int:
         return 1
 
     print(
-        f"State-ownership coverage passed: {len(paths)} persisted leaf paths, "
+        f"State-ownership coverage passed: {len(paths)} declared leaf/key paths, "
         f"{len(rules)} coverage rules, {len(defined)} ledger entries "
         f"({len(outside)} outside the project schema)."
     )

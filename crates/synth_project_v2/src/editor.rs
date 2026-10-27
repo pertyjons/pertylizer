@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use crate::{
-    document::{DocumentError, DocumentWalk},
+    document::{DocumentError, DocumentWalk, InstrumentInstance},
     identity::{EditorLayoutId, GraphId, GroupId, InstrumentId, NodeId},
-    identity_table::{EntityIdentity, EntityOwner},
+    identity_table::EntityIdentity,
     schema::required_option,
     values::{CanvasCoordinate, PortKey, ProjectColor, ViewZoom},
 };
@@ -41,18 +41,81 @@ pub struct ExposedPort {
 pub struct ModuleGroup {
     pub id: GroupId,
     pub name: String,
-    pub color: ProjectColor,
+    #[serde(deserialize_with = "required_option")]
+    pub color: Option<ProjectColor>,
     pub position: CanvasPosition,
     pub collapsed: bool,
     pub members: Vec<NodeId>,
     pub inputs: Vec<ExposedPort>,
     pub outputs: Vec<ExposedPort>,
 }
+/// Checked component format. Unversioned single-graph layouts are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+#[must_use]
+pub struct EditorLayoutVersion;
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("unsupported editor layout version; expected 2")]
+pub struct EditorLayoutVersionError;
+impl TryFrom<u32> for EditorLayoutVersion {
+    type Error = EditorLayoutVersionError;
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        if value == 2 {
+            Ok(Self)
+        } else {
+            Err(EditorLayoutVersionError)
+        }
+    }
+}
+impl From<EditorLayoutVersion> for u32 {
+    fn from(_: EditorLayoutVersion) -> Self {
+        2
+    }
+}
+
+/// An instrument surface spans precisely its owned patch and channel insert graphs.
+/// Graph scope also supports Note Grids and bus graphs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[must_use]
+pub enum EditorLayoutScope {
+    Graph { graph: GraphId },
+    Instrument { instrument: InstrumentId },
+}
+impl EditorLayoutScope {
+    pub const fn graph(self) -> Option<GraphId> {
+        match self {
+            Self::Graph { graph } => Some(graph),
+            Self::Instrument { .. } => None,
+        }
+    }
+    pub(crate) fn root(self) -> EntityIdentity {
+        match self {
+            Self::Graph { graph } => EntityIdentity::of(graph),
+            Self::Instrument { instrument } => EntityIdentity::of(instrument),
+        }
+    }
+    pub(crate) fn graphs(
+        self,
+        instruments: &[InstrumentInstance],
+    ) -> Result<Vec<GraphId>, DocumentError> {
+        match self {
+            Self::Graph { graph } => Ok(vec![graph]),
+            Self::Instrument { instrument } => instruments
+                .iter()
+                .find(|instance| instance.id == instrument)
+                .map(|instance| vec![instance.patch.graph.id, instance.channel.inserts.id])
+                .ok_or(DocumentError::EditorInstrumentMissing(instrument)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphLayout {
+    pub version: EditorLayoutVersion,
     pub id: EditorLayoutId,
-    pub graph: GraphId,
+    pub scope: EditorLayoutScope,
     pub nodes: Vec<NodeLayout>,
     pub groups: Vec<ModuleGroup>,
     #[serde(deserialize_with = "required_option")]
@@ -76,7 +139,11 @@ impl EditorMetadata {
             layout.nodes.sort_by_key(|node| node.node);
         }
     }
-    pub(crate) fn walk(&self, walk: &mut DocumentWalk) {
+    pub(crate) fn walk(
+        &self,
+        walk: &mut DocumentWalk,
+        instruments: &[InstrumentInstance],
+    ) -> Result<(), DocumentError> {
         for entry in &self.note_lanes {
             walk.reference(entry.note, "editor.note_lane");
         }
@@ -85,23 +152,35 @@ impl EditorMetadata {
         }
         for layout in &self.layouts {
             walk.root(layout.id);
-            walk.reference(layout.graph, "layout.graph");
-            let owner = EntityOwner::Entity(EntityIdentity::of(layout.graph));
+            let graphs = match layout.scope {
+                EditorLayoutScope::Graph { graph } => {
+                    walk.reference(graph, "layout.scope.graph");
+                    vec![graph]
+                }
+                EditorLayoutScope::Instrument { instrument } => {
+                    walk.reference(instrument, "layout.scope.instrument");
+                    layout.scope.graphs(instruments)?
+                }
+            };
             for node in &layout.nodes {
-                walk.owned_reference(node.node, owner, "layout.node");
+                walk.editor_node_reference(node.node, graphs.clone(), "layout.node");
             }
             for group in &layout.groups {
                 walk.owned(group.id, layout.id);
                 for id in &group.members {
-                    walk.owned_reference(*id, owner, "group.member");
+                    walk.editor_node_reference(*id, graphs.clone(), "group.member");
                 }
                 for port in group.inputs.iter().chain(&group.outputs) {
-                    walk.owned_reference(port.node, owner, "group.exposed_port");
+                    walk.editor_node_reference(port.node, graphs.clone(), "group.exposed_port");
                 }
             }
         }
+        Ok(())
     }
-    pub(crate) fn validate_structure(&self) -> Result<(), DocumentError> {
+    pub(crate) fn validate_structure(
+        &self,
+        instruments: &[InstrumentInstance],
+    ) -> Result<(), DocumentError> {
         if u64::from(self.row_grid.rows.as_u32())
             .checked_mul(self.row_grid.ticks_per_row.as_u64())
             .is_none()
@@ -114,8 +193,10 @@ impl EditorMetadata {
         }
         let mut graphs = BTreeSet::new();
         for layout in &self.layouts {
-            if !graphs.insert(layout.graph) {
-                return Err(DocumentError::DuplicateGraphLayout(layout.graph));
+            for graph in layout.scope.graphs(instruments)? {
+                if !graphs.insert(graph) {
+                    return Err(DocumentError::DuplicateGraphLayout(graph));
+                }
             }
             let mut grouped_nodes = BTreeSet::new();
             for group in &layout.groups {
@@ -217,4 +298,11 @@ impl VoiceLaneIndex {
 pub struct NoteLaneIntent {
     pub note: crate::identity::NoteId,
     pub lane: VoiceLaneIndex,
+}
+
+impl GraphLayout {
+    /// An import fills exactly this graph surface, including when it has no nodes.
+    pub(crate) fn targets_graph(&self, graph: GraphId) -> bool {
+        self.scope.graph() == Some(graph)
+    }
 }

@@ -11,9 +11,13 @@
 use super::history_tests::{bound_with_events, key, mixed_profile};
 use super::*;
 use crate::quantities::{ChannelLayout, NoteVelocity};
-use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
+use crate::render::AudioBlockMut;
+#[cfg(feature = "simulated-ingress")]
+use crate::render::{NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
-use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
+use crate::time::QUANTUM_FRAMES;
+#[cfg(feature = "simulated-ingress")]
+use crate::time::TimeSource as TestOrigin;
 
 /// The armed transition adopts here, at plan position 10: compiled key 60 sounds from
 /// 64 until plan 300 (engine 354) unless a transport change ends it first.
@@ -230,12 +234,24 @@ impl Session {
     }
 }
 
+// Non-ingress tests use the same Session constructor but need no live reference.
+#[cfg(not(feature = "simulated-ingress"))]
+struct LiveReference;
+#[cfg(not(feature = "simulated-ingress"))]
+impl LiveReference {
+    fn of(_prepared: &MixedJoinedPrepared) -> Self {
+        Self
+    }
+}
+
 /// A renderer bound to the same plan and partition that hears only live events.
+#[cfg(feature = "simulated-ingress")]
 struct LiveReference {
     renderer: PreparedRenderer,
     epoch: StreamEpoch,
 }
 
+#[cfg(feature = "simulated-ingress")]
 impl LiveReference {
     fn of(prepared: &MixedJoinedPrepared) -> Self {
         let mut renderer = PreparedRenderer::prepare(
@@ -253,6 +269,7 @@ impl LiveReference {
     }
 }
 
+#[cfg(feature = "simulated-ingress")]
 fn render_live_only(reference: LiveReference, events: &[TimedEvent]) -> Vec<f32> {
     let mut reference = reference.renderer;
     let mut samples = vec![0.0_f32; FRAMES];
@@ -278,6 +295,7 @@ fn render_live_only(reference: LiveReference, events: &[TimedEvent]) -> Vec<f32>
 
 /// The same destination reached by a seek while running at `at`, compiled only: what a
 /// Start there must sound like from its boundary on.
+#[cfg(feature = "simulated-ingress")]
 fn running_seek(compiled_first: bool, at: SampleTime) -> Vec<f32> {
     let (mut session, _) = Session::new(compiled_first, PARTITIONS[0]);
     session
@@ -287,6 +305,7 @@ fn running_seek(compiled_first: bool, at: SampleTime) -> Vec<f32> {
     session.finish().samples
 }
 
+#[cfg(feature = "simulated-ingress")]
 fn live_edge(epoch: StreamEpoch, at: u64, identity: NoteIdentity, edge: NoteEdge) -> TimedEvent {
     TimedEvent::new(
         EventEnvelope::new(epoch, SampleTime::new(at), TestOrigin::Simulated),
@@ -294,6 +313,7 @@ fn live_edge(epoch: StreamEpoch, at: u64, identity: NoteIdentity, edge: NoteEdge
     )
 }
 
+#[cfg(feature = "simulated-ingress")]
 fn live_on(
     epoch: StreamEpoch,
     at: u64,
@@ -313,6 +333,7 @@ fn live_on(
     )
 }
 
+#[cfg(feature = "simulated-ingress")]
 fn assert_sum(mixed: &[f32], compiled: &[f32], live: &[f32]) {
     assert_eq!(mixed.len(), compiled.len());
     for (index, ((mixed, compiled), live)) in mixed.iter().zip(compiled).zip(live).enumerate() {
@@ -323,6 +344,7 @@ fn assert_sum(mixed: &[f32], compiled: &[f32], live: &[f32]) {
     }
 }
 
+#[cfg(feature = "simulated-ingress")]
 fn assert_close(actual: &[f32], expected: &[f32]) {
     assert_eq!(actual.len(), expected.len());
     for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
@@ -343,6 +365,7 @@ fn identities(notes: &[crate::identity::EndedNote]) -> Vec<NoteIdentity> {
 
 /// The two Start scripts of the matrix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(feature = "simulated-ingress")]
 enum StartScript {
     /// Stop at 192, then Start at 320 to plan 400.
     StopStart,
@@ -350,6 +373,7 @@ enum StartScript {
     StoppedSeekStart,
 }
 
+#[cfg(feature = "simulated-ingress")]
 impl StartScript {
     const fn start(self) -> SampleTime {
         match self {
@@ -359,6 +383,7 @@ impl StartScript {
     }
 }
 
+#[cfg(feature = "simulated-ingress")]
 const SEEK_WHILE_STOPPED: SampleTime = SampleTime::new(320);
 
 /// Live keys for the matrix, all through the private ingress store: 48 held from 0

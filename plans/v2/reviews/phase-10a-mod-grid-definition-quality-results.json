@@ -1,0 +1,288 @@
+{
+  "scope": "Additive standalone canonical Mod Grid authoring definitions and local structure validation; no ProjectCandidate pool, existing public variant, manifest, dependency or shipping route changes.",
+  "date": "2026-10-23",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+    "crates/synth_project_v2/src/mod_grid.rs": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+    "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "source_guard": "Runner checks all changed Rust source hashes after every command; no shared-target artifacts imported.",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.103528698997252,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.2561707140012004,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/02-attempt-1.log",
+      "log_sha256": "e0c156c78d1de718a3c72606f134df9ccd4a0e38f35779259d1f408aad5b8a3c"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 4.590557809999154,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 10.985410953999235,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/04-attempt-1.log",
+      "log_sha256": "9ba162d037b9987c22d4b75379d19d1a854c3c82d6c164dcfb0ee2328d9e266d",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 7.133481388998916,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/05-attempt-1.log",
+      "log_sha256": "e1d8ad9955294423e7c13d1f5333a32c9a7c2827187a44176d702aa2b47142b2",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.3971679390015197,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/06-attempt-1.log",
+      "log_sha256": "943945add9488f46a6af47c633768bfc6bd9b56aca7e806a68f8a5121a127d6c",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 65.39153319400066,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/07-attempt-1.log",
+      "log_sha256": "c03fa72241636b047e14a67c6995046b123c9a7e0b1826bc07c143d9624ae0bd",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 0.2056158890009101,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/08-attempt-1.log",
+      "log_sha256": "57c129e17e3e4480cb23830ad52882db21e6856ed7574008cec596816a287aac",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.18405479499779176,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/09-attempt-1.log",
+      "log_sha256": "78d63ee24e0af5d4faada662948db2340c802d862dad669098ba334c1a2e6292",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.12201764199926401,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/10-attempt-1.log",
+      "log_sha256": "ca720303f2db7831ca59b78beb28875ad0ea380677241e082cb8cf6b1f3eb025",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.59534270400036,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/11-attempt-1.log",
+      "log_sha256": "9b66dd0791c9a8f33afbc6d1bbfd0f4e0066e11ce20439415f1339e51fc2a66b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 7.168673269999999,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/12-attempt-1.log",
+      "log_sha256": "69dad82a8b23ac8295b6371685842f89e83b3b1facd5fded14c6a8117813e50f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.1107141980028246,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/13-attempt-1.log",
+      "log_sha256": "8dba6759d1c2f9049d5468d43b806e8c008b90a1b62ebdc1278ac1467577c177",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.1797986960009439,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/14-attempt-1.log",
+      "log_sha256": "bf407c5f01067fab815737b53ca1cdcadc55c305a559876ae780aaa26f2d21ba",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.1453680560007342,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/15-attempt-1.log",
+      "log_sha256": "d56f8017fdb688aa91018f9770a87762a9dac78927956b2b519f59a185d481a0",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 2.9077585759987414,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/16-attempt-1.log",
+      "log_sha256": "3eba29f8843f9382788187c1472bbcd46dc3a91a4f55d4a11236cfcc0b4e44a8",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 6.529556663001131,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/17-attempt-1.log",
+      "log_sha256": "81b349d5128d7f0431b2088210afeb87c08a6d33d9ec95d804ab30853fcb6dc9",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 3.6861046720005106,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/18-attempt-1.log",
+      "log_sha256": "966f4c070c715d9f0e3ad2460e1e53249dddba97f55463a8af009a368af96c14",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.1765281629996025,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/19-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.178042383002321,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/20-attempt-1.log",
+      "log_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.3301504329974705,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/21-attempt-1.log",
+      "log_sha256": "bc8ac4cd1392d058657b217b230598c5bf5ec686e2d8919db577986efc1c5e8f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 29.130570943001658,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/22-attempt-1.log",
+      "log_sha256": "f2fd222b4a0186aef241fa76c9b5beaa0f53338bdfe3d9f7392c5fecd75a8ce6",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.26519575500060455,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/23-attempt-1.log",
+      "log_sha256": "c9d46937a39af2076f520cde0eefaaae7e9577d2af4070c1e31c11777f14e028",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 4.133929831001296,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/24-attempt-1.log",
+      "log_sha256": "4c5967e56c0a4eea6dcfe87e380a6801627a47314a0e84a4cf4c115c2d5676f7",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.8072479020011087,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.9529609970013553,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/26-attempt-1.log",
+      "log_sha256": "39d50f5a8ffec6c5ef5ad21e05af07b1521fa048f87f2cf0a2611947634d33ab"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.02914506699744379,
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-gate/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reviews": [
+    {
+      "reader": "Claude Code, fresh context and different model family from author; Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration; instructed not to delegate",
+      "exit_code": 0,
+      "finding_and_disposition": "Four defects read before repair: scalar decoder/zero equality, ambiguous tap stage/owner, duplicated track target vocabulary and unqualified hosted graph references.",
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-review.txt",
+      "log_sha256": "060213c885ea41cb424a635d330e552cddf0851b7089d962d65ae2c89650e6fb"
+    },
+    {
+      "reader": "Claude Code, fresh context and different model family from author; Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration; instructed not to delegate",
+      "exit_code": 0,
+      "finding_and_disposition": "Accepted numeric/tap/hosted repairs, but rejected the invented shared Track string-key law; requested actual nested underflow and typed tap tests plus precise V1 signal fidelity caveats.",
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-rereview.txt",
+      "log_sha256": "5c83cedc08d9003d00745b13c12603eecaec497a5825649d83a38df2ae77c14a"
+    },
+    {
+      "reader": "Claude Code, fresh context and different model family from author; Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration; instructed not to delegate",
+      "exit_code": 0,
+      "finding_and_disposition": "Accepted code, vocabulary reuse and eleven tests. Found one false source-record claim: V1 instrument tap is not post-mute. Repaired record after inspecting the early muted return and held buffer.",
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-final-review.txt",
+      "log_sha256": "d26607c87bce5eb7b0ca802a0dee789cc10f26449841b66a54b9a7f3dc033a5c"
+    },
+    {
+      "reader": "Claude Code, fresh context and different model family from author; Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration; instructed not to delegate",
+      "exit_code": 0,
+      "finding_and_disposition": "Final source-fact confirmation limited to the corrected held last-unmuted instrument buffer claim; prior accepted code read reused.",
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-source-confirmation.txt",
+      "log_sha256": "5bf64de6b5833042442b5aa7ce1023192466b03a7a2a820dba7db7c751eccfee"
+    }
+  ],
+  "review_waiver": false,
+  "conformance": "Eleven tests: all six node kinds; graph/node descriptions and optional color; full u64 seed; separate track assignments/tap/absolute target references; Global and Track dormant intent; independent typed GraphLayout positions; all transport/relative track choices; closed missing/unknown/runtime fields; strict numeric/MIDI/decimal seed and ID boundaries; direct and nested single rounding, nonzero underflow/overflow and signed-zero bit equality; graph/node/edge identity aliases, endpoint membership, native directions, duplicate assignments/inputs; canonical node/edge/assignment order at 59 nodes; u64::MAX GraphId; sixteen reference-free hosted configurations; explicit storage of unadmitted hosted cycles/interfaces; existing RelativeTarget reuse with unbound clip contexts refused; concrete BusId and ChannelId at all four TapPositions; named hosted Script/ModMatrix refusals including empty configurations.",
+  "method_boundary": "Immutable checked LOCAL shape only. Hosted retained typed configurations replace arbitrary ModuleType/f32 parameter maps, while Script/ModMatrix graph-relative containment is refused. Sampler references and all other external identities/allocation history still need root census. RelativeTarget shares the existing timeline vocabulary; no new Mod Grid resolver, key law or host-kind certification exists. TrackSourceChannel explicitly follows a track source channel and carries a position. Point reuses existing AudioTap/typed owner/position. Synthetic tap identities test storage, not real root master resolution or V1 audio fidelity. Actual hosted ports, cycles, contexts, seeds, resources and rendering remain compiler obligations.",
+  "v1_tap_fidelity": "Unqualified: Track taps read instrument post-effects/pre-fader effect_buffer, held at the last unmuted block while muted because process returns early; later bus mute does not silence the tap. Master reads the previous mix buffer after master effects/click and before master volume. Block delay/follower and PostEffects versus PreFader must be qualified by the actual consumer; no converter or lossless V1 signal-point mapping is implemented/tested here.",
+  "development_failures": [
+    {
+      "verification_log": "/tmp/pertylizer-10a-mod-grid-tests-2.log",
+      "result": "Expanded hosted fixture compared original JSON double 0.99 against binary32 storage. Corrected oracle to compare independently decoded typed NodeDefinition and its stable round trip, without changing numeric behavior."
+    }
+  ],
+  "remaining": "Root integration, allocation/external reference census, editor role integration, shared copy/remap traversal, actual source/admission/runtime/compiler and V1 conversion qualification remain required. Observation/group-color/automation mapping and whole Phase 10A remain open. Specific existing version-2 Script persisted/Rust API break approval remains pending; nothing committed."
+}

@@ -197,7 +197,8 @@ use crate::{
     assets::{AssetError, CanonicalAssets},
     document::{DocumentError, ProjectCandidate, ProjectDocument},
     identity::NodeId,
-    scripts::{ScriptDataError, ScriptParameterHistory},
+    script_parameters::ScriptParameterStateError,
+    scripts::ScriptParameterHistory,
 };
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -331,15 +332,12 @@ impl DocumentRevisionOwner {
                 .high_water()
                 .max(current.allocation.high_water()),
         );
-        for node in candidate.dsp_nodes_mut() {
-            node.definition
-                .for_each_script_mut(node.id, &mut |id, script| {
-                    if let Some(floor) = self.script_floors.get(&id) {
-                        *script = script.restore_parameters(floor)?;
-                    }
-                    Ok::<_, ScriptDataError>(())
-                })?;
-        }
+        candidate.for_each_script_mut(&mut |id, script| {
+            if let Some(floor) = self.script_floors.get(&id) {
+                *script = script.restore_parameters(floor)?;
+            }
+            Ok::<_, ScriptParameterStateError>(())
+        })?;
         let document = candidate
             .validate(&assets)
             .map_err(|error| RevisionError::Document(Box::new(error)))?;
@@ -404,17 +402,14 @@ fn collect_script_floors(
     document: &ProjectCandidate,
     mut floors: BTreeMap<NodeId, ScriptParameterHistory>,
 ) -> Result<BTreeMap<NodeId, ScriptParameterHistory>, RevisionError> {
-    for node in document.dsp_nodes() {
-        node.definition
-            .for_each_script(node.id, &mut |id, script| {
-                let history = match floors.get(&id) {
-                    Some(floor) => script.parameters().retain_floor(floor)?,
-                    None => script.parameters().clone(),
-                };
-                floors.insert(id, history);
-                Ok::<_, ScriptDataError>(())
-            })?;
-    }
+    document.for_each_script(&mut |id, script| {
+        let history = match floors.get(&id) {
+            Some(floor) => script.parameters().retain_floor(floor)?,
+            None => script.parameters().clone(),
+        };
+        floors.insert(id, history);
+        Ok::<_, ScriptParameterStateError>(())
+    })?;
     Ok(floors)
 }
 
@@ -465,8 +460,8 @@ pub enum RevisionError {
     Document(#[source] Box<DocumentError>),
     #[error("invalid captured asset: {0}")]
     Asset(#[from] AssetError),
-    #[error("invalid retained Script history: {0}")]
-    Script(#[from] ScriptDataError),
+    #[error("cannot reconcile Script allocation: {0}")]
+    Script(#[from] ScriptParameterStateError),
     #[error("instance minting failed: {0}")]
     Mint(#[from] InstanceMintError),
     #[error("canonical document encoding failed: {0}")]

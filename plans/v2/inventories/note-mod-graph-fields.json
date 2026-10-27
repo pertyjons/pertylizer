@@ -1,0 +1,1211 @@
+{
+  "format_version": 1,
+  "source_surface": "generated_schema_only",
+  "owner": "STATE-0044",
+  "source_schema": "schemas/project.schema.json",
+  "proof": "serialized_field_addresses_only",
+  "mod_grid_scope": "component_addresses_root_integrated",
+  "limits": [
+    "No value/default reconstruction, source admission, V1 conversion or audible fidelity is established.",
+    "Target cases are typed canonical components, not a complete published ProjectDocument.",
+    "Port/target/descriptor resolution, orphan metadata disposition and graph terminal derivation remain conversion work.",
+    "Literal numeric pointer selectors name fixed RGBA roles only; source RGB channels and target-only alpha are distinct. Vector wildcards retain every element and never identify entities.",
+    "All six model breaks are approved and integrated. This component register does not establish complete published-root or V1 conversion coverage.",
+    "Graph/node/layout witnesses delegate their nested component collections/configurations to separate typed cases; source addresses cannot tunnel through those composition paths.",
+    "All witnessed nondelegated leaves must be addressed or explicitly reserved. This is projected component coverage, not complete ProjectDocument/root coverage."
+  ],
+  "fields": {
+    ".song.mod_graphs[].assigned_tracks[]": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.assigned",
+          "pointer": "/assigned_tracks/*"
+        }
+      ],
+      "constraint": "Remap every assigned TrackId; preserve dormant assignments. Root/host-kind admission and running-instance behavior remain unqualified here."
+    },
+    ".song.mod_graphs[].color": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/color"
+        }
+      ],
+      "constraint": "Null preserves explicit absence. Source/default presence reconstruction is not qualified."
+    },
+    ".song.mod_graphs[].color.b": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.color",
+          "pointer": "/color/2"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.mod_graphs[].color.g": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.color",
+          "pointer": "/color/1"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.mod_graphs[].color.r": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.color",
+          "pointer": "/color/0"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.mod_graphs[].connections[].from": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.edge",
+          "pointer": "/from/node"
+        }
+      ],
+      "constraint": "Resolve edge endpoint using the source graph-local identity map. New edge identity is allocated separately."
+    },
+    ".song.mod_graphs[].connections[].from_port": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.edge",
+          "pointer": "/from/port"
+        }
+      ],
+      "constraint": "Semantic port address only. Hosted Module endpoints depend on the unresolved hosted_descriptor_mapping conversion: V1 descriptor port strings are not assumed identical to V2 keys, and the standalone Module shape does not validate port availability. No name/index fallback is approved."
+    },
+    ".song.mod_graphs[].connections[].to": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.edge",
+          "pointer": "/to/node"
+        }
+      ],
+      "constraint": "Resolve edge endpoint using the source graph-local identity map. New edge identity is allocated separately."
+    },
+    ".song.mod_graphs[].connections[].to_port": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.edge",
+          "pointer": "/to/port"
+        }
+      ],
+      "constraint": "Semantic port address only. Hosted Module endpoints depend on the unresolved hosted_descriptor_mapping conversion: V1 descriptor port strings are not assumed identical to V2 keys, and the standalone Module shape does not validate port availability. No name/index fallback is approved."
+    },
+    ".song.mod_graphs[].description": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.mod_graphs[].id": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.mod_graphs[].name": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.mod_graphs[].node_descriptions{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Join metadata by the same source identity map. Orphan keys must refuse unless an explicit disposition is selected."
+    },
+    ".song.mod_graphs[].node_descriptions{}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.node",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Preserve authored node text after the identity join; no descriptor-name substitution. Missing/default handling remains conversion work."
+    },
+    ".song.mod_graphs[].node_positions{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.layout_node",
+          "pointer": "/node"
+        }
+      ],
+      "constraint": "Join layout by stable remapped node identity. An orphan position must not be silently discarded."
+    },
+    ".song.mod_graphs[].node_positions{}.x": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.layout_node",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "EditorMetadata owns presentation coordinates; no DSP/native-node position or GUI runtime cache."
+    },
+    ".song.mod_graphs[].node_positions{}.y": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.layout_node",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "EditorMetadata owns presentation coordinates; no DSP/native-node position or GUI runtime cache."
+    },
+    ".song.mod_graphs[].nodes{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Remap graph-local node key with graph kind and graph identity; never reuse its integer as a global ordinal."
+    },
+    ".song.mod_graphs[].nodes{}.AudioTap.source": {
+      "status": "gap",
+      "code": "legacy_master_tap",
+      "reason": "The scalar alternative is V1 Master. Resolve the actual master BusId and its previous-mix post-FX/click pre-volume timing; no native tap position is a qualified conversion merely by its name."
+    },
+    ".song.mod_graphs[].nodes{}.AudioTap.source.Track": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.audio_tap.track",
+          "pointer": "/audio_tap/source/track_source_channel/track"
+        }
+      ],
+      "constraint": "The named track reference has a TrackSourceChannel field address. Its required target-only position has no V1 source and remains an explicit unqualified construction target. The pre_fader fixture witnesses shape only; held/delayed-buffer timing and mute behavior are not qualified."
+    },
+    ".song.mod_graphs[].nodes{}.Macro.name": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.macro",
+          "pointer": "/macro/name"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].nodes{}.Macro.value": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.macro",
+          "pointer": "/macro/value"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].nodes{}.MidiCc.cc": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.midi_cc.channel",
+          "pointer": "/midi_cc/cc"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].nodes{}.MidiCc.channel": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.midi_cc.channel",
+          "pointer": "/midi_cc/channel/channel_request"
+        },
+        {
+          "case": "mod.midi_cc.omni",
+          "pointer": "/midi_cc/channel/omni"
+        }
+      ],
+      "constraint": "Approved component version 2 represents Some(raw u8) as ChannelRequest without narrowing, including 16..255, and None as Omni. The typed component oracle witnesses both alternatives. Presence/default reconstruction and execution admission remain separate conversion obligations; this address does not lift runtime refusals."
+    },
+    ".song.mod_graphs[].nodes{}.Module.module_type": {
+      "status": "gap",
+      "code": "hosted_descriptor_mapping",
+      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+    },
+    ".song.mod_graphs[].nodes{}.Module.params{key}": {
+      "status": "gap",
+      "code": "hosted_descriptor_mapping",
+      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+    },
+    ".song.mod_graphs[].nodes{}.Module.params{}": {
+      "status": "gap",
+      "code": "hosted_descriptor_mapping",
+      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+    },
+    ".song.mod_graphs[].nodes{}.Module.seed": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.module.seed",
+          "pointer": "/module/seed"
+        },
+        {
+          "case": "mod.module.null",
+          "pointer": "/module/seed"
+        }
+      ],
+      "constraint": "Retain explicit Some full-u64 seed versus null; canonical decimal encoding is not a runtime seed/voice-state derivation claim."
+    },
+    ".song.mod_graphs[].nodes{}.Target.amount": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.target",
+          "pointer": "/target/amount"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].nodes{}.Target.combine": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.target",
+          "pointer": "/target/combine"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Global": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Instrument.instrument": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Instrument.param": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Module.instance": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Module.instrument": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Module.module_type": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Module.param_id": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Track.param": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Target.target.Track.track": {
+      "status": "gap",
+      "code": "legacy_target_resolution",
+      "reason": "Legacy Instrument/Track/Global/Module target variants require context-qualified owner, identity and semantic parameter resolution. Existing AbsoluteTarget/RelativeTarget storage is not a qualified resolver; no type/instance/name/index fallback or invented string key is accepted."
+    },
+    ".song.mod_graphs[].nodes{}.Transport.source": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.transport",
+          "pointer": "/transport/source"
+        }
+      ],
+      "constraint": "Authored typed field address only. Choice/unit/default conversion and runtime declaration/admission still require their own law."
+    },
+    ".song.mod_graphs[].scope": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/scope"
+        }
+      ],
+      "constraint": "Closed Global/Track vocabulary. A stored scope is not permission to resolve host-relative targets without an instrument-track context."
+    },
+    ".song.note_graphs[].color": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.null",
+          "pointer": "/color"
+        }
+      ],
+      "constraint": "Null preserves explicit absence. Source/default presence reconstruction is not qualified."
+    },
+    ".song.note_graphs[].color.b": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.color",
+          "pointer": "/color/2"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.note_graphs[].color.g": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.color",
+          "pointer": "/color/1"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.note_graphs[].color.r": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.color",
+          "pointer": "/color/0"
+        }
+      ],
+      "constraint": "Fixed RGB channel role, not entity position. Native alpha is additional; opaque-alpha conversion needs a declared law."
+    },
+    ".song.note_graphs[].connections[].from": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.edge",
+          "pointer": "/from"
+        }
+      ],
+      "constraint": "Resolve edge endpoint using the source graph-local identity map. New edge identity is allocated separately."
+    },
+    ".song.note_graphs[].connections[].port": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.edge",
+          "pointer": "/signal"
+        }
+      ],
+      "constraint": "Translate NoteStream/Value/Gate to the closed signal vocabulary. This address is not proof of live edge/source admission."
+    },
+    ".song.note_graphs[].connections[].to": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.edge",
+          "pointer": "/to"
+        }
+      ],
+      "constraint": "Resolve edge endpoint using the source graph-local identity map. New edge identity is allocated separately."
+    },
+    ".song.note_graphs[].connections[].to_input": {
+      "status": "gap",
+      "code": "note_input_ordinal",
+      "reason": "STATE-0044 records the explicit ADR-0102 conversion disposition: Value/Gate ordinals resolve to semantic NoteInput::Control ports; NoteStream has one semantic NoteInput::Notes endpoint and V1 ignores its ordinal. Report and omit the dormant raw ordinal under the user-approved best-effort import policy; it never becomes native identity or a second input. This register leaves source port resolution/default/report qualification as converter work, not a missing native shape."
+    },
+    ".song.note_graphs[].description": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.null",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.note_graphs[].id": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.null",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.note_graphs[].name": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.graph.null",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Remap graph identity through the graph-kind-qualified source identity map; metadata is authored text. No numeric/name-based binding."
+    },
+    ".song.note_graphs[].node_descriptions{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Join metadata by the same source identity map. Orphan keys must refuse unless an explicit disposition is selected."
+    },
+    ".song.note_graphs[].node_descriptions{}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.node",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Preserve authored node text after the identity join; no descriptor-name substitution. Missing/default handling remains conversion work."
+    },
+    ".song.note_graphs[].node_positions{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.layout_node",
+          "pointer": "/node"
+        }
+      ],
+      "constraint": "Join layout by stable remapped node identity. An orphan position must not be silently discarded."
+    },
+    ".song.note_graphs[].node_positions{}.x": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.layout_node",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "EditorMetadata owns presentation coordinates; no DSP/native-node position or GUI runtime cache."
+    },
+    ".song.note_graphs[].node_positions{}.y": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.layout_node",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "EditorMetadata owns presentation coordinates; no DSP/native-node position or GUI runtime cache."
+    },
+    ".song.note_graphs[].nodes{key}": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Remap graph-local node key with graph kind and graph identity; never reuse its integer as a global ordinal."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.pitch": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/pitch"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.pulses": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/pulses"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.rotation": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/rotation"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.step_len": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/step_length"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.steps": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/steps"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Euclidean.velocity": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.euclidean",
+          "pointer": "/euclidean/velocity"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteDelay.delay_ticks": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.delay",
+          "pointer": "/delay/delay"
+        }
+      ],
+      "constraint": "Version2 retains the full u32 spacing request; zero or above7680 derives no active spacing. This register proves the component address only; source/default/publication and material evidence are separate."
+    },
+    ".song.note_graphs[].nodes{}.NoteDelay.feedback": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.delay",
+          "pointer": "/delay/feedback"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteDelay.repeats": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.delay",
+          "pointer": "/delay/repeats"
+        }
+      ],
+      "constraint": "Version2 retains the full u8 repeat request; effective count derives min(request,16). This register proves the component address only; source/default/publication and material evidence are separate."
+    },
+    ".song.note_graphs[].nodes{}.NoteEnvelope.attack": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.envelope",
+          "pointer": "/envelope/attack"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteEnvelope.decay": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.envelope",
+          "pointer": "/envelope/decay"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteEnvelope.peak": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.envelope",
+          "pointer": "/envelope/peak"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteEnvelope.trigger": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.envelope",
+          "pointer": "/envelope/trigger"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteLfo.depth": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.note_lfo",
+          "pointer": "/note_lfo/depth"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteLfo.period": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.note_lfo",
+          "pointer": "/note_lfo/period"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteLfo.phase": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.note_lfo",
+          "pointer": "/note_lfo/phase"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteLfo.shape": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.note_lfo",
+          "pointer": "/note_lfo/shape"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.NoteScriptTransform.source": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.script",
+          "pointer": "/script/source"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.ProbabilityGate.probability": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.probability_gate",
+          "pointer": "/probability_gate/probability"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.ProbabilityGate.seed": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.probability_gate",
+          "pointer": "/probability_gate/seed"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.continuous_phase": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/continuous_phase"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.custom[]": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/custom/*"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.gate": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/gate"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.latch": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/latch"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.legato": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/legato"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.mode": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/mode"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.octaves": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/octaves"
+        }
+      ],
+      "constraint": "ArpOctaveRequest retains every raw u8 request; effective playback clamps separately to1..4. The joined note-request source value trace qualifies this leaf through actual V1 defaults, publication, reload and copy; this component register itself still proves addresses only."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.quarter",
+          "pointer": "/arpeggiator/rate"
+        }
+      ],
+      "constraint": "Closed enum/payload address. All unit alternatives share the scalar position; this does not qualify enum translation, tempo conversion or stateful execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.MilliHz": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.milli_hertz",
+          "pointer": "/arpeggiator/rate/milli_hertz"
+        }
+      ],
+      "constraint": "Closed enum/payload address. All unit alternatives share the scalar position; this does not qualify enum translation, tempo conversion or stateful execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.Ticks": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/rate/ticks"
+        }
+      ],
+      "constraint": "Closed enum/payload address. All unit alternatives share the scalar position; this does not qualify enum translation, tempo conversion or stateful execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.swing": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/swing"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Arpeggiator.velocity": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.arpeggiator.ticks",
+          "pointer": "/arpeggiator/velocity"
+        }
+      ],
+      "constraint": "Authored arpeggiator field/vector address. Preserve order and stored values; rate/state/order/voice fidelity and any range mismatch remain conversion work."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Chord.count": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.chord.prefix",
+          "pointer": "/chord/selection/prefix"
+        }
+      ],
+      "constraint": "Retain raw u8 count as the explicit Prefix request without truncating the eight-entry source bank. All is native authored intent, not the V1 count conversion. The separate note-request source value trace qualifies this leaf; this component register still proves addresses only."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Chord.direction": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.chord",
+          "pointer": "/chord/direction"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified. The full bank is retained separately from its explicit Prefix request; this address alone does not qualify complete Chord timing or execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Chord.intervals[]": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.chord",
+          "pointer": "/chord/intervals/*"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified. The full bank is retained separately from its explicit Prefix request; this address alone does not qualify complete Chord timing or execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Chord.strum": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.chord",
+          "pointer": "/chord/strum"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified. The full bank is retained separately from its explicit Prefix request; this address alone does not qualify complete Chord timing or execution."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Humanize.gate": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.humanize",
+          "pointer": "/humanize/gate"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Humanize.seed": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.humanize",
+          "pointer": "/humanize/seed"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Processor.Humanize.velocity": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.humanize",
+          "pointer": "/humanize/velocity"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.mask": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.scale_quantize",
+          "pointer": "/scale_quantize/mask"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.root": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.scale_quantize",
+          "pointer": "/scale_quantize/root"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Ratchet.count": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ratchet",
+          "pointer": "/ratchet/count"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Ratchet.decay": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ratchet",
+          "pointer": "/ratchet/decay"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.Ratchet.sub_ticks": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ratchet",
+          "pointer": "/ratchet/step_length"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.StepLfo.step_len": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.step_lfo",
+          "pointer": "/step_lfo/step_length"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    },
+    ".song.note_graphs[].nodes{}.StepLfo.steps[]": {
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.step_lfo",
+          "pointer": "/step_lfo/steps/*"
+        }
+      ],
+      "constraint": "Authored configuration address only. Preserve complete ordered vectors/seeds and checked values; defaults, boundary refusal, timing and V1 behavior remain unqualified."
+    }
+  },
+  "unqualified_targets": {
+    "track_tap_position": {
+      "reason": "Target-only tap position must be qualified against V1 held/delayed instrument-buffer timing and mute behavior. pre_fader is only a native schema witness, not a selected conversion law.",
+      "targets": [
+        {
+          "case": "mod.audio_tap.track",
+          "pointer": "/audio_tap/source/track_source_channel/position"
+        }
+      ],
+      "scope": "field"
+    },
+    "note_terminal": {
+      "reason": "Explicit Source/Node terminal requires source-topology/ordering derivation and refusal of unsupported/ambiguous cases, not declaration position.",
+      "targets": [
+        {
+          "case": "note.graph.null",
+          "pointer": "/output"
+        },
+        {
+          "case": "note.graph.node_terminal",
+          "pointer": "/output/node"
+        }
+      ],
+      "scope": "field"
+    },
+    "note_edge_identity": {
+      "reason": "Fresh edge identity comes from the captured allocation authority; no source connection index becomes persistent identity.",
+      "targets": [
+        {
+          "case": "note.edge",
+          "pointer": "/id"
+        }
+      ],
+      "scope": "field"
+    },
+    "mod_edge_identity": {
+      "reason": "Fresh edge identity comes from the captured allocation authority; no source connection index becomes persistent identity.",
+      "targets": [
+        {
+          "case": "mod.edge",
+          "pointer": "/id"
+        }
+      ],
+      "scope": "field"
+    },
+    "editor_layout_identity": {
+      "reason": "Allocate a new layout identity; source graph metadata has no saved layout identity.",
+      "targets": [
+        {
+          "case": "editor.layout",
+          "pointer": "/id"
+        }
+      ],
+      "scope": "field"
+    },
+    "editor_layout_graph": {
+      "reason": "Bind the new layout to the remapped graph identity; no graph-name or local-ordinal binding.",
+      "targets": [
+        {
+          "case": "editor.layout",
+          "pointer": "/scope/graph"
+        }
+      ],
+      "scope": "field"
+    },
+    "note_graph_alpha": {
+      "reason": "Native RGBA alpha has no source in optional V1 RGB. Its opaque-alpha construction/presence law must be qualified.",
+      "targets": [
+        {
+          "case": "note.graph.color",
+          "pointer": "/color/3"
+        }
+      ],
+      "scope": "field"
+    },
+    "mod_graph_alpha": {
+      "reason": "Native RGBA alpha has no source in optional V1 RGB. Its opaque-alpha construction/presence law must be qualified.",
+      "targets": [
+        {
+          "case": "mod.graph.color",
+          "pointer": "/color/3"
+        }
+      ],
+      "scope": "field"
+    },
+    "note_input_resolution": {
+      "reason": "Resolve control input ordinals to declared semantic keys; retain/refuse dormant stream ordinals explicitly. A Notes unit or Control key does not itself store the raw source ordinal.",
+      "targets": [
+        {
+          "case": "note.edge",
+          "pointer": "/input/control"
+        },
+        {
+          "case": "note.edge.notes",
+          "pointer": "/input"
+        }
+      ],
+      "scope": "field"
+    },
+    "note_delay_component_version": {
+      "reason": "Required native Note Delay component version 2 separates complete saved requests from derived active values; no V1 field supplies this version.",
+      "targets": [
+        {
+          "case": "note.delay",
+          "pointer": "/delay/version"
+        }
+      ],
+      "scope": "field"
+    },
+    "hosted_definition": {
+      "reason": "Hosted discriminator/descriptor conversion remains unresolved. The entire native definition subtree is reserved, not a place to hide source seed/metadata values.",
+      "scope": "subtree",
+      "targets": [
+        {
+          "case": "mod.module.seed",
+          "pointer": "/module/definition"
+        },
+        {
+          "case": "mod.module.null",
+          "pointer": "/module/definition"
+        }
+      ]
+    },
+    "legacy_mod_target": {
+      "reason": "The complete target subtree requires context/owner/identity/key resolution; this relative witness does not establish a legacy target mapping.",
+      "scope": "subtree",
+      "targets": [
+        {
+          "case": "mod.target",
+          "pointer": "/target/target"
+        }
+      ]
+    },
+    "editor_layout_groups": {
+      "reason": "V1 graph metadata carries no groups. A new layout needs an explicit initial group-list construction law; this empty typed list witnesses the field only.",
+      "scope": "field",
+      "targets": [
+        {
+          "case": "editor.layout",
+          "pointer": "/groups"
+        }
+      ]
+    },
+    "editor_layout_viewport": {
+      "reason": "V1 graph metadata carries no viewport. Native absence versus a chosen authored viewport needs an explicit construction law; no transient GUI view is imported.",
+      "scope": "field",
+      "targets": [
+        {
+          "case": "editor.layout",
+          "pointer": "/viewport"
+        }
+      ]
+    },
+    "native_chord_all_selection": {
+      "scope": "field",
+      "targets": [
+        {
+          "case": "note.chord",
+          "pointer": "/chord/selection"
+        }
+      ],
+      "reason": "Native All has no separate V1 count source leaf. Source counts use explicit Prefix; no implicit All conversion is claimed."
+    },
+    "editor_layout_scope_metadata": {
+      "scope": "field",
+      "targets": [
+        {
+          "case": "editor.layout",
+          "pointer": "/version"
+        },
+        {
+          "case": "editor.layout",
+          "pointer": "/scope/kind"
+        },
+        {
+          "case": "editor.layout.instrument",
+          "pointer": "/scope/instrument"
+        }
+      ],
+      "reason": "Approved layout v2 discriminants and instrument-wide owner scope are introduced native metadata. Source partition/group conversion remains separately qualified."
+    },
+    "midi_component_version": {
+      "reason": "Required native component version 2 rejects the older one-based-only prototype; it has no corresponding V1 field.",
+      "targets": [
+        {
+          "case": "mod.midi_cc.channel",
+          "pointer": "/midi_cc/version"
+        },
+        {
+          "case": "mod.midi_cc.omni",
+          "pointer": "/midi_cc/version"
+        }
+      ],
+      "scope": "field"
+    },
+    "mod_grid_component_version": {
+      "reason": "Required Mod Grid version 2 declares explicit sequence order and repeated assignment invocations; no V1 field supplies this component version.",
+      "targets": [
+        {
+          "case": "mod.graph.null",
+          "pointer": "/version"
+        },
+        {
+          "case": "mod.graph.color",
+          "pointer": "/version"
+        },
+        {
+          "case": "mod.graph.assigned",
+          "pointer": "/version"
+        }
+      ],
+      "scope": "field"
+    }
+  }
+}

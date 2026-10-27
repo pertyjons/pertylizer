@@ -34,6 +34,7 @@ const PROJECT_CONFORMANCE_CONSUMER: &str = "synth_project_v2";
 const PROJECT_CONFORMANCE_DECLARATION: &str =
     r#"synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }"#;
 const PROJECT_CONFORMANCE_SOURCE: &str = "tests/document.rs";
+const PROJECT_MIXED_CONFORMANCE_FEATURE: &str = "mixed-source-rehearsal";
 
 /// The **exact** line the measurement exception is permitted to be.
 ///
@@ -315,6 +316,10 @@ fn dependents_with_flags(edges: &str, flags: &[&str]) -> Vec<String> {
                 .to_owned()
         })
         .filter(|name| !name.is_empty())
+        // The same approved package can occur through several dev-only paths.
+        // Count consumers, not traversal paths, without widening the allowlist.
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
         .collect()
 }
 
@@ -381,8 +386,8 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
     let manifest = read(&consumer.join("Cargo.toml"));
     assert_eq!(
         manifest.matches("synth_engine_v2").count(),
-        2,
-        "one exact declaration contains the package key and path; aliases or extra declarations refuse"
+        3,
+        "one exact dev declaration and one opt-in conformance feature; aliases refuse"
     );
     assert_eq!(
         manifest
@@ -391,6 +396,29 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             .count(),
         1
     );
+    assert_eq!(
+        manifest
+            .lines()
+            .filter(|line| line.trim()
+                == "mixed-source-rehearsal = [\"synth_engine_v2/mixed-transfer-rehearsal\"]")
+            .count(),
+        1
+    );
+    assert_eq!(
+        manifest.matches("mixed-source-rehearsal").count(),
+        1,
+        "the conformance feature is never enabled by a default feature"
+    );
+    let mut section = "";
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line;
+        }
+        if line == PROJECT_CONFORMANCE_DECLARATION || line == "ringbuf = { workspace = true }" {
+            assert_eq!(section, "[dev-dependencies]");
+        }
+    }
+    assert_eq!(manifest.matches("ringbuf").count(), 1);
     let mut named_sources = Vec::new();
     for path in rust_sources(&consumer) {
         if read(&path).contains("synth_engine_v2") {
@@ -402,10 +430,29 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             );
         }
     }
+    named_sources.sort();
     assert_eq!(
         named_sources,
-        vec![PROJECT_CONFORMANCE_SOURCE.to_owned()],
-        "only the integration conformance test may name Sound Core; normal model sources may not"
+        vec![
+            PROJECT_CONFORMANCE_SOURCE.to_owned(),
+            "tests/sampler_runtime_bridge.rs".to_owned(),
+            "tests/support/owned_patch.rs".to_owned(),
+            "tests/support/owned_patch_cases.rs".to_owned(),
+            "tests/support/owned_patch_distortion_cases.rs".to_owned(),
+            "tests/support/owned_patch_effect_cases.rs".to_owned(),
+            "tests/support/owned_patch_effects.rs".to_owned(),
+            "tests/support/owned_patch_mixed.rs".to_owned(),
+            "tests/support/owned_patch_modulation.rs".to_owned(),
+            "tests/support/owned_patch_modulation_cases.rs".to_owned(),
+            "tests/support/owned_patch_native_dsp.rs".to_owned(),
+            "tests/support/owned_patch_native_kinds.rs".to_owned(),
+            "tests/support/owned_patch_note_corpus.rs".to_owned(),
+            "tests/support/owned_patch_saved_passes.rs".to_owned(),
+            "tests/support/owned_patch_saved_resources.rs".to_owned(),
+            "tests/support/owned_patch_sources.rs".to_owned(),
+            "tests/support/sampler_core_bridge.rs".to_owned(),
+        ],
+        "only the named integration conformance tests may name Sound Core; normal model sources may not"
     );
 }
 
@@ -841,7 +888,8 @@ fn feature_sets(package: &str) -> Vec<Vec<String>> {
 
 /// The mixed transfer rehearsal stays opt-in: Cargo's own feature resolution shows it is
 /// not a default, forwards only to its prerequisite, is forwarded by no other feature of
-/// the crate, and is enabled by no feature set of any other workspace member.
+/// the crate, and is forwarded only by the named application route or the named
+/// development-only project conformance feature.
 ///
 /// # Why this asks Cargo instead of reading the manifests
 ///
@@ -915,17 +963,24 @@ fn no_shipping_feature_forwards_the_mixed_transfer_rehearsal() {
         members.iter().any(|member| member == MEASUREMENT_CONSUMER),
         "the workspace member list must include `{MEASUREMENT_CONSUMER}`: {members:?}"
     );
+    // The project exception reaches only its existing development edge. All
+    // features and targets must retain a headless normal/build model closure.
+    let project = repo_root().join("crates/synth_project_v2/Cargo.toml");
+    let graph = serialization_graph(&project, "normal,build", false);
+    assert_headless_serialization_graph(&graph, PROJECT_CONFORMANCE_CONSUMER);
     let mut reached = false;
     for member in members.iter().filter(|member| *member != "synth_engine_v2") {
         for set in feature_sets(member) {
             let flags: Vec<&str> = set.iter().map(String::as_str).collect();
             let resolved = resolved_experimental_features(Some(member), &flags);
             reached |= !resolved.is_empty();
-            let approved = member == MEASUREMENT_CONSUMER
-                && (flags.contains(&"--all-features")
-                    || flags
-                        .windows(2)
-                        .any(|pair| pair == ["--features", MIXED_APP_FEATURE_NAME]));
+            let selects = |feature| {
+                flags.contains(&"--all-features")
+                    || flags.windows(2).any(|pair| pair == ["--features", feature])
+            };
+            let approved = (member == MEASUREMENT_CONSUMER && selects(MIXED_APP_FEATURE_NAME))
+                || (member == PROJECT_CONFORMANCE_CONSUMER
+                    && selects(PROJECT_MIXED_CONFORMANCE_FEATURE));
             assert!(
                 resolved.iter().all(|features| {
                     features.iter().any(|enabled| enabled == REHEARSAL_FEATURE) == approved
@@ -946,7 +1001,7 @@ fn no_shipping_feature_forwards_the_mixed_transfer_rehearsal() {
     );
 }
 
-/// Every `.rs` file under a crate directory.
+/// Authored `.rs` files under a crate directory, excluding Cargo build output.
 fn rust_sources(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -957,7 +1012,9 @@ fn rust_sources(root: &Path) -> Vec<PathBuf> {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                stack.push(path);
+                if path.file_name().is_some_and(|name| name != "target") {
+                    stack.push(path);
+                }
             } else if path.extension().is_some_and(|ext| ext == "rs") {
                 out.push(path);
             }
@@ -1092,4 +1149,559 @@ fn the_workspace_lists_the_crate_as_a_member() {
         workspace.contains("\"crates/synth_engine_v2\""),
         "the workspace must list the crate, or `cargo test --workspace` skips it entirely"
     );
+}
+
+/// Named V1 test oracle only: resolved normal/build edges and direct source
+/// spellings are checked separately. This does not prove indirect test-module
+/// reachability or make the harness a shipping V1 dependency.
+#[test]
+fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
+    const DECLARATION: &str = r#"synth_sequencer = { path = "../synth_sequencer" }"#;
+    let consumer = repo_root().join("crates/synth_project_v2");
+    let manifest = read(&consumer.join("Cargo.toml"));
+    assert_eq!(
+        manifest.matches("synth_sequencer").count(),
+        2,
+        "one exact key/path declaration only"
+    );
+    let mut section = "";
+    let mut declarations = 0;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line;
+        }
+        if line == DECLARATION {
+            assert_eq!(section, "[dev-dependencies]");
+            declarations += 1;
+        }
+    }
+    assert_eq!(declarations, 1);
+    let mut named: Vec<_> = rust_sources(&consumer)
+        .into_iter()
+        .filter(|path| read(path).contains("synth_sequencer"))
+        .map(|path| {
+            path.strip_prefix(&consumer)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            "tests/delay_semantic_audit.rs",
+            "tests/mod_midi_request.rs",
+            "tests/note_request_source_values.rs",
+            "tests/support/owned_patch_note_corpus.rs",
+            "tests/support/owned_patch_saved_joins.rs",
+            "tests/support/owned_patch_saved_passes.rs"
+        ]
+    );
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args([
+            "tree",
+            "--locked",
+            "--package",
+            "synth_project_v2",
+            "--edges",
+            "normal,build",
+            "--target",
+            "all",
+            "--all-features",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ])
+        .current_dir(repo_root())
+        .output()
+        .expect("cargo resolves Project's dependency kinds");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).unwrap();
+    let names: std::collections::BTreeSet<_> = tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    for required in ["synth_project_v2", "synth_core", "synth_script"] {
+        assert!(
+            names.contains(required),
+            "resolved dependency tree omitted {required}: {tree}"
+        );
+    }
+    for forbidden in [
+        "synth_sequencer",
+        "synth_modules",
+        "synth_dsp",
+        "synth_sampler",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "V1 package {forbidden} reaches normal authoring through a feature, target or build edge: {tree}"
+        );
+    }
+}
+
+#[test]
+fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers() {
+    let consumer = repo_root().join("crates/synth_project_v2");
+    let manifest = read(&consumer.join("Cargo.toml"));
+    assert_eq!(manifest.matches("synth_modules").count(), 2);
+    let mut section = "";
+    let mut declarations = 0;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line;
+        }
+        if line == r#"synth_modules = { path = "../synth_modules" }"# {
+            assert_eq!(section, "[dev-dependencies]");
+            declarations += 1;
+        }
+    }
+    assert_eq!(declarations, 1);
+    let mut named: Vec<_> = rust_sources(&consumer)
+        .into_iter()
+        .filter(|path| read(path).contains("synth_modules"))
+        .map(|path| {
+            path.strip_prefix(&consumer)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            "tests/native_parameter_values.rs",
+            "tests/support/owned_patch_cases.rs",
+            "tests/support/owned_patch_matrix_contract.rs",
+            "tests/support/owned_patch_modulation.rs"
+        ]
+    );
+    let matrix_includes: Vec<_> = rust_sources(&consumer)
+        .into_iter()
+        .filter(|path| read(path).contains("support/owned_patch_matrix_contract.rs"))
+        .map(|path| path.strip_prefix(&consumer).unwrap().to_path_buf())
+        .collect();
+    assert_eq!(
+        matrix_includes,
+        [std::path::PathBuf::from(
+            "src/authoring/saved_parameters/matrix.rs"
+        )]
+    );
+    assert!(read(&consumer.join("src/authoring/saved_parameters/matrix.rs"))
+        .contains("#[cfg(test)]\n#[path = \"../../../tests/support/owned_patch_matrix_contract.rs\"]\nmod tests;"));
+    let includes: Vec<_> = rust_sources(&consumer)
+        .into_iter()
+        .filter(|path| read(path).contains("support/owned_patch_cases.rs"))
+        .map(|path| path.strip_prefix(&consumer).unwrap().to_path_buf())
+        .collect();
+    assert_eq!(
+        includes,
+        [std::path::PathBuf::from("tests/sampler_runtime_bridge.rs")]
+    );
+    assert!(
+        read(&consumer.join("tests/sampler_runtime_bridge.rs"))
+            .contains("#[path = \"support/owned_patch_cases.rs\"]\nmod owned_patch_cases;")
+    );
+}
+
+#[test]
+fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_target() {
+    let application = repo_root().join("crates/pertylizer");
+    let manifest = read(&application.join("Cargo.toml"));
+    assert_eq!(manifest.matches("synth_project_v2").count(), 2);
+    let mut section = "";
+    let mut declarations = 0;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line;
+        }
+        if line == r#"synth_project_v2 = { path = "../synth_project_v2" }"# {
+            assert_eq!(section, "[dev-dependencies]");
+            declarations += 1;
+        }
+    }
+    assert_eq!(declarations, 1);
+    let mut sources: Vec<_> = rust_sources(&application)
+        .into_iter()
+        .filter(|path| read(path).contains("synth_project_v2"))
+        .map(|path| {
+            path.strip_prefix(&application)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    sources.sort();
+    assert_eq!(
+        sources,
+        [
+            "tests/native_project_parameters.rs",
+            "tests/support/fresh_legacy_open.rs",
+            "tests/support/legacy_editor_groups.rs",
+            "tests/support/mod_grid_reference_import.rs",
+            "tests/support/mod_grid_sampler_import.rs"
+        ]
+    );
+    for support in [
+        "fresh_legacy_open.rs",
+        "mod_grid_reference_import.rs",
+        "mod_grid_sampler_import.rs",
+    ] {
+        let include = format!("/tests/support/{support}");
+        let includes: Vec<_> = rust_sources(&application)
+            .into_iter()
+            .filter(|path| read(path).contains(&include))
+            .map(|path| path.strip_prefix(&application).unwrap().to_path_buf())
+            .collect();
+        assert_eq!(
+            includes,
+            [std::path::PathBuf::from(
+                "tests/native_project_parameters.rs"
+            )]
+        );
+    }
+    let group_include = "/tests/support/legacy_editor_groups.rs";
+    let group_includes: Vec<_> = rust_sources(&application)
+        .into_iter()
+        .filter(|path| read(path).contains(group_include))
+        .map(|path| path.strip_prefix(&application).unwrap().to_path_buf())
+        .collect();
+    assert_eq!(
+        group_includes,
+        [std::path::PathBuf::from(
+            "tests/support/fresh_legacy_open.rs"
+        )]
+    );
+    let dependents = |edges| {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+        let output = std::process::Command::new(cargo)
+            .args([
+                "tree",
+                "--locked",
+                "--workspace",
+                "--all-features",
+                "--target",
+                "all",
+                "--invert",
+                "synth_project_v2",
+                "--edges",
+                edges,
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+                "--color",
+                "never",
+            ])
+            .current_dir(repo_root())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = String::from_utf8(output.stdout).unwrap();
+        let mut packages: std::collections::BTreeSet<_> = text
+            .lines()
+            .filter(|line| !line.starts_with('['))
+            .filter_map(|line| line.split_whitespace().next())
+            .map(str::to_owned)
+            .collect();
+        assert!(
+            packages.remove("synth_project_v2"),
+            "missing positive root control: {text}"
+        );
+        packages
+    };
+    assert!(dependents("normal,build").is_empty());
+    assert_eq!(
+        dependents("normal,build,dev"),
+        ["pertylizer".to_owned()].into_iter().collect()
+    );
+}
+
+fn serialization_graph(
+    manifest: &Path,
+    edges: &str,
+    workspace: bool,
+) -> std::collections::BTreeSet<(String, String)> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let mut command = std::process::Command::new(cargo);
+    command
+        .args(["tree", "--locked", "--manifest-path"])
+        .arg(manifest)
+        .args([
+            "--edges",
+            edges,
+            "--all-features",
+            "--target",
+            "all",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ]);
+    if workspace {
+        command.arg("--workspace");
+    }
+    let output = command
+        .current_dir(repo_root())
+        .output()
+        .expect("Cargo resolves the independent consumer");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let packages: std::collections::BTreeSet<_> = stdout
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let name = fields.next()?;
+            let version = fields.next()?;
+            assert!(
+                version.starts_with('v'),
+                "unexpected dependency output: {line}"
+            );
+            Some((name.to_owned(), version.to_owned()))
+        })
+        .collect();
+    assert!(
+        !packages.is_empty(),
+        "resolved dependency output cannot be empty"
+    );
+    packages
+}
+fn assert_headless_serialization_graph(
+    packages: &std::collections::BTreeSet<(String, String)>,
+    root: &str,
+) {
+    let names: std::collections::BTreeSet<_> =
+        packages.iter().map(|(name, _)| name.as_str()).collect();
+    for expected in [
+        root,
+        "synth_project_v2",
+        "synth_core",
+        "synth_script",
+        "serde_json",
+    ] {
+        assert!(
+            names.contains(expected),
+            "missing positive dependency control {expected}: {packages:?}"
+        );
+    }
+    for forbidden in [
+        "pertylizer",
+        "synth_engine",
+        "synth_engine_v2",
+        "synth_sequencer",
+        "synth_mcp",
+        "synth_osc",
+        "synth_osc_protocol",
+        "synth_modules",
+        "synth_dsp",
+        "synth_sampler",
+        "eframe",
+        "egui",
+        "egui-winit",
+        "egui-wgpu",
+        "cpal",
+        "midir",
+        "winit",
+        "tokio",
+        "rmcp",
+        "axum",
+        "rosc",
+        "egui_extras",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "independent authoring serialization reaches {forbidden}: {packages:?}"
+        );
+    }
+}
+
+/// A separate Cargo root proves the consumer cannot borrow Project's dev oracles.
+/// The type-closure review remains necessary: a graph check cannot find hidden
+/// runtime holders supplied by std or by an otherwise permitted dependency.
+#[test]
+fn project_document_serializes_in_an_independent_normal_dependency_consumer() {
+    let root = repo_root();
+    let model = root.join("crates/synth_project_v2/Cargo.toml");
+    let fixture =
+        root.join("crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml");
+    let model_graph = serialization_graph(&model, "normal,build", false);
+    assert_headless_serialization_graph(&model_graph, "synth_project_v2");
+    let graph = serialization_graph(&fixture, "normal,build,dev", false);
+    assert_headless_serialization_graph(&graph, "project_serialization_probe");
+    let workspace = serialization_graph(&root.join("Cargo.toml"), "normal,build,dev", true);
+    for package in &graph {
+        assert!(
+            package.0 == "project_serialization_probe" || workspace.contains(package),
+            "consumer resolved a different package/version from the workspace: {package:?}"
+        );
+    }
+    let stdout = run_normal_consumer(&root, &fixture, "project-serialization-probe");
+    for test in [
+        "editor_surface::scope_instrument_identity_must_exist_as_an_instrument",
+        "editor_surface::source_collection_order_does_not_change_instrument_scope_ownership",
+        "editor_surface::required_version_and_closed_scope_refuse_old_or_ambiguous_input",
+        "editor_surface::scope_graph_coverage_is_unique_across_graph_and_instrument_layouts",
+        "editor_surface::instrument_scope_refuses_foreign_graphs_in_positions_members_and_exposed_ports",
+        "editor_surface::complete_instrument_copy_keeps_one_fresh_mixed_group_and_owned_scope",
+        "editor_surface::mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent",
+        "editor_surface::partial_graph_or_layout_selection_refuses_without_allocating_in_live_owner",
+        "editor_surface::independent_document_copy_remaps_mixed_scope_and_members_to_one_new_namespace",
+        "tests::captured_authoring_serializes_after_its_asset_bank_is_destroyed",
+        "tests::authored_words_are_data_and_unknown_runtime_fields_are_refused",
+        "automation_only::automation_only_track_round_trips_real_control_without_audio_objects",
+        "automation_only::automation_only_track_rejects_audio_fields_and_missing_target_entities",
+        "automation_only::automation_only_target_edits_publish_without_allocating_audio_objects",
+        "asset_boundaries::second_zone_preserves_instruments_and_editor_metadata",
+        "asset_boundaries::overlapping_zone_order_is_authored_and_not_identity_order",
+        "strict_json::legacy_note_scalar_rounding_matches_plain_serde_without_changing_native_decimal_rules",
+        "asset_boundaries::authored_tuning_selectors_round_trip_after_derived_tables_are_dropped",
+        "asset_boundaries::prepared_tuning_fields_and_missing_authored_references_are_refused",
+        "strict_json::all_native_kinds_hidden_scripts_and_named_authoring_reload_through_public_json",
+        "strict_json::every_populated_object_refuses_positional_sequences_including_named_payloads",
+        "strict_json::every_source_object_rejects_duplicate_and_escaped_equivalent_keys_before_typed_decode",
+        "strict_json::raw_scalar_lexemes_seed_ids_and_inert_text_keep_existing_meaning",
+        "strict_json::exact_byte_and_container_depth_limits_refuse_before_unqualified_admission",
+        "strict_json::whole_root_assets_and_references_validate_before_explicit_live_publication",
+        "strict_json::generic_dto_traits_remain_separate_and_raw_note_reparse_is_guarded",
+        "instrument_ownership::actual_copy_owns_remapped_patch_channel_and_layouts",
+        "instrument_ownership::shared_track_controls_and_automation_survive_copy_edit_and_reload",
+        "sample_map_editor::one_and_two_zone_views_borrow_the_same_model_and_selection_follows_identity",
+        "sample_map_editor::stale_frames_and_equal_ids_in_another_open_lifetime_cannot_select_a_zone",
+        "sample_map_editor::editor_requests_check_map_membership_order_and_actual_pcm_bounds",
+        "sample_map_editor::waveform_uses_current_binding_and_a_single_immutable_lease_outlives_the_capture",
+        "sample_map_editor::changing_map_context_or_removing_the_map_clears_selection_without_reusing_ids",
+        "reusable_sources::reusable_sources_share_explicit_contexts_and_survive_context_removal",
+        "reusable_sources::track_rebinding_never_guesses_a_replacement_node_for_reusable_sources",
+        "reusable_sources::reusable_source_schemas_refuse_concrete_owner_fields_and_foreign_slots",
+        "parameter_reference_audit::every_parameter_target_preserves_active_and_retired_script_ids",
+        "parameter_reference_audit::every_bound_target_rejects_native_names_and_unreserved_script_ids",
+        "parameter_reference_audit::unbound_script_intent_is_checked_on_each_explicit_binding",
+        "parameter_reference_audit::independent_copy_remaps_script_owners_and_retains_local_parameter_ids",
+        "parameter_reference_audit::old_string_parameter_fields_fail_in_every_persisted_target_family",
+        "parameter_reference_audit::script_ids_are_validated_against_the_explicit_owner_and_failed_publication_is_atomic",
+    ] {
+        assert!(
+            stdout.contains(&format!("test {test} ... ok")),
+            "constructive witness did not execute: {stdout}"
+        );
+    }
+}
+
+/// The native editor's GUI probe is separate from serialization's no-GUI root.
+#[test]
+fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
+    let root = repo_root();
+    let fixture =
+        root.join("crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml");
+    let graph = serialization_graph(&fixture, "normal,build,dev", false);
+    let names: std::collections::BTreeSet<_> =
+        graph.iter().map(|(name, _)| name.as_str()).collect();
+    for expected in [
+        "sample_map_editor_probe",
+        "synth_project_v2",
+        "synth_core",
+        "egui",
+    ] {
+        assert!(
+            names.contains(expected),
+            "GUI witness lacks its actual normal dependency {expected}"
+        );
+    }
+    for forbidden in [
+        "synth_engine",
+        "synth_engine_v2",
+        "pertylizer",
+        "eframe",
+        "winit",
+        "cpal",
+        "alsa",
+        "alsa-sys",
+        "jack",
+        "jack-sys",
+        "midir",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "GUI witness reaches engine/window/device dependency {forbidden}"
+        );
+    }
+    let workspace = serialization_graph(&root.join("Cargo.toml"), "normal,build,dev", true);
+    for package in &graph {
+        assert!(
+            package.0 == "sample_map_editor_probe" || workspace.contains(package),
+            "GUI consumer resolved a different package/version: {package:?}"
+        );
+    }
+    let stdout = run_normal_consumer(&root, &fixture, "sample-map-editor-probe");
+    for name in [
+        "tests::actual_widget_adds_a_second_zone_without_changing_any_model_or_sampler_reference",
+        "tests::actual_widget_selection_survives_reorder_and_clears_after_its_zone_is_removed",
+        "tests::stale_widget_request_is_refused_by_the_real_publication_owner",
+    ] {
+        assert!(
+            stdout.contains(&format!("test {name} ... ok")),
+            "widget witness did not execute: {stdout}"
+        );
+    }
+}
+
+fn run_normal_consumer(root: &Path, fixture: &Path, target_name: &str) -> String {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"));
+    let target = if target.is_absolute() {
+        target
+    } else {
+        root.join(target)
+    }
+    .join(target_name);
+    let formatted = std::process::Command::new(&cargo)
+        .args(["fmt", "--manifest-path"])
+        .arg(fixture)
+        .arg("--check")
+        .current_dir(root)
+        .output()
+        .expect("consumer rustfmt runs");
+    assert!(
+        formatted.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&formatted.stdout),
+        String::from_utf8_lossy(&formatted.stderr)
+    );
+    let output = std::process::Command::new(cargo)
+        .args(["test", "--locked", "--offline", "--manifest-path"])
+        .arg(fixture)
+        .args(["--all-targets", "--color", "never"])
+        .env("CARGO_TARGET_DIR", target)
+        .current_dir(root)
+        .output()
+        .expect("normal-dependency consumer runs");
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
 }

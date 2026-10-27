@@ -1,0 +1,402 @@
+{
+  "date": "2026-10-26",
+  "status": "Historical private proposal receipt. Exact patch explicitly approved and integrated on2026-10-26; see integration record for actual-worktree verification.",
+  "frame": "plans/v2/phase-10a-mod-grid-order-proposal.md",
+  "patch": "plans/v2/reviews/phase-10a-mod-grid-order-proposal.patch",
+  "patch_sha256": "0d058d9c9dd3338dd552170c56943fd20a7d73300489d18668d8fd3bd0245d05",
+  "candidate_directory": "/tmp/pertylizer-mod-grid-order-candidate",
+  "baseline_directory": "/tmp/pertylizer-mod-grid-order-baseline",
+  "changed_paths": [
+    {
+      "path": "crates/pertylizer/tests/support/mod_grid_reference_import.rs",
+      "baseline_sha256": "2ff94496cfc82e4d37d46f2231d088d9695274b8a026fb36730a1a3acb0db1eb",
+      "candidate_sha256": "ea0abe277d0b2bac5f756e8e9ccc7fb1c23d3ee6ac774feda0c147be12bcc8e1"
+    },
+    {
+      "path": "crates/synth_project_v2/src/authoring/copy/mod_grid.rs",
+      "baseline_sha256": "e3a3b1f65beced892b8fbb088624e42fdf90fffde2ecc999023bfce41646a264",
+      "candidate_sha256": "98155127df19bf62e5b239a3c29792b07b859f2e9dc58c7877f1853536454d4a"
+    },
+    {
+      "path": "crates/synth_project_v2/src/authoring/saved_mod_import.rs",
+      "baseline_sha256": "3ed55055d7c7ba23d2800d037b5a5b37b78685ba23f113708d72d0335018353d",
+      "candidate_sha256": "db42ceb0d6418e03a6d6f1c3c0f9cf60d9449badd548eebddc3d6372970f00cc"
+    },
+    {
+      "path": "crates/synth_project_v2/src/document.rs",
+      "baseline_sha256": "3f6f89d256f0860573eac508252117bbe2bc41ad9fa50b9a00979aae6981a813",
+      "candidate_sha256": "8f6a66554ad8ce2b6b42dbdfa320f14c50454581b4796fb9e2deeb3585e3f369"
+    },
+    {
+      "path": "crates/synth_project_v2/src/mod_grid.rs",
+      "baseline_sha256": "79acd2aeb0952dcc5c7b19d08882aa67bc7c9b9a2aafb640438682c96ce943d6",
+      "candidate_sha256": "1527ed4a9463f579ace1da00127619e6771d83995e40553136d480e9073e39a4"
+    },
+    {
+      "path": "crates/synth_project_v2/src/schema/json.rs",
+      "baseline_sha256": "a1319932c4cf503b2f0509bd032f0ebea99543a327f1d67bd8c3e9ed491e6591",
+      "candidate_sha256": "c93af6a7c7e57a19b6d006411132ed228517f0034a6f405498cdd639ed9dff01"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/document.rs",
+      "baseline_sha256": "efd3dd150520ecdcec27cda5d2f035b39cfc30bc18d6d8e8ddeda0e51e464877",
+      "candidate_sha256": "22aa67b0984b5f700a68da31d488169822da1bd77d5aa7be87fc39f2fb7f6021"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs",
+      "baseline_sha256": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
+      "candidate_sha256": "e688ade9f7d7e89d6f60eb39b64486476ba5369c6b56b038064ec3451bb259e7"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/mod_grid.rs",
+      "baseline_sha256": "b03311dbed2bae612c5ea0d41a96b145a9227f717a371ffb5c589b535f44f597",
+      "candidate_sha256": "c4d67cb99efe616346f538c762cfa0dfcc72f484ce18421b5c8b531fd3f9d30e"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/mod_midi_request.rs",
+      "baseline_sha256": "cd2476f2571e3f5d975daa67f59c32e17b400b05cfc386a579606ab49e3ab8d1",
+      "candidate_sha256": "d85c312e74a0c6962dfc88e8e63128c974c6e8eb26eda19155cb462e95b8c617"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/note_mod_graph_fields.rs",
+      "baseline_sha256": "a95e8ef365026742d8a233a6c18788d8ee8ce657116307a29b988055f75cdf6e",
+      "candidate_sha256": "33ad1e1755ec811bbd1f5fe5290f20b2e9f6126fcf4e7079efc7aaf34ab9b4d7"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/support/mod_grid_reference_models.rs",
+      "baseline_sha256": "7b3ae821a9a3b6a697de08a2b826291dd326924c5597dda24bf563aff542d679",
+      "candidate_sha256": "6d976e70f696f9dc3f6c9414ac2df8250a9ab4d0cd782e4b6e39fd7aaff0cf72"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+      "baseline_sha256": "be1d623c77a4be118bf431403996a4e09c9e261308227feff4ae0324b645377e",
+      "candidate_sha256": "bab881cac0ed0859f31ac0ba673811da31b891401511be925794182eec1b13a6"
+    },
+    {
+      "path": "plans/v2/inventories/canonical-reference-domains.json",
+      "baseline_sha256": "6aea24529908061e0fca0121e69b528d1d2d1de5ec828a826a04be7acc3a9933",
+      "candidate_sha256": "e41d3852ce06301d259618bc81ec2e6776ac063bca912d78fa95e08f90674923"
+    },
+    {
+      "path": "plans/v2/inventories/note-mod-graph-fields.json",
+      "baseline_sha256": "34452016807be27e846e207211e5dd89724cd8e0e7c8097fda895c610b4f4de4",
+      "candidate_sha256": "8a03450d6ab15940e70e7f7d09dae316fde9e5b9301b07a03df99f03cb3b00ce"
+    },
+    {
+      "path": "scripts/check_note_mod_graph_fields.py",
+      "baseline_sha256": "28af11ac21683fc5a4bb29e05ac1f528f830d167b2bf88ce84df5ed73b127210",
+      "candidate_sha256": "8e3ca2e0bfcaaeddef3009876c8ac2f1fb9d73f499c5e1a5f7a046cd3750bd74"
+    },
+    {
+      "path": "scripts/test_check_note_mod_graph_fields.py",
+      "baseline_sha256": "f1cb6b534ea985eb3b026e091bd65cd3b3439f666b2dee5badf49a15476cd91d",
+      "candidate_sha256": "111267b700b987ee94ea0e90d3787820b982f686709e564bfe2d75a96a39def1"
+    }
+  ],
+  "effective_baseline_manifest_sha256": "89f641eb3af9b9daa63b0774e09e8f9b0524ff744bf37a991f91651e561dce6b",
+  "static_baseline_overlay": [
+    {
+      "path": "crates/synth_project_v2/tests/support/owned_patch.rs",
+      "sha256": "0e50a7deedd1b0b2a3eb0a176a7937e2d1a8acee1aecde5f68a3c8cfdace3e8c"
+    },
+    {
+      "path": "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+      "sha256": "be1d623c77a4be118bf431403996a4e09c9e261308227feff4ae0324b645377e"
+    },
+    {
+      "path": "crates/pertylizer/tests/mod_grid_render.rs",
+      "sha256": "52e9494679a562968ca35aa3d1760cbf42b7088f51da8536464e5be7740cf70b"
+    },
+    {
+      "path": "plans/v2/inventories/static-master-mod-grid-cases.json",
+      "sha256": "d5ff7c45bc18839e5f2ee3afdc7bb4f98182961de87ab68bdb96c185baca351e"
+    }
+  ],
+  "verification": [
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-0.log",
+      "log_sha256": "2d0cd875c1710afb06ed7b6416d812c47486968fdcaaeb625e55bb371917646e",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--no-default-features",
+        "--test",
+        "document",
+        "--test",
+        "mod_grid",
+        "--test",
+        "mod_midi_request",
+        "--test",
+        "note_mod_graph_fields",
+        "--test",
+        "sampler_runtime_bridge",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-1.log",
+      "log_sha256": "352423231f8aac3b666d7d379f641cf50d3cfa7ea5f76a866fc213ed9b008f13",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--test",
+        "native_project_parameters",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-2.log",
+      "log_sha256": "5f1254972f80381d75a8631b57e74b92a58c2b6e0a57780f71eea454b0d36c8b",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-3.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warnings": []
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_v2_docs.py"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-4.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warnings": []
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts/test_check_v2_docs.py",
+        "scripts/test_check_note_mod_graph_fields.py"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-focused-5.log",
+      "log_sha256": "a263504fce07b75161903bb90de9b6ec813663942cdab054087ed578a81a73d2",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-final-0.log",
+      "log_sha256": "8119d02344c600c7afeb908c408a84dac26c7968f69236fee48993464f95157b",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "sampler_runtime_bridge",
+        "static_macro_master",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-final-1.log",
+      "log_sha256": "be1fcabf8fd8961ed7fd8b027d6b8f12526bcf3faf36470b9282415c6c38b4c2",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-final-2.log",
+      "log_sha256": "8dd68f617b622f8a0d09d2b07c8c317bb6b00d157ee436ffa0fb48e276f74a6f",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-final-3.log",
+      "log_sha256": "d31db28ac581fda0e9eeae54f4e0ac47da1fa05d9d5c4cb29e2336ca65eabc95",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "+1.98.0",
+        "check",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-final-4.log",
+      "log_sha256": "8c298a4d84cef22927935581fd2b1e6736fb75bec300faf61f4a134f361e9553",
+      "warnings": []
+    }
+  ],
+  "qualification": "Focused private candidate checks only. No full repository gate, integration or phase acceptance claimed. New duplicate/order copy evidence covers independent namespace copy and ordinary selected copy with a nonempty destination; all 331 document tests pass after that repair.",
+  "authorization": "Requires new explicit approval for required native ModGridVersion=2, ordered sequences, repeated assignment admission and removal of DuplicateAssignment error. No active source is modified by this patch artifact.",
+  "remaining": [
+    "Explicit user approval",
+    "Actual-worktree integration and applicable full gate",
+    "Full dynamic runtime, DSP scheduler/seed/tap/MIDI/transport and continuation qualification",
+    "Whole Phase10A acceptance"
+  ],
+  "initial_patch_sha256": "4fb855c458d299e773a68900b0a43dc9f84296439e28faf6890169f8f16f7b4c",
+  "initial_review": {
+    "exit_code": 0,
+    "reader": "Fresh Claude Code; read-only, no delegation.",
+    "report": "**Verdict: not ready for approval as written.** I found no consequential defect in the code. Two problems are in the proposal document: one is a false claim and the other is an evidence claim with no test behind it. Both are cheap to fix and need no code redesign.\n\n## Blocking\n\n**1. The JSON example uses numeric IDs, but the real format uses decimal strings** (`plans/v2/phase-10a-mod-grid-order-proposal.md:18-30`)\nThe example shows `\"id\": 42` and `\"assigned_tracks\": [8, 3, 8]`. IDs are transparent wrappers over `EntityOrdinal` (`identity.rs:130-136`), and it only deserializes from a string (`identity.rs:75-80`). Every candidate fixture uses `\"id\":\"10\"` and `[\"200\",\"100\",\"200\"]`. The decoder would reject the example, and the proposal asks the user to approve \"the exact named native format\". It should read `\"id\": \"42\"` and `\"assigned_tracks\": [\"8\", \"3\", \"8\"]`.\n\n**2. \"Ordinary copy\" is claimed as an order control, but no test covers it** (proposal lines 78-80)\n- Every new order or multiplicity copy check goes through `copy_independent_with`: the new `document.rs` test, `mod_grid_reference_import.rs` via `independent_copy`, and the probe. In that path the destination pool starts empty (`independent.rs:191`).\n- Removing the sort at `copy/mod_grid.rs:47-49` creates a new rule for copying into a non-empty destination: existing destination grids come first, then copied grids are appended in source order. Pool position now means invocation order, so this is a meaningful rule. It is not stated in the proposal or the doc comments, and no test checks it.\n- The existing `selected_graph_copy_requires_deliberate_bindings\u2026` test can't detect it either: its source is in ID order, its destination pool is empty and it has one assignment.\n\nEither add a selected-copy test into a destination that already has a grid, with non-ID-sorted nodes and edges and B,A,B assignments, and state the append rule \u2014 or remove \"ordinary copy\" from the evidence sentence.\n\n## Non-blocking\n\n**3. The import test can't detect the removed native sorts.** The importer allocates graph, node and edge IDs in source order (`saved_mod_import.rs:339-370`), so imported sequences always come out in ascending native-ID order. Only two things in that test would fail under the old code: the B,A,B multiplicity and the pool's unsorted V1 source IDs (`u32::MAX`, then `0`). Proposal line 78 should say the native-order evidence comes from the `document.rs`, `mod_grid.rs` and probe tests.\n\n**4. Applying the patch as-is leaves stale statements in the repo.**\n- `phase-10a-static-master-mod-grid.md:72-73` says the native model \"currently rejects duplicate assignments and canonicalizes collections\".\n- `NOW.md:27-28` still lists native multiplicity/order as required.\n- `canonical-reference-domains.json` would still have the status \"Private \u2026 proposal\".\n\nThese need updating at integration.\n\n## Checked and found sound\n- **Version field:** `ModGridVersion` follows the existing `ModMidiCcVersion`/`NoteDelayVersion` pattern. It is required, has no default, and the struct keeps `deny_unknown_fields`. It rejects 0, 1, 3, \u22121, 2.0, \"2\", true, null, values above `u32` and a missing field.\n- **Old input:** Old non-empty pools fail with `missing field \\`version\\``. Empty old roots decode unchanged, and no repository fixture has a non-empty native pool.\n- **Sorts:** All five are gone, as the proposal says. No remaining consumer relies on ID-sorted order: the script binding, parameter reference and structure checks and `master_gain` all use `find` or plain iteration.\n- **Duplicate error:** `DuplicateAssignment` is fully removed and nothing references it.\n- **Repeated references:** The document walk records each repeated reference, and validation accepts it. Copy remaps every occurrence, and the binding audit passes with B,A,B.\n- **Identities:** Graph, node and edge IDs must still be unique, and the endpoint, single-writer and port checks are unchanged.\n- **V1 semantics match the importer:**\n  - Pool order is the `Vec` order.\n  - Track scope builds one instance per assignment, including repeats (`mod_grid_build.rs:66-71`).\n  - Nodes are visited in numeric `BTreeMap` order, cables in connection order.\n  - V1 loading doesn't deduplicate assignments; only the UI method `assign_mod_graph` does.\n  - The importer emits nodes in numeric key order, edges in connection order, and assignments in source order with repeats kept.\n- **Field checker:** `/version` is reserved as target-only, and the new Python test shows a source field can't claim it.\n- **Inventory:** The hashes and line numbers in `canonical-reference-domains.json` match the candidate files.\n- **Scope:** The patch changes no V1 wire format, manifest, dependency or `unsafe` code. Continuation identity for repeated assignments is correctly left open, without falling back to collection index.\n\nI have not seen the final test receipt, so the test counts you listed are as reported, not checked by me.\n",
+    "log_sha256": "052a4ed3c2abd773df325407a71e98e7c72ed0b54a7bd41b1d7194ff24d822b8"
+  },
+  "review_repairs": [
+    "Use actual decimal-string native IDs in the JSON example.",
+    "State and test ordinary-copy destination-prefix/source-order-append semantics, with exact identity remapping and reload.",
+    "Separate non-ID-sorted native component/root/probe evidence from monotonically allocated source-import evidence.",
+    "Explicitly retain pending status updates until authorized integration."
+  ],
+  "repair_verification": [
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "document",
+        "ordinary_selected_copy_appends_source_order_after_existing_destination_grids",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-ordinary-copy-0.log",
+      "log_sha256": "33347909c40a56bb8cb1476afec8c9b0cdbc01daf6ccee1d21b20ff419fc5717",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "document",
+        "--quiet"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-ordinary-copy-1.log",
+      "log_sha256": "f727f95a521d5db7bab4d693750cb8b27b1e854bc09da6b5e5e5bc44b4e6269c",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-ordinary-copy-2.log",
+      "log_sha256": "2b38b549892f6f21191daa3916574acf3c1a88d85b1c99da97bdb1fb2a2d8141",
+      "warnings": []
+    },
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-ordinary-copy-3.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warnings": []
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_v2_docs.py"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-mod-grid-order-ordinary-copy-4.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warnings": []
+    }
+  ],
+  "focused_review": {
+    "reader": "Fresh Claude Code; read-only, no delegation.",
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-mod-grid-order-proposal-focused-review.txt",
+    "log_sha256": "aa60cd18910b4bb68f9c368ee5713ea5aacfccb6dde58405991497ea37671fde",
+    "report": "**Verdict: both blocking findings are fixed, and I found no consequential defects in the repair.** On this reread's scope, nothing blocks the proposal from going to the user for approval. This is not user approval, integration, or acceptance of the full repository candidate. The exact patch file in `plans/v2/reviews/` is still the old one, so I reviewed the candidate tree and `/tmp/pertylizer-mod-grid-order-ordinary-copy-repair.patch`.\n\n## Findings from the prior review\n\n1. **Decimal-string IDs (blocking): fixed.** The example at proposal lines 18\u201330 now uses `\"id\": \"42\"` and `\"assigned_tracks\": [\"8\", \"3\", \"8\"]`.\n2. **Ordinary copy had no test (blocking): fixed.**\n   - The append rule is now in the proposal (lines 54\u201358) and in the public `CopyIdentityPlan::copy_mod_grids` doc comment (`copy/mod_grid.rs:53-54`).\n   - It matches the code: the existing destination pool is cloned, then the selected source grids are appended in source order with no sort (`copy/mod_grid.rs:47-49`).\n   - The new test exercises the real ordinary-copy path (details below).\n3. **Import evidence overclaimed (non-blocking): fixed.** Lines 87\u201391 now say the native-order evidence comes from the component, root and probe tests. They also say that import's monotonically allocated IDs can't tell retained order from sorting.\n4. **Stale statements at integration (non-blocking): addressed.** Lines 75\u201377 name the updates needed in NOW.md, the static execution frame and the source inventory, and say why they stay unchanged while this is a proposal.\n\n## Can the new test actually fail?\n\n- **Sorted or reordered pool:** yes.\n  - The source pool is in descending ID order (asserted at `document.rs:22200`).\n  - New IDs are allocated by walking the closure's `BTreeSet<EntityIdentity>` in ascending ordinal order (`copy.rs:274`). The mapping therefore keeps relative order, and the copied grids are also descending.\n  - Any ascending sort fails the suffix check. The old whole-pool `sort_by_key` would also fail the prefix check at `:22240`.\n- **Sorted or reordered nodes and edges:** yes, for the same reason. The test compares every copied grid in full against the source serialized through the plan's own mapping (`:22274-22277`). The helper panics on any unmapped identity field, so a missed rewrite can't slip through as an unchanged ID. The node/edge ID and endpoint checks (`:22282-22289`) back this up.\n- **Lost duplicate assignment:** yes. Copied assignments must equal exactly `[t1, t0, t1]` (`:22278-22281`), and the serialized comparison checks them again.\n- **Wrong append order into a non-empty destination:** yes. The prefix must equal the destination's existing two grids exactly (`:22240`), and the suffix must be the remapped IDs in source order (`:22241-22250`). Putting the copies first, interleaving, or sorting all fail.\n- **Persistence:** the test reloads the result and checks it is unchanged, and checks that the source is unchanged.\n\n## Non-blocking limits\n\n- Source and destination are the same document. So this test can't separate \"keep the destination's order\" from \"use the source's order\" for the prefix, and track assignments are kept rather than remapped across projects. Neither is consequential: the independent-copy test covers B,A,B remapping across projects, and the cross-document selected-copy test covers the coverage check.\n\n## Receipts\n\n`/tmp/pertylizer-mod-grid-order-ordinary-copy-results.json` exists, and all five commands exited 0:\n- the targeted test: 1 passed;\n- the whole `document` test file: 331 passed;\n- `cargo clippy -p synth_project_v2 --all-targets` with no warnings in the log;\n- `cargo fmt --check`;\n- `check_v2_docs.py`.\n\nThe repair patch changes only the test, the doc comment, and the two inventory hashes for those files. I didn't recompute the hashes myself; the docs checker passing is consistent with them being correct.\n"
+  },
+  "final_patch_reconstruction": {
+    "directory": "/tmp/pertylizer-order-patch-reconstruction-9ixcisfu",
+    "exit_code": 0,
+    "paths": 17,
+    "result": "Archived final patch applied to exact active baseline copies; all resulting hashes equal independently reviewed private candidate hashes. The reader inspected candidate and focused repair before archived patch replacement."
+  },
+  "post_record_documentation": {
+    "checker": {
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-static-master-final-delivery-docs.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    "controls": {
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-static-master-final-delivery-doc-tests.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.149s\n\nOK\n"
+    }
+  },
+  "integration": {
+    "user_approval": "Explicit approval in this conversation on 2026-10-26.",
+    "record": "plans/v2/phase-10a-mod-grid-order-integration.md",
+    "qualification": "Proposal reports and candidate hashes remain historical; actual application matched all seventeen reviewed paths before status-only inventory updates."
+  }
+}

@@ -1,0 +1,421 @@
+diff --git a/crates/synth_project_v2/src/note_grid.rs b/crates/synth_project_v2/src/note_grid.rs
+--- a/crates/synth_project_v2/src/note_grid.rs
++++ b/crates/synth_project_v2/src/note_grid.rs
+@@ -57,6 +57,31 @@
+ bounded!(ArpOctaves, u8, "u8", |v| (1..=4).contains(&v));
+ bounded!(DelayTicks, u64, "u64", |v| v <= 7680);
+ bounded!(DelayRepeats, u32, "u32", |v| v <= 16);
++
++/// Authored octave request retained exactly, independently of its effective count.
++/// All u8 values are valid intent: execution deliberately saturates to 1..4,
++/// matching the existing saved arpeggiator law without rewriting stored input.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(transparent)]
++#[must_use]
++pub struct ArpOctaveRequest(u8);
++impl ArpOctaveRequest {
++    pub const fn new(requested: u8) -> Self {
++        Self(requested)
++    }
++    pub const fn requested(self) -> u8 {
++        self.0
++    }
++    pub const fn effective(self) -> ArpOctaves {
++        // Construct only a proven in-range effective value, without discarding
++        // the independently retained request or adding a fallible runtime path.
++        ArpOctaves(match self.0 {
++            0 => 1,
++            1..=4 => self.0,
++            _ => 4,
++        })
++    }
++}
+ 
+ macro_rules! integer_value {
+     ($name:ident, $raw:ty) => {
+@@ -146,7 +171,7 @@
+ pub struct Arpeggiator {
+     pub mode: ArpMode,
+     pub rate: ArpRate,
+-    pub octaves: ArpOctaves,
++    pub octaves: ArpOctaveRequest,
+     pub gate: UnitValue,
+     pub swing: UnitValue,
+     pub velocity: ArpVelocity,
+diff --git a/crates/synth_project_v2/src/note_arpeggiator.rs b/crates/synth_project_v2/src/note_arpeggiator.rs
+--- a/crates/synth_project_v2/src/note_arpeggiator.rs
++++ b/crates/synth_project_v2/src/note_arpeggiator.rs
+@@ -382,7 +382,7 @@
+             _ => {}
+         }
+         let count = u32::try_from(held.len()).map_err(|_| self.arithmetic())?;
+-        let octaves = u32::from(arp.octaves.get());
++        let octaves = u32::from(arp.octaves.effective().get());
+         let total = count * octaves;
+         if arp.mode == ArpMode::Chord {
+             let octave = small_mod(step.index, octaves).ok_or_else(|| self.arithmetic())?;
+diff --git a/crates/synth_project_v2/tests/document.rs b/crates/synth_project_v2/tests/document.rs
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -764,6 +764,194 @@
+     )
+ }
+ 
++fn requested_octave_config(
++    mode: &str,
++    rate: Value,
++    raw: u8,
++    velocity: synth_project_v2::note_grid::ArpVelocity,
++) -> synth_project_v2::note_grid::NoteGridConfig {
++    use synth_project_v2::note_grid::{ArpOctaveRequest, NoteGridConfig};
++    let mut config = arp_config(mode, rate);
++    let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
++        panic!()
++    };
++    arp.octaves = ArpOctaveRequest::new(raw);
++    arp.velocity = velocity;
++    config
++}
++
++#[test]
++fn requested_octaves_execute_like_the_effective_native_count_in_all_modes() {
++    use synth_project_v2::note_grid::ArpVelocity;
++    for mode in [
++        "up",
++        "down",
++        "up_down",
++        "down_up",
++        "as_played",
++        "random",
++        "chord",
++        "custom",
++    ] {
++        let baselines: Vec<_> = (1..=4)
++            .map(|raw| {
++                let (document, _, placement) = arp_fixture(vec![requested_octave_config(
++                    mode,
++                    json!({"ticks":10}),
++                    raw,
++                    ArpVelocity::AsPlayed,
++                )]);
++                arpeggiate(&document, placement, 0, 240).unwrap()
++            })
++            .collect();
++        for raw in u8::MIN..=u8::MAX {
++            let (document, _, placement) = arp_fixture(vec![requested_octave_config(
++                mode,
++                json!({"ticks":10}),
++                raw,
++                ArpVelocity::AsPlayed,
++            )]);
++            let actual = arpeggiate(&document, placement, 0, 240).unwrap();
++            let expected = &baselines[usize::from(raw.clamp(1, 4) - 1)];
++            assert_eq!(actual, *expected, "mode={mode}, request={raw}");
++        }
++    }
++}
++
++#[test]
++fn requested_octave_aliases_keep_physical_and_named_clock_articulation() {
++    use synth_project_v2::note_grid::{ArpVelocity, NoteGridConfig};
++    for mode in [
++        "up",
++        "down",
++        "up_down",
++        "down_up",
++        "as_played",
++        "random",
++        "chord",
++        "custom",
++    ] {
++        for velocity in [
++            ArpVelocity::AsPlayed,
++            ArpVelocity::RampUp,
++            ArpVelocity::RampDown,
++        ] {
++            for (rate, end) in [
++                (json!("thirty_second"), 2880),
++                (json!({"milli_hertz":10000}), 3840),
++            ] {
++                for raw in [0_u8, 1, 2, 4, 5, 255] {
++                    let mut config = requested_octave_config(mode, rate.clone(), raw, velocity);
++                    let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
++                        panic!()
++                    };
++                    arp.gate = unit(0.7);
++                    arp.swing = unit(0.25);
++                    arp.legato = true;
++                    arp.continuous_phase = true;
++                    let mut baseline = config.clone();
++                    let NoteGridConfig::Arpeggiator(ref mut arp) = baseline else {
++                        panic!()
++                    };
++                    arp.octaves =
++                        synth_project_v2::note_grid::ArpOctaveRequest::new(raw.clamp(1, 4));
++                    let (document, _, placement) = arp_fixture(vec![config]);
++                    let (expected, _, expected_placement) = arp_fixture(vec![baseline]);
++                    let render = |document: &ProjectDocument, placement| {
++                        use synth_project_v2::{
++                            note_generation::GeneratorWindow, note_transforms::NoteTransformWork,
++                            occurrence::*,
++                        };
++                        let mut limits = transform_limits();
++                        // The longer clock windows need an explicit larger test
++                        // work budget; both compared candidates use the same cap.
++                        limits.work = NoteTransformWork::new(1_000_000);
++                        document
++                            .prepare_arpeggiated_note_transforms(
++                                placement,
++                                PlacementPass::new(0),
++                                TransportPass::new(0),
++                                GeneratorWindow::new(
++                                    LocalNoteTick::new(0),
++                                    LocalNoteTick::new(end),
++                                )
++                                .unwrap(),
++                                limits,
++                                NoteClockSegmentCount::new(32),
++                            )
++                            .unwrap()
++                    };
++                    assert_eq!(
++                        render(&document, placement),
++                        render(&expected, expected_placement),
++                        "{mode} {velocity:?} {rate} request={raw}"
++                    );
++                }
++            }
++        }
++    }
++}
++
++#[test]
++fn requested_octaves_survive_validated_root_reload_and_independent_owned_copy() {
++    use synth_project_v2::{
++        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
++        note_grid::{ArpVelocity, NoteGridConfig},
++    };
++    for raw in u8::MIN..=u8::MAX {
++        let (document, assets, _) = arp_fixture(vec![requested_octave_config(
++            "up",
++            json!({"ticks":10}),
++            raw,
++            ArpVelocity::AsPlayed,
++        )]);
++        let bytes = serde_json::to_vec(&document).unwrap();
++        let candidate: ProjectCandidate = serde_json::from_slice(&bytes).unwrap();
++        let reloaded = candidate.validate(&assets).unwrap();
++        assert_eq!(document, reloaded);
++        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
++        let owner = registry
++            .open_with(reloaded.candidate(), assets, |b| {
++                b.fill(1);
++                Ok(())
++            })
++            .unwrap();
++        let source = owner.snapshot();
++        let copied = registry
++            .copy_independent_with(
++                source.clone(),
++                &[],
++                complete_copy_conformance::limits(),
++                |b| {
++                    b.fill(42);
++                    Ok(())
++                },
++                |b| {
++                    b.fill(2);
++                    Ok(())
++                },
++            )
++            .unwrap();
++        let snapshot = copied.snapshot();
++        assert_ne!(
++            source.document().data().allocation.namespace(),
++            snapshot.document().data().allocation.namespace()
++        );
++        assert_ne!(
++            source.document().data().note_graphs[0].id,
++            snapshot.document().data().note_graphs[0].id
++        );
++        for root in [source.document(), snapshot.document()] {
++            let NoteGridConfig::Arpeggiator(ref arp) = root.data().note_graphs[0].nodes[0].config
++            else {
++                panic!()
++            };
++            assert_eq!(arp.octaves.requested(), raw);
++        }
++        assert!(owner.is_current(&source));
++    }
++}
++
+ #[test]
+ fn arpeggiator_all_ordered_modes_and_custom_cycles_execute() {
+     for (mode, expected) in [
+@@ -805,14 +993,14 @@
+ #[test]
+ fn arpeggiator_chord_octaves_velocities_and_legato_keep_full_occurrences() {
+     use synth_project_v2::{
+-        note_grid::{ArpOctaves, ArpVelocity, NoteGridConfig},
++        note_grid::{ArpOctaveRequest, ArpVelocity, NoteGridConfig},
+         occurrence::*,
+     };
+     let mut config = arp_config("chord", json!({"ticks":10}));
+     let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
+         panic!()
+     };
+-    arp.octaves = ArpOctaves::try_from(2).unwrap();
++    arp.octaves = ArpOctaveRequest::new(2);
+     arp.legato = true;
+     arp.velocity = ArpVelocity::RampUp;
+     let (document, _, placement) = arp_fixture(vec![config]);
+@@ -1341,7 +1529,7 @@
+ #[test]
+ fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() {
+     use synth_project_v2::{
+-        note_grid::{ArpOctaves, NoteGridConfig},
++        note_grid::{ArpOctaveRequest, NoteGridConfig},
+         note_transforms::*,
+     };
+     let (document, assets, placement) = arp_fixture(vec![arp_config("up", json!({"ticks":1}))]);
+@@ -1369,7 +1557,7 @@
+     let NoteGridConfig::Arpeggiator(arp) = &mut candidate.note_graphs[0].nodes[0].config else {
+         panic!()
+     };
+-    arp.octaves = ArpOctaves::try_from(2).unwrap();
++    arp.octaves = ArpOctaveRequest::new(2);
+     let high = candidate.validate(&assets).unwrap();
+     assert!(matches!(
+         arpeggiate(&high, placement, 0, 2),
+diff --git a/crates/synth_project_v2/tests/arp_octave_request.rs b/crates/synth_project_v2/tests/arp_octave_request.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/synth_project_v2/tests/arp_octave_request.rs
+@@ -0,0 +1,127 @@
++//! Exact authoring request retention; effective playback uses a separate value.
++use serde_json::{Value, json};
++use synth_project_v2::note_grid::{ArpOctaveRequest, ArpOctaves, NoteGridConfig};
++
++fn config(raw: Value) -> Value {
++    json!({"arpeggiator":{"mode":"up","rate":{"ticks":10},"octaves":raw,
++        "gate":0.75,"swing":0.25,"velocity":"as_played","latch":false,
++        "legato":false,"continuous_phase":false,"custom":[0,7,12]}})
++}
++
++#[test]
++fn every_u8_request_round_trips_without_becoming_its_effective_value() {
++    for raw in u8::MIN..=u8::MAX {
++        let request = ArpOctaveRequest::new(raw);
++        assert_eq!(request.requested(), raw);
++        assert_eq!(request.effective().get(), raw.clamp(1, 4));
++        let encoded = serde_json::to_string(&request).unwrap();
++        assert_eq!(encoded, raw.to_string());
++        assert_eq!(
++            serde_json::from_str::<ArpOctaveRequest>(&encoded).unwrap(),
++            request
++        );
++        let input = config(json!(raw));
++        let decoded: NoteGridConfig = serde_json::from_str(&input.to_string()).unwrap();
++        assert_eq!(serde_json::to_value(decoded).unwrap(), input);
++    }
++    // The effective type remains bounded; authoring storage has a different law.
++    for invalid in [0, 5, 255] {
++        assert!(ArpOctaves::try_from(invalid).is_err());
++    }
++}
++
++#[test]
++fn malformed_or_non_integer_requests_refuse_before_entering_authoring() {
++    for input in [
++        "-1",
++        "256",
++        "18446744073709551616",
++        "1.0",
++        "1e0",
++        "0.999999999999999999999",
++        "true",
++        "null",
++        "\"1\"",
++        "[]",
++        "{}",
++    ] {
++        assert!(
++            serde_json::from_str::<ArpOctaveRequest>(input).is_err(),
++            "{input}"
++        );
++        let wrapped = config(json!(1))
++            .to_string()
++            .replace("\"octaves\":1", &format!("\"octaves\":{input}"));
++        assert!(
++            serde_json::from_str::<NoteGridConfig>(&wrapped).is_err(),
++            "{input}"
++        );
++    }
++    let mut missing = config(json!(1));
++    missing["arpeggiator"]
++        .as_object_mut()
++        .unwrap()
++        .remove("octaves");
++    assert!(serde_json::from_str::<NoteGridConfig>(&missing.to_string()).is_err());
++    let mut unknown = config(json!(1));
++    unknown["arpeggiator"]["octavez"] = json!(1);
++    assert!(serde_json::from_str::<NoteGridConfig>(&unknown.to_string()).is_err());
++}
++
++#[path = "support/note_rack_fixture.rs"]
++mod canonical_fixture;
++
++#[test]
++fn rack_preparation_and_publication_keep_every_requested_octave_value() {
++    use synth_project_v2::{
++        authoring::{
++            note_rack::{NoteRackDraft, NoteRackStage},
++            revision::{OpenInstanceCount, OpenInstanceRegistry},
++        },
++        note_grid::NoteGridAnalysisLimits,
++    };
++    for raw in u8::MIN..=u8::MAX {
++        let (candidate, assets) = canonical_fixture::fixture();
++        let pattern = candidate.patterns[0].id;
++        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
++        let mut owner = registry
++            .open_with(candidate, assets, |b| {
++                b.fill(1);
++                Ok(())
++            })
++            .unwrap();
++        let before = owner.snapshot();
++        let stage: NoteGridConfig = serde_json::from_str(&config(json!(raw)).to_string()).unwrap();
++        let prepared = owner
++            .prepare_pattern_note_rack(
++                before.revision().expected(),
++                pattern,
++                NoteRackDraft {
++                    name: "Requested octave rack".into(),
++                    description: String::new(),
++                    color: None,
++                    stages: vec![NoteRackStage {
++                        description: String::new(),
++                        config: stage.clone(),
++                    }],
++                },
++                NoteGridAnalysisLimits {
++                    nodes: 128.try_into().unwrap(),
++                    edges: 128.try_into().unwrap(),
++                },
++            )
++            .unwrap();
++        assert_eq!(
++            prepared.candidate().data().note_graphs[0].nodes[0].config,
++            stage
++        );
++        assert_eq!(
++            owner.commit(prepared).unwrap().effect(),
++            synth_project_v2::authoring::revision::SnapshotEffect::Published
++        );
++        assert_eq!(
++            owner.snapshot().document().data().note_graphs[0].nodes[0].config,
++            stage
++        );
++    }
++}

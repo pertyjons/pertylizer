@@ -955,9 +955,21 @@ pub struct TapAddress {
 /// meaning of "control 0" lives. Since `P05-S007a` a row also carries what the renderer's
 /// parameter slot composes with — the law, the unit and the stored base — because the
 /// slot is prepared from this table and the render loop reads nothing else about a kind.
+/// Which external scalar writes the compiler authorizes for a parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum ParameterWritePolicy {
+    Scalar,
+    NoteContext,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ParameterTarget {
+    pub write_policy: ParameterWritePolicy,
+    /// Owning map for every sampler trigger, including singleton scalar triggers.
+    /// Other controls have no map; write policy independently governs context writes.
+    pub sampler_map: Option<crate::sample::prepared::SamplerMapSlot>,
     /// Whether the declaration admits a controller replacement layer.
     pub controller: bool,
     /// Which node instance.
@@ -1049,6 +1061,40 @@ impl SampleSlot {
     }
 }
 
+/// A note destination's shared record, bound to its owning plan and state node.
+///
+/// Unlike a bare [`PreparedSlot`], this binding retains its plan and node when copied.
+/// A mixed binding is detected and refused when used. Private fields keep owner, node
+/// and address together; host continuation normalizes a checked binding only for comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct NotePreparedBinding {
+    plan: PlanId,
+    node: NodeSlot,
+    slot: PreparedSlot,
+}
+
+impl NotePreparedBinding {
+    pub(crate) const fn new(plan: PlanId, node: NodeSlot, slot: PreparedSlot) -> Self {
+        Self { plan, node, slot }
+    }
+
+    /// The plan owning this record.
+    pub const fn plan(self) -> PlanId {
+        self.plan
+    }
+
+    /// The state node whose shared data this binding addresses.
+    pub const fn node(self) -> NodeSlot {
+        self.node
+    }
+
+    /// The local immutable-record address within the owning plan.
+    pub const fn slot(self) -> PreparedSlot {
+        self.slot
+    }
+}
+
 /// Where one magnitude of a note-on lands, resolved at admission.
 ///
 /// `SOUND-INV-021`'s expansion: a note-on is a gate **and** the magnitudes that describe the
@@ -1060,6 +1106,8 @@ impl SampleSlot {
 pub struct NoteMagnitudeTarget {
     /// Which node instance.
     pub node: NodeSlot,
+    /// The immutable record shared by this node's voice instances, distinct from state.
+    pub prepared: NotePreparedBinding,
     /// Which of its controls: sample-positioned magnitudes or a quantum-rate note source.
     pub control: ControlIndex,
     /// The parameter slot of that control, through which the write is composed.
@@ -1224,6 +1272,7 @@ pub struct CompiledPlan {
     /// Deduplicated at admission by comparing the frames, as the tunings are; the frames
     /// sit behind an `Arc`, so a clone of the plan shares them.
     prepared_samples: Vec<crate::sample::PreparedSample>,
+    prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
     channel_layout: ChannelLayout,
     sample_rate: SampleRate,
     maximum_block_size: FrameCount,
@@ -1442,6 +1491,17 @@ impl CompiledPlan {
         )?;
         bytes = bytes.checked_add(
             u64::try_from(
+                self.prepared_sampler_maps
+                    .len()
+                    .checked_mul(size_of::<crate::sample::prepared::PreparedSamplerMap>())?,
+            )
+            .ok()?,
+        )?;
+        for map in &self.prepared_sampler_maps {
+            bytes = bytes.checked_add(map.zone_bytes()?)?;
+        }
+        bytes = bytes.checked_add(
+            u64::try_from(
                 self.note_producer_ranges
                     .capacity()
                     .checked_mul(size_of::<HeldNoteCount>())?,
@@ -1526,6 +1586,7 @@ impl CompiledPlan {
         note_magnitudes: Vec<NoteMagnitudeTarget>,
         prepared_tunings: Vec<crate::tuning::PreparedTuning>,
         prepared_samples: Vec<crate::sample::PreparedSample>,
+        prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
         channel_layout: ChannelLayout,
         sample_rate: SampleRate,
         maximum_block_size: FrameCount,
@@ -1563,6 +1624,7 @@ impl CompiledPlan {
             note_magnitudes,
             prepared_tunings,
             prepared_samples,
+            prepared_sampler_maps,
             channel_layout,
             sample_rate,
             maximum_block_size,
@@ -1664,10 +1726,14 @@ impl CompiledPlan {
 
     /// Resolve a runtime instance to its shared prepared record during host preparation.
     pub(crate) fn prepared_for_node(&self, node: NodeSlot) -> Option<&PreparedNode> {
+        self.prepared_nodes
+            .get(self.prepared_slot_for_node(node)?.index())
+    }
+
+    /// Host-only operation scan; audio-thread bindings are resolved during lowering.
+    pub(crate) fn prepared_slot_for_node(&self, node: NodeSlot) -> Option<PreparedSlot> {
         self.ops.iter().find_map(|op| match op {
-            PlanOp::Node(step) if step.node() == node => {
-                self.prepared_nodes.get(step.prepared().index())
-            }
+            PlanOp::Node(step) if step.node() == node => Some(step.prepared()),
             _ => None,
         })
     }
@@ -1708,10 +1774,9 @@ impl CompiledPlan {
             .unwrap_or(0)
     }
 
-    /// Every node's immutable prepared data, indexed by [`NodeSlot`].
+    /// Immutable prepared data indexed by [`PreparedSlot`].
     ///
-    /// The renderer builds one mutable state per entry at preparation, so the two tables
-    /// stay parallel without either of them being a count the other trusts.
+    /// Voice instances share these records; their mutable state uses distinct [`NodeSlot`]s.
     pub fn prepared_nodes(&self) -> &[PreparedNode] {
         &self.prepared_nodes
     }
@@ -1918,6 +1983,16 @@ impl CompiledPlan {
         &self.prepared_samples
     }
 
+    /// Ordered sampler maps, owned alongside this plan's common prepared records.
+    pub fn prepared_sampler_maps(&self) -> &[crate::sample::prepared::PreparedSamplerMap] {
+        &self.prepared_sampler_maps
+    }
+
+    /// An owner-qualified borrowed view for kernel reads.
+    pub fn sampler_map_resources(&self) -> crate::sample::prepared::SamplerMapResources<'_> {
+        crate::sample::prepared::SamplerMapResources::new(self.id, &self.prepared_sampler_maps)
+    }
+
     /// What one magnitude destination is written with, for a note naming `key` and `velocity`.
     ///
     /// **The one place a key becomes a frequency**, which is `SOUND-INV-021`'s "no node
@@ -1925,12 +2000,11 @@ impl CompiledPlan {
     /// plan's, through the prepared tuning the destination's node references, and a kernel
     /// receives an ordinary control value.
     ///
-    /// Real-time legal: two array indexes and no arithmetic. `KeyIdentity` is `0..=127` by
-    /// construction and a prepared table is 128 long, so the inner lookup cannot fail; the
-    /// outer one can only fail on a slot from another plan, which is `None` rather than a
-    /// substituted frequency — the audio thread has no honest fallback for "which note is
-    /// this", and writing nothing leaves the previous value, which is at least a note the
-    /// caller asked for at some point.
+    /// Real-time legal: bounded array access and scalar arithmetic, with no operation scan
+    /// or allocation. `KeyIdentity` is `0..=127` and a prepared tuning has 128 entries.
+    /// A foreign parameter owner, missing prepared record or tuning, or unmatched sampler
+    /// range returns `None`, leaving the destination unwritten. Internal trigger callers
+    /// count that absence as outside the zone; it is not a separate corruption diagnostic.
     ///
     /// Both conversions are infallible: a `Frequency` and a `NoteVelocity` are inside the
     /// finite floats a `ParameterValue` admits.
@@ -1941,6 +2015,16 @@ impl CompiledPlan {
         key: crate::quantities::KeyIdentity,
         velocity: crate::quantities::NoteVelocity,
     ) -> Option<crate::quantities::ParameterValue> {
+        if magnitude.parameter.plan() != self.id
+            || magnitude.prepared.plan() != self.id
+            || magnitude.prepared.node() != magnitude.node
+        {
+            return None;
+        }
+        let parameter = self.parameter_targets.get(magnitude.parameter.index())?;
+        if parameter.node != magnitude.node || parameter.control != magnitude.control {
+            return None;
+        }
         match magnitude.magnitude {
             NoteMagnitude::Source(source) => Some(match source {
                 crate::controller::NoteSource::Velocity => {
@@ -1962,12 +2046,19 @@ impl CompiledPlan {
             // note plays nothing on it, and the renderer counts the note as outside the
             // zone. Read from the prepared record the plan already holds, so the audio
             // thread decides it with two comparisons and no lookup elsewhere.
-            NoteMagnitude::Trigger => match self.prepared_nodes.get(magnitude.node.index()) {
-                Some(crate::node::kernels::PreparedNode::Sampler {
-                    keys, velocities, ..
-                }) if !(keys.holds(key) && velocities.holds(velocity)) => None,
-                _ => Some(crate::quantities::ParameterValue::ONE),
-            },
+            NoteMagnitude::Trigger => {
+                let crate::node::kernels::PreparedNode::Sampler { map, .. } =
+                    self.prepared_nodes.get(magnitude.prepared.slot().index())?
+                else {
+                    return None;
+                };
+                if parameter.sampler_map != Some(*map) {
+                    return None;
+                }
+                let zone = self.sampler_map_resources().zone_zero(*map)?;
+                (zone.keys().holds(key) && zone.velocities().holds(velocity))
+                    .then_some(crate::quantities::ParameterValue::ONE)
+            }
             NoteMagnitude::Pitch => {
                 let slot = magnitude.tuning?;
                 if slot.plan() != self.id {
@@ -2007,7 +2098,31 @@ impl CompiledPlan {
             .iter()
             .map(|target| {
                 crate::quantities::WritesPerNote::with_magnitudes(
-                    u32::try_from(target.magnitudes.len()).unwrap_or(u32::MAX),
+                    u32::try_from(target.magnitudes.len())
+                        .unwrap_or(u32::MAX)
+                        .saturating_add(
+                            self.note_magnitudes
+                                .get(
+                                    target.magnitudes.start
+                                        ..target
+                                            .magnitudes
+                                            .start
+                                            .saturating_add(target.magnitudes.length),
+                                )
+                                .unwrap_or(&[])
+                                .iter()
+                                .filter(|magnitude| {
+                                    self.parameter_targets
+                                        .get(magnitude.parameter.index())
+                                        .is_some_and(|parameter| {
+                                            parameter.write_policy
+                                                == ParameterWritePolicy::NoteContext
+                                        })
+                                })
+                                .count()
+                                .try_into()
+                                .unwrap_or(u32::MAX),
+                        ),
                 )
             })
             .max()
@@ -2131,3 +2246,8 @@ impl CompiledPlan {
         FrameCount::new(FrameCount::QUANTUM.as_u64() + self.path_latencies.output().as_u64())
     }
 }
+
+#[cfg(all(test, feature = "simulated-ingress"))]
+mod sampler_storage_tests;
+
+mod sampler_hot;

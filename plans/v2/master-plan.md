@@ -1877,11 +1877,12 @@ size. No field stays in a project merely because a save path can reach it.
   authoring data: no audio-thread objects, command senders, GUI widget state,
   locks, atomics, compiled programs, device handles, or runtime telemetry.
 - Resolve P07-R001: define canonical note-processor racks and Note Grid graphs,
-  including processor order, event timing, stable occurrence identity, bounded
-  runtime source admission and explicit V1 fidelity dispositions. Implement their
-  saved-input lowering before enabling such a consumer; keep the current named
-  refusal until that contract and its integration tests are complete. This is
-  distinct from Phase 7's finite standalone Note YAMS source (ADR-0060).
+  including native processor order, event timing, stable occurrence identity and
+  bounded runtime source admission. Qualify saved-input lowering before enabling
+  each execution consumer; unsupported execution remains explicit. V1 import
+  differences and losses follow ADR-0102's best-effort policy, not an obligation
+  to emulate V1 sound/timing/seed behavior. Product conversion is Phase 10D.
+  This is distinct from Phase 7's finite standalone Note YAMS source (ADR-0060).
 - Give every persistent domain concept an opaque newtype identity. At minimum:
   project asset, patch definition, instrument instance, node, parameter, track,
   placement, clip, automation lane, channel, bus, sample, graph, mapping, and
@@ -1929,8 +1930,9 @@ InstrumentTrack -- optional typed binding --> InstrumentInstance
 - Native documents may retain differing shared-instance track controls/sends
   for editing. Rendering initially requires the existing LOWER equal-control/
   equal-send subset; differing values produce explicit diagnostics until a
-  native execution law is qualified. Ordinary V1 conversion refuses unqualified
-  behavior before publication. This storage law does not qualify its rendering.
+  native execution law is qualified. Best-effort V1 project conversion retains
+  supported authored data with explicit execution diagnostics and may open
+  editing-only under FORMAT-INV-006. This storage law does not qualify rendering.
 - Split patch-level sound processing from channel inserts. Give patch output
   trim, instance trim, and channel fader distinct identities and target paths.
 - Keep patterns instrument-neutral. Placement and track binding supply source,
@@ -1981,24 +1983,48 @@ ThisTrack.Source.Node(NodeBindingSlotId).Param(ParamKey)
 
 #### Exit gate
 
-- [ ] The ownership ledger maps every persisted V1 value to exactly one V2
-      document field or an explicit removal decision.
-- [ ] No V2 domain reference relies on a raw primitive, type prefix, display
-      name, vector position, or current engine slot.
-- [ ] An automation-only track requires no dummy instrument, channel strip, or
-      meter.
-- [ ] Independent instrument duplicates own remapped patches/channels; multiple
+- [x] The ownership ledger maps every persisted V1 value to exactly one V2
+      document field or an explicit removal decision. See accepted
+      [REV-P10A](reviews/phase-10a-exit-review.md) for the complete native
+      ownership/Work audit, explicit constant/dormant-field dispositions and
+      the separate best-effort product-import boundary under ADR-0102.
+- [x] No V2 domain reference relies on a raw primitive, type prefix, display
+      name, vector position, or current engine slot. See the
+      [current-source reference audit](phase-10a-stable-reference-audit.md) and
+      [verification record](reviews/phase-10a-stable-reference-quality-results.json).
+      This does not qualify remaining V1 value conversion or saved-source lifecycle.
+- [x] An automation-only track requires no dummy instrument, channel strip, or
+      meter. See the [boundary audit](inventories/automation-only-track-boundary.md)
+      and [verification record](reviews/phase-10a-automation-only-track-quality-results.json).
+- [x] Independent instrument duplicates own remapped patches/channels; multiple
       tracks may explicitly bind one instance while retaining both gain stages,
       every send and distinct track/instance automation. Differing shared-track
       controls remain valid editing-only native data until execution is qualified.
-- [ ] A one-sample sampler and a multisample-ready map use the same zone/mapping
+      See the [authoring boundary audit](inventories/instrument-copy-boundary.md)
+      and [verification record](reviews/phase-10a-instrument-copy-quality-results.json).
+- [x] A one-sample sampler and a multisample-ready map use the same zone/mapping
       model; adding a second key/velocity zone does not require a voice, project,
-      or GUI data-model replacement.
-- [ ] Project/default and per-instance tuning references round-trip without
-      persisting prepared runtime tables as canonical truth.
-- [ ] A reusable pattern or automation clip contains no accidental concrete
+      or GUI data-model replacement. See the
+      [joined growth evidence](phase-10a-exit-evidence-trace.md#sampler-growth-proof)
+      and [verification record](reviews/phase-10a-sampler-growth-quality-results.json).
+      This structural result does not qualify the separately assigned saved-source
+      publication, seek, coexistence or whole-performance fidelity obligations.
+- [x] Project/default and per-instance tuning references round-trip without
+      persisting prepared runtime tables as canonical truth. See the
+      [boundary audit](inventories/sample-tuning-boundaries.md) and
+      [verification record](reviews/phase-10a-sample-tuning-quality-results.json).
+- [x] A reusable pattern or automation clip contains no accidental concrete
       track or instrument dependency.
-- [ ] Serializing `ProjectDocument` requires no GUI or engine snapshot.
+      See the [reusable-source boundary audit](inventories/reusable-source-boundary.md)
+      and [verification record](reviews/phase-10a-reusable-source-quality-results.json).
+- [x] Serializing `ProjectDocument` requires no GUI or engine snapshot.
+      See the [boundary audit](inventories/project-serialization-boundary.md) and
+      [verification record](reviews/phase-10a-project-serialization-quality-results.json).
+
+The native model and its retained field ownership remain complete obligations.
+ADR-0102 separates best-effort V1 product conversion (10D) from native 10A
+qualification; conversion losses cannot stand in for missing retained V2 fields.
+Whole-project V1 sound/timing/seed parity is not a 10A acceptance criterion.
 
 ### Phase 10B: Application operations and transactions
 
@@ -2176,14 +2202,18 @@ ThisTrack.Source.Node(NodeBindingSlotId).Param(ParamKey)
   and conversion machinery. Full disk streaming, slicing, and AudioTrack remain
   deferred features, but their source identity and prepared-data boundary must
   not require a new project asset taxonomy.
-- Build a one-shot current-format converter. It must:
+- Build the standalone best-effort V1 project converter under ADR-0102 and
+  FORMAT-INV-006. Recognize source 1.0/1.1 through a frozen catalogue checked
+  against the pinned current V1 loader, without a shipping V1 engine/module
+  dependency. Report every omitted/replaced value and unqualified execution
+  behavior, then validate/publish one new unsaved native document. It must:
   - convert every current instrument into one `InstrumentInstance` with one
     owned `PatchDefinition` and one owned `ChannelStrip`;
   - convert each current sequencer track into an `InstrumentTrack` with its
     optional typed instance binding, separate TrackPerformanceMix and all sends;
-  - preserve explicit shared-instance track bindings under STATE-INV-004; refuse
-    unqualified differing shared-track behavior or layering before publication,
-    rather than inventing independent instances or silently collapsing controls;
+  - preserve explicit shared-instance track bindings under STATE-INV-004,
+    including differing controls/sends as valid editing-only native data with
+    execution diagnostics; never invent instances or silently collapse controls;
   - convert current pattern host-track automation into relative clip
     automation;
   - convert pinned automation into track/project automation as appropriate;
@@ -2199,7 +2229,10 @@ ThisTrack.Source.Node(NodeBindingSlotId).Param(ParamKey)
 
 #### Exit gate
 
-- [ ] Every bundled example converts with an empty unexplained-loss set.
+- [ ] Every bundled example converts to a valid native document with an empty
+      unexplained-loss set; explicit reported loss is permitted under ADR-0102.
+      The source-field/capability corpus exercises every prescribed report/refusal
+      and confirms that native round trips need no V1 runtime or parity claim.
 - [ ] Load-save-load preserves the semantic project digest, asset digests,
       stable identities, editor metadata and permitted explicit absences. Invalid
       typed references refuse before open; valid editing-only content retains

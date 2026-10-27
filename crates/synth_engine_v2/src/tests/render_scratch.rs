@@ -124,8 +124,9 @@ fn check_one(simultaneous: u32, voice: bool) {
         );
         assert_eq!(
             boundary_queue_capacity,
-            simultaneous as usize * boundary_width,
-            "boundary storage must scale with note width, not event fanout"
+            simultaneous as usize * boundary_width
+                + renderer.prepared_record_count().get() as usize,
+            "boundary storage covers note width plus the per-record sampler-cut reserve"
         );
         assert!(
             charged >= held as u64,

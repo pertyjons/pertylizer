@@ -17,6 +17,18 @@ use crate::identity::{
     AllocationError, AllocationHighWater, AllocationState, PersistentId, ProjectNamespace,
 };
 
+pub mod legacy_sample_assets;
+pub mod native_parameters;
+pub mod sample_map_editor;
+pub mod saved_legacy_project;
+pub mod saved_metadata;
+pub mod saved_mod_import;
+pub mod saved_mod_pool;
+pub mod saved_modules;
+pub mod saved_note_config;
+pub mod saved_note_pool;
+pub mod saved_parameters;
+
 /// Application-owned capability retaining allocation history for one lineage.
 /// It implements neither `Clone` nor `Deserialize`. `open` is the explicit trust
 /// boundary starting a new allocation lifetime without earlier unsaved history;
@@ -173,3 +185,6 @@ pub mod revision;
 
 /// Snapshot-bound staged identity mapping for the central duplication service.
 pub mod copy;
+
+/// Snapshot-qualified construction of canonical pattern processor-rack graphs.
+pub mod note_rack;

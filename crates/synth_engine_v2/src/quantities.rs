@@ -301,6 +301,18 @@ counted_quantity!(
     "Script instructions evaluated across a plan in one quantum.\n\nWider than [`InstructionCount`] because it is a **product**: instructions per program times evaluations per quantum overflows `u32` for values each of which is separately admissible, and saturating would make the report understate the work by orders of magnitude while looking precise."
 );
 counted_quantity!(
+    SamplerZoneCount,
+    u32,
+    "zones",
+    "A number of zones in a standalone sampler selection model, not a persistent identity."
+);
+counted_quantity!(
+    SamplerSelectionWork,
+    u64,
+    "selection steps",
+    "Logical preparation steps of the standalone sampler selector; not CPU cycles or renderer work."
+);
+counted_quantity!(
     PreparedBytes,
     u64,
     "bytes",
@@ -801,6 +813,44 @@ impl DelayFeedback {
 impl std::fmt::Display for DelayFeedback {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
+    }
+}
+
+/// Continuous bit depth for V1 bitcrushing, including fractional depths.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[must_use]
+pub struct BitDepth(f32);
+
+impl BitDepth {
+    /// Lowest retained precision.
+    pub const MIN: Self = Self(1.0);
+    /// Highest retained precision.
+    pub const MAX: Self = Self(16.0);
+    /// Constructor precision used by V1.
+    pub const DEFAULT: Self = Self(8.0);
+
+    /// A finite precision in the closed interval one through sixteen bits.
+    pub fn new(value: f32) -> Result<Self, QuantityError> {
+        if !value.is_finite() {
+            return Err(QuantityError::NotFinite {
+                quantity: "BitDepth",
+                value,
+            });
+        }
+        if !(Self::MIN.0..=Self::MAX.0).contains(&value) {
+            return Err(QuantityError::OutsideInterval {
+                quantity: "BitDepth",
+                value,
+                minimum: Self::MIN.0,
+                maximum: Self::MAX.0,
+            });
+        }
+        Ok(Self(value))
+    }
+
+    /// The continuous precision in bits.
+    pub const fn as_f32(self) -> f32 {
+        self.0
     }
 }
 
@@ -1617,5 +1667,28 @@ mod tests {
     fn a_layout_reports_its_channel_count() {
         assert_eq!(ChannelLayout::Mono.channels(), 1);
         assert_eq!(ChannelLayout::Stereo.channels(), 2);
+    }
+    #[test]
+    fn bit_depth_preserves_fractional_values_and_refuses_invalid_external_values() {
+        for value in [1.0, 2.25, 5.5, 8.0, 16.0] {
+            assert_eq!(
+                BitDepth::new(value)
+                    .expect("valid depth")
+                    .as_f32()
+                    .to_bits(),
+                value.to_bits()
+            );
+        }
+        for value in [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -1.0,
+            0.0,
+            0.999,
+            16.001,
+        ] {
+            assert!(BitDepth::new(value).is_err(), "{value}");
+        }
     }
 }

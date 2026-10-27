@@ -253,6 +253,13 @@ impl IdentityTable {
         Ok(())
     }
 
+    pub(crate) fn owner_of(
+        &self,
+        identity: EntityIdentity,
+    ) -> Result<EntityOwner, IdentityTableError> {
+        self.find(identity).map(|declaration| declaration.owner)
+    }
+
     /// Validate a schema-specific exact owner after its owner-kind checks.
     pub fn require_owner<I: PersistentId>(
         &self,

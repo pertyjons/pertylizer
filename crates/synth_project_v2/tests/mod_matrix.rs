@@ -13,11 +13,11 @@ fn fixture() -> Value {
         "slots": (0..16).map(|position| json!({
             "position": position,
             "source": {"signal": {"node": "1", "port": "out"}},
-            "destination": {"node": "2", "parameter": "cutoff"},
+            "destination": {"node": "2", "parameter": {"native":"cutoff"}},
             "amount": -0.75, "enabled": position % 2 == 0,
             "script": {"id": (100 + position * 2).to_string(), "description": format!("Child {position}"),
                 "definition": {"domain": "control", "source": "invalid authoring text is retained",
-                    "state": (101 + position * 2).to_string(), "parameters": {"next": "0", "entries": []}}}
+                    "state": (101 + position * 2).to_string(), "version": 2, "bindings": {"rows": []}, "parameter_state": {"history": {"next": "0", "entries": []}, "values": []}}}
         })).collect::<Vec<_>>()
     })
 }
@@ -96,10 +96,18 @@ fn every_nested_field_is_closed_and_optional_fields_are_required() {
         assert!(decode(&root).is_err());
     });
     reject_each_field(
-        &value["slots"][0]["script"]["definition"]["parameters"],
+        &value["slots"][0]["script"]["definition"]["parameter_state"],
         |bad| {
             let mut root = value.clone();
-            root["slots"][0]["script"]["definition"]["parameters"] = bad;
+            root["slots"][0]["script"]["definition"]["parameter_state"] = bad;
+            assert!(decode(&root).is_err());
+        },
+    );
+    reject_each_field(
+        &value["slots"][0]["script"]["definition"]["parameter_state"]["history"],
+        |bad| {
+            let mut root = value.clone();
+            root["slots"][0]["script"]["definition"]["parameter_state"]["history"] = bad;
             assert!(decode(&root).is_err());
         },
     );
@@ -169,7 +177,7 @@ fn source_kinds_macros_and_parameter_layers_are_explicit() {
         );
     }
     for layer in ["base", "automated", "previous_resolved"] {
-        let value = json!({"parameter": {"address": {"node": "42", "parameter": "cutoff"}, "layer": layer}});
+        let value = json!({"parameter": {"address": {"node": "42", "parameter": {"native":"cutoff"}}, "layer": layer}});
         let decoded: ModulationSource = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(decoded).unwrap(), value);
         reject_each_field(&value["parameter"]["address"], |bad| {
@@ -184,7 +192,7 @@ fn source_kinds_macros_and_parameter_layers_are_explicit() {
     for value in [
         json!({"macro": "unknown"}),
         json!({"signal": {"node": 42, "port": "out"}}),
-        json!({"parameter": {"address": {"node": "42", "parameter": "cutoff"}, "layer": "current"}}),
+        json!({"parameter": {"address": {"node": "42", "parameter": {"native":"cutoff"}}, "layer": "current"}}),
         json!("lfo-1.out"),
         json!({"signal": {"node": "0", "port": "out"}}),
     ] {
@@ -199,7 +207,12 @@ fn child_script_domain_and_entity_encoding_are_checked_before_use() {
             domain,
             "out = 1".to_owned().into(),
             ScriptStateId::try_from(2).unwrap(),
-            ScriptParameterHistory::empty(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                ScriptParameterHistory::empty(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         );
         assert!(matches!(
             ControlScriptNode::new(NodeId::try_from(1).unwrap(), String::new(), definition),

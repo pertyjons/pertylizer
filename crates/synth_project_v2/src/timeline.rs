@@ -14,10 +14,11 @@ use crate::{
     },
     identity_table::{EntityIdentity, EntityOwner},
     notes::{ClipTick, TickSpan},
+    parameter_reference::ParameterSelector,
     patterns::{ClipLength, Pattern},
     sampling::UnitValue,
     schema::required_option,
-    values::{LinearGain, ParameterKey, Transpose},
+    values::{LinearGain, Transpose},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -41,9 +42,9 @@ pub enum RelativeTarget {
     ThisSourcePatchTrim,
     Node {
         slot: NodeBindingSlotId,
-        parameter: ParameterKey,
+        parameter: ParameterSelector,
     },
-    ThisTarget(ParameterKey),
+    ThisTarget(ParameterSelector),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -298,11 +299,11 @@ pub enum ResolvedClipTarget {
     PatchTrim(crate::identity::PatchId),
     Node {
         node: NodeId,
-        parameter: ParameterKey,
+        parameter: ParameterSelector,
     },
     BoundTarget {
         owner: crate::automation::TargetOwner,
-        parameter: ParameterKey,
+        parameter: ParameterSelector,
     },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1113,9 +1113,14 @@ pub struct RenderLimits {
     script: ScriptLimits,
     recording: RecordingLimits,
     cost: CostBudget,
+    sampler_selection: Option<crate::sample::selection::SelectionLimits>,
 }
 
 impl RenderLimits {
+    pub const fn sampler_selection(&self) -> Option<crate::sample::selection::SelectionLimits> {
+        self.sampler_selection
+    }
+
     /// Assemble the ten groups, validating the one relation that spans two of
     /// them.
     #[allow(
@@ -1151,6 +1156,7 @@ impl RenderLimits {
             script,
             recording,
             cost,
+            sampler_selection: None,
         })
     }
 
@@ -1329,6 +1335,16 @@ pub struct HostProfile {
 }
 
 impl HostProfile {
+    /// Opt into first-match preparation under explicit, typed aggregate limits.
+    #[must_use = "the returned profile carries the explicit selector admission limits"]
+    pub const fn with_sampler_selection(
+        mut self,
+        limits: crate::sample::selection::SelectionLimits,
+    ) -> Self {
+        self.limits.sampler_selection = Some(limits);
+        self
+    }
+
     /// Validate the two halves against each other.
     ///
     /// `HOST-INV-016`: a profile whose fields are mutually inconsistent fails here,

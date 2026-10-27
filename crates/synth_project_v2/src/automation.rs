@@ -6,7 +6,7 @@ use thiserror::Error;
 use crate::{
     document::DocumentWalk,
     identity::{AutomationLaneId, BusId, ChannelId, InstrumentId, NodeId, PatchId, TrackId},
-    values::ParameterKey,
+    parameter_reference::ParameterSelector,
 };
 
 /// Absolute musical position at fixed 960 ticks per quarter note, never sample time.
@@ -92,13 +92,14 @@ impl TargetOwner {
     }
 }
 
-/// Semantic key availability is a compile diagnostic, not permission to ignore
-/// a missing entity. Native configuration fields themselves remain closed.
+/// Native descriptor availability is a compiler diagnostic; dynamic Script
+/// selectors must already identify a reserved local ID in the explicit owner.
+/// A missing owner never becomes permission to guess by a parameter name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AbsoluteTarget {
     pub owner: TargetOwner,
-    pub parameter: ParameterKey,
+    pub parameter: ParameterSelector,
 }
 
 /// ThisTarget is relative to an automation track's explicit owner binding.
@@ -107,7 +108,7 @@ pub struct AbsoluteTarget {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum TrackLaneTarget {
     Absolute(AbsoluteTarget),
-    ThisTarget(ParameterKey),
+    ThisTarget(ParameterSelector),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

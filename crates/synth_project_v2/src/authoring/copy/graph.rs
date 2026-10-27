@@ -73,7 +73,7 @@ impl CopyContext {
 pub(super) fn owned<I: PersistentId>(plan: &CopyContext, id: I) -> Result<I, CopyReferenceError> {
     Ok(plan.remap_owned(&plan.qualify_owned(id)?)?)
 }
-fn endpoint(
+pub(super) fn endpoint(
     plan: &CopyContext,
     source: &GraphEndpoint,
 ) -> Result<GraphEndpoint, CopyReferenceError> {
@@ -128,12 +128,25 @@ fn rewrite_graph(
             .transpose()?,
     })
 }
-fn node_definition(
+pub(super) fn node_definition(
     plan: &CopyContext,
     source: &NodeDefinition,
     bindings: &CopyReferenceBindings<'_>,
 ) -> Result<NodeDefinition, CopyReferenceError> {
     Ok(match source {
+        NodeDefinition::LevelMeter(definition) => {
+            NodeDefinition::LevelMeter(definition.copy_authoring())
+        }
+        NodeDefinition::Oscilloscope(definition) => {
+            NodeDefinition::Oscilloscope(definition.copy_authoring())
+        }
+        NodeDefinition::SignalMonitor(definition) => {
+            NodeDefinition::SignalMonitor(definition.copy_authoring())
+        }
+        NodeDefinition::SpectrumAnalyzer(definition) => {
+            NodeDefinition::SpectrumAnalyzer(definition.copy_authoring())
+        }
+
         NodeDefinition::AudioInput(definition) => {
             NodeDefinition::AudioInput(definition.copy_authoring())
         }
@@ -167,9 +180,9 @@ fn node_definition(
             |node| owned(plan, node),
             |state| owned(plan, state),
         )?)),
-        NodeDefinition::Script(script) => {
-            NodeDefinition::Script(script.with_copied_state(owned(plan, script.state())?))
-        }
+        NodeDefinition::Script(script) => NodeDefinition::Script(
+            script.with_copied_state(owned(plan, script.state())?, |target| owned(plan, target))?,
+        ),
         NodeDefinition::Oscillator(oscillator) => {
             let OscillatorDefinition {
                 waveform: _,

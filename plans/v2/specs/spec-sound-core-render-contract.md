@@ -1200,6 +1200,15 @@ storage assigned to compiled signal lifetimes.
     and an inverted range are refused where they are built, and a region past its sample or
     a reference the plan does not hold is refused at IR construction, where the table is.
 
+    **Phase 10A explicit policy extension.** ADR-0026's FirstMatch amendment
+    permits bounded note-context selection on the same prepared map/player shape
+    only under explicit host opt-in and a playable allocator-backed voice island.
+    Miss and compiled-only transport cut stop the old player; live rows retain
+    their context. NoteContext trigger rows accept scalar zero only. The full
+    integration remains under qualification as recorded in the
+    [integration work](../phase-10a-sampler-runtime-integration.md).
+    The legacy policy continues the Phase 6 rule below.
+
     **Phase 6 plays the one-zone subset and refuses the rest by name.** A map of two or more
     zones is refused at admission as `MapBeyondOneZone`, never played from its first; a
     direction other than `Forward` is refused as `DirectionNotBuilt`, never played forwards;
@@ -1208,6 +1217,11 @@ storage assigned to compiled signal lifetimes.
     so the mismatch would play mis-pitched on both engines, and a rate ratio or a resampler
     is a decision with no consumer yet; and `Loop` over a zone declaring no loop is refused
     as `LoopWithoutRegion`, never played as `Sustain`.
+    Forward loop advance performs at most one span subtraction, then, if still at
+    or beyond the exclusive end, one floating-point remainder of distance from loop
+    start plus loop start. If this addition rounds to the end, it becomes loop start.
+    This preserves no-wrap/single-wrap rounding and explicitly replaces V1's
+    unbounded multiple-subtraction rounding for larger jumps (ADR-0026 clause 7).
     The types admit `N` zones and three directions so that the multi-zone slice extends the
     selection and changes no type. A note whose key or velocity falls outside the one zone's
     ranges plays nothing on the sampler and is counted, not refused.
@@ -1232,8 +1246,11 @@ storage assigned to compiled signal lifetimes.
     holds one playable node and `SOUND-INV-021`'s refusal of two is untouched; a note
     naming the sampler itself resolves to no note slot. Its level and its velocity
     sensitivity are authored quantum-rate controls read per frame. One player state per
-    voice instance — a position, a rate, a velocity, a phase, a fade count and the trigger's
-    held state — is sized at preparation and reset by the on edge; nothing is allocated on a
+    voice instance — a position, an effective pitch, a derived rate, a velocity, a phase,
+    a fade count and the trigger's held state — is sized at preparation. An on edge
+    restarts position and fade while preserving effective pitch; RESET also clears
+    pitch/rate. The current zone derives rate from the retained effective pitch, never
+    from the previous zone's rounded rate. Nothing is allocated on a
     note, and the kernel is in the real-time region the purity scan covers.
 
     **The rate law is V1's, through the tuning.** The rate is the frequency the scope's

@@ -249,6 +249,10 @@ impl CopyModelBindings<'_> {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum CopyModelError {
+    #[error("copied Mod Grid has invalid local data: {0}")]
+    ModGrid(#[from] crate::mod_grid::ModGridDataError),
+    #[error("planned Mod Grid identity {0:?} was not materialized exactly once")]
+    ModGridCoverage(EntityIdentity),
     #[error("copy document census failed: {0}")]
     CopyCensus(#[source] Box<DocumentError>),
     #[error("copy admission failed: {0}")]
@@ -283,6 +287,11 @@ pub enum CopyModelError {
     EditorGraphNotSelected {
         layout: EditorLayoutId,
         graph: GraphId,
+    },
+    #[error("selected layout {layout} requires its owned instrument {instrument} to be selected")]
+    EditorInstrumentNotSelected {
+        layout: EditorLayoutId,
+        instrument: InstrumentId,
     },
     #[error("planned editor identity {0:?} was not materialized exactly once")]
     EditorCoverage(EntityIdentity),

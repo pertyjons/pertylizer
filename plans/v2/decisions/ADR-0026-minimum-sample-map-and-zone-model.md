@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 6/10A/10D |
 | Created | 2026-09-06 |
-| Last reviewed | 2026-09-06 |
+| Last reviewed | 2026-10-24 |
 | Related | ADR-0025, ADR-0059, ADR-0058, `SOUND-INV-016`, `SOUND-INV-021`, `SOUND-INV-025`, `P06-S005`, `EVD-0007`, master plan question 26 |
 | Supersedes | — |
 | Superseded by | — |
@@ -201,12 +201,21 @@ Three questions, each with the shape chosen.
    `OneShot` plays the region out and ignores the off edge; `Sustain` plays once and, on the
    off edge, fades linearly over 512 frames; `Loop` repeats the loop until the off edge and
    then fades as `Sustain` does. `Reverse` and `PingPong` are refused by name at admission.
+   Phase 10A bounds forward loop advance: subtract the span once when the position
+   reaches the exclusive end; if it still reaches the end, use loop start plus the
+   remaining distance from loop start modulo span. If the addition rounds to the end,
+   use loop start. No-wrap and single-wrap rounding stay unchanged. Multiple wraps use
+   this remainder law rather than V1's repeated-subtraction rounding, whose work can
+   grow without bound or stop progressing for an admitted finite pitch.
 8. **Velocity is a third destination under ADR-0059's rule**: the sampler's own
    `velocity_sensitivity` scales its output by V1's `(1 − s) + s × v`, computed in its kernel
    from the velocity it holds and the sensitivity it reads per frame.
 9. **No per-note allocation.** A voice instance holds one player state — position, direction
-   of the fade, remaining fade frames, held velocity and held rate — sized at preparation;
-   the on edge resets it. The purity scan covers the kernel as it covers every other.
+   of the fade, remaining fade frames, held velocity, effective pitch and derived rate —
+   sized at preparation. An on edge restarts position and fade without clearing effective
+   pitch; RESET clears pitch and rate as well as playback. A resolved zone rederives its
+   rate from effective pitch, never from another zone's rounded rate. The purity scan covers
+   the kernel as it covers every other.
 10. **Lowering a saved sampler module waits for the first sampler corpus case**, which Phase
     0B's bundle fixtures own. Until then `ModuleType::Sampler` is refused by the lowerer as
     today, and this record fixes what that lowering will map onto: V1's `SampleMeta` root,
@@ -214,6 +223,46 @@ Three questions, each with the shape chosen.
     defaults it; the key and velocity ranges are full; the gain is unity; V1's `level` is
     the kind's amplitude; `velocity_sensitivity`, `fine_tune`, `start_offset` and `play_mode`
     map to their namesakes; `direction` other than forward is refused by name.
+
+## Phase 10A explicit FirstMatch integration amendment
+
+The legacy `SampleMap::new` policy keeps clause 2's singleton admission.
+An explicit Rust-only `FirstMatch` policy extends the same prepared map/player
+shape, gated by host opt-in and a playable allocator-backed voice island with
+scope tuning. Every zone is validated. Empty maps, keyless/global consumers,
+unsupported directions, and source-rate mismatches receive explicit refusals.
+This is an experimental runtime contract; its implementation and required
+witnesses are tracked in the [integration work](../phase-10a-sampler-runtime-integration.md)
+and do not establish Phase 10A acceptance or enable a shipping lowerer.
+
+Selection uses inclusive key/velocity ranges and first authored match. A bounded
+prepared interval query returns an owner-qualified context; it precedes the
+same-frame composed scalar controls. Miss resets the previous player. Compiled
+transport cuts also end released OneShot tails, scoped to compiled physical rows;
+live rows retain their selected zone and playback. Scalar trigger addresses stay
+complete for restoration, but their compiler-owned NoteContext policy permits
+only numeric zero. Nonzero scalar writes, controllers, modulation and authored
+parameter programs cannot start a selected sampler without note context.
+
+Four optional host capacities are created by this amendment:
+`sampler_selection_zones`, `sampler_selection_work`,
+`sampler_selection_prepared_bytes`, and `sampler_selection_scratch_bytes`.
+The default is disabled. Admission checks these exact arena-independent rows
+before issuing a plan identity or lowering. Across sampler nodes, zones, work
+and the full retained map layout are checked sums; sequential construction
+scratch is the maximum. Retained layout includes selector header/copied authored
+zones/runs, resolved-zone payload and prepared-map header. PCM is charged once
+by the existing immutable-plan budget. Shared ownership control blocks and
+allocator metadata are excluded from logical layouts. Both budgets apply.
+A failed checked preflight is unavailable and refuses, never a saturated estimate
+claimed as measured work. Actual reservations exceeding the preflight layout
+refuse before publication.
+
+The common node carries pitch tracking and node fine tuning. Accepted node and
+zone cents are each within Core's +/-12000 domain; their binary64 sum gives a
+factor within 2^-20..2^20. Tracking uses effective pitch/root times this factor;
+fixed pitch uses the factor alone. Canonical finite values outside the supported
+Core domain must refuse lowering explicitly, preserving the saved schema.
 
 ## Falsifier and stopping rule
 
@@ -223,6 +272,10 @@ sampler becomes a note's address, if the rate under twelve-tone equal temperamen
 from V1's ratio for any key, if the interpolation, downmix or fade differs from V1's for a
 fixture that can measure it, or if a map with two zones is admitted. A different refusal
 name, or a later slice's multi-zone selection, is not a defect.
+Multiple-wrap rounding follows clause 7's bounded amendment rather than an
+unbounded V1 subtraction oracle. A reachable rate-proportional wrap loop blocks
+acceptance. The amendment and its counterexample are recorded in
+[the Phase 10A loop work bound](../phase-10a-sampler-loop-bound.md).
 
 ## Consequences and risks
 

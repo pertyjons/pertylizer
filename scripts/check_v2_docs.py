@@ -632,6 +632,12 @@ def check_inventory_coverage(errors: list[str]) -> None:
     for command, label in (
         (["scripts/check_state_ownership_coverage.py"], "state-ownership coverage"),
         (["-m", "unittest", "scripts/test_check_state_ownership_coverage.py"], "state coverage controls"),
+        (["-m", "unittest", "scripts/test_check_module_parameter_fields.py"], "module parameter field controls"),
+        (["scripts/check_module_parameter_fields.py"], "typed module parameter fields"),
+        (["-m", "unittest", "scripts/test_check_note_mod_graph_fields.py"], "note/mod graph field controls"),
+        (["scripts/check_note_mod_graph_fields.py"], "note/mod graph field addresses"),
+        (["-m", "unittest", "scripts/test_check_project_source_fields.py"], "project source field controls"),
+        (["scripts/check_project_source_fields.py"], "project source field routes"),
         (["-m", "unittest", "scripts/test_check_identity_coverage.py"], "identity coverage controls"),
         (["scripts/check_identity_coverage.py"], "identity coverage"),
         (["-m", "unittest", "scripts/test_check_capability_coverage.py"], "capability census controls"),

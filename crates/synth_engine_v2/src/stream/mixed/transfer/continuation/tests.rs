@@ -1020,3 +1020,86 @@ fn mixed_fixed_consumer_refuses_structural_geometry_before_structural_record_lim
     assert_eq!(error.1.plan().id(), plan);
     assert!(armed.control.continuation_pending.is_none());
 }
+
+#[test]
+fn exact_successor_refuses_unproved_continuation_and_returns_its_original_source() {
+    use crate::schedule::exact::{
+        AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
+    };
+    let profile = profile(48_000.0);
+    let mut armed = arm(profile);
+    let mut reference = arm(profile);
+    advance(&mut armed, &mut reference, 256);
+    let keyed = targets(profile, 0.8);
+    let plan = keyed.plan().clone();
+    let slot = keyed.live_slot();
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    let a = issuer.issue().unwrap();
+    let b = issuer.issue().unwrap();
+    let events = [
+        ExactPlanEvent::new(
+            PlanPosition::ZERO,
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key: KeyIdentity::new(60).unwrap(),
+                note: a,
+                velocity: NoteVelocity::FULL,
+            },
+        ),
+        ExactPlanEvent::new(
+            PlanPosition::new(8192),
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key: KeyIdentity::new(64).unwrap(),
+                note: b,
+                velocity: NoteVelocity::FULL,
+            },
+        ),
+        ExactPlanEvent::new(
+            PlanPosition::new(16384),
+            ExactCompiledPayload::NoteOff {
+                slot,
+                key: KeyIdentity::new(60).unwrap(),
+                note: a,
+            },
+        ),
+        ExactPlanEvent::new(
+            PlanPosition::new(16448),
+            ExactCompiledPayload::NoteOff {
+                slot,
+                key: KeyIdentity::new(64).unwrap(),
+                note: b,
+            },
+        ),
+    ];
+    let source = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
+    let retained = source.clone();
+    let exact = MixedTargetAdmission::admit_exact(plan, source, slot).unwrap();
+    let (error, returned) = *armed
+        .control
+        .prepare_continuation(
+            exact,
+            || panic!("An unproved source must refuse before choosing a boundary"),
+            BYTES,
+            RECORDS,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        MixedContinuationPrepareError::Proof(ContinuationError::Timeline)
+    ));
+    assert_eq!(returned.stream(), &MixedCompiledInput::Exact(retained));
+    advance(&mut armed, &mut reference, 256);
+    let packet = armed
+        .control
+        .prepare_continuation(keyed, || Some(SampleTime::new(640)), BYTES, RECORDS)
+        .unwrap();
+    armed.audio.offer_continuation(packet).unwrap();
+    advance(&mut armed, &mut reference, 256);
+    let retired = armed.audio.take_retired_continuation().unwrap();
+    let retired = armed.control.collect_continuation(retired).unwrap();
+    assert!(matches!(
+        retired.outcome(),
+        Some(MixedContinuationOutcome::InstalledRendered { .. })
+    ));
+}

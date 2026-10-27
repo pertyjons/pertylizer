@@ -7,7 +7,7 @@
 
 use super::{
     CompiledRangeMinter, IdentityError, IdentityTable, LiveNote, LiveNotes, LiveRangeMinter,
-    NoteIdentity, OrphanCause, ProducerId, RangeMinter, ReleaseScope, Resolution, Slot,
+    NoteIdentity, OrphanCause, ProducerId, Range, RangeMinter, ReleaseScope, Resolution, Slot,
 };
 use crate::plan::NoteSlot;
 use crate::quantities::HeldNoteCount;
@@ -798,5 +798,13 @@ impl RangeMinter {
                 *note = bindings.note(*note);
             }
         }
+    }
+}
+
+impl LiveNotes {
+    /// The registry's own admitted span for a producer, read during
+    /// boundary preflight and bounded audio-thread cuts rather than inferred from another partition.
+    pub(crate) fn producer_range(&self, producer: ProducerId) -> Option<Range> {
+        self.ranges.get(usize::from(producer.as_u16())).copied()
     }
 }

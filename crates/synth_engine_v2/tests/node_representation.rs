@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 34] = [
+    const DECLARED: [(&str, &str); 39] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -343,6 +343,11 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("SoftClip", "SOFT_CLIP"),
         ("HardClamp", "HARD_CLAMP"),
         ("Distortion { .. }", "DISTORTION"),
+        ("HardClipDistortion { .. }", "HARD_CLIP_DISTORTION"),
+        ("TubeDistortion { .. }", "TUBE_DISTORTION"),
+        ("FoldbackDistortion { .. }", "FOLDBACK_DISTORTION"),
+        ("BitcrushDistortion { .. }", "BITCRUSH_DISTORTION"),
+        ("VariableDistortion { .. }", "VARIABLE_CLIP_DISTORTION"),
         ("Delay { .. }", "DELAY"),
         ("Latency { .. }", "LATENCY"),
         ("Compressor { .. }", "COMPRESSOR"),
@@ -563,6 +568,32 @@ fn discovery_and_validation_describe_the_same_ports() {
                 tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
                 mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
             },
+            NodeKindId::HardClipDistortion => IrNodeKind::HardClipDistortion {
+                drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+            },
+            NodeKindId::TubeDistortion => IrNodeKind::TubeDistortion {
+                drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+            },
+            NodeKindId::FoldbackDistortion => IrNodeKind::FoldbackDistortion {
+                drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+            },
+            NodeKindId::BitcrushDistortion => IrNodeKind::BitcrushDistortion {
+                drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                bit_depth: synth_engine_v2::quantities::BitDepth::DEFAULT,
+            },
+            NodeKindId::VariableDistortion => IrNodeKind::VariableDistortion {
+                drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+            },
             NodeKindId::Delay => IrNodeKind::Delay {
                 time_left: synth_engine_v2::quantities::DelayTime::MIN,
                 time_right: synth_engine_v2::quantities::DelayTime::MIN,
@@ -574,6 +605,8 @@ fn discovery_and_validation_describe_the_same_ports() {
                 frames: FrameCount::new(7),
             },
             NodeKindId::Sampler => IrNodeKind::Sampler {
+                pitch_tracking: synth_engine_v2::sample::PitchTracking::Follow,
+                fine_tune: synth_engine_v2::quantities::Cents::ZERO,
                 map: synth_engine_v2::sample::SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
@@ -624,7 +657,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        42,
+        47,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

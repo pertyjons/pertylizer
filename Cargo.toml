@@ -53,6 +53,7 @@ serde = { version = "1.0.229", features = ["derive", "rc"] }
 # verbatim (Box<RawValue>) instead of parsing it into a Value tree and
 # re-serializing on every call.
 serde_json = { version = "1.0.151", features = ["raw_value"] }
+serde_path_to_error = "0.1.20"
 # TOML parsing for the runtime config file (pertylizer.toml).
 toml = "1.1.4"
 thiserror = "2.0.19"

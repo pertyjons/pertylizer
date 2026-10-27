@@ -220,6 +220,7 @@ pub struct PreparedNoteIntervals {
     probability_rejections: NoteMaterialCount,
     script_rejections: NoteMaterialCount,
     diagnostics: Vec<NoteScriptDiagnostic>,
+    stream_rejections: Vec<crate::placement_source::NoteStreamRejection>,
     dispositions: Vec<NoteIntervalDisposition>,
     work: NoteTransformWork,
 }
@@ -235,6 +236,7 @@ pub struct NoteIntervalContext {
     probability_rejections: NoteMaterialCount,
     script_rejections: NoteMaterialCount,
     diagnostics: Vec<NoteScriptDiagnostic>,
+    stream_rejections: Vec<crate::placement_source::NoteStreamRejection>,
     work: NoteTransformWork,
 }
 impl NoteIntervalContext {
@@ -252,6 +254,9 @@ impl NoteIntervalContext {
     }
     pub const fn script_rejections(&self) -> NoteMaterialCount {
         self.script_rejections
+    }
+    pub fn stream_rejections(&self) -> &[crate::placement_source::NoteStreamRejection] {
+        &self.stream_rejections
     }
     pub fn diagnostics(&self) -> &[NoteScriptDiagnostic] {
         &self.diagnostics
@@ -271,6 +276,7 @@ impl PreparedNoteIntervals {
             probability_rejections: self.probability_rejections,
             script_rejections: self.script_rejections,
             diagnostics: self.diagnostics,
+            stream_rejections: self.stream_rejections,
             work: self.work,
         };
         (context, self.dispositions)
@@ -293,6 +299,9 @@ impl PreparedNoteIntervals {
     }
     pub const fn script_rejections(&self) -> NoteMaterialCount {
         self.script_rejections
+    }
+    pub fn stream_rejections(&self) -> &[crate::placement_source::NoteStreamRejection] {
+        &self.stream_rejections
     }
     pub fn diagnostics(&self) -> &[NoteScriptDiagnostic] {
         &self.diagnostics
@@ -345,6 +354,15 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedNoteIntervals, NoteIntervalError> {
+        self.prepare_note_intervals_in_domain(request, limits, clock_capacity, None)
+    }
+    pub(crate) fn prepare_note_intervals_in_domain(
+        &self,
+        request: NoteIntervalRequest,
+        limits: NoteTransformLimits,
+        clock_capacity: NoteClockSegmentCount,
+        stream_domain: Option<GeneratorWindow>,
+    ) -> Result<PreparedNoteIntervals, NoteIntervalError> {
         let selection = request.scope.onsets;
         if selection.start < request.generator_window.start()
             || selection.end > request.generator_window.end()
@@ -355,13 +373,16 @@ impl ProjectDocument {
             });
         }
         let input = self
-            .prepare_shaped_note_transforms(
-                request.placement,
-                request.placement_pass,
-                request.transport_pass,
-                request.generator_window,
-                limits,
-                clock_capacity,
+            .prepare_shaped_note_transforms_with_request(
+                crate::note_transforms::NoteTransformRequest {
+                    placement: request.placement,
+                    placement_pass: request.placement_pass,
+                    transport_pass: request.transport_pass,
+                    window: request.generator_window,
+                    limits,
+                    clock_capacity,
+                    stream_domain,
+                },
             )
             .map_err(|error| match error {
                 NoteShapeError::Work { capacity, node } => {
@@ -422,6 +443,7 @@ impl ProjectDocument {
             probability_rejections: input.probability_rejections,
             script_rejections: input.script_rejections,
             diagnostics: input.diagnostics,
+            stream_rejections: input.stream_rejections,
             dispositions,
             work,
         })

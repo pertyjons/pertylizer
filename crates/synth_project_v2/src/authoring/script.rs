@@ -2,7 +2,8 @@
 
 use crate::{
     identity::LogicalNodeIdentity,
-    scripts::{ScriptDataError, ScriptDefinition, ScriptParameterHistory, ScriptSourceText},
+    script_parameters::ScriptParameterStateError,
+    scripts::{ScriptDefinition, ScriptParameterHistory, ScriptSourceText},
     values::ParameterKey,
 };
 use std::sync::Arc;
@@ -100,6 +101,6 @@ pub enum ScriptAuthoringError {
     WrongOwner,
     #[error("Script source candidate was prepared against a stale allocation generation")]
     Stale,
-    #[error("Script allocation history is invalid: {0}")]
-    Data(#[from] ScriptDataError),
+    #[error("cannot stage Script content: {0}")]
+    Data(#[from] ScriptParameterStateError),
 }

@@ -101,6 +101,18 @@ impl PreparedTuning {
     /// It validates values, not definedness — see the module header for why it cannot do the
     /// second, and who owns it instead.
     pub fn prepare(table: &TuningTable) -> Result<Self, TuningError> {
+        let mut values = [synth_core::Hertz::ZERO; 128];
+        for index in 0..128_u8 {
+            values[usize::from(index)] = table.note_to_freq(synth_core::MidiNote::new(index));
+        }
+        Self::from_frequencies(values)
+    }
+
+    /// Validate a complete off-thread derived keyboard table and compute its digest.
+    /// This carries no persisted representation or claim about authored mapping completeness.
+    /// # Errors
+    /// Refuses any non-finite, zero, negative, or otherwise unusable frequency.
+    pub fn from_frequencies(values: [synth_core::Hertz; 128]) -> Result<Self, TuningError> {
         // `Frequency::ZERO` is a placeholder the loop below overwrites for every entry; the
         // array is fully written before it is read, and the compiler cannot see that without
         // an initial value.
@@ -108,9 +120,7 @@ impl PreparedTuning {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for index in 0..128_u8 {
             let key = KeyIdentity::new(index).unwrap_or(KeyIdentity::LOWEST);
-            let hz = table
-                .note_to_freq(synth_core::MidiNote::new(index))
-                .as_f32();
+            let hz = values[usize::from(index)].as_f32();
             if !hz.is_finite() || hz <= 0.0 {
                 return Err(TuningError::KeyNotUsable { key, frequency: hz });
             }

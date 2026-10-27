@@ -1219,6 +1219,27 @@ HOST-INV-014 is what keeps the two apart in the implementation: the budget is ch
 over prepared nodes, which is a quantity V1 never computes anywhere. That absence is `LIMIT-0073`'s finding, and
 producing the aggregate is a Phase 2 deliverable rather than a profile setting.
 
+### Optional sampler selection preparation
+
+[ADR-0026's Phase 10A amendment](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md#phase-10a-explicit-firstmatch-integration-amendment)
+creates these ground-2 fields. Profiles disable the complete group by default;
+explicit opt-in supplies four positive limits. They bound preparation, not
+wall time or calibrated audio CPU cost, and are checked before lowering.
+
+| Field | Type | Default | Basis | Replaces | Revisit |
+|-------|------|---------|-------|----------|---------|
+| `sampler_selection_zones` | `SamplerZoneCount` | Disabled | Checked sum across selected sampler nodes | — | Saved sampler corpus qualification |
+| `sampler_selection_work` | `SamplerSelectionWork` | Disabled | Checked sum of deterministic selector construction steps | — | Saved sampler corpus qualification |
+| `sampler_selection_prepared_bytes` | `PreparedBytes` | Disabled | Checked sum of full retained map layouts, including resolved zones and headers | — | Saved sampler corpus qualification |
+| `sampler_selection_scratch_bytes` | `PreparedBytes` | Disabled | Maximum sequential selector construction scratch | — | Saved sampler corpus qualification |
+
+The full retained map layout also contributes to `prepared_immutable_bytes`;
+PCM contributes once through the existing sample table. These independent bounds
+must both fit. Logical layouts exclude shared ownership control blocks and
+allocator metadata. Unrepresentable preflight work/layout refuses as unavailable.
+The implementation and remaining acceptance witnesses are tracked in the
+[sampler integration work](../phase-10a-sampler-runtime-integration.md).
+
 ### Scripts
 
 The master plan asks for "YAMS instructions/state/emits multiplied by scope and polyphony". V1 has only the per-program

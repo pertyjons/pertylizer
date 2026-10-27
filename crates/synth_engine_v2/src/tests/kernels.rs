@@ -39,6 +39,7 @@ fn run_with(
     // kernel reads its quantum-rate control per frame from here (`SOUND-INV-024`).
     let ramps = [amplitude_of(prepared); crate::time::QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
+        sampler_maps: Default::default(),
         out: &mut out,
         channels: crate::quantities::ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -85,6 +86,7 @@ fn impulse_visits_every_mapped_frame_including_multiple_turns_inside_a_quantum()
                         &prepared,
                         &mut state,
                         &mut NodeIo {
+                            sampler_maps: Default::default(),
                             out: &mut out,
                             channels: crate::quantities::ChannelLayout::Mono,
                             inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -134,6 +136,7 @@ fn impulse_is_silent_on_a_held_quantum_even_at_its_own_position() {
             &prepared,
             &mut state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -173,11 +176,11 @@ fn adsr(frames: u32, sustain: f32) -> PreparedNode {
 /// offset 0 is what the old boundary-applied gate was, and every test below that only
 /// cares about *whether* the gate is held uses that offset.
 fn gate_at(offset: u16, held: bool) -> TimedControl {
-    TimedControl {
-        offset: QuantumOffset::new(offset).expect("an offset inside the quantum"),
-        control: crate::node::kernels::ENVELOPE_GATE,
-        value: ParameterValue::new(if held { 1.0 } else { 0.0 }).expect("finite"),
-    }
+    TimedControl::parameter(
+        QuantumOffset::new(offset).expect("an offset inside the quantum"),
+        crate::node::kernels::ENVELOPE_GATE,
+        ParameterValue::new(if held { 1.0 } else { 0.0 }).expect("finite"),
+    )
 }
 
 #[test]
@@ -531,6 +534,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::Patched(&source);
         let mut io = NodeIo {
+            sampler_maps: Default::default(),
             out: &mut out,
             channels: layout,
             inputs,
@@ -845,16 +849,17 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
     let mut out = [1.0, 2.0];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     inputs[0] = InputBuffer::InPlace;
-    let controls = [TimedControl {
-        offset: QuantumOffset::ZERO,
-        control: ControlIndex::RESET,
-        value: ParameterValue::ZERO,
-    }];
+    let controls = [TimedControl::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
     let allocations = crate::render_allocation::count_allocs(|| {
         latency(
             &prepared,
             &mut state,
             &mut NodeIo {
+                sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
                 inputs,
@@ -886,15 +891,16 @@ fn a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample() {
     let mut out = [11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     inputs[0] = InputBuffer::InPlace;
-    let controls = [TimedControl {
-        offset: QuantumOffset::new(1).expect("offset"),
-        control: ControlIndex::RESET,
-        value: ParameterValue::ZERO,
-    }];
+    let controls = [TimedControl::parameter(
+        QuantumOffset::new(1).expect("offset"),
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
     latency(
         &prepared,
         &mut state,
         &mut NodeIo {
+            sampler_maps: Default::default(),
             out: &mut out,
             channels: crate::quantities::ChannelLayout::Stereo,
             inputs,
@@ -932,17 +938,17 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
             for quantum in 0..2 {
                 let mut output = vec![if accumulating { 8.0 } else { 0.0 }; 64 * channels];
                 let controls = [if quantum == 0 {
-                    TimedControl {
-                        offset: QuantumOffset::new(62).unwrap(),
-                        control: ControlIndex::FADE_OUT,
-                        value: ParameterValue::from_frames(FrameCount::new(8)),
-                    }
+                    TimedControl::parameter(
+                        QuantumOffset::new(62).unwrap(),
+                        ControlIndex::FADE_OUT,
+                        ParameterValue::from_frames(FrameCount::new(8)),
+                    )
                 } else {
-                    TimedControl {
-                        offset: QuantumOffset::new(8).unwrap(),
-                        control: ControlIndex::RESET,
-                        value: ParameterValue::ZERO,
-                    }
+                    TimedControl::parameter(
+                        QuantumOffset::new(8).unwrap(),
+                        ControlIndex::RESET,
+                        ParameterValue::ZERO,
+                    )
                 }];
                 let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
                 inputs[0] = InputBuffer::Patched(&source);
@@ -954,6 +960,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                         &prepared,
                         &mut state,
                         &mut NodeIo {
+                            sampler_maps: Default::default(),
                             out: &mut output,
                             channels: layout,
                             inputs,

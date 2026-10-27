@@ -245,6 +245,7 @@ pub fn timed_control_scratch_bytes(
                 .saturating_mul(u64::from(boundary_writes_per_note.get())),
         )
         .saturating_add(u64::from(modulated_sample_positioned_rows))
+        .saturating_add(u64::from(scheduled_records.get()))
         .saturating_mul(size_of::<TimedControl>() as u64);
     // And the pre-pass's reset marks: one control and one flag per voice instance, which is
     // how a steal's reset reaches a modulator evaluated ahead of the quantum's positioned
@@ -260,6 +261,7 @@ pub fn timed_control_scratch_bytes(
     // gate, so each ended note can owe up to a note's width of gate-downs rather than one.
     let adoption_gates = u64::from(identity_indices.get())
         .saturating_mul(u64::from(boundary_writes_per_note.get()))
+        .saturating_add(u64::from(scheduled_records.get()))
         .saturating_mul((size_of::<TimedControl>() + size_of::<usize>()) as u64);
     let index = u64::from(scheduled_records.get())
         .saturating_mul(2)
@@ -472,58 +474,106 @@ pub enum NoteEdge {
 /// Construction needs an admitted group; the renderer independently checks its bound scope.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
-pub struct ScopedParameterRestore {
-    slot: crate::plan::ParameterSlot,
-    instances: crate::plan::ParameterInstanceSpan,
-    value: ParameterValue,
-    /// `None` restores only the override; `Some(None)` clears a controller source.
-    controller: Option<Option<ParameterValue>>,
-}
+pub struct ScopedParameterRestore(RestoreScope);
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum RestoreScope {
+    Mixed {
+        slot: crate::plan::ParameterSlot,
+        instances: crate::plan::ParameterInstanceSpan,
+        value: ParameterValue,
+        controller: Option<Option<ParameterValue>>,
+    },
+    ExclusiveGate {
+        slot: crate::plan::ParameterSlot,
+        instances: crate::plan::ParameterInstanceSpan,
+    },
+    CrossingGate {
+        note: crate::plan::NoteSlot,
+        slot: crate::plan::ParameterSlot,
+        instances: crate::plan::ParameterInstanceSpan,
+    },
+}
 impl ScopedParameterRestore {
-    /// Restore the override layer of one admitted mixed group.
     #[must_use = "the scoped restoration must be retained until its event is handled"]
     pub const fn override_for(
         group: crate::host::mixed_targets::MixedRestorationGroup,
         value: ParameterValue,
     ) -> Self {
-        Self {
+        Self(RestoreScope::Mixed {
             slot: group.parameter(),
             instances: group.instances(),
             value,
             controller: None,
-        }
+        })
     }
-
-    /// Restore both layers of one admitted mixed controller group in one retarget.
     #[must_use = "the scoped restoration must be retained until its event is handled"]
     pub const fn controller_for(
         group: crate::host::mixed_targets::MixedRestorationGroup,
         override_value: ParameterValue,
         controller: Option<ParameterValue>,
     ) -> Self {
-        Self {
+        Self(RestoreScope::Mixed {
             slot: group.parameter(),
             instances: group.instances(),
             value: override_value,
             controller: Some(controller),
+        })
+    }
+    pub(crate) const fn exclusive_gate(
+        slot: crate::plan::ParameterSlot,
+        instances: crate::plan::ParameterInstanceSpan,
+    ) -> Self {
+        Self(RestoreScope::ExclusiveGate { slot, instances })
+    }
+    pub(crate) fn crossing_gate(plan: &CompiledPlan, note: crate::plan::NoteSlot) -> Option<Self> {
+        if note.plan() != plan.id() {
+            return None;
+        }
+        let slot = plan.note_targets().get(note.index())?.parameter;
+        let group = plan.parameter_targets().get(slot.index())?;
+        let instances =
+            crate::plan::ParameterInstanceSpan::checked(0, group.instances.get(), group.instances)?;
+        Some(Self(RestoreScope::CrossingGate {
+            note,
+            slot,
+            instances,
+        }))
+    }
+    pub(crate) const fn crossing_note(self) -> Option<crate::plan::NoteSlot> {
+        match self.0 {
+            RestoreScope::CrossingGate { note, .. } => Some(note),
+            _ => None,
         }
     }
-
+    pub(crate) const fn is_exclusive_gate(self) -> bool {
+        matches!(self.0, RestoreScope::ExclusiveGate { .. })
+    }
     pub(crate) const fn slot(self) -> crate::plan::ParameterSlot {
-        self.slot
+        match self.0 {
+            RestoreScope::Mixed { slot, .. }
+            | RestoreScope::ExclusiveGate { slot, .. }
+            | RestoreScope::CrossingGate { slot, .. } => slot,
+        }
     }
-
     pub(crate) const fn instances(self) -> crate::plan::ParameterInstanceSpan {
-        self.instances
+        match self.0 {
+            RestoreScope::Mixed { instances, .. }
+            | RestoreScope::ExclusiveGate { instances, .. }
+            | RestoreScope::CrossingGate { instances, .. } => instances,
+        }
     }
-
     pub(crate) const fn value(self) -> ParameterValue {
-        self.value
+        match self.0 {
+            RestoreScope::Mixed { value, .. } => value,
+            _ => ParameterValue::ZERO,
+        }
     }
-
     pub(crate) const fn controller(self) -> Option<Option<ParameterValue>> {
-        self.controller
+        match self.0 {
+            RestoreScope::Mixed { controller, .. } => controller,
+            _ => None,
+        }
     }
 }
 
@@ -882,9 +932,10 @@ pub struct PreparedRenderer {
     adoption_gate_len: usize,
     /// Where each node's run of [`Self::timed_controls`] starts, plus a terminator.
     ///
-    /// `control_starts[n] .. control_starts[n + 1]` is node `n`'s slice, which is what
-    /// lets the schedule walk hand a kernel its own edges by indexing rather than by
-    /// searching or by relying on the order node slots appear in.
+    /// `control_starts[n] .. control_starts[n + 1]` reserves node `n`'s capacity.
+    /// The kernel borrows only its current `control_fill[n]` records, so unwritten
+    /// capacity never replays older edges. Both bounds are resolved by indexing rather
+    /// than searching or relying on the order node slots appear in.
     control_starts: Vec<u32>,
     /// How far each node's run has been filled, while it is being built.
     control_fill: Vec<u32>,
@@ -1161,17 +1212,23 @@ impl PreparedRenderer {
                     .saturating_mul(writes_per_note)
                     .saturating_add(identity_indices.saturating_mul(boundary_writes_per_note))
                     .saturating_add(plan.producer_programs.internal_bound.get() as usize)
-                    .saturating_add(
-                        plan.modulated_sample_positioned_rows() as usize
-                    )
+                    .saturating_add(plan.modulated_sample_positioned_rows() as usize)
+                    .saturating_add(records)
             ],
             // One gate-down per ended note plus, since ADR-0026, one per trigger
             // destination of its scope: bounded by a note's width, which the charge uses.
             adoption_gates: vec![
                 TimedControl::FILL;
-                identity_indices.saturating_mul(boundary_writes_per_note)
+                identity_indices
+                    .saturating_mul(boundary_writes_per_note)
+                    .saturating_add(records)
             ],
-            adoption_gate_slots: vec![0; identity_indices.saturating_mul(boundary_writes_per_note)],
+            adoption_gate_slots: vec![
+                0;
+                identity_indices
+                    .saturating_mul(boundary_writes_per_note)
+                    .saturating_add(records)
+            ],
             adoption_gate_len: 0,
             control_starts: vec![0; records.saturating_add(1)],
             control_fill: vec![0; records],
@@ -1307,6 +1364,7 @@ impl PreparedRenderer {
             .map_err(|_| Refused::ExtentUnrepresentable)?;
         let boundary_writes = notes
             .checked_mul(note_writes)
+            .and_then(|writes| writes.checked_add(self.control_fill.len()))
             .ok_or(Refused::ExtentUnrepresentable)?;
         let gate_available = self
             .adoption_gates

@@ -12,7 +12,12 @@ fn definition() -> ScriptDefinition {
         ScriptDomain::Control,
         "out = 1".to_owned().into(),
         ScriptStateId::try_from(2).unwrap(),
-        ScriptParameterHistory::empty(),
+        synth_project_v2::script_parameters::ScriptParameterState::new(
+            ScriptParameterHistory::empty(),
+            Vec::new(),
+        )
+        .unwrap(),
+        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
     )
 }
 fn owner() -> LogicalNodeIdentity {
@@ -98,14 +103,26 @@ fn definition_preserves_arbitrary_source_and_closed_required_fields() {
             domain,
             source.clone().into(),
             ScriptStateId::try_from(u64::MAX).unwrap(),
-            ScriptParameterHistory::empty(),
+            synth_project_v2::script_parameters::ScriptParameterState::new(
+                ScriptParameterHistory::empty(),
+                Vec::new(),
+            )
+            .unwrap(),
+            synth_project_v2::script_bindings::ScriptBindingTable::empty(),
         );
         let value = serde_json::to_value(&definition).unwrap();
         assert_eq!(
             serde_json::from_value::<ScriptDefinition>(value.clone()).unwrap(),
             definition
         );
-        for field in ["domain", "source", "state", "parameters"] {
+        for field in [
+            "version",
+            "domain",
+            "source",
+            "state",
+            "parameter_state",
+            "bindings",
+        ] {
             let mut missing = value.clone();
             missing.as_object_mut().unwrap().remove(field);
             assert!(
@@ -180,7 +197,12 @@ fn explicit_commit_and_undo_retain_the_floor_and_refuse_stale_candidates() {
         original.domain(),
         original.source().clone(),
         ScriptStateId::try_from(3).unwrap(),
-        original.parameters().clone(),
+        synth_project_v2::script_parameters::ScriptParameterState::new(
+            original.parameters().clone(),
+            Vec::new(),
+        )
+        .unwrap(),
+        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
     );
     let restored_state = authority.stage_restore(owner(), &other_state).unwrap();
     assert_eq!(restored_state.candidate().state(), other_state.state());
@@ -195,18 +217,25 @@ fn conflicting_history_refuses_without_changing_the_floor() {
         ScriptDomain::Control,
         "out = 0".to_owned().into(),
         definition().state(),
-        a.clone(),
+        synth_project_v2::script_parameters::ScriptParameterState::new(a.clone(), Vec::new())
+            .unwrap(),
+        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
     );
     let authority = ScriptAuthoringAuthority::open(owner(), &adef);
     let conflict = ScriptDefinition::new(
         ScriptDomain::Control,
         "out = 1".to_owned().into(),
         adef.state(),
-        b,
+        synth_project_v2::script_parameters::ScriptParameterState::new(b, Vec::new()).unwrap(),
+        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
     );
     assert!(matches!(
         authority.stage_restore(owner(), &conflict),
-        Err(ScriptAuthoringError::Data(ScriptDataError::HistoryConflict))
+        Err(ScriptAuthoringError::Data(
+            synth_project_v2::script_parameters::ScriptParameterStateError::History(
+                ScriptDataError::HistoryConflict
+            )
+        ))
     ));
     assert_eq!(authority.history(), &a);
 }
@@ -230,5 +259,105 @@ fn exhaustion_never_reuses_a_removed_id_or_publishes_a_partial_reservation() {
     assert_eq!(
         serde_json::from_str::<ScriptParameterHistory>(&encoded).unwrap(),
         full
+    );
+}
+
+#[test]
+fn versioned_values_reject_old_input_versions_and_malformed_nested_state() {
+    use synth_project_v2::script_parameters::{
+        ScriptKnobValue, ScriptParameterState, ScriptStoredValue,
+    };
+    let state = ScriptParameterState::new(
+        ScriptParameterHistory::empty().reserve([key("a")]).unwrap(),
+        vec![ScriptStoredValue {
+            id: ScriptParameterId::new(0),
+            value: ScriptKnobValue::try_from(-0.0).unwrap(),
+        }],
+    )
+    .unwrap();
+    let definition = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "invalid source".to_owned().into(),
+        ScriptStateId::try_from(2).unwrap(),
+        state,
+        synth_project_v2::script_bindings::ScriptBindingTable::empty(),
+    );
+    let value = serde_json::to_value(&definition).unwrap();
+    assert_eq!(value["version"], 2);
+    assert_eq!(
+        serde_json::from_value::<ScriptDefinition>(value.clone()).unwrap(),
+        definition
+    );
+    let old = serde_json::json!({"domain":"control", "source":"out = 1", "state":"2", "parameters":{"next":"0", "entries":[]}});
+    assert!(serde_json::from_value::<ScriptDefinition>(old).is_err());
+    for version in [
+        serde_json::json!(0),
+        serde_json::json!(1),
+        serde_json::json!(3),
+        serde_json::json!(null),
+        serde_json::json!("2"),
+        serde_json::json!(2.0),
+        serde_json::json!(-1),
+    ] {
+        let mut bad = value.clone();
+        bad["version"] = version;
+        assert!(serde_json::from_value::<ScriptDefinition>(bad).is_err());
+    }
+    for path in [
+        &["bindings"][..],
+        &["parameter_state"][..],
+        &["parameter_state", "history"][..],
+        &["parameter_state", "values", "0"][..],
+    ] {
+        let get = |candidate: &serde_json::Value| {
+            path.iter()
+                .fold(candidate, |value, key| {
+                    if let Ok(index) = key.parse::<usize>() {
+                        &value[index]
+                    } else {
+                        &value[*key]
+                    }
+                })
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        for field in get(&value)
+            .into_iter()
+            .chain(std::iter::once("unknown".to_owned()))
+        {
+            let mut bad = value.clone();
+            let target = path.iter().fold(&mut bad, |value, key| {
+                if let Ok(index) = key.parse::<usize>() {
+                    &mut value[index]
+                } else {
+                    &mut value[*key]
+                }
+            });
+            if field == "unknown" {
+                target[&field] = true.into();
+            } else {
+                target.as_object_mut().unwrap().remove(&field);
+            }
+            assert!(
+                serde_json::from_value::<ScriptDefinition>(bad).is_err(),
+                "{path:?}.{field}"
+            );
+        }
+    }
+    for rows in [
+        serde_json::json!([{"id":"0","value":0},{"id":"0","value":1}]),
+        serde_json::json!([{"id":"1","value":0}]),
+    ] {
+        let mut bad = value.clone();
+        bad["parameter_state"]["values"] = rows;
+        assert!(serde_json::from_value::<ScriptDefinition>(bad).is_err());
+    }
+    assert_eq!(
+        serde_json::from_slice::<ScriptDefinition>(&serde_json::to_vec(&definition).unwrap())
+            .unwrap(),
+        definition
     );
 }

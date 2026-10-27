@@ -6,7 +6,14 @@ impl ScopedParameterRestore {
         &mut self,
         bindings: B,
     ) {
-        self.slot = bindings.parameter(self.slot);
+        match &mut self.0 {
+            super::RestoreScope::Mixed { slot, .. }
+            | super::RestoreScope::ExclusiveGate { slot, .. } => *slot = bindings.parameter(*slot),
+            super::RestoreScope::CrossingGate { note, slot, .. } => {
+                *note = bindings.note(*note);
+                *slot = bindings.parameter(*slot);
+            }
+        }
     }
 }
 

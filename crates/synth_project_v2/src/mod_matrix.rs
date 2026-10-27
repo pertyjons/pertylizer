@@ -11,6 +11,7 @@ use crate::{
     document::DocumentWalk,
     identity::{GraphId, NodeId, ScriptStateId},
     identity_table::{EntityIdentity, EntityOwner},
+    parameter_reference::ParameterSelector,
     schema::required_option,
     scripts::{ScriptDefinition, ScriptDomain},
     values::{BipolarAmount, ParameterKey, PortKey, ValueError},
@@ -61,12 +62,12 @@ pub enum ModMatrixParameter {
     Enabled,
 }
 
-/// A semantic parameter key on an explicitly identified ordinary DSP node.
+/// A native descriptor key or retained Script ID on an explicit ordinary DSP node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModulationParameter {
     pub node: NodeId,
-    pub parameter: ParameterKey,
+    pub parameter: ParameterSelector,
 }
 
 /// Same layer meanings as Sound Core's explicit Script parameter reads.
@@ -212,10 +213,22 @@ impl ModMatrixDefinition {
     }
 
     pub(crate) fn walk(&self, parent: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        self.walk_with_role(parent, graph, walk, DocumentWalk::dsp_node_reference);
+    }
+    pub(crate) fn walk_in_mod_grid(&self, parent: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        self.walk_with_role(parent, graph, walk, DocumentWalk::mod_grid_module_reference);
+    }
+    fn walk_with_role(
+        &self,
+        parent: NodeId,
+        graph: GraphId,
+        walk: &mut DocumentWalk,
+        role: fn(&mut DocumentWalk, NodeId, &'static str),
+    ) {
         let owner = EntityOwner::Entity(EntityIdentity::of(graph));
         let mut reference = |node, field| {
             walk.owned_reference(node, owner, field);
-            walk.dsp_node_reference(node, field);
+            role(walk, node, field);
         };
         for slot in &self.slots {
             match &slot.source {
@@ -235,6 +248,9 @@ impl ModMatrixDefinition {
             if let Some(script) = &slot.script {
                 walk.owned(script.id, parent);
                 walk.owned(script.definition.state(), script.id);
+                for target in script.definition.bindings().referenced_nodes() {
+                    walk.reference(target, "mod_matrix.script.binding.target");
+                }
             }
         }
     }
@@ -299,7 +315,8 @@ impl ModMatrixDefinition {
                     definition,
                 } = child;
                 *id = node(*id)?;
-                *definition = definition.with_copied_state(state(definition.state())?);
+                *definition =
+                    definition.with_copied_state(state(definition.state())?, &mut node)?;
             }
         }
         Ok(Self {

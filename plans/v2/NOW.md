@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-10-21
+Last updated: 2026-10-27
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -17,6 +17,13 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [REV-P07](reviews/phase-07-exit-review.md) with its section in the
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
+
+## Phase 10A — complete
+
+Accepted [REV-P10A](reviews/phase-10a-exit-review.md) closes the canonical native
+model and stable-identity phase. Separate best-effort V1 project conversion
+belongs to 10D under ADR-0102. The completed operational narrative is frozen in
+[the 10A archive](archive/phase-10a/now-history.md).
 
 ## Phase 4 — closed and merged
 
@@ -186,50 +193,25 @@ capture needs a separate independently reviewed collection method.
   The actual Q-frame fade also has a known rate-dependent duration; production
   enablement or an earlier ADR-0009 successor must settle its product duration
   policy before changing or qualifying that behavior.
-- Project dependencies: canonical ProjectRevision, durable take assets and
-  atomic insertion remain Phase 10A/10B/10D implementation work. GUI/MCP expose the same
+- Project dependencies: canonical ProjectRevision is accepted in 10A; durable
+  take assets and atomic insertion remain Phase 10B/10D implementation work. GUI/MCP expose the same
   callback-confirmed session token and lowering-input digest; neither is a
-  canonical project revision. Phase 10A entry is open under REV-P00B.
+  canonical project revision. The Application service remains 10B work.
 
 ### Other known defects and owners
 
-The V1 Song return-bus allocator can reissue its saturated `u16` maximum ID;
-V2 refuses bus IDs at or above 256 before migration. The general allocator repair
-remains with the first V1 identity-allocation repair or Phase 10A stable-identity
-consumer, before those IDs are accepted there. MCP `set_song` retains old
-engine-side return-effect chains, which a reused bus ID can expose. Atomic
-Song/engine replacement and stale-chain removal remain Phase 10B's transaction
-work before claiming atomic mutation fidelity. V2's lineage fence prevents DSP
-state inheritance; it does not repair either V1 stored-state defect.
+The V1 Song return-bus allocator can reissue its saturated `u16` maximum ID; V2 refuses bus IDs at
+or above 256 before migration. The native 10A allocator refuses exhaustion and remaps scoped source
+IDs. The remaining V1 allocator repair belongs to its next consumer; the 10D product importer must
+reject ambiguous source identities before mapping them. MCP `set_song` retains old engine-side
+return-effect chains, which a reused bus ID can expose. Atomic Song/engine replacement and stale-
+chain removal remain Phase 10B's transaction work before claiming atomic mutation fidelity. V2's
+lineage fence prevents DSP state inheritance; it does not repair either V1 stored-state defect.
 
 The [historical working checkpoint](reviews/phase-9-working-checkpoint-2026-10-20.md)
 preserves old slice narratives and transfer drafts. Its completed or superseded
 next actions are no longer active instructions. REV-P09A remains accepted;
 Phase 12 still requires the full Phase 9 exit.
-
-## Active streams
-
-### Phase 0B — closed; Phase 10A active
-
-[REV-P00B](reviews/phase-00b-exit-review.md) is Accepted. The approved decisions,
-initial Current contracts and inventory dispositions are complete; runtime and
-conversion implementation remain with their named first consumers.
-
-Phase 10A is Active under the maintainer's completion goal. The
-[work/evidence matrix](phase-10a-work.md) retains its full scope. P10A-S001's
-identity/allocation foundation, P10A-S002's authored tuning component and
-P10A-S003's canonical sampling/asset component have reviewed implementation and
-complete delivery gates. P10A-S004 reconciles the living ownership/target plan
-with the accepted contracts and adds reviewed candidate-allocation validation.
-P10A-S005 adds a reviewed unfinished root integrating instrument/patch/channel
-ownership, distinct mix/send state, sampling/tuning, typed editor intent and one
-global reference census. S006 integrates neutral patterns/notes, reusable relative
-automation, explicit placement bindings, authored transport and editor grid/lane
-intent. S007's first implementation adds saved Note Grid configurations and
-off-thread dependency analysis, including seeded/raw source distinctions and
-DSP-node role checks. Full catalog/script coverage, central copy traversal,
-saved Note Grid event lowering/admission and Sound Core integration remain required.
-No Phase 10A exit or shipping migration is claimed.
 
 ## Phase 3 residual obligations
 
@@ -260,12 +242,13 @@ representative production-live endurance and width selection remain open.
   compiled/live ranges; shared playable targets remain refused. Any consumer
   expanding beyond that partition must resolve its hold/minter and shared-gate
   law before accepting the expansion.
-- Phase 10A owns the canonical project revision `P04-R004` waits for and the note-processing
-  work item `P07-R001` binds; Phase 10B owns ADR-0028's acceptance and the revision-pinned
-  job service.
+- Accepted 10A supplies the canonical revision and qualified native note model
+  for `P04-R004`/`P07-R001`; Phase 10B still owns ADR-0028 acceptance and the
+  revision-pinned job service. Product conversion is 10D work.
 - Phase 10E owns any successor client-delivery policy; accepted ADR-0039 omits
   the V1 hub and classifies LIMIT-0017 as removed under the approved API scope.
-- Accepted REV-P00B opens Phase 10A selection; later phases retain their dependencies.
+- Accepted REV-P10A satisfies the canonical-model prerequisite; later phases
+  retain their own work and selection gates.
 
 ## Current blockers
 
@@ -275,7 +258,7 @@ mixed-producer ownership is accepted under ADR-0081 and extended by ADR-0099
 and ADR-0100. Isolated MIDI evidence preparation and the repeated full autonomous
 software audit are complete at their stated boundaries. The full production
 partition remains unselected under ADR-0054.
-Phase 0B is closed under REV-P00B; its former entry block on Phase 10A is removed.
+Phase 10A is closed under REV-P10A; later services and migration remain separate.
 
 Protected-release admission checks cover the complete live queue plus deferred
 release debt. Any additional Release-class producer must rederive that bound

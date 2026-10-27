@@ -1,6 +1,394 @@
 # Phase 10A: Implementation Work
 
-Status: Active. Started 2026-10-21 from accepted REV-P00B at `621b6b04`.
+Status: Complete under accepted [REV-P10A](reviews/phase-10a-exit-review.md),
+2026-10-27. Started 2026-10-21 from accepted REV-P00B at `621b6b04`.
+This working history retains dated intermediate states; the exit review and
+current specifications supersede its older open/pending/fidelity statements.
+
+## Current model authorization
+
+On 2026-10-25 the user explicitly approved all six listed model API/format breaks.
+The [approval record](phase-10a-approved-model-breaks.md) supersedes earlier
+pending-approval status for those scopes and records their combined integration.
+Historical evidence below retains the status at the time it was written. Approval alone closes no exit criterion; the final exit review separately
+qualifies completion.
+
+## Current native completion and V1 import policy
+
+[ADR-0102](decisions/ADR-0102-best-effort-v1-project-import.md) records the user's
+2026-10-26 best-effort V1 project import decision. Native V2 schema, identities,
+reference traversal and every enabled execution consumer still require complete
+qualification. The standalone product converter, frozen V1 source catalogue and
+visible loss reports belong to 10D. It preserves supported authored content and
+reports prescribed replacements/omissions and unqualified behavior; V2 does not
+acquire V1 emulation as a model requirement.
+
+Historical requirements below for whole V1 performance/timing/seed fidelity or
+strict ordinary-project conversion are superseded by that accepted policy and
+the current STATE/FORMAT/PID/LOWER specifications. Existing strict adapters remain
+bounded development controls. Their enabled native consumers still require the
+existing identity, scheduling, publication, admission and real-time proofs.
+The original native field/ownership scope is not reduced and no exit checkbox
+closes from policy approval. The four retained observation replacements are
+implemented and qualified as native authored configurations. Final independent
+review accepts the complete native scope separately from importer fidelity.
+
+## Current authored observation settings
+
+The native model adds LevelMeter, Oscilloscope, SignalMonitor and SpectrumAnalyzer
+settings under ADR-0027. Peak-hold time, display time/gain/trigger and initial
+paused-display intent use existing checked value types. No captured samples,
+FFT frames, subscriber state, peaks or freeze snapshots enter the schema.
+Initial paused intent is distinct from a runtime subscription's current state.
+For both waveform views, time_scale is the full capture-window duration in
+seconds, not seconds per division. A zero window is retained editing intent
+that needs a host diagnostic instead of an empty capture. The normalized
+trigger_level selects threshold 2 * value - 1 on the pre-display-gain left input;
+0.5 is a zero crossing. Gain scales displayed waveform/spectrum magnitudes only,
+and peak_hold is the meter's peak-retention duration in seconds.
+The node's graph edges retain the observed-signal references; no buffer or host
+handle is needed for serialization, copying or independent reopening.
+
+The four variants are additive serialized capabilities: all formerly valid
+native input retains its existing meaning. Their Rust enum extension is covered
+by the user's standing API approval. Exhaustive identity/Script/parameter
+visitors and central copy consumers are updated together. The module register
+now gives the four observation replacements actual native field addresses;
+this is schema evidence, not an implemented V1 converter or observation runtime.
+Existing development execution consumers explicitly refuse unqualified kinds.
+The shared reference-free corpus grows from sixteen to twenty configurations;
+its standalone normal-dependency root covers all twenty-five native node variants.
+Value/copy/normal-consumer controls and the 49-command complete/conformance
+gate pass. Independent code and focused field-semantics reads accepted the
+implementation. Three remaining factual record corrections were author-audited.
+The [verification record](reviews/phase-10a-observation-quality-results.json)
+retains exact commands, hashes and findings. Whole-phase acceptance is recorded in REV-P10A.
+
+## Current saved editor group import
+
+The complete Phase 10A objective is accepted in REV-P10A. V1 is a separate conversion
+source: after import the document uses native V2 identities and ownership.
+The user permits clean Rust API breaks and structural simplification. Product
+source omissions follow ADR-0102 and are reported; native saved values are never
+silently reinterpreted. The bounded source controls here retain their strict
+development policy.
+
+The saved-group adapter now joins each instrument's captured voice and effect
+identities into an existing instrument-scoped editor surface. It retains names,
+positions, collapsed state, member/port order, labels, optional colors and empty
+authored groups. Source group keys, including zero, allocate fresh native IDs.
+Six-digit colors gain opaque alpha; valid spelling normalizes to RGBA, and the
+original source remains in import receipts. Invalid color text, absent members,
+conflicting membership, duplicate keys and foreign references refuse the whole
+candidate before publication. Exposed ports must exist uniquely in the captured
+module descriptor with the requested direction; effects with no declared ports
+cannot supply group endpoints. Amplifier/StereoOutput output exposures named
+left/right normalize to out_l/out_r. This intentionally repairs an old broken
+V1 group exposure rather than claiming identical V1 behavior; the original
+source spelling remains in the receipt. Different supplied voice/effect
+viewports refuse rather than silently choosing one. V1 source-number decoding is used before
+native coordinate validation.
+
+Actual ProjectFile controls cover fresh opening, strict reload and independent
+namespace copy. A separate direct-instrument control covers its preparation
+route, one publication and unchanged owner after conflicting viewports. These
+are import/editor-state proofs, not V1 DSP compatibility. Independent code
+review accepted the endpoint repair after a focused reread; its requested
+normalization note is now included. The editor-group baseline passed all 49 repository/conformance commands
+without warnings before the subsequent observation additions; 201 application controls pass in default and headless
+configurations. The [verification record](reviews/phase-10a-editor-groups-quality-results.json)
+retains command/log hashes, source hashes and the independent findings/repair.
+This slice does not accept Phase 10A.
+
+## Approved MIDI and Note Delay request formats
+
+On 2026-10-26 the user explicitly approved both separate component format
+proposals. Both exact patches are applied; all 25 paths match the previously
+verified combined composition. The [integration record](phase-10a-approved-request-formats.md)
+records current verification and the limited review qualification. There is no
+remaining approval request for these two changes or the six earlier breaks.
+
+The [MIDI component](phase-10a-mod-midi-request-proposal.md) retains the complete
+zero-based u8 channel request under version 2. The
+[Note Delay component](phase-10a-note-delay-request-proposal.md) retains full u32
+spacing and u8 repeats under version 2, with bounded effective types. Its approved
+LIMIT-0045 amendment supersedes the historical S007 stored-range interpretation
+below, preserving valid native full tails, zero echoes and running products.
+Old unversioned components reject clearly without migration. The direct component
+register now has 90 addressed paths and 14 conversion gaps among 104 source paths; these are
+address counts, not whole-phase conversion or fidelity coverage.
+
+Full Mod Grid source conversion, ownership/value/default/conversion evidence,
+assigned S007/P07 fidelity and final whole-phase acceptance remain required.
+Master status remains seven checked and one open. Historical preapproval receipts
+retain their original status; this authorization supersedes it for these scopes.
+
+## Approved Mod Grid order and multiplicity
+
+The user explicitly approved the ninth component scope on 2026-10-26. The exact
+reviewed version-2 patch is applied; the
+[integration record](phase-10a-mod-grid-order-integration.md) owns current
+verification. Native graph/node/edge sequences and repeated assignments retain
+authored order through import, reload and copy, with unchanged stable identity.
+Old nonempty native pools reject clearly without migration. All 49 actual-worktree
+repository/conformance commands pass without warnings; the private proposal results remain historical.
+Full dynamic runtime and whole Phase 10A acceptance remain open.
+
+## Current bounded static master execution
+
+The later [static master slice](phase-10a-static-master-mod-grid.md) qualifies
+one closed Global Macro-to-master-volume shape in the development compiler.
+Five native controls and independent actual V1 audio/build witnesses pass;
+the focused independent Claude reread accepted the numerical/effect-order
+repairs, and all 49 actual repository/conformance commands pass without warnings.
+The [quality record](reviews/phase-10a-static-master-quality-results.json)
+retains exact source hashes, the incremental delta, review reports and receipts.
+All other Mod Grid execution remains unqualified. The separately prepared
+[versioned order change](phase-10a-mod-grid-order-integration.md) is now approved
+and applied. Its record owns verification of the combined worktree.
+Whole Phase 10A remains open; nothing is staged,
+committed, merged or released.
+
+## Current Mod Grid Script and Matrix adapters
+
+The [reference-family route](phase-10a-mod-grid-reference-import.md) now admits
+Control Script and ModMatrix data with separate internal module roles, local
+binding/selector checks and root/nested Script history-floor traversal. Script
+values ignored by the fresh V1 host persist as inactive Script-v2 values with
+local IDs; no program or active declaration is invented. Matrix uses the actual
+direct numeric decoder and captured per-type V1 host-instance bindings.
+
+Four source controls pass in default/headless builds, alongside all 329 document
+and eleven local Mod Grid controls. All 195 application controls pass. Design,
+focused inactive-value and earlier code reads used the standing branch-only
+waiver. The subsequent fresh Claude independent code/audit review found no
+consequential defects. All 45 actual repository/conformance commands pass against
+238 pinned Rust hashes.
+Stored-only effects, assignment multiplicity/order, seed/tap/
+actual runtime, whole ownership/value/default/conversion, assigned S007/P07 and
+phase acceptance remain required. All eight approved format scopes stay integrated.
+
+## Current Mod Grid sampler adapter
+
+The [sampler adapter](phase-10a-mod-grid-sampler-import.md) now joins direct
+numeric sample selections through the staged library's owned bindings. Actual V1
+constructor/set/get snapshots qualify the selected source ID and all seven scalar
+fields; raw/default receipts retain request interpretation. This is data import,
+not hydrated V1 audio or modulation execution. Four focused controls pass in
+default and headless builds; all 191 application controls pass. Code review found
+no consequential defects under the standing branch-only waiver. All 45 actual
+repository/conformance commands passed against 236 pinned Rust hashes; final
+receipt and focused declaration-repair review found no consequential defects
+under the same waiver. Script/ModMatrix, stored-only intent, runtime and whole-phase acceptance
+remain required. All eight approved format scopes stay integrated.
+
+## Current joined Mod Grid data import
+
+The [joined route](phase-10a-mod-grid-project-import.md) now reserves Mod Grid
+identities before library capture and finalizes nonempty pools inside the same
+checked project candidate, before the existing single owner preparation. Notes,
+assets, mixer, timeline and layout stay together. Additive source/context/open
+APIs retain existing empty-pool API signatures. Data-only opening reports and
+receipts expose no staging owner or preparation capability.
+
+Seven focused controls pass in default and headless builds, including all eleven
+qualified voice families, exact target/channel binding, fresh revision-zero
+opening, strict reload, namespace copy, allocator exact/one-under and unchanged
+owner/late registry failure controls. All 187 application tests pass. The design
+consultation and code review found no consequential defects under the standing
+branch-only waiver. All 45 actual repository/conformance commands passed
+against 235 pinned Rust hashes. Final receipt review found no consequential
+defects under the same waiver. The development renderer explicitly refuses Mod Grid execution until
+qualified, preventing silent loss of modulation in audio evidence.
+
+Represented Sampler/Script/ModMatrix, stored-only intent, assignment multiplicity,
+order, seed and runtime/tap fidelity remain required, together with the full
+ownership/value/default and assigned S007/P07 audit. These are not waived by the
+data-import witness. Master status remains seven checked and one open; all eight
+approved formats remain integrated. Earlier pending-method/opening statements
+below record the preceding source-only state and are superseded for this route.
+
+## Current Mod Grid source reconstruction
+
+The [source reconstruction frame](phase-10a-saved-mod-grid-source.md) implements
+bounded closed capture of the full saved Mod Grid pool, all six node kinds and
+four target families, raw/default/seed/MIDI requests and graph-local source
+identities. It retains assignment/cable order and dormant module data without
+requiring runtime support. Actual V1 serde/graph controls pass: all 180 application
+tests, fourteen focused headless controls and the shared Note Grid key matrix.
+The actual lexical witness corrected both Note and Mod captures' acceptance of
+keys outside V1's u32 wire language. No valid serialized meaning changes.
+
+All 45 actual repository/conformance commands pass cleanly. The implementation
+and final source/receipt reads found no defects under the standing branch-only
+waiver. The [quality record](reviews/phase-10a-saved-mod-grid-source-quality-results.json)
+retains all commands, hashes, exact delta and preservation evidence.
+The ProjectFile entry still refuses nonempty Mod Grid pools: joined allocation,
+target/host/seed/tap and represented reference-family conversion remain required.
+The custody method still needs a concrete design and independent consultation
+before implementation. Whole ownership/value/default and assigned S007/P07 work
+remain binding; master status stays seven checked and one open. No phase
+acceptance, stage, commit, merge or push occurs here.
+
+## Current Mod Grid parameter preparation
+
+The [parameter preparation frame](phase-10a-mod-grid-parameters.md) adds exact
+numeric descriptor-keyed preparation for actual V1 voice modules. It preserves
+the source's direct f32 decoder separately from Patch's buffered decoder, raw
+receipts and constructor defaults. Eight focused controls pass in default,
+headless and explicit float_roundtrip runs, including 387 actual descriptor maps,
+eleven constructors, dormant MSEG and refusal/retry. All 45 actual repository/
+conformance commands pass without warnings or errors. The implementation read
+found no defects under the standing branch-only waiver. The final source/evidence
+read also found no defects and verified all receipts in the
+[record](reviews/phase-10a-mod-grid-parameters-quality-results.json).
+
+This prerequisite does not reconstruct the saved pool or qualify all stored-only
+or reference-family values, routing, host seed or tap timing. Full Mod Grid source
+conversion and the original ownership/value/default and S007/P07 obligations
+remain required. Master status is seven checked and one open. All eight approved
+format breaks remain integrated; no stage, commit, merge or push occurs here.
+
+## Current exact-source mixed ownership
+
+The [mixed source frame](phase-10a-exact-source-mixed.md) implements exact input
+through the existing shared mixed owner, including actual fresh-source seeks,
+fixed-content loops and uninterrupted live sampler playback. Focused source,
+resource/refusal and audio witnesses pass. All 45 complete repository/conformance
+commands pass cleanly. The [verification record](reviews/phase-10a-exact-mixed-quality-results.json)
+retains the failed trials, repairs, focused review and defect-free final
+source/evidence receipt read under the standing branch-only waiver. The explicit host split preserves authored voice
+totals; opt-in conformance keeps Core a development dependency. Exact
+compatible continuation remains a typed refusal. Whole S007/P07, other assigned
+fidelity and ownership/value acceptance remain open.
+
+## Current exact-source loops
+
+The [exact loop frame](phase-10a-exact-source-loops.md) adds prepare_exact to the
+existing exclusive loop owner. Exact references survive cold pairing into the
+existing runtime tokens; all profile, stealing, density and storage checks stay
+shared. Thirty loop tests and actual fresh-source loop/reload/audio controls pass.
+The finite-source seek witness now explicitly requires audible reference output
+after the crossing release, closing a weaker long-note/finite-PCM setup. Complete
+repository verification and bounded review now pass; the
+[verification record](reviews/phase-10a-exact-loop-quality-results.json) retains
+all 42 clean commands, the defect-free source read and final source/evidence
+receipt read under the standing branch-only waiver. The newer mixed source
+work above extends this evidence; other assigned S007/P07 fidelity and whole
+ownership/value acceptance remain open.
+
+## Current exact-source activation
+
+The [exact activation frame](phase-10a-exact-source-activation.md) adds the ordinary
+candidate path without converting exact references to keyed input. All 68
+transport tests and the actual fresh-source same-key seek/reload/audio witness
+pass. One shared addressed walk retains the existing transport lifecycle and
+failure guards. The [verification record](reviews/phase-10a-exact-activation-quality-results.json)
+retains all 42 clean complete commands, the defect-free bounded source read and
+the final source/evidence receipt read. All remain under the standing branch-only
+review waiver.
+The later [exclusive exact-loop work](phase-10a-exact-source-loops.md) adds fixed
+repetition. Mixed ownership, other assigned S007/P07 lifecycle and fidelity,
+retained ownership/value coverage and whole phase acceptance remain open.
+
+## Current crossing-note gate restoration
+
+The [crossing-gate repair](phase-10a-crossing-gate-restoration.md) prevents an
+omitted pre-seek note's release from cutting an independent suffix voice or an
+audible displaced fade. Checked exclusive spans preserve actual held instances;
+loop emission derives spans from current reminted identities and charges their
+worst-case count and scratch storage. The
+[verification record](reviews/phase-10a-crossing-gate-quality-results.json)
+retains the complete 42-command gate and focused branch-waiver reads. Its first
+run exposed missing real-time checker coverage; the repaired checked region and
+complete rerun pass. This necessary shared primitive does not itself implement
+exact-source activation or complete S007/P07 or the ownership/value exit.
+
+## Current fresh source to owned audio
+
+The [fresh source/audio frame](phase-10a-fresh-source-audio.md) now routes the
+supported root through actual fresh opening into the common Core compiler and
+player, retaining the original additive controls. The central twelve-kind
+pattern/note corpus, canonical reload/recompile, aggregate two-placement refusal
+and actual V1 channel/master effect controls pass. The
+[verification record](reviews/phase-10a-fresh-source-audio-quality-results.json)
+retains the targeted evidence/Rust/consumer-guard/MSRV gate and fresh semantic
+read under the standing branch-only waiver. The prior complete gate remains
+captured evidence for unchanged implementation/configuration, not new harness bytes. Host seed
+choice and the independent V1 default-tuning reference are explicit. The actual
+original exact-stream API excluded seek suffix/activation/mixed input. The newer
+[exact activation work](phase-10a-exact-source-activation.md) addresses finite
+ordinary seeks, and [exclusive exact-loop work](phase-10a-exact-source-loops.md)
+adds fixed repetition. Newer mixed source work above extends the verified lifecycle scope; broader assigned lifecycle
+remains open. Opening or origin replay alone does not discharge them. No master checkbox is promoted.
+
+## Current fresh-namespace source opening
+
+The [source opening frame](phase-10a-legacy-project-source.md#fresh-namespace-source-opening)
+now has an additive registry entry for the supported ProjectFile 1.1 closure.
+A private staging owner reuses existing checked joins; the context callback sees
+only source data and typed ID bindings. The initial design read caught snapshot
+exposure through the old graph-plan getter; a separate data view repairs it and
+the focused design reread found no consequential defect. Code review then found
+staging captures in old additive receipts; separate capability-free open receipts
+preserve conversion diagnostics without those captures. The focused reread found
+no remaining defect in that boundary. Final instance minting
+follows all conversion and canonical validation. Revision-zero fresh opening,
+128-key authored V1 tuning, strict reload/copy, source focus/cursors and failure
+atomicity pass. The [verification record](reviews/phase-10a-fresh-project-open-quality-results.json)
+retains the clean 42-command complete repository/conformance gate and the fresh
+reader results under the existing branch-only waiver. This is not whole ownership/value, S007/P07,
+phase exit, merge or release acceptance; seven/one master status remains.
+
+## Current stable-reference acceptance
+
+The [complete current-source audit](phase-10a-stable-reference-audit.md) classifies
+every accepted persisted carrier, central copy path and enabled canonical
+logical identity/seed consumer. Its original acceptance read found no
+consequential defect and verified 207 Rust inputs, 81 inventory fingerprints and
+the captured 42-command gate. The fresh-opening follow-up above verifies the
+current 210 Rust inputs and 92 inventory fingerprints, retaining the unchanged
+canonical model/copy/seed classification. The local evidence/docs gate and 52
+unit controls also pass. The established branch-only waiver cannot qualify merge to main or release.
+Master status is seven checked/one open: exhaustive retained-value ownership,
+assigned S007/P07 lifecycle/fidelity and final whole-phase acceptance remain.
+Earlier reference-open statements below describe their prior bounded evidence.
+
+## Current joined reference/copy trace
+
+The [joined reference proof](phase-10a-reference-copy-trace.md) connects the
+modern root, native configurations, hidden Scripts, Mod Grids, all nine parameter
+target families and both editor scope kinds. It verifies 318 declarations,
+303 reference positions, 606 missing/wrong-kind controls, independent copy/reload
+and actual current-schema import publication. All 42 repaired repository/
+conformance/focused commands pass; the bounded design/code reads report no
+defects under the established branch-only waiver. Complete current source/type
+and enabled logical identity/seed consumer audits remain required. The master
+reference and ownership exits, plus assigned S007/P07, remain open.
+
+## Current request-value trace
+
+The [joined source/value proof](phase-10a-note-request-value-trace.md) qualifies
+both full-u8 requested octave and Chord count domains, actual V1 omitted defaults,
+real canonical publication, strict reload and independent copy. The Note/Mod
+component witness reads its 87-address/17-gap register directly; layout v2 and
+native All reservations are explicit, with no hidden proposal-pointer rewrite.
+All 41 repaired repository/conformance/focused commands pass without warnings.
+A bounded source read and focused dependency-control reread report no defects
+under the established branch-only waiver. No whole-phase checkbox changes;
+remaining complete ownership/reference and assigned S007/P07 work stay open.
+
+## Current exit trace
+
+The [requirement reconciliation and joined sampler proof](phase-10a-exit-evidence-trace.md)
+removes the extra universal-DSP prerequisite and qualifies same-model second-zone
+growth across actual GUI/publication and owned voice rendering for both key and
+velocity axes. All 39 current repository/conformance commands pass. A fresh
+bounded read reports no defects under the documented same-family branch-only
+waiver; merge/release still require a qualifying different-family reader.
+Master status is six checked/two open. Exhaustive retained-value ownership,
+complete reference/copy/seed joins and specifically assigned saved-source
+lifecycle/fidelity work remain required before whole-phase acceptance.
 
 ## Scope and stopping rule
 
@@ -14,16 +402,16 @@ obligation must have actual implementation/conformance evidence before exit.
 
 | Requirement | Planned observable falsifier | Current state |
 |---|---|---|
-| Complete canonical document and V1 field mapping | A retained STATE entry lacks an exact canonical field or an approved removal; serialization needs an engine/GUI snapshot | Root, neutral timeline, saved Note Grid and Script source/state/history model; full catalogue, Script binding/value schema and exhaustive V1 field map remain |
+| Complete canonical document and V1 field mapping | A retained STATE entry lacks an exact canonical field or an approved removal; serialization needs an engine/GUI snapshot | Root, neutral timeline, saved Note Grid and Script source/state/history model; all six model breaks are approved and integrated; exhaustive retained-value/source joins remain |
 | Typed stable IDs and allocation history | Numeric/noncanonical/zero identity accepted; an allocator-state-stale batch commits; deletion/restoration/reload reuses a committed ordinal | Reviewed foundation and integrated root census; full copy/history integration remains |
 | Central owned/reference traversal and copy/import | Copied internal references target originals; external references bind by position/name; a failed copy changes allocation/content | Owned closure/ID planning, DSP/instrument/attached-layout, sampling/assets, authored tuning, timeline, Note Grid/attached-layout and per-root bus and transport/section walkers plus aggregate editor copy implemented; current-schema prepare_copy integrates materialization, binding/resource admission and prepared publication; independent current-schema document copy/new-namespace lifecycle implemented; full catalogue/compiler and production consumer qualification remain |
-| Patch/instance/track/channel ownership | Independent duplicates share editable patches; shared-instance tracks lose their own controls, sends or target kinds | Reviewed root ownership and distinct mix/send data; independent copy and runtime conformance remain |
-| Sampling assets/maps/zones | Adding a second zone requires replacing the document model; canonical source/metadata becomes a prepared-only cache | Sampling/map/zone copy and selected canonical-asset transfer integrated with root conformance; Sound Core and complete-service integration remain |
+| Patch/instance/track/channel ownership | Independent duplicates share editable patches; shared-instance tracks lose their own controls, sends or target kinds | Reviewed root ownership and distinct mix/send data; independent copy/shared-track storage qualified by normal-consumer publication/reload and full gate. Runtime conformance remains a separate obligation outside this exit |
+| Sampling assets/maps/zones | Adding a second zone requires replacing a voice, project or GUI data model; canonical source/metadata becomes a prepared-only cache | Sampling/map/zone copy and selected canonical-asset transfer integrated with root conformance; Sound Core and complete-service integration remain |
 | Authored project/default and instance tuning | Round trip loses tuning overrides or substitutes prepared frequency tables for authored definition | Reviewed root catalog/default and instance reference round trips; Sound Core integration remains |
-| Neutral patterns, placements and automation | A relative clip accidentally names one concrete track/instrument; automation-only track needs dummy audio objects | S006 integrates neutral notes/patterns, reusable automation clips, explicit placement bindings and authored transport; saved event compilation remains |
+| Neutral patterns, placements and automation | A relative clip accidentally names one concrete track/instrument; automation-only track needs dummy audio objects | S006 integrates neutral notes/patterns, reusable automation clips, explicit placement bindings and authored transport; reusable-source storage/lookup independence qualified by full-vocabulary review and public normal-consumer conformance. Saved event compilation remains |
 | Editor/analyzer metadata | Reorder/copy retargets editor references; transient runtime data becomes authored state | Root layouts/groups/focus, row-grid/note-lane intent and aggregate copy conformance; monitor metadata, complete-copy integration and runtime qualification remain |
-| Full logical Sound Core identity/seed bridge | Equal ordinals in distinct project namespaces alias, or storage order changes seed inputs | Full note occurrences reach projection/exact-key validation; canonical Script source/state/history reaches read-only Core compilation through the test-only adapter; IR-level canonical Voice Control/Audio seed/reset conformance added; native/derived node mapping and saved binding/Voice consumers remain |
-| P07-R001 saved Note Grid model and lowering | Processor order/timing/occurrence identity or resource bounds are unrepresented but saved input is accepted | Finite graph/Script/scalar execution and interval/frame/exact-edge components implemented; full saved-source compiler, admission, voice and fidelity qualification remain; existing refusals stay |
+| Full logical Sound Core identity/seed bridge | Equal ordinals in distinct project namespaces alias, or storage order changes seed inputs | Full note occurrences reach projection/exact-key validation; canonical Script Control/Audio seed/reset and saved Global unordered-Patch binding consumers are tested; full typed derived metadata census and deterministic native LFO physical sources are implemented; complete canonical reference/seed trace and qualification of each enabled consumer remain; unqualified capabilities refuse explicitly |
+| P07-R001 saved Note Grid model and lowering | Processor order/timing/occurrence identity or resource bounds are unrepresented but saved input is accepted | Finite graph/Script/scalar execution and interval/frame/exact-edge components implemented; the assigned saved-source publication/seek/coexistence and fidelity witnesses remain; named capability refusals stay |
 | Application document-instance-qualified revisions | Reopening or another immutable snapshot accepts a stale document/revision precondition; runtime revision is persisted as authored identity | Registry, immutable root/asset capture and checked publication owner implemented; full operation/lifecycle service remains unenabled |
 | Strict schema/validation and semantic round trips | Unknown/missing/duplicate/invalid fields survive decode; invalid references or owners enter validated domain state | Reviewed unfinished root schema/census/asset checks; full model and consumer qualification remain |
 | Independent review and complete repository gate | Any unresolved consequential defect, failed gate, or missing actual conformance evidence | Required before phase exit |
@@ -5507,3 +5895,3759 @@ review and the focused placement reread found no blocking defect; actual reader
 exit statuses were zero. Final source hashes, command outcomes and review records
 are in /tmp/pertylizer-10a-script-parameter-state/. No existing serialized contract
 changes, and full binding/value integration and whole Phase 10A remain open.
+
+
+## Draft versioned Script value integration — 2026-10-22
+
+Frame before implementation: integrate the checked ScriptParameterState in root
+Control/Audio Script definitions and ModMatrix Control Script children. Replace
+the old unversioned parameters object with required version 1 and parameter_state
+containing history and values. Reject unversioned input, unsupported versions and
+missing/unknown fields. The constructor's fourth argument becomes the checked
+state; source/restore and corresponding authoring/revision error payloads use its
+typed error. Existing parameters remains the history accessor, while parameter_state
+exposes full authored content and with_values stages a checked replacement table.
+
+Copy classifies every field and preserves local IDs/values while remapping only
+global node/state identities. Owner floors remain histories, never current-value
+stores: undo must restore historical values even after deletion or child exchange.
+Falsifiers are acceptance of old/malformed input, lost or aliased values across
+copy/reload, future values imported by floor restoration, identity/seed changes
+from a value edit, or structural rejection/clamping of an editing-valid value that
+only the source-specific Core range disallows. Complete root/child persistence,
+copy and lifecycle tests plus actual Core conformance are required. Production
+providers and full Script bindings remain unqualified.
+
+This is a concrete draft for a new specific approval, not covered by the Native16
+or ModMatrix variant approvals. Independent review and the Core/evidence gate
+precede the question; no commit of this break before the maintainer's answer.
+
+
+### Versioned value integration implementation and development checks
+
+The draft ScriptDefinition now requires numeric version 1 and the checked
+parameter_state. The former unversioned shape refuses; unsupported, fractional,
+string and missing versions refuse. No default or migration is added. The fourth
+constructor argument, stage_source error and ScriptAuthoringError::Data and
+RevisionError::Script payloads change as framed. parameters still exposes history
+for allocation-floor consumers. Copy's exhaustive field classification preserves
+version/domain/source/parameter_state content and replaces only its global state
+selector.
+The new with_values stages checked content without mutating a snapshot or seed.
+
+The standalone Project run passes 392 runnable tests and sixteen compile-fail
+cases; targeted all-target Clippy passes without warnings. Four added tests cover
+closed versioned/nested data, full Project reload into actual Core rendering for
+Control/mono/stereo, root historical-value restoration after later edits/deletion,
+and child historical values following real IDs after parent deletion and child
+exchange. Nonempty asymmetric/retired/signed-zero values now participate in the
+existing aggregate import, independent-copy and whole-field equivalence fixtures;
+child copy comparisons include the entire parameter state. Empty historical
+child content restores empty values while retaining its old ID floor. The first
+copy-equivalence test correctly caught its own old path classifier treating local
+IDs under the renamed field as global identities; that oracle is updated to the
+new parameter_state path, preserving exact value/history comparison.
+
+The test-only saved Script adapter now reads values from validated Project data
+and selects only active IDs before checked Core preparation. Actual output is
+0.84375 for asymmetric reordered knobs under whole, irregular and one-frame
+callbacks. Out-of-range stored values remain editable authoring data but refuse
+this preparation. This is still a local/constant-only conformance adapter, not a
+production graph provider or general Script binding compiler. The draft remains
+uncommitted pending final Core/evidence checks, independent review and explicit
+approval of this specific persisted/Rust API break, including ModMatrix children.
+
+
+### Specific approval scope for versioned Script values
+
+- Persisted break: every ScriptDefinition, including each ModMatrix Control Script
+  child, requires version 1 and parameter_state.history/values. The former
+  unversioned parameters shape is rejected. No migration or backward reader.
+- Rust break: ScriptDefinition::new takes ScriptParameterState as argument four;
+  stage_source returns ScriptParameterStateError. ScriptAuthoringError::Data and
+  RevisionError::Script now carry that error rather than ScriptDataError. All
+  repository consumers are updated in the same draft.
+- Retained content: source/domain/state identities keep their meanings; local IDs
+  remain allocation history. Sparse stored values follow those IDs, including
+  retired rows. An absent value selects the source declaration default. A
+  source-range mismatch refuses Core preparation while preserving editable data.
+- Scope: root and child persistence, copying and historical value restoration.
+  No binding schema, production saved provider, converter activation or whole
+  Phase 10A acceptance. This specific approval is pending.
+
+
+### Versioned value review repairs
+
+Independent review found the production behavior correct but gaps in root copy/import
+checks and whole-field numeric equality: common-copy checks compared only history,
+aggregate import omitted root states, and JSON number equality could hide
+a signed-zero change in whole-document copy. Root graph-copy checks now compare
+checked parameter_state values directly. Aggregate import checks each root Script's
+state with a positive coverage guard as well as every child. Whole-field numeric
+comparison retains exact JSON number equality and additionally compares floating
+bits, so -0.0 cannot equal 0.0. Stale standalone/before-integration comments are
+corrected. No admission, persistence, copy or restoration behavior changes.
+Affected checks and a focused evidence reread precede the approval question.
+
+An additional configuration check exposed a stale generated Core .rmeta: its exact
+file lacked both the committed initial-value builder and error, while current
+source already declared both. The verbose rustc invocation
+identified the consumed artifact. Only that generated file was copied aside and
+removed for rebuild. The initial failure summary, a separate verbose rerun consistent with
+that failure, and the stale artifact/digest are preserved in
+/tmp/pertylizer-10a-script-values-integration/. The first plain log was overwritten
+by the successful retry, so it is not claimed as preserved. No source guard,
+feature, dependency or cache-wide cleanup suppresses the failure. Configuration
+checks rerun against rebuilt metadata before claiming success.
+
+
+### Next binding-interface consultation, still unimplemented
+
+A separate independent design consultation and focused reread accept the repaired
+provisional frame for the next Control/Audio Script binding slice. This is not
+binding implementation, persisted approval or Phase 10A acceptance. The initial
+reader found a name-based dynamic-knob escape and loss of the authored audio-layout
+expectation. The author repaired both and the source/scope corrections before the
+focused reader found no remaining blocking contradiction. Both reader exits were
+zero. Frames and reads are retained in /tmp/pertylizer-10a-script-bindings/.
+
+The proposed next implementation must carry these constraints:
+
+- Module selectors are lexical keys, never canonical graph identity. Typed target
+  references are separate; only actual compiled Module inputs select active rows.
+  Default instance syntax canonicalizes; stored member spelling includes parser
+  keyword members. Existing oversized-instance parsing is not silently changed.
+- Static native parameter keys refuse root/child Scripts. Script knobs require
+  the target Script's retained local ID. Child ownership reaches its containing
+  graph through its real ModMatrix parent; a child's direct parent is not its
+  graph, so checking that child target needs both ownership levels.
+- Authored AudioSignal rows retain expected mono/stereo layout and channel. Core
+  checks that declaration against the compiled target. No automatic reinterpretation
+  when a target Script changes layout; unsupported preparation remains editable.
+- Every retained row validates its concrete target even when unused. Whole-graph
+  copy remaps all same-graph targets as owned; external rebinding is refused here.
+  Root and child copy paths must enumerate every new reference, not clone it.
+- The proposed authored Physical and NormalizedDescriptor representations remain
+  explicit at each named Core parameter layer; Core does not yet provide the
+  normalized transform. Normalization needs validated plan metadata or refusal.
+  No blanket V1 conversion rule: its port-first resolution, raw Kinetic exceptions,
+  previous-host-block port/structural-input reads and feedback differ from Core's
+  current-quantum signal and per-sample audio laws. Each legacy source category
+  still needs qualified value/layer/timing mapping or a named conversion refusal.
+- Intrinsic/local input meanings and typed incoming edges supply their respective
+  providers; unsupported context/scope/input providers never become implicit zero.
+  Note Grid's separate established portable-edge/unconnected-zero law is unchanged.
+- Delete/restore refuses invalid dependent references unless the explicit candidate
+  operation also removes/rebinds their rows. Never silently clear hidden bindings
+  or merge current bindings/values into historical content through an ID floor.
+- The remaining reviewed frame constraints also bind: unique rows sorted by full
+  lexical selector; missing active selectors refuse with source provenance;
+  Signal/AudioSignal cannot target children or Note Grid nodes; Constant targets
+  require checked finite values; source edits preserve identity, seed and retained
+  values; encoding is closed with required fields and no implicit defaults.
+- Any eventual binding schema break includes ModMatrix child definitions. If the
+  values-only version 1 lands first, bindings need a new explicitly approved
+  version and old-version rejection; version 1 cannot be silently redefined.
+
+The current ModMatrix source/destination schema remains a data-only model. Its
+own static-key-on-root-Script escape must likewise refuse or gain typed local-ID
+addressing before compiler qualification. Full source/provider/converter fidelity
+still blocks complete Phase 10A qualification and the relevant first consumer.
+
+
+### Versioned value draft final checks
+
+All 27 distinct repository/evidence/capability commands pass without compiler
+warnings, including the eight configuration/mixed/MSRV commands. After the
+review repairs, formatting, workspace Clippy, complete workspace tests and
+workspace documentation reran, followed by the evidence/documentation/capability
+gates. No repair changes features, dependencies, build behavior, a cross-configuration
+contract or production behavior. The additional configuration failure is retained
+as the initial result summary plus its diagnostic rerun; rebuilt metadata contains
+the committed Core builder and error. No failure is counted as a pass.
+
+The focused code/evidence reread accepts the root copy/import/numeric comparisons
+and comment repairs. Its remaining factual log-preservation correction is now
+made, and all required post-repair checks have recorded successful results. A
+bounded semantic read of this corrected record and the separate next-binding
+consultation summary still precedes the approval question. Final command outcomes
+and seven verified Rust source hashes are retained in
+/tmp/pertylizer-10a-script-values-integration/. The draft remains uncommitted and
+its specific approval remains pending; no complete Phase 10A exit is claimed.
+
+
+The final record-only semantic review accepts the corrected log account, gate
+composition and provisional binding-summary scope. Its remaining delivery
+condition is rerunning the five documentation/evidence/capability/diff commands
+after the final record edit and refreshing the result manifest; the reader
+explicitly requires no reread for that mechanical completion. Actual zero reader
+completion statuses are recorded in observed-review-exits.json in the component's
+temporary verification directory. This final rerun changes no Rust source.
+Specific maintainer approval remains pending and the draft is not committed.
+
+### Resumed verification — 2026-10-23
+
+The previous temporary verification directories were absent on resumption. The
+first resumed suite combined successful commands before and after a package-cache
+cleanup; that split suite is superseded for acceptance. It established successful
+process exits but did not establish that every reused artifact represented the
+then-current draft. The durable result manifest is
+[Script value quality results](reviews/phase-10a-script-values-quality-results.json).
+
+The all-features failure and verbose reproduction identify consumed metadata at
+libsynth_project_v2-40ed602b668fb155.rmeta. Its constructor location and missing
+accessor match the committed source rather than the worktree draft. Its recent
+write time does not establish who wrote it. The historical writer and root cause
+remain unidentified; this record does not claim that ordinary stale-file reuse
+explains the incident. The metadata, original failure log and diagnostic rerun
+were preserved before cargo clean removed only synth_project_v2 generated
+artifacts. The unchanged all-features command then passed. Command 17 from before
+that cleanup is not evidence that the draft compiled in that configuration.
+
+A subsequent complete 27-command post-repair run passed without compiler warnings.
+Its default build, Clippy, tests, no-default-features, all-features and MSRV logs
+explicitly show synth_project_v2 compilation/checking. This replaces the earlier
+split run. Further wording/owner-test repairs below require affected checks again.
+Additional Project verification uses a new private target directory with no copied
+artifacts, independently of the unexplained shared-target writer. The manifest
+now records another complete 27-command pass after the final repairs, four
+successful isolated Project checks and seven final Rust source hashes matching
+the current worktree and the private runner snapshot.
+The final no-default-features, all-features and MSRV logs all explicitly check
+synth_project_v2. The private test run passes 392 tests and sixteen compile-fail
+documentation cases. Every successful compiler command has zero warnings.
+
+The first fresh independent-review attempt failed with a DNS EAI_AGAIN error;
+it is not a completed review. The fresh read-only Claude review after network
+access became available completed with exit zero and no blocking behavior defect.
+Its five non-blocking findings were read and reported before repairs.
+
+The wider state-error payloads are an intentional API choice, not a necessary
+consequence of persisting values: the existing checked state operations already
+return ScriptParameterStateError, and the definition/authoring/revision boundary
+now propagates that shared error. Source reservation and floor retention currently
+produce only its History variant. Specific approval includes this choice.
+
+The remaining four suggestions are implemented: outer errors avoid repeating the
+history label; the private version decoder uses a thiserror type; aggregate import
+requires a root Script with nonempty values; and the saved-project/Core-rendering
+test edits values, proves unchanged allocation, project seed, canonical Script
+identity and state, and checks the new audible result for Control/mono/stereo.
+
+The focused reader accepted those repairs but found the split-run evidence issue
+above, ambiguous revision-error wording, and missing owner-path coverage. Those
+findings were read and reported before repair. The revision error now describes
+allocation reconciliation, which applies to ordinary forward edits as well as
+restoration. The root lifecycle test now first publishes a values-only edit
+through DocumentRevisionOwner::prepare/commit and verifies unchanged allocation,
+project seed and complete Core ScriptIdentity before later source editing,
+deletion and historical restoration. All required gates pass after these final
+repairs. The final focused independent reread completed with exit zero, accepted
+all three repairs and explicitly requires no further reread. Its two optional
+provenance clarifications are recorded: the initial private-target bootstrap log
+is included, and hash enforcement is distinguished from the workspace gate
+compilation evidence. No feature, dependency or build behavior changed.
+
+Specific persisted/Rust API break approval and the commit remain pending. Script
+bindings and the other full Phase 10A obligations remain open.
+
+### Script binding table implementation frame — 2026-10-23
+
+While the values-only break awaits explicit approval, implement the already
+consulted binding vocabulary as an additive standalone component. This does not
+change ScriptDefinition version 1 or any existing serialized field. The later
+root/child integration still needs its own concrete version/approval boundary.
+
+The falsifiers are a lexical selector resolving identity implicitly; a duplicate
+selector accepted after default-instance canonicalization; missing active Module
+input falling back to zero; an unused dangling, foreign-graph or wrong-role
+target accepted; native parameter spelling addressing a root/child Script;
+dynamic knobs addressed without a reserved local ID; audio layout/channel intent
+lost on reload; or a copied target retaining its old global node ID. Validate
+references against a validated document, including real parent ownership for
+ModMatrix children. Preserve source compiler instance parsing, explicit parameter
+layers/representations and editable layout expectations. This component does not
+qualify port/descriptor/range execution, normalized transforms, intrinsic
+providers, root persistence, lifecycle integration or a production compiler.
+
+The standalone implementation now supplies closed required records, finite
+signed-zero-preserving constants, canonical selector sorting and duplicate
+refusal, active Module-input selection, full retained-target graph validation
+and exhaustive pure target rewriting. Root/child Script knobs use retained local
+IDs; static keys refuse both roles. Audio expectations and parameter layers and
+representations survive serialization without claiming compiler admission.
+Ten added conformance tests cover the parser/compiler boundary, malformed data,
+remapping failure atomicity, real validated graph ownership, hidden children,
+foreign parents, Note Grid's own Script node, child exchange/reload, and actual
+Core Control/mono/asymmetric-stereo samples across whole/irregular/single-frame
+callbacks. The actual Core adapter intentionally handles constants only.
+
+The first unit probe used the compiler's default ModMatrix dialect, which refuses
+local parameter declarations. The test now requests the Control Script dialect.
+The workspace gate then caught the Core oracle reference in the new standalone
+test binary: the existing boundary permits that reference only in document.rs.
+The unchanged adapter/test body was moved into that permitted conformance file;
+no boundary allowlist or dependency changed. The targeted boundary control passes.
+The original failed workspace log remains under
+/tmp/pertylizer-10a-binding-table-gate/.
+
+A fresh independent read found no consequential defect in this standalone scope
+and completed with exit zero. Its optional child-in-foreign-graph and Note Grid
+Script-node tests are now present; both pass. No implementation behavior changed
+after the read. Its noted owner-to-table association, self-target/feedback law,
+exact Core compilation input ownership, port/descriptor/range/layout admission
+and normalization remain obligations of the actual root/compiler integration.
+
+The next shared-target gate passed the default workspace tests but failed the
+no-default-features configuration because its tests consumed metadata without
+the new module export. A verbose reproduction identifies
+libsynth_project_v2-40ed602b668fb155.rmeta. The failure logs and exact consumed
+metadata are preserved in /tmp; neither a writer nor a root cause is asserted.
+Acceptance now requires the full 27-command repository gate in a new private
+target directory, with no copied artifacts and a source-hash guard after every
+command. All 27 commands now pass without compiler warnings; all eleven guarded
+Rust source hashes still match the worktree. The private workspace run includes
+402 Project tests and sixteen compile-fail documentation cases. The complete
+configuration/mixed/MSRV commands pass too. Outcomes, log/source digests, the
+independent code-review result and both preserved failed gate attempts are in
+[binding table quality results](reviews/phase-10a-script-bindings-quality-results.json).
+The bounded semantic read of this final evidence record completed with exit
+zero and no consequential finding. It confirms the private-target provenance,
+source guard, 402/16/10 counts, failure accounting and stated integration limits.
+The final record-only documentation/evidence/capability checks run after this
+status edit. The previous values-only approval remains pending; no binding data
+has been added to ScriptDefinition version 1 and nothing has been committed.
+
+### Version 2 binding integration draft frame — 2026-10-23
+
+Integrate the reviewed table into every ScriptDefinition, including hidden
+ModMatrix children. Keep version 1's values-only meaning intact: the new draft
+requires version 2 and bindings.rows, and rejects both unversioned input and
+version 1 without migration. This supersedes the pending values-only proposal
+as the intended eventual delivery, not as approval. The specific combined
+persisted/Rust break still needs maintainer approval before any commit.
+
+The constructor gains a required fifth checked-table argument. Document errors
+identify the owning Script and binding cause. The complete candidate walks every
+binding reference and validates each table in its actual containing graph,
+reaching children through the real ModMatrix parent. Source edits, value edits
+and history-floor reconciliation preserve the snapshot's own binding content.
+Delete/restore must refuse invalid dependent rows before publication unless the
+explicit candidate also removes or rebinds them. Graph and child copy must
+exhaustively remap every binding target through the central owned-ID mapping.
+
+Falsifiers are version-1 acceptance under the new meaning, missing or unknown
+binding fields accepted, a hidden/unused/foreign/wrong-role target surviving
+document validation, copied targets still pointing at source entities, local
+knob IDs changed by copying, or later bindings leaking into historical content
+through an allocation floor. Test real root/child reload, copy/import and owner
+publication lifecycles, including source-invalid but structurally valid editing
+data. Self-references remain editable data; actual signal-cycle and parameter
+layer admission stays with the qualified compiler. Native port/descriptor/range,
+normalized transforms, complete intrinsic providers and whole 10A acceptance
+remain open. The saved constant-only Core adapter must consume the persisted
+table rather than reconstruct bindings from display names.
+
+The draft now implements that frame. The new bindings field is mandatory and
+version 2 is the only accepted definition version. Both root and hidden child
+references enter the global census, then all rows are checked against the actual
+containing graph through the real parent. Root and child graph copying use the
+central owned-ID mapping for every binding target. Source/value edits and floor
+reconciliation retain authored snapshot content; no current bindings are imported
+through an allocation floor. Document errors identify the owning Script and cause.
+
+Eight added integration tests cover full root/child round trips and closed fields,
+old-version rejection, unused/wrong-role/foreign/dangling references, failed
+deletion atomicity, restoration of both populated and empty historical binding
+tables after later edits, graph copy, published aggregate import, independent
+new-namespace duplication with nonempty values, and saved canonical Core output.
+The last test reads actual persisted root and child tables and runs whole,
+irregular and one-frame callbacks for Control/mono/stereo. Child preparation is
+an individual global Control Script, not a qualified ModMatrix execution graph.
+
+Structural discovery found 24 directly named constructor calls; compilation
+caught one additional fully qualified call. All are updated in the same draft.
+The first Clippy probe rejected a redundant must_use annotation on the builder;
+the builder now states its explicit candidate-placement reason without a lint
+allowance. These development failures precede the clean acceptance run.
+
+The complete 27-command gate passes in the private target from the standalone
+table run, including configuration/mixed/MSRV coverage. All fifteen changed Rust
+source hashes remain unchanged across every command; compiler commands report
+no warnings. The workspace run contains 410 Project tests and sixteen compile-fail
+documentation cases. Independent code review completed with exit zero and no
+consequential finding, confirming the version boundary, actual graph association,
+root/child remapping, local-ID/bit-exact preservation, publication/floor behavior
+and the stated constant-only Core adapter scope. Four optional observations
+require no behavior repair: narrower failure assertions, asymmetric saved stereo
+coverage, the explicitly bounded global child adapter, and canonical input sorting.
+
+The final outcomes, source/log hashes, review and specific approval scope are in
+[version-2 binding integration results](reviews/phase-10a-script-binding-integration-quality-results.json).
+The bounded semantic read completed with exit zero and no consequential finding,
+confirming the private-target/source-guard record, counts, version rejection and
+stated approval/integration limits. Final record-only checks follow this status
+edit. This combined proposal supersedes the pending values-only version-1 delivery: it rejects unversioned and
+version-1 input, requires history/values/bindings for every root and child,
+changes the constructor and Script error payloads, and adds DocumentError's
+owning-Script binding diagnostic. Explicit maintainer approval is still pending;
+no commit, complete compiler qualification or whole Phase 10A exit is claimed.
+
+### Single-compilation Script preparation frame — 2026-10-23
+
+Before general providers can resolve authored targets safely, expose the exact
+portable input list used by Core's eventual bound program. Add an immutable,
+off-thread prepared-source object in Core, with private source/AST/bytecode,
+domain and rate. It exposes inputs and their source spans, then consumes itself
+while binding against a staged ScriptIdentity. Existing compile_control/audio/
+note methods remain wrappers with the same diagnostics, identity transaction,
+canonical history checks, state layout, work accounting and rendering behavior.
+No renderer hot-path or persisted Project shape changes in this slice.
+
+Falsifiers are a resolver observing a different compilation from the executable,
+lost source spans or latent layout diagnostics, a failed bind consuming parameter
+IDs, preparation changing a canonical seed/history, or changed Control/Audio/Note
+output through the existing wrappers. The saved Project constant adapter must
+resolve directly from the prepared Core inputs and bind that same object, removing
+its separate compiler probe. Complete signal/parameter/intrinsic providers,
+normalization, native graph lowering and full Phase 10A remain open.
+
+The additive PreparedScriptSource API now owns the source, AST, portable code,
+domain, rate and accumulated diagnostics behind private fields. The existing
+compile wrappers delegate to its prepare/bind sequence. Layout errors remain
+latent until bind so the existing diagnostic aggregation is unchanged. Binding
+still allocates only on a staged identity and publishes it only on success;
+canonical reservation checks and the canonical Note guard remain in force.
+Prepared sources may be cloned and each copy bound independently; consumption
+is per instance, not a linear single-use capability. Every bind is checked.
+
+The saved Project constant adapter now resolves directly from prepared.inputs
+and binds that same object. Its separate portable compiler probe and guessed
+quantum-rate calculation are removed. Missing Module rows can report the prepared
+source span alongside the owning Script. This remains a local/constant-only
+adapter, not a complete saved graph compiler or a provider for unsupported inputs.
+
+Five new Core tests pass: owned source/input/span provenance, failure rollback
+and retry, canonical read-only reservations, complete program/identity equality
+between wrappers and preparation at two rates and three domains, aggregated
+layout/binding errors, and actual Control/mono/asymmetric-stereo output. Existing
+Note behavior is covered by the existing wrapper and repository suites; no public
+prepared Note constructor is introduced. An initial unused test import was
+removed before the clean gate, without a lint allowance.
+
+Independent uncommitted review completed with exit zero and no consequential
+finding. It checked the moved compilation/binding bodies against their original
+behavior, full error aggregation, mutation boundary, input provenance and the
+absence of validation/Note bypasses. The complete private-target 27-command gate
+passes without compiler warnings and all seventeen guarded Rust hashes still
+match. Actual outcomes, log/source digests and the bounded review are in
+[Script preparation quality results](reviews/phase-10a-script-preparation-quality-results.json).
+Final record-only checks follow this status edit. The version-2 Project break
+approval remains pending and nothing is committed. Full Phase 10A remains open.
+
+### Authored logical-node bridge frame — 2026-10-23
+
+Add an off-thread, graph-borrowing map from full logical node identity to an
+explicit IR NodeId. Construction rejects duplicate logical or execution addresses,
+missing installed nodes, and mismatches with a canonical Script's own identity.
+Lookups retain the graph borrow and check actual installed output-port direction,
+domain and layout, including program-specific Script interfaces. Compact IDs are
+supplied explicitly, never computed from canonical ordinal, order or display name.
+
+Falsifiers are aliasing through high ordinal or namespace bits, accidental rebinding
+after graph mutation, accepting a Script under another canonical identity, resolving
+an absent logical node, or accepting an input/wrong-domain/wrong-layout port as an
+output. Reordering declarations and changing compact IDs must preserve which full
+identity resolves to each semantic node. This map covers explicitly supplied
+authored nodes only: compiler-derived nodes, native seed derivation, parameter
+providers, complete saved lowering and Phase 10A acceptance remain unqualified.
+No persisted shape or existing API changes in this slice.
+
+The first independent read found two consequential defects before acceptance.
+Input and output ports occupy separate ID spaces, so lookup by ID alone rejected
+real effect outputs when the input appeared first. Output lookup now selects
+both ID and direction, with a Gain regression containing both ports. The forward
+Script check also allowed an installed canonical Script's identity to address a
+native node while leaving that Script unmapped. Construction now checks installed
+canonical claims in both directions; the regression attempts exactly that alias.
+An output-only miss reports no output port rather than an input's interface.
+
+The first complete-gate attempt was intentionally stopped during workspace tests
+after commands 1–6 passed, before changing its guarded source snapshot. It is an
+incomplete development attempt, not acceptance evidence. A fresh complete run and
+focused independent reread cover the repaired boundary.
+
+The focused independent reread completed with exit zero and no remaining defects.
+It checked the repaired lookups against actual Core declarations and the graph
+builder's canonical Script census. Five integration tests and the graph-borrow
+compile-fail doctest pass. The fresh complete 27-command gate passes, including
+mixed configurations and MSRV, with no compiler warnings; all nineteen guarded
+Rust source hashes remain unchanged. The reviewed boundary and actual source/log
+digests are recorded in
+[authored logical-node bridge results](reviews/phase-10a-logical-node-map-quality-results.json).
+Final documentation/diff checks follow this record-only update. This is partial
+authored mapping and installed output-interface qualification; no derived identity,
+native seed or complete provider/phase claim is made. The combined version-2
+Project break approval remains pending and nothing is committed.
+
+### Logical physical Script-source providers frame — 2026-10-23
+
+Extend the authored map with actual installed parameter discovery and checked
+physical Script-source construction. Parameter metadata must come from the same
+ControlSpec used by admission, including a Script program's active retained IDs,
+finite ranges, original declaration defaults and separate installed initial values. Static catalog discovery shares that
+projection; it must not become a second parameter table. Native declaration
+defaults remain declaration defaults, not guesses at authored IR bases.
+
+Control, exact-layout audio and explicitly selected physical parameter-layer
+sources resolve full identities through the borrowed graph. Sealed source claims
+survive binding and must agree with identities installed on the final graph.
+Absent or retired
+parameters and non-addressable controls refuse. Audio channel selection must fit
+its declared layout. These checks do not replace final whole-graph admission:
+scope, dependency cycles, resource limits and the destination program's provenance
+remain checked by Core compilation. A provider source retains logical provenance;
+it is not itself an admission capability.
+
+Falsifiers are discovery disagreeing with admission, active local parameters being
+resolved by name or declaration position, retired reservations becoming executable,
+a changed Script initial value losing its range, wrong-layout/channel reads being
+accepted, or produced sources changing layer/output semantics or bypassing scope
+refusal. Tests must feed resolved sources into actual bound programs and render
+them. No normalized transform is invented: this slice explicitly implements the
+existing physical representation only. Full saved graph compilation, intrinsic
+providers, derived identities, native seed qualification and Phase 10A exit remain.
+No persisted shape or existing API semantics change.
+
+The implementation projects ParameterDescription through one ControlSpec helper
+shared by static discovery and installed graph lookup. Logical parameter lookup
+requires an active writable control and uses its retained ParameterId. Checked
+control/audio/physical-layer source methods reuse the existing installed-output
+checks; final Core compilation still owns executable admission.
+
+Five new Core tests pass. They compare native installed discovery with its catalog,
+distinguish a native declaration default from its authored base, preserve dynamic
+Script IDs/ranges/installed values, reject missing/retired targets and bad audio
+shape/channel/domain, and render Base/Automated/PreviousResolved reads together
+with a native base after compact-ID/declaration changes. Actual Control plus
+asymmetric per-sample stereo providers agree across whole, irregular and single-frame
+callbacks. A Voice-to-Global parameter read retains final scope refusal and its
+source span. Initial fixtures used a nonconstant state initializer and expected
+scope refusal at graph build instead of compilation; both test assumptions were
+corrected before the passing run, without changing Core's existing execution law.
+
+One saved-Project test additionally reloads real root-to-child and child-to-root
+parameter bindings and stored knob values, resolves the actual local IDs through
+the map and renders both as global Core programs. This test adapter explicitly refuses descriptor-normalized
+bindings with the owning Script and compiled source span; that demonstrates
+adapter-error propagation, not a production normalization policy. The constant-only
+probe remains available; a resolver-injection helper shares its exact preparation,
+identity and saved-value path. This does not qualify whole ModMatrix execution,
+static native-key translation, saved signal graphs or a production compiler.
+
+The first independent review identified a consequential assembly gap: plain numeric
+ScriptSource results lost logical provenance between the source fragment and the
+final graph. The repair carries private logical-source claims into ScriptProgram
+and verifies them against identities installed on the final IR nodes. Canonical
+Scripts install their existing identity automatically; authored native nodes use
+an explicit logical-node builder. Final IR census rejects native/native and
+native/Script identity collisions. Source fragments remain off-thread assembly
+inputs; retargeting their compact slots in a later graph must now refuse.
+
+The reader also found ambiguous discovery defaults, a saved test using local ID
+zero at position zero, and wording that overstated test-adapter normalization
+refusal. Installed metadata will distinguish the original declaration from an
+optional installed Script initial value. The saved test must use a nonzero local
+ID at declaration position zero. Normalized refusal is only an explicit policy
+of this test adapter; no production normalized provider is claimed. The first
+complete gate was stopped before repairs and does not count as acceptance.
+
+The repaired providers return sealed LogicalScriptSource values. The new
+bind_with_logical path accepts ordinary constants plus logical bindings, refuses
+unchecked nonconstant bindings, and retains claims aligned with the exact compiled
+inputs. Final binding validation checks each claim against the installed source
+node's full identity before admission. Existing numeric compile wrappers retain
+their behavior. A Script initial value is now separate from its original default
+in InstalledParameterDescription; public ParameterDescription keeps its declared
+meaning.
+
+Eight Core tests now include compatible-node substitution at the same compact
+slot for native/Script parameters, control and audio sources, with both wrong and
+missing installed identities. Further regressions cover native/native and
+native/Script identity collisions, missing native tags and transactional rejection
+of duplicate or unchecked bindings. The saved provider uses local ID 1 at its
+only declaration's position 0 in both root and child directions. Its explicit
+normalization policy remains test-only. A Clippy development check exposed growth
+of a shared value-type error payload; the diagnostic retains the required full
+identity, offending compact node and source span without duplicating the actual
+identity, preserving Copy errors and avoiding a lint exception. Targeted Clippy
+passes after that repair. A focused independent reread and fresh complete gate
+remain required for these identity-boundary repairs.
+
+The focused reread found three further boundary defects. Claims now pin the
+stable semantic NodeKindId as well as full identity, so a Script local parameter
+cannot become a native parameter with the same numeric ID under the same node
+identity. Script table positions do not participate in this guard. The map's
+reverse census now covers all installed native and Script identities; an untagged
+slot cannot shadow a tagged native owner even for metadata lookup. Finally,
+bind_with_logical stages the whole ordinary bind before combining its diagnostic
+list with unchecked-binding errors, retaining latent layout and parameter errors
+without publishing the staged identity. Ten Core regressions pass, including
+same-identity/different-kind substitution, native reverse-shadow refusal and exact
+ordinary-diagnostic-prefix preservation. NOW.md's snapshot was already corrected
+after the review's input snapshot; its current state also records these repairs.
+That complete run passed commands 1–7, then stopped during command 8's backend
+retirement tests before these repairs; it remains incomplete evidence. A further focused read precedes the final complete gate.
+
+The final focused read completed with exit zero. It accepts the semantic-kind
+pinning, complete forward/reverse census, input alignment, wrapper compatibility,
+transaction boundaries and current bounded records. Its remaining finding is
+purely diagnostic: an ordinary successful bind's warnings were dropped when an
+unchecked binding caused the outer refusal. The repair preserves that warning
+prefix as well. An eleventh regression uses an actual constant-array-index warning
+and proves the full ordinary warning prefix survives while the caller's parameter
+allocation remains unchanged. This diagnostic-only repair uses author self-audit
+and its affected test under review-protocol item 6; identity/admission behavior is
+unchanged. All eleven targeted Core tests pass. The final complete delivery run
+starts from this source snapshot; earlier partial/stopped runs remain separate.
+
+The final private complete delivery gate passes all 27 commands without compiler
+warnings, including the evidence simulator, workspace tests, mixed configurations
+and Rust 1.98. All twenty-two changed Rust source digests match the snapshot
+checked after every command. The actual outcomes, all three independent reads,
+the diagnostic-only post-review repair and separate failed/stopped development
+attempts are in
+[logical physical Script-source results](reviews/phase-10a-logical-sources-quality-results.json).
+Final documentation/diff checks follow this record-only update. This establishes
+the checked physical provider/installed-identity boundary and the bounded saved
+local-ID probe, not a complete saved graph compiler. Derived identities, native
+seed derivation, static-key translation, descriptor normalization, intrinsic
+providers, catalogue/field mapping, saved Note Grid lowering and whole Phase 10A
+acceptance remain open. The version-2 Project format/Rust break approval remains
+pending and nothing is committed.
+
+### Saved Script-graph compiler oracle frame — 2026-10-23
+
+Move the existing per-program saved probes into a whole requested-graph
+conformance compiler inside Project's already permitted tests/document.rs oracle.
+No normal dependency, shipping route, manifest, schema or final physical crate
+split changes. ADR-0020 remains deferred until working vertical slices justify it.
+The full phase still requires the retained native catalog, complete providers,
+Note Grid, ownership stages and eventual compiler boundary.
+
+The input is one validated immutable document, an exact captured GraphId, an
+explicit bijective Project NodeId to compact Core NodeId table, a distinct
+renderer-output address and an actual HostProfile. Resolve IDs by full document
+namespace and ordinal. Reject missing/extra/duplicate associations and collision
+with the output address. Never assign persistent meaning from rank or port label.
+Only the stateless renderer Output boundary uses the separate supplied address;
+it is attributed to the requested GraphId in diagnostics and is not a bindable
+canonical node. This does not settle stateful derived identities or their seeds.
+The oracle accepts only captured Patch graphs with no authored processing order.
+Channel, Master and Return roles carry an explicit effect/insert order and refuse
+by role before compilation; that order is never silently dropped. A borrowed
+DspGraphCapture retains both role and optional processing order from the central
+validated capture. Every accepted Script and renderer Output runs at
+ExecutionScope::Global in both passes. This does not qualify the patch's actual
+voice/instrument-instance scope or any channel/bus ownership, order, gain stage or
+whole-song routing. Core's checks of the installed global scope do not prove those
+missing mappings. Their full 10A obligations remain unchanged.
+
+The first unordered-graph consumer covers every saved Control/mono/stereo root
+Script and every active Module input in that eligible Patch graph: constants, mono control,
+exact-layout audio channels and physical Script-local-ID parameter layers. Resolve
+the semantic out key explicitly. Validate every retained row's concrete installed
+interface, including unused rows. Missing active rows retain owning node and source
+span. Core owns final cycle, scope, layout, work/resource and memory admission.
+Unsupported native/ModMatrix nodes, structural Script cables, static native keys,
+descriptor normalization and intrinsic providers beyond the existing local knob,
+sr/cr/first_sample paths refuse by name; no actual source falls back to zero.
+An absent output on a nonempty graph and a control-domain audio output refuse.
+The empty graph's explicit no-output case may use Core's existing silent empty
+plan. Mono-to-stereo output follows Core's declared conversion; stereo-to-mono
+remains a refusal. All unrelated document graphs are retained without being
+claimed as compiled by this requested-graph oracle.
+
+There is an assembly asymmetry requiring independent design consultation before
+implementation: parameter reads can refer to self or form previous-layer loops,
+so topological binding alone cannot construct all source interfaces. Prepare each
+source exactly once. In a private, unadmitted interface-only source graph, bind
+clones of those exact prepared compilations with explicit scratch constants for
+Module inputs only. Apply the same canonical read-only parameter history and
+stored active values. Reject unsupported intrinsic inputs before this step.
+This graph supplies only installed identity/kind, output interfaces and active
+parameter declarations/initial metadata; dynamic input ports and dependencies
+are deliberately not evidence. It is never compiled into a plan, returned,
+rendered or used as the final graph builder. It owns no VM execution.
+
+Bind clones of the same prepared compilations again with all actual persisted
+rows resolved through the sealed logical providers. Build a new final graph only
+from these actual programs, preserving their full claims and source-generated
+dependency edges. Check the metadata used for resolution agrees between the
+interface and actual programs. Final Core admission must still reject substitutions,
+algebraic signal cycles and mismatched layout. Self/previous-parameter references
+must follow existing Core layer semantics. A successful result exposes the admitted actual plan plus its resource report and
+actual-program/source-owned warnings, never interface programs or a partly
+prepared graph. Core admission refusals also retain their complete report and
+advisory warnings. Interface-pass warnings must not be duplicated.
+
+Falsifiers: any scratch constant reaches executable output; a missing or unsupported
+input becomes an implicit zero; a stored local ID is confused with declaration
+position; a reference or callback partition changes identity/output; self/previous
+references need a guessed node order; unrelated native content is silently
+compiled or dropped; profile rate/layout is guessed; or the original document
+changes. Reloaded graph audio, asymmetric stereo, parameter layers, insertion/
+compact-ID/reordering changes, explicit output/domain/layout failures, unused bad
+rows, missing bindings, signal cycles, and ordinary Core resource refusal must
+supply actual conformance evidence. A false interface-equivalence claim blocks
+this method; no production compiler or Phase 10A exit is claimed by this oracle.
+
+The independent design consultation completed with exit zero. It accepted the
+fixed output/parameter interface equivalence, exact prepared-source reuse,
+self/previous-parameter references, final admission and existing dependency boundary,
+but found the missing execution-scope decision. The frame now explicitly fixes
+both passes and the renderer boundary to Global and excludes owner/voice scope
+qualification. Final uncommitted review must inspect this repaired scope together
+with the actual compiler. The existing saved preparation helper has meanwhile
+been factored to accept the actual rate and preserve typed preparation failures,
+without changing its existing probe outputs.
+
+The implementation now uses a separate ActualGraph type at the admission call,
+while InterfaceOnly supplies only the resolution map and comparison metadata.
+The original declaration, installed initial value and signed-zero bits are compared
+between both program sets. A pure ProjectDocument::dsp_graph lookup reuses the
+central captured-graph iterator for every DSP owner location; both the binding
+validator and this oracle share it. It infers no execution scope. Typed saved
+preparation errors preserve diagnostic payloads before final admission.
+
+The first eight graph tests passed. Additional tests retain source warnings once,
+retain Core conversion/advisory warnings and complete reports on success/refusal,
+reject active and unused retired targets and out-of-range active stored values,
+and check all captured graph locations. Initial development failures included
+an unused scaffolding check, the missing Renderer trait/imported GraphId, allocation
+state moved before a whole-candidate borrow, and one result-wrapper call site.
+A warning test incorrectly assumed Core had no advisory on a resource refusal;
+the actual output carries AudioScriptWork for the two audio programs (one global
+instance each). The repair checks those real advisories, rather than discarding
+them. These development attempts precede the acceptance run.
+
+All eleven targeted graph tests now pass without compiler warnings, and targeted
+Project Clippy passes. The audio tests reload actual documents, combine saved
+control, stereo-channel, local-ID parameter and constant bindings, change compact
+addresses through u32::MAX, reverse declarations and add an unrelated Script.
+The rate-sensitive intrinsic test distinguishes 48/96 kHz values and checks the
+first_sample one-shot and explicit mono widening across whole, irregular and
+single-frame callbacks. Self/previous and cross-parameter reads succeed without
+a binding order; an actual signal self-cycle refuses. Tests also cover complete
+association validation, active/missing/unused/retired rows, unsupported providers,
+source value ranges, output/key/domain/layout/seed failures, empty silence,
+source-owned warning cardinality, real Core advisories and the final four-node
+resource report. The central immutable graph lookup is exercised across every
+captured DSP role. This remains an all-Global requested-graph oracle with the
+frame's native/owner-scope/production/compiler obligations still open.
+
+The first code review found one blocking contract hole and two test gaps. The
+graph-only view hid required effect/insert order for ordered owner roles. The
+new public immutable DspGraphCapture exposes the same central role and order, and
+the oracle refuses Channel/Master/Return chains by role, including empty/singleton
+chains. Positive fixtures now create unordered Patch graphs with fresh owned
+instrument/patch/channel identities; no ordered intent is ignored. The public
+graph-only convenience lookup remains metadata-only and infers no processing law.
+
+Further regressions use the valid out key against wrong actual signal domains
+and audio layout even in unused rows, and match the exact missing-output and
+wrong-key failures. Actual scheduled automation now distinguishes all three saved
+parameter layers, including previous-quantum timing, across callback partitions.
+All fourteen targeted graph tests pass. The status observation referred to a
+superseded review snapshot; NOW.md now also states the repaired role boundary.
+A focused independent reread must verify this processing-order refusal and its
+remaining full-phase obligations before the complete delivery gate.
+
+The focused independent reread completed with exit zero and no blocking code
+defect. It confirms the immutable role/order capture, unconditional refusal of
+ordered owner roles, fresh unordered fixtures, actual unused-interface checks,
+exact output diagnostics, scheduled parameter-layer timing, prepared-source reuse,
+interface equality and ActualGraph-only admission. Its sole remaining finding
+was an ambiguous pending/completed status sentence in NOW.md. That editorial
+sentence now records the actual completed read; author audit and final document
+checks cover the status repair. Targeted Project Clippy passes after removing a
+redundant Copy clone in a fixture. The final complete private-target gate starts
+from this frozen source snapshot; no format approval or whole-phase acceptance
+is implied.
+
+The final private complete gate passes all 27 commands without compiler warnings,
+including the deterministic evidence simulator, workspace and mixed configurations,
+release probe, documentation, capability coverage and Rust 1.98. Every one of the
+twenty-two guarded Rust source hashes remains unchanged across the commands. The
+fourteen graph tests pass in the workspace run. Actual source/log digests, all
+three independent reads and the separate development failures are recorded in
+[saved Script-graph compiler results](reviews/phase-10a-saved-script-graph-quality-results.json).
+Final document/diff checks follow this record-only update. This is a working
+non-shipping, Global, unordered-Patch vertical oracle. It qualifies neither ordered
+owner processing, voice scope, native catalogue execution, complete providers,
+production compiler boundaries nor whole Phase 10A exit. Those requirements and
+saved Note Grid lowering remain open. Specific version-2 Script format/Rust break
+approval is still pending and nothing is committed.
+
+### Derived processing identities with full owners — 2026-10-23
+
+Give compiler-created processing stages a separate full identity at the Core
+boundary: typed positive-u64 owners with the complete namespace, plus a closed
+semantic stage role. Cover graph output, patch/instance trim, track performance
+mix and target-qualified sends, channel mix/limiting, and master/return input,
+fader/limiting and target-qualified return sends. No vector position, module
+prefix, display name, compact address or numeric send rank identifies a stage.
+Track and return sends use the stable target Bus identity: current document
+validation already rejects duplicate sends to the same bus for one owner.
+
+Construction checks positive owner ordinals and refuses cross-namespace compound
+send identities. Owner kinds remain distinct types. The caller still supplies a
+validated document census and verifies the actual owner's role; these Core inputs
+neither mint nor prove a Project owner exists. A derived role labels identity,
+not a qualified kernel, execution scope, processing order, parameter interface,
+state-transfer law or RNG stream. Those consumer obligations remain open.
+
+Install derived identities separately from authored logical Node identities in
+IR. Refuse repeated derived identities before admission, preserve the existing
+compact-address collision check, and reject treating a derived stage as an
+authored node even for map discovery. Expose exact derived lookup on the immutable
+IR. Existing untagged/legacy IR and authored Script wrappers remain unchanged.
+The saved unordered-Patch oracle must tag its stateless renderer Output with
+its captured Graph identity and retain that origin with the admitted artifact.
+No synthetic identity is stored back into ProjectDocument.
+
+Falsifiers are truncating namespace/ordinal bits, equating different owner kinds,
+roles or send targets, accepting zero/cross-namespace construction, deriving from
+collection position, permitting duplicate derived identities, addressing a derived
+stage as an authored Node, or changing audio merely by tagging/reordering/remapping
+compact addresses. Tests must include actual admitted rendering and the saved
+oracle's renderer-boundary origin. This closes only the declared identity/census
+boundary, not derived-stage execution, seeding, full owner processing or Phase 10A.
+No persisted shape, manifest, dependency, unsafe code or shipping route changes.
+
+Four new Core tests pass: every owner constructor rejects zero and keeps the
+full ordinal/namespace, all fourteen declared roles and send targets stay distinct,
+cross-namespace compound sends refuse, duplicate derived/compact aliases refuse,
+and derived stages cannot be mapped as authored Nodes. Actual admitted audio is
+unchanged by tagging the renderer boundary and remapping compact addresses through
+u32::MAX. A compile-fail case rejects an authored Node identity as a Graph owner.
+The existing fourteen
+saved graph tests also pass and now check the actual captured Graph owner on the
+oracle result's renderer-output origin; CompiledPlan itself carries no such tag.
+Owner/kernel/order/seed qualification
+for the remaining declared roles is still a separate consumer obligation.
+
+The fresh independent Claude review reports no blocking defects. Its three minor
+observations are resolved as follows: the compile-fail description now states its
+actual authored-Node versus Graph-owner case; the retained origin is explicitly
+in the oracle result, not CompiledPlan; and DuplicateDerivedNode deliberately
+reports the two compact addresses without duplicating the full owner payload in
+the shared Copy error. This keeps error size within the existing Clippy gate.
+No identity or admission repair was needed; author audit covers these record-only
+clarifications. The complete private-target gate follows this reviewed snapshot.
+
+The final fresh-context Claude confirmation completes with recorded exit zero
+and reports no defects. It verifies the clarified oracle-result origin and
+compile-fail scope. Its optional test note is that different owner kinds use
+different fixture ordinals; their distinct closed enum variants already prevent
+aliasing, and roles sharing one owner are directly covered. No repair is needed.
+
+All 27 complete repository gate commands pass without compiler warnings in the
+private target, including the evidence simulator, workspace and mixed-feature
+tests, release-mode resource probe, documentation and Rust 1.98. The runner checks
+all twenty-four changed Rust source hashes after every command; none changes.
+The [derived identity verification record](reviews/phase-10a-derived-identity-quality-results.json)
+records actual command/log/source digests and both review outputs, with an explicit
+zero exit status captured for the final confirmation. Final fast documentation
+and diff checks follow this record-only update. No format approval, commit or
+whole-phase acceptance is implied; the declared remaining consumers and Phase 10A
+exit obligations stay open.
+
+### Saved native LFO and static parameter bridge — 2026-10-23
+
+Extend the existing immutable unordered-Patch graph oracle with saved native LFOs
+alongside Scripts. Resolve the native out key to its actual Control interface and
+the closed rate/depth parameter keys to their retained Core ParameterIds. Never
+use a descriptor's display name, parameter declaration position or module prefix
+as identity. All active and retained binding rows still validate against actual
+installed interfaces. The same exact native configuration and full authored Node
+identity enter both interface and actual graphs; only the latter is admitted.
+
+Map each deterministic saved waveform exhaustively, preserving authored rate,
+depth and canonical phase without clamping or V1 default substitution. Use the
+existing bipolar Core law. Tempo-synced and retrigger-enabled execution remains
+an explicit owner-attributed refusal; inactive sync division stays authored data.
+Random shapes remain an explicit refusal because the existing native seed contract
+is unqualified. Other native kinds, cable paths, ordered owners and normalized
+reads keep their named refusals. No saved format, dependency or shipping route
+changes. This is the next native consumer, not full catalogue acceptance.
+
+Falsifiers: reloaded physical values are replaced by declaration defaults; native
+rate/depth are addressed by display name or ordinal; a stale/unknown key or wrong
+signal domain survives an unused row; compact remapping, declaration order or
+callback partition changes audio; a tempo/retrigger/random mode silently renders
+as a different mode. Test saved reload, both profile rates, actual audio and actual
+parameter-layer writes. Acceptance stops on a false translation or contract hole;
+optional future catalogue detail does not block this declared consumer.
+
+The eighteen targeted graph tests pass, including four new native-LFO regressions.
+Reloaded saved inputs render all four deterministic waveforms with actual phase,
+rate and depth at 48/96 kHz, preserving audio across declaration reversal, compact
+remapping through u32::MAX and whole/irregular/single-frame callbacks. Independent
+analytic waveforms check physical output, with a bounded sine-rounding tolerance;
+callback/address/order comparisons remain bit-exact. Static rate/depth reads use
+authored bases, not declaration defaults, and actual depth automation distinguishes
+Base, Automated and PreviousResolved timing. Unused invalid native keys, valid-key
+wrong domains and absent ports refuse at the Script owner. Tempo sync, retrigger
+and both random shapes refuse at the native owner even with no active reader.
+Targeted Project Clippy passes without warnings. A fixture compile initially used
+raw float constructors for typed ModulationRate/BeatDivision wrappers; switching
+to their existing typed constructors repaired it without changing production APIs.
+The independent uncommitted review is running before the frozen-source gate.
+
+The independent review exits zero with no blocking defect. It identifies an
+unrecorded V1 fidelity difference and asks for precise status and error assertions.
+Inspected V1 lfo.rs clamps free-running rates through Hertz::LFO_RANGE (0.01–50 Hz);
+this native Project consumer intentionally uses the existing Core finite physical
+frequency law without that clamp. Thus 375 Hz executes at 375 Hz and zero freezes
+phase. These are native V2 semantics, not a qualified V1 conversion at those
+extremes. Canonical authored values already permit that range, and no existing
+serialized value or V1 lowerer changes meaning. The consumer does not claim V1
+fidelity outside its matched execution law.
+
+The initial complete gate continues against its frozen source snapshot. After it
+finishes, strengthen length/error/span assertions, add actual zero-rate evidence
+and correct the module/status descriptions. These are test and record repairs;
+the admitted execution and identity boundaries are unchanged. Repeat affected
+format, Project tests/Clippy, documentation and diff checks after the repairs.
+
+The complete frozen-source gate passes all 27 commands without compiler warnings.
+After the review repairs, all six affected commands pass again: fast documentation,
+49 documentation-checker tests, format, workspace Clippy, workspace tests and diff
+checks. Nineteen saved graph tests pass; the Project document suite now has 310
+passing tests. The added zero-rate Sawtooth retains exactly its authored phase.
+Active and unused invalid rows now assert the specific native-key/port/domain
+failure, exact owner and span availability; every analytic audio comparison checks
+length, and remapping/order/callback comparisons remain bit-exact.
+
+The stronger error test first expected a nonexistent Identifier wrapper in the key
+Debug representation. Inspection of the key type and actual failure corrected that
+expectation; no implementation changed to satisfy it. The repairs change tests,
+comments and records only, so author audit and affected checks satisfy review
+protocol 6 without reopening the accepted identity/admission boundary.
+The [native-LFO verification record](reviews/phase-10a-native-lfo-quality-results.json)
+keeps the complete gate's source snapshot and a separate final source snapshot with
+all repeated affected commands and log digests. Only the test file differs between
+those snapshots. The requirement matrix and NOW.md now state the actual bounded
+consumer rather than leaving all native/static mapping marked unimplemented.
+Final document/diff checks follow this record-only update. Remaining catalogue,
+owner/Voice, seeds, Note Grid, field mapping and production boundaries still block
+whole Phase 10A acceptance. Specific Script version-2 break approval remains pending;
+no commit or format approval is implied.
+
+### Canonical field-routing audit — 2026-10-23
+
+The ownership ledger now carries a concrete current-model routing row for each
+of its 65 STATE entries. Its existing checker still proves source ownership only:
+1359 persisted V1 schema leaf paths have exactly one owner through 83 rules, with
+17 entries outside project JSON. The new appendix explicitly does not equate that
+source census with complete leaf-level V2 mapping or conversion qualification.
+
+Reading actual V1/V2 declarations found the separate Mod Grid root/reference gap,
+missing authored observation shapes and optional V1 versus required V2 group color.
+The initial draft incorrectly treated constant-only TrackMode as a missing varying
+setting; the independent review below corrects that claim and identifies the actual
+pattern-automation target/time-domain gap. No gap becomes an implicit removal,
+shared-instance overwrite or generic graph alias. The 22 retained musical kinds are represented by 21
+configuration variants because Control/Audio share Script; that count still proves
+neither exhaustive parameters nor musical execution.
+
+Falsifiers are an invented target field, two canonical owners for one authored
+value, a retained field silently removed, conflating outside/session state with
+authoring data, or claiming this entry-routing audit proves all 1359 leaf mappings.
+The appendix preserves the existing accepted dispositions and shipping behavior;
+no Rust, schema, feature or dependency change is made in this audit. An independent
+semantic read and fast documentation gate must verify it before delivery.
+
+The first independent semantic review exits zero but reports three blocking
+defects and a routing omission, all read before repair. Pattern-local automation
+with explicit Instrument/Track(Some)/Global/Module targets cannot be mapped into
+ClipLane's RelativeTarget; the corrected row names this model/conversion gap and
+existing absolute song-time owner types without pretending extraction preserves
+repeating clip authoring. Bundle sample metadata now maps id/name/root/crop/loop
+and crossfade to SampleAsset/Defaults/Loop, with rate/channels/frames checked against
+the canonical PCM asset. It is the stored carrier of the sample library, not a
+second canonical copy. TrackMode is a schema-pinned Polyphonic constant, so its
+remaining explicit disposition is separate from any instance voice policy.
+Legacy Pattern.processors now explicitly routes through 0B-08's verified Note Grid
+conversion or named refusal, never V1's truncating migration. A focused independent
+reread must verify these changed conclusions; unchanged rows reuse the first read.
+
+The focused independent read exits zero and accepts the repaired actual field
+routes, automation gap, processor-rack conversion/refusal and complete stored sample
+metadata map. It reports two remaining documentation defects. Its frame quotation
+was collected before the author self-audit replaced the stale four-gap sentence;
+the current frame explicitly records the constant-only correction and actual
+automation gap, as checked again after reading the finding. The second finding
+asks that the constant-field disposition's open status explicitly block the first
+phase exit checkbox. That sentence is now explicit; neither the disposition nor
+the phase's already-open acceptance conclusion changes. These are consistency and
+status clarifications, covered by author audit and final document checks under
+review protocol 6. No broad third review or schema change is required.
+
+The current appendix has exactly 65 unique routing rows, matching the 65 defined
+STATE entries. The original ownership checker still passes 1359 leaves/83 rules/17
+outside entries, and all 49 documentation-checker tests pass. All 24 Rust source
+hashes match the previous accepted repaired native-LFO gate; this audit changes
+only the ledger, NOW.md and this work record. The first review and focused reread
+logs are /tmp/pertylizer-10a-field-routing-review.txt and
+/tmp/pertylizer-10a-field-routing-rereview.txt, with captured zero exit statuses.
+The new map makes remaining canonical-model decisions and conversion work concrete;
+it does not close any Phase 10A exit checkbox or grant a persisted/API break.
+
+### Canonical Mod Grid definition frame — 2026-10-23
+
+Implement the complete six-kind Mod Grid definition as additive authoring types:
+hosted retained NodeDefinition plus explicit optional seed, Macro, Transport,
+MIDI CC, explicit track-source-channel or channel/bus tap and target sink. Use globally allocated GraphId,
+NodeId and EdgeId, stable TrackId assignments/taps, semantic port keys and explicit
+absolute versus host-relative track targets. Retain graph/node descriptions,
+optional graph color, scope and dormant assignments. Existing GraphLayout carries
+node positions separately in EditorMetadata; runtime processing order, instances,
+CC caches, tap samples and modulation output are never serialized.
+
+Hosted configurations reuse the closed typed retained NodeDefinition rather than
+revive arbitrary V1 ModuleType/f32 maps. An explicit seed is authored input, not a
+qualified random stream; compilation/conversion must refuse unqualified laws.
+Target-relative depth accepts only finite physical values, with its numeric unit
+owned by the resolved destination. JSON uses direct binary32 lexeme parsing and
+rejects nonzero underflow; equality preserves signed-zero bits. No clamp or implicit
+destination exists. Hosted Script/ModMatrix graph-reference containment remains
+unqualified and those kinds refuse locally, rather than being left to a root
+census that has no containment rule.
+
+A checked definition canonicalizes unordered declarations/assignments/edges and
+rejects local identity aliases, dangling graph endpoints, duplicate assignments,
+repeated input bindings and impossible grid-native port directions. Actual hosted
+module port availability, cycles, scope/provider/seed/resource admission and all
+external references remain compiler/root-census obligations. Store oversized
+valid definitions without the V1 32-node cap. Global scope may retain dormant track
+assignments and host-relative target intent; accepting storage does not permit a
+renderer to silently drop an unresolved target.
+
+This adds no ProjectCandidate field or published reader. Root integration, shared
+copy traversal and full snapshot census remain required and need their concrete
+API/persisted break approval. The new types do not change existing serialized
+inputs or existing public variants. Falsifiers: a V1 ModGraph member has no typed
+home/disposition, any identity is positional, nonfinite/unknown/missing values
+survive, serialization order depends on insertion order, or a storage check claims
+execution/publication authority. Target complete local model conformance and an
+independent semantic/code review before the risk-selected gate.
+
+Seven targeted Mod Grid tests pass. They retain all six kinds, full u64 seed,
+independent tap/target versus assignment references, both scopes with dormant
+assignments, every transport/track parameter choice and separate typed GraphLayout
+positions. Closed-field mutation tests reject every missing member and injected
+runtime/unknown fields, including explicit absent seed/color. Numeric tests reject
+invalid MIDI, noncanonical seeds/IDs and exact out-of-domain normalized decimal
+lexemes even when nested in a hosted configuration. Local duplicate identities,
+assignments, input bindings and impossible native directions refuse. Permutations
+of nodes, edges and assignments serialize identically with 59 nodes; u64::MAX
+Graph identity survives. Hosted cycles/unknown interfaces remain stored intent and
+explicitly are not admitted. All sixteen retained reference-free fixtures round
+trip through the hosted definition without an untyped parameter map.
+
+The expanded hosted-fixture test initially compared binary32 storage against the
+original JSON double 0.99; its actual stored value is 0.9900000095367432. The repair
+compares the hosted typed definition against independently decoded NodeDefinition
+and verifies its stable round trip, preserving the existing numeric law. No
+production behavior changed to satisfy that test. Author audit also removed a
+conditional skip from the closed-field test so every listed object path must exist.
+The independent uncommitted read is running before the delivery gate.
+
+The independent code/semantic review exits zero and reports four defects, all
+read before repair. Depth decoding now uses the existing direct-lexeme scalar
+decoder, rejects nonzero underflow and preserves signed-zero equality. Audio taps
+now state a position: TrackSourceChannel follows a stable TrackId to the captured
+source channel, never the track's performance contribution, while Point reuses
+AudioTap with concrete ChannelId/BusId and TapPosition. V1 Master maps to the
+root master's real BusId; the first repair's choice of PreFader was not a
+qualified V1 signal mapping, as the reread below makes explicit. Source-channel
+resolution and signal fidelity still require the captured root and compiler.
+
+The first relative-target repair added a local PerformanceMix/Pitch vocabulary
+and string-key resolver. The focused reread below rejects its claimed shared law;
+that draft resolver and vocabulary are removed in favor of existing RelativeTarget. Hosted Script
+and ModMatrix now refuse locally with named kinds until graph-relative containment
+is defined; even empty nested configurations do not bypass that boundary. Other
+hosted retained configurations remain data only, with actual interfaces and runtime
+admission unqualified. No ProjectCandidate field, shipping route or existing input
+changes. These repair the new draft types within this uncommitted change.
+
+All ten targeted tests pass, including direct and nested single-rounding/underflow
+checks, signed-zero round trips/inequality, exact relative-to-absolute target keys
+and missing-host refusal in the superseded draft resolver, positioned tap storage
+and both hosted reference-kind refusals. A focused independent reread must verify these semantic
+repairs before the complete gate.
+
+The focused reread exits zero and identifies one remaining blocking defect: the
+claimed shared absolute Track key law did not exist. Final storage now reuses
+RelativeTarget directly, admitting only ThisTrackPerformanceMix and ThisTrackPitch
+for the legacy host-relative vocabulary. No duplicate ModTrackTarget, string-key
+law or Mod Grid resolver remains. Other clip contexts (source channel/trim, node
+slots and ThisTarget) explicitly refuse until a Mod Grid binding law exists. The
+existing clip resolver and AbsoluteTarget representation are unchanged. A future
+root/compiler consumer must check the host's actual track kind and availability,
+including NotInstrumentTrack behavior, and use one shared target interpretation;
+this local definition grants no resolution or admission authority.
+
+The reread also identified test/record gaps. Nested nonzero underflow/overflow is
+now actually tested through the full ModGridDefinition. Typed tap tests cover
+concrete ChannelId and BusId at all four positions; bus 400 is synthetic and is
+not claimed to be any captured root's master. Track-source-channel position is
+checked separately. No V1 Master conversion has been implemented or tested.
+
+Source inspection records the remaining V1 tap fidelity obligations explicitly:
+Track taps read the referenced instrument's post-effects, pre-fader buffer. Muting
+returns before refreshing that buffer, so the tap holds the last unmuted block;
+the later bus mute does not silence this read. Master reads the previous block's
+mix buffer after master effects and
+metronome click, before master volume. The block-late reads and follower law must
+be qualified against native scheduling. PostEffects versus PreFader has not yet
+been given a distinct executable law in the prototype AudioTap vocabulary. Merely
+storing PreFader proves neither click inclusion nor mute ordering. A conversion
+therefore must qualify an exact supported signal point or refuse; no lossless V1
+map is claimed from the tap shape. Source: synth_engine/src/mod_grid.rs level reads,
+pertylizer/src/mod_grid_build.rs track-to-instrument resolution, and the instrument
+and master process ordering in synth_engine.
+
+All eleven targeted tests now pass. These changes keep the declared component as
+locally checked authoring data and remove the invented resolution claim rather
+than change any established target contract. A final focused read must verify the
+shared vocabulary, revised fidelity claims and strengthened tests before the gate.
+
+The final focused code read exits zero and accepts the decoder, shared relative
+vocabulary, typed tap storage, hosted refusals and eleven tests. It finds one
+remaining source-record error: the Track tap is not post-mute. Inspected
+Instrument::last_output_interleaved returns effect_buffer; muted processing returns
+early without refreshing it, while bus muting happens later. The corrected record
+now states the held last-unmuted buffer, not silence/post-mute behavior. This does
+not change code or claim a qualified converter. A final source-fact confirmation
+is limited to that repaired claim; all accepted code scope reuses the completed
+read. The prior post-mute statement is withdrawn rather than retained as a source
+conclusion.
+
+The final source-fact confirmation exits zero and finds no defects in the corrected
+held-buffer account. It verifies the getter, early muted return, both Mod Grid
+read paths and later bus mute; the code/test scope reuses the already accepted
+focused read. All 27 complete gate commands pass without compiler warnings in the
+private target, including evidence, workspace and mixed-feature configurations,
+release-mode probe, documentation, capability coverage and Rust 1.98. All twenty-six
+guarded changed Rust hashes stay unchanged after every command. The eleven new
+Mod Grid tests pass in the workspace run.
+
+The [Mod Grid definition verification record](reviews/phase-10a-mod-grid-definition-quality-results.json)
+contains source/log digests, all four independent read outputs and the separate
+development oracle failure. Final fast documentation/diff checks follow this
+record-only update. This verifies the additive local model, not a Mod Grid root
+pool, external reference/role/allocation census, shared copy traversal, descriptor
+resolution, actual compiler/VM/source admission, V1 converter or renderer. Those
+requirements and the other canonical field-map/catalogue/observation/Note Grid
+obligations stay open for whole Phase 10A. No commit, root-field break, existing
+Script format approval or whole-phase acceptance is implied.
+
+### Mod Grid root-integration proposal frame — 2026-10-23
+
+Prepare a complete reviewable proposal in the isolated worktree
+/tmp/pertylizer-10a-root-proposal. The active worktree keeps its existing root
+schema until specific approval. Add a required mod_grids pool to ProjectCandidate,
+include every graph/node/edge in the global census, classify hosted definitions
+through the same exhaustive walker as patch graphs, validate all retained
+assignment/tap/absolute-target references, and admit associated EditorMetadata by
+exact graph ownership. A TrackSourceChannel tap requires an instrument-track
+role; an unbound instrument selection remains editing data, not a zero source.
+
+Copy whole selected Mod Grids through the existing qualified copy context, with
+fresh owned graph/node/edge IDs and deliberate external bindings for assignments,
+taps, target owners and hosted sampler maps. Preserve all scalar/seed/scope/port
+intent and relative target vocabulary. The aggregate editor copier owns layouts;
+partial graph selections and missing/unused bindings fail atomically. Integrate
+whole-namespace independent copy using the same materializer. No compiler, tap
+signal fidelity or execution admission is inferred from canonical validation.
+
+This proposal requires explicit approval for its Rust and persisted prototype
+break: mod_grids becomes mandatory, including an explicit empty array. Existing
+unversioned prototype JSON lacking it fails clearly; no default/migration/shim is
+added. Keep this prototype root unversioned in the proposal because the current
+STATE-0001/0002 contract assigns the native file envelope/version to Phase 10D.
+Approval must explicitly cover this unversioned prototype break; it grants no
+shipping reader/manifest/protocol or unrelated Script-version approval. The
+proposal will be tested and independently reviewed before that approval request.
+
+Falsifiers: a retained Mod Grid reference escapes the namespace/role/ownership
+census; a Mod Grid node widens existing DSP automation/placement roles, or a Mod Grid fills a Note Grid role; editor/copy
+references change target on reorder; copying omits a field or silently binds by
+name/ordinal; independent copy leaves references in the old namespace; or a failed
+copy advances allocation/content. Required proof includes real saved root reload,
+wrong-kind/owner/missing targets, distinct remapped graph/node identities,
+selected-graph external bindings, full independent copy, allocation rollback and
+complete risk-selected verification. Full Phase 10A exit remains separate.
+
+Before the independent review, the isolated proposal passed all Project tests
+(including its initial five root tests and 315 document tests) and Project Clippy.
+Those results describe the superseded proposal; repaired-source results follow below. The nonempty saved pool reloads without
+engine/frontend snapshots, joins global graph/node/edge ownership and editor
+references, rejects the old missing-pool prototype input and duplicate cross-graph
+identities. Inactive references still receive kind/existence checks; wrong tap
+track roles refuse, while an unbound instrument remains editing intent. The independent review found two role widenings: Mod Grid nodes were accepted by generic DSP targets/placement bindings, and Document-owned Mod Grids by Note Grid references. These findings blocked the initial proposal; their repair and focused reread are recorded below.
+
+Selected copies require explicit source-qualified bindings even for equal ordinals
+in another namespace. The serialization oracle permits only named identity fields
+to change; scalar values, ports, seed strings and numeric-looking names remain
+exact. Missing bindings, missing associated layouts, partial graph selections,
+unused bindings and resource refusal leave destination content/allocation unchanged.
+Independent copy remaps assignments, hosted sample-map refs, taps, absolute owners,
+external DSP node targets and editor references into the new root namespace, preserving
+relative targets and full explicit seed. Review and complete gates follow; this
+still authorizes no main-worktree schema break or runtime admission.
+
+The two blocking review findings were repaired by keeping Mod Grid nodes outside
+existing generic DSP automation and placement roles, including hosted native
+modules. GraphDefinition registers its own DSP nodes; the shared NodeDefinition
+walker only declares ownership and retained references. Mod Grid absolute Node
+targets therefore address existing patch/channel/master/return DSP nodes; Mod Grid
+node targeting remains unqualified. A separate Note Grid role census rejects Mod
+Grids in both pattern.note_graph and note.note_graph without weakening ordinary
+GraphId identity/ownership checks. The seven focused root tests pass, including
+all fourteen Mod Grid nodes across five automation/placement/absolute-target
+contexts, both Note Grid reference sites, exact MissingBinding refusal and direct
+layout endpoint/position checks. The first full gate was deliberately interrupted
+after command 7 passed to repair the reviewed roles; its partial results do not
+qualify the repaired source. A fresh complete gate and focused independent reread
+were launched against the repaired proposal. No approval is inferred.
+
+The focused independent reread accepted both role repairs and the strengthened
+copy/layout tests with no code defect. It found only a stale status paragraph in
+the isolated NOW.md and stale progress wording here; those record-only findings
+were reported and corrected by author audit. No additional code change was made.
+
+The repaired proposal completed all 27 repository gate commands with exit zero
+and no compiler warnings, including EVD-0016, all 317 document tests, feature and
+MSRV 1.98 coverage. All 34 changed Rust source hashes remained fixed after every
+command. The primary worktree's 26 previously verified Rust source hashes are
+unchanged. The code-only proposal delta is saved in
+reviews/phase-10a-mod-grid-root-proposal.patch with baseline/proposal hashes and
+review/gate logs in reviews/phase-10a-mod-grid-root-proposal-quality-results.json.
+Its 13 paths are confined to synth_project_v2; git apply --check with whitespace
+errors enabled passes against the current primary worktree. No root schema
+change is applied there. The explicit required-field/unversioned-prototype break
+approval remains pending; no existing Script version approval is implied.
+
+### Type-qualified module parameter routing frame — 2026-10-23
+
+The root schema walk collapses same-named parameter leaves across ModuleState's
+oneOf branches. STATE-0026 needs the type discriminator as well as each key:
+frequency/time/type do not name one common domain across the catalogue. Record
+all exact branch/key pairs from the current project schema, with explicit
+retained field addresses, named whole-capability refusal for the accepted 49
+Defer kinds, and open authored-observation gaps for the four Replace kinds.
+This does not replace the 1359-leaf source census or close the whole field-map
+exit gate. Parameter addresses do not establish conversion, defaults, clamping,
+choice decoding, key precedence or audible fidelity.
+
+Falsifiers: any schema type or parameter lacks exactly one map entry; a retained
+address fails to exist in an actual serialized NodeDefinition; a canonical
+configuration field is unaccounted for; a renamed/deleted key survives as stale
+coverage; or a deferred/observation entry silently becomes a successful import.
+Use exact-set schema controls and mutation tests, plus Rust deserialization and
+serialization of all retained configuration shapes to verify actual field
+addresses. Derived fixed segment/slot roles are explicitly distinguished from
+source values and globally allocated identities. The Delay time link-both alias
+and Sampler sample-to-map reference require separately stated conversion work.
+
+The acceptance stopping rule is a false target field, uncovered retained key,
+incorrect role or claim that this field-address proof qualifies conversion.
+Independent semantic review will inspect the final mapping and controls. No
+existing Rust API or persisted document changes are authorized by this frame;
+the Mod Grid and Script version proposals remain pending independently.
+
+The type-qualified map currently covers all 75 schema branch discriminators and
+559 keys: 242 retained parameter keys, ten observation-gap keys and 307 keys in
+accepted deferred capabilities. The final 24 Python mutation controls and seven Rust
+controls pass. The Rust controls deserialize/serialize all 22 retained type cases, verify their actual
+canonical variant and field-address coverage, reject missing or extra real
+configuration fields, and check fixed MSEG/matrix roles after reverse declaration
+order. Project Clippy and the 50 documentation-checker unit tests pass. The
+field-address qualification remains separate from conversion and whole-phase
+completion. Independent semantic review and the risk-selected gates follow.
+
+Source inspection found an additional census limitation while drafting: Script
+and AudioScript descriptors add installed-program parameter declarations and
+get_params emits their stored knob values, but gen_schemas instantiates default
+modules without source. Its Script branches therefore list zero static keys.
+The GUI patch save loop matches live descriptors to engine parameters and writes
+these dynamic values into ModuleState.parameters. They are STATE-0026 values,
+not source text under STATE-0029. The map now declares generated_schema_only and
+records both dynamic source-pattern gaps, with existing parameter_state.values
+and reserved parameter_state.history addresses in the unapproved Script draft.
+This does not claim these dynamic names are enumerated or converted. The V1
+schema and both pending format approvals remain unchanged.
+
+The independent semantic review found no false target among the 242 retained
+mappings. It found an alias bypass in the evidence controls: any source key could
+be marked alias to evade duplicate-field ownership. The repair allows only
+Delay.time, requires its exact time_left/time_right fields and their two named
+value owners, and refuses relabelling that alias as independent state. Five new
+Python controls include the reported tone-to-mix bypass, changed/missing alias
+targets and owners, alias relabelling, and accepted scope-table count drift.
+The final counts are 24 Python field-map controls, seven Rust oracle controls and
+50 documentation-checker controls. Direct test-script invocation now works; the
+hook checks exact failure labels. Stale counts and the ambiguous other-state
+wording were reported and repaired. outside_static_keys now explicitly means
+outside the static key map, regardless of whether the field is also STATE-0026.
+A focused independent reread and affected evidence/documentation gates follow.
+
+The focused reread accepted the alias repair but found a second evidence bypass:
+exact pointer comparisons missed ancestor/descendant claims, so a scalar key
+could target all /slots, /segments or /input_levels and hide a lost field inside
+the merged leaf set. The repair rejects every ancestor/descendant overlap across
+parameter addresses, generated roles and outside-static-key subtrees; exact
+Delay.time aliases remain the sole declared overlap. Two further mutation
+controls cover all three nested kinds and both generated/exclusion subtrees.
+All 24 Python field-map controls pass, as do the unchanged seven Rust oracles
+and 50 documentation-checker controls. The focused overlap reread and affected
+checks follow; field-address evidence remains separate from conversion.
+
+The focused overlap reread found no defect. The final affected evidence/docs
+commands pass without warnings; the unchanged Rust fixture/map source hashes
+retain the completed package fmt/Clippy/test results. The verification record is
+reviews/phase-10a-module-parameter-fields-quality-results.json, including all
+three review reports, command logs and current guarded input hashes. All 26
+previously verified Rust sources remain unchanged; the sole added Rust path is
+the field-map integration oracle. The separately reviewed Mod Grid proposal
+still passes git apply --check against its original main-worktree code baseline.
+No staging, commit, format approval, runtime admission or whole-phase acceptance
+is inferred from this evidence.
+
+### Canonical pattern processor-rack preparation frame — 2026-10-23
+
+Source recheck confirms V1 TrackMode has one Polyphonic member and the existing
+lowerer only matches it exhaustively. It does not justify writing an instance
+allocation setting. Its explicit representation disposition remains open.
+
+Implement an additive provisional Application preparation operation for an
+ordered rack of the four existing rack processor kinds (ScaleQuantize, Chord,
+Arpeggiator and Humanize). Persist it through the existing single NoteGrid model:
+fresh globally allocated graph/node/edge identities, explicit note-stream links
+in authored rack order and an explicit terminal. An empty authored rack creates
+a named pass-through graph. Keep per-stage descriptions and graph metadata.
+The operation binds the graph to a declared pattern and prepares one immutable
+revision containing that binding, content and allocation state. Existing pattern
+graphs are refused rather than overwritten, so this operation cannot silently
+drop a graph shadowed by a legacy rack. Other NoteGrid kinds are explicit input
+refusals rather than filtered or partly converted stages.
+
+Falsifiers: stages or custom offsets are truncated to a legacy fixed capacity;
+node-pool order determines processing; an unsupported stage is silently skipped;
+a missing/existing-graph pattern is modified; stale/foreign preparations publish;
+a refused operation advances content/allocation; or another preparation can
+reuse committed identities. Use the existing snapshot-qualified preparation and
+no-fail commit primitive, check caller graph capacities, and validate the full
+candidate before returning. Negative tests must include exhaustion mid-allocation,
+span/analysis refusal, stale and foreign bases, and competing preparations.
+An actual saved/reloaded graph must retain order and drive the existing finite
+native note preparation in that order after node declarations are reversed.
+
+Acceptance stops when any stated identity, custody, preservation or order
+falsifier holds, or when the operation leaves an unresolved publication contract.
+Additional implementation detail for a future V1 converter or execution compiler
+does not block this authoring operation and is not accepted by its tests.
+
+This creates canonical authoring data, not a V1 importer, faithful conversion,
+event-source admission or shipping operation. No V1 schema, persisted V2 field,
+existing API signature, manifest or shipping dependency changes. The existing
+Script and Mod Grid format proposals remain separately unapproved. An independent
+uncommitted review and the complete repository gate cover this identity/revision
+boundary; no whole-phase acceptance is inferred.
+
+The additive rack preparation operation now passes nine focused tests and
+Project Clippy. One preparation contains the graph, explicit chain, final output,
+pattern binding and complete allocation snapshot; only the existing owner.commit
+publishes it. A 48-stage rack retains all stage configs/descriptions, including
+80 custom arp offsets and a full-width Humanize seed. All eight non-rack kinds
+refuse at their request position; node/edge limits, missing pattern, existing
+graph and invalid span fail without publication. Exhaustion after allocating a
+graph and its first node preserves the owner and permits an exact empty-rack
+retry. Competing, stale and foreign operations refuse; restoring content predating
+the graph retains the allocation floor. A nonfirst selected pattern changes only
+its new graph/binding/allocation and preserves unrelated and per-note graphs.
+
+The finite native order oracle starts at MIDI 60: Chord(+1) then C-only quantize
+returns 60, while the reverse returns 61. Relabeling node identities so chain
+order is descending, reversing storage and reloading the saved root preserves 60.
+This proves this saved authoring chain drives the existing bounded preparation;
+it does not qualify V1 fidelity, full Note Grid compilation or source admission.
+The complete gate and independent review were launched for the identity/revision
+scope; their terminal results are recorded below.
+
+The independent uncommitted review found no defect in the implementation, nine
+tests or fixture. It found the absent explicit stopping rule and ambiguous
+pending/completed gate wording in this frame; both record-only findings were
+reported and corrected by author audit. No Rust repair was required.
+
+V1 add_processor inserts by chain_stage rank (quantize, chord, arpeggiator,
+humanize). This authoring operation preserves the caller's supplied order,
+including the deliberately noncommutative Chord-before-Quantize oracle. A future
+V1 adapter must audit actual saved-rack reconstruction, duplicates and shadowing
+and supply the verified effective source order or refuse; this operation does
+not authorize normalizing arbitrary saved input by rank or qualify that adapter.
+
+The source audit found a separate STATE-0040/0044 Chord representation gap. V1 derives
+serialization for [i8; MAX_CHORD_INTERVALS] and raw u8 count, while intervals()
+returns a clamped live prefix without rewriting them. Canonical Chord holds an
+all-active Vec and native preparation iterates the full vector. Neither slicing
+the bank nor copying it whole is a proven lossless mapping of the two saved
+values. The ledger records that source finding with a falsifier and blocks a
+successful V1 conversion claim until a representation or named refusal is
+verified. No model change, removal approval or existing Vec reinterpretation is
+made. The canonical authoring operation remains qualified only for its supplied
+V2 configs, including large authoring values, not for legacy bank/count input.
+
+Both complete repository gate runs passed all 27 commands with no warnings:
+31 changed Rust paths in the primary worktree and 39 in the isolated Mod Grid
+proposal. The latter now includes the new rack operation, parameter field
+controls and its fixture's explicit required empty mod_grids pool. The refreshed
+root proposal patch has 14 paths against the current main-worktree baseline;
+its only additional delta is that fixture field, and git apply --check passes.
+The root contract and original specific approval scope are unchanged. Records
+are reviews/phase-10a-note-rack-quality-results.json and the refreshed
+reviews/phase-10a-mod-grid-root-proposal-quality-results.json. No patch is applied,
+no format approval is inferred, and no commit or phase acceptance is claimed.
+
+The independent source-gap review confirms the bank/count finding but identified
+its missing Note Graph scope. V1 NoteModuleConfig::Processor stores the same
+serialized Chord, and rack migration copies the processor into that graph pool.
+The ledger now blocks a lossless conversion claim for both STATE-0040 racks and
+STATE-0044 Note Graph nodes, including already-migrated graphs. This record repair
+changes no model or runtime code; a focused scope reread follows.
+
+The focused Chord scope reread found no defect. It confirms the same serialized
+bank/count in both racks and graph nodes, including already-migrated racks, and
+no defined direct canonical representation preserving both with the same active
+subset. Both review reports and their repaired-scope conclusion are retained in
+the rack and refreshed Mod Grid proposal verification records. This is a named
+remaining Phase 10A requirement, not an accepted removal or model change.
+
+### Chord bank/selection isolated proposal frame — 2026-10-23
+
+Prepare a reviewable change in /tmp/pertylizer-10a-chord-proposal; keep the primary
+model unchanged until its specific persisted/Rust API break is approved. Keep the
+full ordered intervals bank and add required selection to NoteGridConfig::Chord:
+All selects the complete bank, while Prefix(ChordPrefixCount) retains a raw u32
+requested count and derives only min(count, bank length) as active. Raw count and
+inactive bank values are never rewritten. V1's eight-value bank and every raw u8
+count can map directly to the bank and Prefix without losing the inactive tail.
+This representation does not qualify V1 timing, seed, source or conversion law.
+
+All existing repository-local Chord consumers must change together: span checks,
+finite preparation fan-out/work and emitted tones, occurrence ordinal checks,
+exhaustive copy classification and fixtures. Existing all-active native input
+must explicitly request All. Missing selection in the old unversioned prototype
+fails clearly; no serde default, compatibility reader or migration is added.
+The prototype remains unversioned until 10D's native envelope, an explicit part
+of the required approval. No existing interval-vector meaning is silently changed.
+
+Falsifiers: a raw prefix or inactive value changes on save/copy; an inactive tone
+emits or admits a forged occurrence; an inactive tail charges active fan-out or
+span; activation bypasses checked overflow or the existing fan-out ceiling;
+Prefix beyond the bank emits invented tones; or old missing-selection JSON loads
+successfully. Test all 256 V1 raw counts, empty/zero/large selections, strict wire
+rejection, nondefault selection in central copies, finite prepared notes and
+occurrence names, and activation failures. Acceptance stops on a false retention,
+selection, identity, boundary or resource claim, or an unresolved contract hole.
+Optional importer/compiler design detail does not accept that future consumer.
+
+Run independent semantic review and the complete repository gate on the isolated
+proposal. Also test composition with the separately reviewed required-ModGrid
+root proposal, then restore the standalone Chord proposal and verify hashes.
+The two approval scopes and the existing Script-version scope remain distinct.
+Only after a concrete reviewed/tested patch exists will this new break be put
+forward for specific approval; no approval is inferred from the overall goal.
+
+The isolated Chord proposal has the required explicit All/Prefix selection,
+retaining the complete bank and raw requested prefix. Seven new tests pass,
+including all 256 V1 raw u8 counts through saved/reloaded canonical roots and
+finite native preparation. Inactive extreme pitches and an 80-value tail do not
+emit or charge live fan-out/work/span. Activation still triggers pitch/span or
+fan-out refusal. ChordTone occurrence ordinals are checked against the active
+prefix, and strum preserves original active-bank ordinals after pitch sorting.
+Central selected-copy fixtures now contain an inactive nonzero bank and Prefix;
+whole independent copies check both inactive-tail retention and raw count 255.
+Old root/node/config JSON lacking selection fails clearly with the owning node
+in the node diagnostic. Every existing local native fixture explicitly chooses
+All; no default or compatibility reader was added.
+
+### Optional group-color extension to the isolated model proposal
+
+STATE-0031 is another demonstrated representation gap: V1 ModuleGroupState.color
+is Option<HexColor>, while the primary ModuleGroup requires ProjectColor. Extend
+the same isolated model proposal with required color: Option<ProjectColor>.
+Explicit null preserves absence; Some preserves RGBA, including fully transparent
+color as distinct from absence. Missing color still fails; no serde default,
+implicit palette assignment or string-color importer is added. This is a Rust API
+break and an extension of prototype values, requiring its own explicit inclusion
+in the new proposal's approval scope. The prior Root and Script scopes stay distinct.
+
+Falsifiers: None becomes an RGBA/default value; explicit transparent color becomes
+None; unknown/missing/invalid fields are accepted; colored native values change
+on save; or central copies lose the distinction. Validate actual serialized and
+reloaded roots for None, transparent Some and nontrivial RGBA Some, plus strict
+boundary failures and independent copies. Acceptance stops on a retention,
+identity, presence or contract failure. This does not qualify V1 hex parsing or
+UI fallback policy. The extension will receive independent review and a complete
+combined gate; the earlier standalone Chord run does not qualify it.
+
+The Chord semantic review found no blocking code defect. Its diagnostic assertions
+were strengthened to require the exact owning-node context, and stale primary
+versus proposal evaluator wording was corrected. The closed enum keeps the
+repository's deny_unknown_fields annotation; its unit/newtype alternatives are
+actually closed by the external-tag codec, which the rejection tests exercise.
+The initial standalone gate was deliberately terminated during workspace tests
+for the declared optional-group-color extension; those partial results do not
+qualify the final combined model change. Both original proposal scopes remain
+separate from the new Chord/group-color approval scope.
+
+The optional-color extension passes actual ModuleGroup and complete-root cases
+for None, transparent Some and nontrivial RGBA Some. Missing color, unknown
+fields and invalid RGBA input refuse; independent central copies preserve the
+three states. Existing colored constructors explicitly wrap Some. The complete
+Project tests pass in /tmp/pertylizer-10a-canonical-field-fixes-project-tests-2.log.
+This extends the isolated proposal to two declared model changes; a fresh full
+gate and independent optional-color review follow before approval is requested.
+
+The optional-color review found no code defect. It found a stale NOW evidence
+pointer to the first compile-failing development attempt; the correct complete
+Project test run is /tmp/pertylizer-10a-canonical-field-fixes-project-tests-2.log.
+The isolated status is corrected to the terminal evidence and primary/proposal
+scope. The failed attempt is never counted as a passing verification.
+
+The review also exposed the full legacy color boundary: HexColor is a String,
+load_groups_from_patch/group_states preserve it verbatim, and group_color uses
+accent_cyan when parsing fails. Thus invalid Some text can display like None
+while remaining different saved data; valid six-digit/case spellings also retain
+their source text. Option<ProjectColor> models native absence/valid RGBA only.
+A converter must give unparseable Some a named refusal before publication unless
+an explicit representation/disposition is selected; substituting None or fallback
+RGBA is unapproved data loss. Valid spelling normalization and implicit six-digit
+alpha also need a qualified conversion law. No text removal, hex parsing, display
+fallback or whole-field conversion acceptance is inferred from this proposal.
+
+The focused optional-color reread confirmed the source facts and code qualification
+but found the first-exit blocker still named only absence. The blocker now also
+requires the invalid-Some refusal/representation and valid spelling/alpha law;
+approving nullable native color does not close the complete V1 field mapping.
+The isolated NOW section is consolidated around passed run 2 and completed code
+reviews, with the current full gate and Root composition separately pending.
+This repair changes record scope only, and receives a focused conclusion reread.
+
+The final isolated canonical field-fixes proposal passes all 27 complete gate
+commands without warnings, guarding 38 changed Rust inputs. Its composition with
+the independently reviewed required-ModGrid root patch also passes all 27,
+guarding 45 Rust inputs. Exact combined hashes were verified before reversing
+only the Root patch; the complete standalone hash set was verified afterward.
+The restored standalone proposal still accepts Root reapplication, while its
+nine-path code-only delta applies cleanly to the unchanged primary code baseline.
+
+The reviewed/tested artifacts are
+reviews/phase-10a-canonical-field-fixes-proposal.patch and
+reviews/phase-10a-canonical-field-fixes-proposal-quality-results.json. Approval
+must specifically cover required Chord selection (including the Rust API break,
+old missing-selection rejection and unversioned prototype decision) and required
+nullable ModuleGroup.color (Rust API break and explicit native absence). Native
+file envelopes remain 10D, no compatibility reader/default/migration is added,
+and legacy invalid text/normalization is still unqualified. The existing Root and
+Script-v2 approval scopes remain distinct. No primary model, commit or whole-phase
+acceptance is implied by these two successful isolated runs.
+
+### Source schema map and tuple census repair
+
+Question: does the ownership census actually descend into declared graph maps
+and tuple positions? The current walker treats patternProperties and
+additionalProperties maps and prefixItems tuples as opaque leaves. That omits
+NoteGraph/ModGraph node configuration fields, saved map keys and key-range ends.
+The previous 1359 count describes the old traversal, not full nested coverage.
+Historical evidence retains its original measured figures.
+
+Extend the declared-path notation with {} for map values, {key} for persisted
+map keys and [index] for tuple positions; [] still denotes homogeneous elements
+(or an explicitly declared tuple tail). Union alternatives merge equal paths, retaining scalar alternatives even beside
+containers at the same path, so this remains an ownership census, not a type-qualified conversion map or a
+JSON Schema instance validator. Only explicitly declared value schemas are
+expanded; implicit unconstrained extra properties are not invented as fields.
+
+Falsifiers: a real graph-node field remains hidden; a newly inserted nested field
+is not enumerated; map keys or tuple ends disappear; recursion fails to terminate;
+or a more specific map-key/value ownership rule cannot win. Exercise these with
+synthetic controls and mutations of the actual project schema. A traversal or
+ownership failure blocks acceptance. Run the evidence documentation gate and an
+independent semantic review. No persisted Rust model or approval scope changes.
+
+Superseded first repair, before the ownership rereads: the first independent
+review found a blocking ownership contradiction and two control/claim gaps, read
+and reported before repair. Hosted ModuleNode.params
+values and descriptor keys now route to STATE-0026 via an 84th rule. The four
+ModuleState sub-concepts reading is narrowed to its patch/master/return locations;
+mixed graph-node metadata maps stay STATE-0044. The 75-kind static ModuleState
+parameter map does not qualify hosted ModuleNode descriptor-map conversion.
+
+Scalar union alternatives now retain a leaf at the parent path even when another
+alternative expands children there. This adds 14 actual source positions, such
+as AudioTap.source = Master and Arpeggiator.rate's unit alternatives, that the
+old container subtraction hid. That intermediate census was 1451 paths: 12 old opaque
+paths replaced by 104 paths, with 84 rules, 65 entries and 17 outside entries.
+End-to-end controls now demonstrate main() rejecting unclaimed map keys, map
+values, tuple positions and scalar union alternatives; 27 ownership tests pass.
+The repair changes the reviewed evidence method and ownership conclusion, so it
+requires a focused independent reread and repeated affected gates. No production
+model, target field mapping, format approval or phase acceptance changes.
+
+The focused reread accepted the walker code, all 27 controls and all 1451 paths,
+but caught a second ownership contradiction: widening the prefix rule did not
+widen STATE-0026's Engine owner, graph dirty term or instrument/module-addressed
+undo. Source verification confirms GUI ModuleNode params are graph config edits
+in SharedSong, using its song revision and SetModGraph snapshot undo. Preserve
+that existing STATE-0044 ownership instead of conflating it with Engine modules.
+The exception is now explicit in the map explanation and both canonical routing
+rows; the speculative 84th rule is removed, returning to 83 rules. No authored
+value has two owners. A control pins both hosted key/value paths to STATE-0044.
+
+The same reread found loose arithmetic wording: only two of the 14 restored
+scalar alternatives lie under the old opaque map subtrees. The final wording
+therefore says 12 opaque paths removed, 90 expanded map/tuple paths added and
+14 scalar alternatives restored, rather than implying all 104 are descendants
+of the 12. Current counts remain 1451 paths, 83 rules, 65 entries, 17 outside.
+Only the ownership explanation/routing, its control and count wording change;
+the independently accepted walker source stays frozen. A focused ownership-only
+reread verifies this conclusion, with affected controls and evidence gate repeated.
+
+The ownership-only reread confirms hosted STATE-0044 ownership, the canonical
+configuration target, its control and the 83-rule arithmetic. It finds the older
+STATE-0026 row also omitted master/return undo and dirty tracking. Source tracing
+now distinguishes instrument SharedGraph parameters (graph revision,
+SetModuleParameter) from EngineState master/return effect snapshots (global
+fingerprint, SetChainEffectParameter). EffectChain::set_param emits
+SetEffectParameter with instrument_id None for master and
+SetReturnEffectParameter for return chains. Command publication updates the
+same snapshots project_apply::build_effect_states serializes and
+global_fingerprint hashes. Both GUI undo actions share the 600 ms merge window.
+These source claims are checked against code, not inferred from action names.
+
+STATE-0026's owner/mirror/dirty/undo cells and the comparison paragraph now state
+both paths. The prior 84-rule attempt is explicitly marked superseded, and the
+90 expansion paths versus 14 scalar alternatives wording is made unambiguous.
+The previously accepted walker, controls, hosted owner and canonical routes do
+not change. A focused final register-cell reread checks this remaining factual
+repair; affected documentation/evidence checks repeat. No source behavior changes.
+
+The final register-cell reread finds no blocking defects and confirms both source
+owners, dirty terms, undo paths and the shared 600 ms merge window. Its optional
+NOW arithmetic wording is clarified to say 14 scalar-alternative paths are added;
+this changes neither method nor count. The refreshed verification record is
+reviews/phase-10a-source-census-quality-results.json. It preserves the superseded
+initial attempt, records all bounded review findings/repairs, final source hashes,
+12 removed and 104 added paths, and terminal passing affected checks. All 31
+changed Rust paths/hashes still match the prior complete gate. No format/model
+approval, V1 conversion acceptance or Phase 10A exit checkbox is implied.
+
+### Saved Note/Mod graph field-address evidence
+
+Question: which exact existing canonical fields can receive the 104 declared
+STATE-0044 source paths? The ownership prefix alone cannot answer it. Build an
+exact source-path register with either checked serialized field addresses or a
+named unresolved mapping. Each address is relative to a named serialized Rust
+component case, never a graph declaration index. Homogeneous source elements use
+array wildcards; literal indices are allowed only for fixed RGBA channel roles.
+
+Falsifiers: a source path is missing/extra; an address names the wrong component
+kind, a container or a nonexistent field; an array maps only its first element;
+a gap becomes an implicit removal or successful import; or the map claims runtime,
+root integration, value conversion, default reconstruction or fidelity from a
+field's existence. Mutation controls must demonstrate source-coverage and target
+failures. Actual Rust serialization checks the addresses; independent semantic
+review checks that the addresses mean what the source values describe.
+
+The primary Chord bank/count gap and unapproved alternative stay explicit. Mod
+Grid addresses refer to the existing standalone definition, not an approved root
+pool or compiled execution. Legacy target resolution, dormant note-input ordinals
+and master-tap timing require explicit findings rather than an invented key law.
+A missing/false address or uncontrolled coverage claim blocks acceptance; optional
+implementation detail does not. Use the evidence documentation gate, targeted
+Project fmt/Clippy/tests and an independent semantic read. No persisted model,
+Rust API, feature, production consumer or approved removal changes in this scope.
+
+The register now enumerates all 104 STATE-0044 paths: 89 addressed paths and 15
+named gaps. Its initial 21 Python tests (20 mutation controls), 51 documentation controls,
+workspace formatting check and Project Clippy pass without warnings. Three Rust
+oracle tests serialize actual canonical component types, then check all declared
+leaf/unit pointers, reject nonexistent/container/component targets, and demonstrate
+that array wildcards visit a malformed tail rather than only the first element.
+
+Source inspection confirms NoteConnection.to_input is a serialized defaulted u8,
+and stream-edge validation ignores it; value/gate validation checks its ordinal
+against the destination's inputs. Native NoteInput has Notes or Control(PortKey).
+The map therefore does not disguise dormant-ordinal loss as a port rename. It also
+keeps hosted descriptor conversion separate from the ModuleState static-key map,
+and does not invent a global/module/track target resolver or a Master tap position.
+These are explicit unresolved relationships, not accepted removals.
+
+The first independent semantic read checked all 89 initial addresses against the
+actual Rust types and found them correct. It found four nonblocking defects:
+duplicate target ownership was not controlled; Mod Module port strings omitted
+their descriptor dependency; the MIDI selector constraint misdescribed the source
+encoding/clamping; and target-only tap position was not explicitly reserved. It
+also corrected the test count to 21 tests including one positive agreement case.
+Findings were read and reported before repair. The initial Main/Root/field-fixes
+27-command runs pass, but their evidence-method snapshots precede these repairs.
+
+The repair normalizes case variants to one logical component for ownership and
+permits only the exact two node-key/description-key identity joins. Note/Mod layout
+witnesses are separate, and neither source may claim fields whose construction
+law is unresolved. Source scalar paths cannot claim vector wildcards. Python
+controls and Rust mutations exercise these failures. A unique same-shaped field
+permutation still requires semantic review; no automatic meaning proof is claimed.
+
+Source verification shows MidiCcState::get clamps a saved zero-based channel to
+15, while native MidiChannel is 1..16. V1 raw values 16..255 are defined stored
+input, not invalid source values. The selector therefore moves from the address
+set into its own explicit mapping gap: intermediate counts are 104 paths, 88 addressed,
+16 gaps. The two native selector positions remain checked under an unqualified
+target law. No lossy normalization, refusal policy or model change is selected.
+The register also reserves target-only tap position, note input/terminal,
+edge/layout identities/references and alpha, and states that hosted Module ports
+depend on the unresolved descriptor mapping. Five Rust oracle tests and 30 Python
+tests now pass; affected gates and a focused method/conclusion reread follow.
+
+The focused reread confirmed the 88 then-current addresses, but found a nested
+witness alias escape, unreserved definition/target subtrees, missing layout
+construction fields and an omitted pre-existing Phase 9 MIDI refusal. Findings
+were read/reported before repair. Metadata-node config and graph/layout component
+collections now delegate to separately typed cases; direct address entry is
+refused. Inverse witness coverage requires every nondelegated leaf to be claimed
+or reserved. Typed subtree reservations cover hosted definitions and target
+resolution; groups/viewport and empty-list construction are explicit. The Phase 9
+MidiCcSelector::from_saved refusal is recorded as an existing runtime policy,
+without claiming it decides canonical storage or silently replacing that policy.
+
+Author source audit additionally found three analogous stored-range mismatches:
+Arpeggiator.octaves is saved raw u8 and clamped at use; NoteDelay saves full
+Duration and raw repeats, while live lookback/count are bounded. Primary native
+storage restricts octaves to 1..4, delay to 7680 and repeats to 16. These three
+source rows become explicit storage-range gaps; their typical-value native field
+positions remain reserved/witnessed. Current counts are 104 paths, 85 addressed,
+19 gaps. No source value is reclassified as invalid or silently normalized.
+
+The isolated selection proposal's test consumer declares its new selection slot
+as an unqualified extension target, alongside the required All fixture field;
+this does not map source count or approve the model. Primary code has no such
+extension. Seven Rust oracle tests now pass, including nested-witness bypass,
+unresolved subtree and omitted target-leaf failures. These method/conclusion
+repairs require a focused reread and repeated affected gates.
+
+The final focused read finds no blocking defects in the method, reservations,
+range/MIDI conclusions or inverse coverage. It independently accounts for all 38
+component cases, 19 gaps and the 15 target laws. It confirms the two proposal-only
+consumer adaptations do not qualify source count or approve the model. Two minor
+record findings are repaired by author audit: the reservation list now explicitly
+names octave/delay-tick positions, and the earlier 88/16 count is labelled
+intermediate. Neither repair changes method, conclusion or source code; no broad
+rereview is required. Final full gates, proposal alignment/restoration and final
+document/diff checks are recorded before delivery.
+
+The final Main, Root and field-fixes snapshots pass all 27 complete repository
+gate commands without warnings, guarding respectively 32/40/39 Rust inputs plus
+eleven checker/schema/evidence inputs after every command. The combined snapshot
+passes the same full gate with 46 Rust inputs. Its exact hashes are checked before
+reversing only the Root patch; standalone 39-Rust hashes and path set are restored,
+and Root reapplication passes. No partial/failed run qualifies these final inputs.
+
+reviews/phase-10a-note-mod-graph-fields-quality-results.json records this proof.
+The existing proposal records now reference the final source snapshots and logs.
+Root's 14-path code delta remains byte-identical. The field-fixes patch grows from
+nine to ten paths solely to adapt the new oracle's Chord fixture and explicitly
+reserve its proposal-only selection field; no source-count mapping follows. Its
+new delta applies to Main and the original model approval scopes stay pending.
+A record-assembly helper initially tried hashing a legitimately absent baseline
+file in Root's added-path manifest. The helper was repaired to check expected
+absence; the original patch was restored before a clean rerun, preventing duplicate
+appends. That failed assembly is not a gate or a passing validation result.
+Final record/link/diff checks complete the documentation-only delivery update.
+
+### Remaining project-source field routes
+
+Question: which current canonical fields, approved omissions or explicit gaps
+cover the 231 declared source paths outside STATE-0026 and STATE-0044? A complete
+source register must not treat the existing 65 ownership rows as field proof.
+Build an exact path register with typed component addresses, bounded references
+to the existing module/graph evidence, accepted omission authorities or named gaps.
+Delegating a legacy rack field must retain the graph map's current gap status and
+must not qualify rack ordering, conversion or saved-source admission.
+
+Falsifiers: a source path is missing/extra; a raw ID, field discriminator or array
+index is silently reused as native identity; a removal has no accepted authority;
+a delegated gap becomes a mapped value; an address enters another component's
+subtree or names an unclaimed target; or field existence is presented as value,
+default, identity-conversion, runtime or first-exit acceptance. Typed Rust
+serialization and negative controls verify the address surface; an independent
+semantic read verifies the field meaning and omission authorities. Same-shaped
+semantic permutations remain a review obligation, not a claimed automatic proof.
+
+Source and native domains must be inspected while mapping; invalid assumptions
+about defaults, colors, ranges, legacy targets or allocation floors become gaps,
+not hidden normalization. No pending model approval is inferred. Use the evidence
+and documentation controls, relevant Rust verification and the complete gate for
+the cumulative cross-package work before delivery. False claims or a contract
+hole block acceptance; optional implementation detail does not.
+
+The remaining-source register explicitly accounts for 231 paths: 161 projected
+component addresses, ten accepted omissions, 21 processor-field references,
+three module-variant routes and 36 named gaps. The source partition now totals
+1451 = 1116 merged module-parameter paths + 104 graph paths + 231 other paths.
+It is still generated-schema-only evidence, not every actual saved value or an
+executable migration. Dynamic Script descriptors and outside-schema sample/bundle
+carriers are not manufactured into the schema proof.
+
+Actual typed serialization supplies every projected address, including a real
+ProjectCandidate default-glide field, both MIDI selector shapes, optional note
+components and distinct mix/send/metadata owners. Unprojected component fields
+are not a complete target-coverage claim. Three Rust controls exercise the address
+surface, duplicate/projection entry and vector-tail/empty-witness/coverage loss.
+The first development attempts exposed an incorrectly encoded TuningSelection
+fixture and a case-variant ownership key mismatch; both were corrected before the
+passing oracle run. These failed development attempts never qualify the result.
+The original 24 Python controls and documentation-gate failure hooks pass initially.
+
+
+The independent semantic read found two blocking record defects: automation point
+addresses bypassed owner-dependent target dispatch, and the required V1 track
+instrument binding was described as optional. Before repairs, all findings were
+reported. The register now keeps all thirteen automation target/point paths in
+an owner-dispatch gap: Track(None) has relative native candidates, while fixed
+objects still require a binding/repeating-time law; no ClipTick/SongTick choice
+is inferred for the shared source path. Required V1 instrument IDs map toward
+native Some only after resolution; default 0 is a real identity and dangling
+references need an explicit diagnostic, not silent None or a dummy.
+
+The same read identified focus 0's ambiguous absence/real-ID encoding and the
+loader's first-instrument fallback, now a named unresolved gap. Master/return
+ordered effects arrays need explicit effect_order reconstruction independently
+of node identity. Cross-graph patch groups need a partition/grouping or refusal
+law after patch/channel splitting; one GraphLayout cannot own both graphs. Both
+native MIDI shapes are witnessed, while their source value translation remains
+unqualified. These corrections yield 161 addresses and 36 gaps, plus the unchanged
+ten omissions, 21 graph routes and three module routes. Three new controls stop
+automation-point and focus promotion and the false all-fixed Track label. Removed
+point/focus projections no longer imply those unresolved source routes. The
+initial four full gate runs predate this repair and do not qualify its final
+inputs; affected checks and a focused semantic reread follow.
+
+
+The focused reread accepts all six semantic repairs; its remaining blocking item
+was a stale 31-gap count in the register's prose limit. That prose now says
+"Named gaps" without duplicating a mutable count. The initial control count is
+restored to 24, with three additional controls yielding the final 27. These are
+record corrections, not a change to field routes, data, proof method or model.
+Unused allowed-case entries identified by the reader remain harmless: mandatory
+gap dispatch prevents those source paths from becoming addresses, and the actual
+Rust witness set excludes them. The reader did not require another focused read
+for these record repairs; author audit and affected checks verify them.
+
+All four final full gates pass 27/27 without warnings: Main 33, Root 41,
+field-fixes 40 and combined 47 changed Rust files, plus fourteen guarded evidence
+inputs each. The composition is reversed and exact standalone hashes/path set
+are restored before record assembly. Both code-only patch deltas remain unchanged
+at 14 and ten paths and apply-check in either order. The subsequent limit-text
+correction is recorded separately from those full-gate evidence hashes, with no
+field-row change and with affected documentation/checker/Rust projection checks.
+No full gate from before a semantic repair qualifies that repair. The new record
+is reviews/phase-10a-project-source-fields-quality-results.json. No phase exit,
+V1 converter, root publication or pending model-break approval follows from this
+component-projection/source-partition evidence.
+
+### Requested arpeggiator octaves: isolated model proposal
+
+Question: can the canonical arpeggiator retain all 256 V1 saved u8 octave requests
+while preserving the existing effective 1..4 playback law? V1's ordered/chord and
+custom evaluators both compute octaves.clamp(1, 4); the current canonical
+ArpOctaves rejects 0 and 5..255 before storage. Retention must not replace the
+requested value with its derived effective count.
+
+Prepare an isolated proposal: Arpeggiator.octaves becomes ArpOctaveRequest, a
+private-field u8 newtype with explicit requested() and effective() accessors.
+ArpOctaves remains the bounded effective count. Only execution calls effective();
+serialization, root reload, rack authoring and central owned copy retain the raw
+request. Existing encoded 1..4 values keep their shape and behavior. The numeric
+storage domain widens; the Rust field type breaks. Neither change is applied to
+the main worktree without specific user approval. No default, legacy alias,
+migration, unsafe, dependency, source identity or native envelope is introduced.
+The prototype encoding remains unversioned; its existing valid values retain
+the same meaning, while older readers clearly reject newly admitted outliers.
+Native file-envelope/version work stays in 10D.
+
+Falsifiers: any u8 request fails exact save/reload/root/copy retention; execution
+uses the raw count or changes notes, articulation or occurrence identity compared
+with the corresponding 1..4 native baseline; an invalid primitive enters the
+newtype; or the proposal is described as full V1 arpeggiator/source fidelity.
+Exercise all 256 requests, all eight modes, velocity modes, native clock contexts,
+root/owned copy and strict numeric decoding. The broader source conversion,
+held-note semantics, raw delay domains, dormant edge input and MIDI selector
+still need their own law. Scope the independent read to this final code delta
+and evidence, against the unchanged baseline. False retention/execution claims
+or contract holes block acceptance; optional implementation detail does not.
+
+
+The independent reader accepts the four-path code delta without blocking defects.
+It confirms both V1 octave evaluators clamp 1..4, the unique effective() call at
+the native execution boundary, strict request decoding and the unchanged
+exhaustive copy classifier. Three non-blocking observations remain explicit:
+the field registers must be aligned when landing, execution comparisons share
+native baselines constrained separately by scalar/absolute tests, and the
+all-request copy fixture contains one graph and exercises independent copy.
+
+Landing obligation after specific approval: deliberately update the primary
+note-mod-graph-fields.json octave storage-limit reason, its
+stored_note_parameter_range classification/control in check_note_mod_graph_fields.py
+and test_check_note_mod_graph_fields.py, and the primary wording in the ownership
+ledger. Retain any unqualified V1 conversion/source-fidelity obligation. This
+is a prerequisite to claiming that storage gap resolved, not implicit acceptance
+of the model or an upgrade of the current source map.
+
+Six new tests pass. All 256 requests survive config/root save and reload, rack
+preparation/publication and independent owned copy. The eight-mode tick corpus
+compares 2048 request executions to the native 1..4 baselines; another 288 contexts
+cover six endpoint requests, eight modes, three velocity modes and named/physical
+clocks with gate, swing, legato and continuous phase. Equality includes note
+articulation, occurrences and work, not merely pitch. No V1 importer or full
+held-note/runtime fidelity is claimed.
+
+Development failures do not qualify results: the initial exploratory command
+mistakenly selected the primary private target and failed a must-use publication
+warning. Passing checks use a fresh dedicated proposal target. A 0.2 float fixture
+was replaced with exact 0.25 after full JSON comparison exposed rounding. Longer
+clock windows exceeded the existing 100000 test work cap; both compared candidates
+now use the same explicit 1000000 test cap, with no production budget change.
+The first patch assembly also exposed EOF test-insertion overlap with a parent
+proposal; moving the new tests beside the existing arpeggiator tests makes the
+four-path patch apply cleanly to Main and both parent proposals.
+
+Standalone and Root-plus-Chord/color composition pass all 27 repository commands
+without warnings, including MSRV 1.98, freezing 36/49 Rust and fourteen evidence
+inputs through each command. The composed snapshot is checked before reversing
+only the two parent patches; standalone hashes/path set are restored. Parent
+code patches remain byte-identical and their original independent reviews apply
+to unchanged content. The new record is
+reviews/phase-10a-arp-octave-request-proposal-quality-results.json. No primary
+model change, pending approval, source-map promotion or Phase 10A exit follows
+from this isolated preparation.
+
+### Delay retention and per-node semantic audit
+
+Question: which V1 Delay request values and node semantics can the primary model retain, and which
+direct-fidelity claims would be false? This precedes a model change. Source spacing is Duration(u32)
+and repeats is u8; primary DelayTicks accepts <=7680 and DelayRepeats <=16. Existing valid in-domain
+configurations already differ at the node level; widening the types alone cannot settle that.
+
+Run both real implementations on a controlled authored impulse: local onset 0, pitch 60 and duration
+960. Primary cases use velocity 1 and feedback 1. Use one active Delay, no note-scope binding, other
+processors, ornaments, expressions, probability or controls. A mandatory d=100/r=2 positive control
+must emit three notes on both sides, proving neither graph is inert or bypassed. Check exact graph
+output/topology and the single source in each fixture. V1 bake_counted allocates its full lookback
+pool internally; assert every reported drop count is zero. Native preparation must succeed under
+explicit graph/source/material/work limits and bind the single node as output. These controls do not
+qualify nested lookback depth, scratch-buffer overflow or multi-source capacity.
+
+Use an explicit common half-open local-onset window [0,W). Pin the native pattern length to W,
+placement start to zero, no override and Clip loop mode. V1's bake length is exactly W, not a
+freeze-derived tail or live-loop range. For kernel rows, W contains every candidate native echo
+onset and the source onsets relevant to the isolated limit. Retention-only rows declare no
+observation window or velocity test. Assert no native material is excluded by the observation
+window. Do not claim freeze, live looping, boundary carry-over, negative lead-ins or final audio
+behavior. Convert both local tick types relative to the independently verified dry onset, and
+compare sorted multisets of onset, duration, pitch and velocity. The projection preserves duration
+and overlap observations but does not qualify V1/V2 same-pitch release ownership or audible overlap
+behavior.
+
+Primary cases include dry/zero-spacing/no-repeat controls, d=7680/r=2 with W=15361, and interior
+cap-crossing cases d=481/r=16 and d=1000/r=8. Feedback 1 separates the per-probe reach cap from gain
+cutoff and multiplication rounding. The repeat-16 clamp is a separate source dimension. Integer
+outliers first round-trip through actual V1 serde. Windowed kernel rows also execute there; the
+full-u32 spacing row is retention/refusal only. Then observe native type/decoder rejection with
+explicit fixture field names delay_ticks -> delay. That fixture is not a production converter or
+qualified import law. Do not forge invalid native data.
+
+Secondary observations distinguish the actual gain cutoff from output velocity: with input velocity
+0.5 and feedback 0.5, V1's sixth echo is below 1/127 in output velocity but retained because its
+gain is 1/64. Also observe feedback zero and a non-binary feedback value. V1 powi and native running
+products are distinct operations; exact binary cases cannot qualify general decay. No existing
+native consumer is claimed to reconcile these per-node differences. Native material deliberately
+retains full tails and zero-velocity echoes, as its existing nested-delay test requires. These
+results are not audible regressions, not a later generic velocity/window filter, and not approval to
+persist runtime buffer limits or alter valid native output.
+
+Defaults and parsing are explicit observations: V1 serde defaults missing fields to 480/3/0.6;
+native fields remain required. NormalizedValue currently uses serde(from=f32) and From<f32> calls
+new(), clamping finite outliers to [0,1]. The prior NoteDelay comment calling it transparent was
+stale and is corrected. Observe that parser law rather than claiming decoded V1 feedback retains
+outliers; there is no raw JSON lexeme preservation or production default-reconstruction claim. The
+direct native decoder still rejects out-of-domain feedback. Integer request retention, parser
+normalization and node execution must be reported separately.
+
+Falsifiers: mismatched impulses, inert/bypassed nodes, cropping, drops, unavailable lookback or
+native budget account for a difference; normalization is hidden; gain cutoff becomes an
+output-velocity filter; per-node reach becomes a pattern window; raw literals become decoded-source
+values; or the corpus is presented as complete conversion/playback/storage coverage. False
+conclusions or contract holes block acceptance. Before selecting a raw-request model, resolve the
+coupled spacing/repeat/gain laws and their occurrence/random identities, default reconstruction,
+rounding, overlap, depth and boundary dispositions. No existing native semantic break or prior
+pending model break is approved by this audit.
+
+The first independent consultation identified missing positive controls, duration and
+multiset/window alignment, gain-versus-output-velocity confusion, source scope limitations and
+general feedback rounding. Findings were reported before repair. Its feedback-storage observation is
+corrected against the current NormalizedValue serde/from implementation. The revised frame is
+independently checked before building the harness or selecting a model.
+
+The focused design reread confirms the gain/reach counterexamples and current NormalizedValue
+parsing, and identifies six remaining harness controls. Findings were reported before
+implementation. The final artifact will implement and be independently reviewed for these controls;
+this is not acceptance of a raw-request model or a claim that any future filtering stage exists.
+
+All cases share the same source/native fixture builders, varying only explicit parameters and the
+declared observation extent. Both builders verify their one source, active single-node spine and
+node output; a matching positive d=100/r=2 control uses those same builders. Every V1 decode checks
+raw spacing/repeats and feedback bits against intended decoded inputs, so ignored/misspelled keys
+cannot masquerade as retention. Native failures must match the direct typed range error and value
+for DelayTicks or DelayRepeats, or the normalized-unit error; unknown fields and missing fields are
+separate parser controls, never range evidence.
+
+The gain-cutoff rows fix d=100, r=8 and feedback 0.5, paired at input velocities 1 and 0.5. Thus
+echo 7 is possible under count/reach, and the same source onset set proves the cutoff is independent
+of input velocity. The non-binary row fixes d=100, r=12 and feedback to the same decoded binary32
+value on both sides. Both feedback and input-velocity bits must match before execution. Exact binary
+rows compare velocity bits on matching onsets; the non-binary row records bits without requiring
+equality or a particular ULP difference. Sorting uses onset, pitch, duration and total_cmp for
+velocity; none of these floats is an entity key.
+
+The native [0,W) check is solely a harness observation filter. Pattern length and placement pins
+describe the fixture but do not enforce a native material window or stand in for future Clip
+behavior. No native record may be discarded by the filter; an independently verified dry onset
+anchors local tick conversion on both sides. V1 bake_counted really walks 0..W, with W large enough
+for all tested native echo onsets. These are different execution interfaces; the audit observes a
+bounded projection and never claims same-stage playback equivalence.
+
+For non-binary observations, record rustc -vV, host target and the test profile (opt-level 1
+inherited from profile.dev here). powi precision is unspecified in the installed Rust documentation;
+results describe that build, not a universal rounding contract or a reference result for every
+toolchain/release profile. The final independent uncommitted read covers the implemented controls
+and this repaired frame together, as permitted by the one-review-per-scope rule.
+
+The first uncommitted review confirms decoded values, active builders, gain cutoff, bit-matched
+non-binary input and parser controls, but finds aliased measurements: spacing 480 made repeat 16,
+reach 7680 and the bake end coincide. The source-repeat rows and full-u8 sweep now use spacing 100
+and W=7681; echo 17 would be at 1700, inside both reach and bake. Thus its absence can observe the
+repeat clamp alone. The spacing 7681 row uses W=7682, including its first candidate echo. The
+full-u32 spacing row is explicitly retention-only: it performs no cropped kernel probe, claims no
+execution observation and still checks serde retention/native refusal. These findings were reported
+before repair; the earlier 27-command Main run and captured traces do not qualify the repaired
+inputs.
+
+The same read found a stale Ratchet cross-reference to the old serde-transparent comment; both
+defensive-clamp comments now match actual From<f32> parsing, with no executable change. The new
+dev-only legacy oracle edge is pinned to its exact manifest declaration/table and direct literal
+import in the audit. A resolved all-target/all-feature normal/build tree check forbids shipping
+authoring from reaching V1. The literal source scan does not claim complete indirect test-module
+reachability. A focused independent reread covers these boundary/method repairs and the affected
+complete repository gates are rerun before acceptance.
+
+The focused reread accepts all repaired semantic claims. Its remaining low-risk controls are now
+explicit: the resolved Cargo tree must positively contain the Project root, synth_core and
+synth_script before absence of V1 can pass. The current frame limits execution/window statements to
+kernel rows. A retention-only row has no window, velocity or exact-bit-check fields: these are
+required only inside the closed kernel context, preventing unused values from looking observed. No
+node law or model choice changes with these controls. Focused final verification covers this
+boundary/control cleanup; prior passing logs keep their exact inputs.
+
+The final bounded read accepts the semantic cleanups, positive Cargo-tree output checks and
+kernel-only context schema. Its remaining evidence request is satisfied by a new boundary run and
+the final complete gates. Editorial spacing/line wrapping uses author audit; no further semantic
+scope changed. The first failed compile used two private import paths and an unused import; public
+paths were corrected before five passing tests. Earlier aliased/cropped traces are superseded and
+never qualify the repaired method.
+
+The final 27-command repository gates pass without warnings: Main 36, Arp 39 and combined 52 Rust
+inputs, with 29 manifest/config/schema/checker/fixture/semantic inputs frozen after each command.
+The combined source is verified before reversing Chord/color then Root, restoring exact Arp 39
+hashes/path set. Model patches retain their original bytes and approval scopes. The Arp record now
+uses the refreshed standalone/composed snapshots; Root/color records keep their exact earlier
+private snapshots and link the new common-audit/all-proposal composition evidence.
+
+A first concurrent Main run failed the unchanged mixed_source_bridge continuous cadence test at
+callback 51 with Unprepared(ready 12992, required 13248). The exact command passes in isolation (120
+passed, two ignored), without a runtime change; the cause is not claimed. Final full runs are
+serialized across worktrees and must pass. No failed, partial or superseded run qualifies final
+inputs.
+
+The new artifact is reviews/phase-10a-delay-semantic-audit-quality-results.json. It embeds the 16
+actual rows, compiler/profile context, design consultations, uncommitted review/rereads, targeted
+logs and exact hashes. Fifteen rows observe kernels; one full-u32 row observes only serde retention
+and native refusal. The field-name projection remains a test fixture, not an importer. All five
+audit tests, the positive dev-dependency boundary control and 52 documentation controls pass. No
+source-map promotion, model policy, pending approval or phase exit follows.
+
+### Headless ProjectDocument serialization exit audit
+
+Requirement: serializing ProjectDocument requires no GUI or engine snapshot.
+Audit this exact last exit criterion without treating it as the whole phase,
+the sole-authority migration, a complete field catalogue or native file delivery.
+Current root/candidate declarations and their transitive authored types must be
+read, not inferred from a test name or from one empty JSON root.
+
+Constructive witness: a standalone, non-published Cargo fixture outside the main
+workspace member set depends normally on synth_project_v2 and its domain/Serde
+requirements only. Its resolved dependency graph must positively contain the
+fixture, Project, Core and Script, and exclude the application, both engines,
+sequencer, GUI/audio-device/runtime libraries. Check all dependency kinds and
+targets/features for that fixture, not a workspace graph that activates Project's
+dev oracles. It must build and execute with normal dependency resolution; a
+unit-test binary that already links an engine is not the independence proof.
+The main boundary test invokes it with a dedicated Cargo target directory.
+
+The consumer constructs and validates an authored root from plain values and
+canonical asset bytes. Include a referenced PCM asset, explicit tuning data,
+native graph configuration and retained uncompileable Script text, so bytecode,
+frequency tables and audio buffers cannot stand in for missing authoring data.
+Drop the validating asset bank before serializing the captured ProjectDocument.
+Verify deterministic repeated serialization, retained Script/asset/tuning intent
+and successful later candidate reconstruction with an independently rebuilt
+canonical asset bank. Do not create an engine, VM, device, GUI, live revision
+owner or engine snapshot. Audit custom serializers and opaque wrapper fields;
+a dependency graph alone would not exclude a hidden Mutex or skipped cache.
+
+Falsifiers: the standalone fixture activates engine or frontend dependencies;
+constructing/serializing the root needs a snapshot or compilation; a custom
+serializer queries mutable/global runtime state; the document holds runtime
+objects behind an apparently plain field; the fixture only covers an empty
+root while claiming the type closure; or this ability is called native-file,
+missing-field, approved-model or whole-phase acceptance. The model has known
+unimplemented/isolated sections. State which current and isolated root shapes
+were checked; do not claim absent content is serialized or silently mark other
+exit requirements complete.
+
+An independent semantic read of the final type audit, consumer and evidence
+must assess whether this criterion itself is proven at the required scope. If
+unfinished/pending model boundaries leave that claim unproven, leave its checkbox
+open rather than weaken the criterion. Run the complete repository gate plus
+the standalone consumer checks before any exit acceptance. No pending schema/API
+approval is inferred, and no native file or shipping consumer is introduced.
+
+
+The initial independent read blocks acceptance on cold-cache graph resolution
+and an omitted serde-with path. Graph queries now permit locked Cargo downloads
+before the offline consumer build. Seven custom paths include the pure macro
+name encoder; a non-null velocity source exercises it. Reconstructed documents
+must serialize to identical bytes, not just PartialEq. The record names empty
+root families, Script parameter/binding state and null destinations explicitly.
+Fixture Clippy/MSRV checks are explicit in CI and the local complete gate; its
+local target is ignored. A focused independent reread must assess these repairs
+and the unchanged named criterion before any checkbox changes.
+
+
+The focused reread finds the new CI commands absent from the documented complete
+gate and a source scan that still traverses nested target directories. Add the
+two explicit standalone commands to the shared instruction file, exclude target
+directories from rust_sources, and guard that instruction file in final runs.
+The prior final-main2 sequence is superseded; final qualification follows a clean
+focused reread of the completed repair, then all three complete gates. Mseg's
+pure checked struct conversion is named accurately rather than called primitive.
+
+
+The final focused read finds no blocking defect in this criterion. Its minor
+command discrepancy is repaired by running the literal standalone gate commands;
+CI directs their output outside crates/. The boundary-scan wording is narrowed,
+its existing any-depth target-name exclusion is explicit, and the final runner
+also freezes the five audit/status/ownership/master-plan documents. Acceptance
+still requires final clean Main3, Arp3 and combined3 runs. Any later acceptance
+record or checkbox edit repeats the fast documentation gate and records its
+final document hashes. No further broad review is required for editorial repairs.
+
+
+Final qualification: Main3, Arp3 and combined3 each pass all 29 commands without
+warnings/errors, freezing 37/40/53 changed Rust inputs and 39 other inputs.
+The final independent read permits acceptance of the unchanged serialization
+criterion after these gates. Both patch orders produce identical combined code;
+standalone Arp is restored exactly and all model patches remain unchanged.
+Only the last Phase10A exit checkbox is checked. Seven others remain open; no
+pending schema/API approval, native-file delivery or whole-phase acceptance is
+inferred. The acceptance/status records receive the fast documentation gate
+again with final document hashes in the new serialization verification record.
+
+### Automation-only track exit audit
+
+Requirement: an automation-only track requires no dummy instrument, channel
+strip or meter. The existing model has a separate AutomationTrack with exactly
+id, metadata, enabled, optional target and owned automation lanes. Validate the
+actual no-audio-object case with authored points and both absolute and relative
+control intent; a lane with no points or a serialized field-name search is not
+enough to establish the whole requirement.
+
+Falsifiers: root validation/reload/publication creates or demands an instrument,
+channel or meter; an optional unbound target is guessed from another entity;
+automation placement needs an instrument track; audio-source-relative resolution
+fabricates a source; unknown audio/runtime fields are accepted; or the evidence
+claims parameter dispatch/rendering from semantic target resolution. The normal
+consumer must retain track/lane/placement IDs, curves and points through reload
+and target/enable changes. A missing concrete target must fail specifically;
+permitted absence must remain explicit. No production/schema/API break is needed.
+
+The independent read must judge the exact named Phase10A criterion against the
+actual type/validation/publication closure, not redefine it around a convenient
+empty fixture. Saved engine control dispatch, parameter availability and runtime
+admission are separate incomplete work; this audit cannot silently qualify them.
+Keep the checkbox open until the final semantic review and complete gate pass.
+
+
+The independent read finds no blocking defect and permits this exact criterion
+after the complete gate passes. Three documentary scope notes are added without
+changing the reviewed conclusion: track-owned relative lanes currently have no
+resolver, observation shapes remain an open modelling gap requiring a future
+recheck, and positive target coverage is the master bus only. Clip resolution,
+track intent storage and engine dispatch are kept explicit. No production or
+model behavior changes follow from the review.
+
+
+Final qualification: Main passes all 29 complete-repository commands without
+warnings/errors, freezing 38 changed Rust and 40 other inputs. Standalone Arp
+and all proposals combined pass six targeted normal-consumer/boundary/Clippy/MSRV
+and documentation commands each, freezing 41/54 Rust and the same 40 inputs.
+These are not claimed as new complete proposal gates; all existing Rust except
+two test files is identical to their earlier full-gate snapshots, with only the
+new test module added. Both model-patch orders agree and standalone Arp is
+restored exactly. All model patches remain unchanged and pending approval.
+
+The independent reader accepts this exact criterion after the full Main gate.
+The automation-only exit is checked; six other exits remain open. The existing
+serialization audit is clarified to distinguish its original two owner-free
+witnesses from the separate automation lifecycle module's Application owner.
+No serialization behavior or type-closure conclusion changes. Final acceptance
+and status records receive the fast documentation gate again with final hashes.
+
+### Sample mapping and authored tuning exit audit
+
+Audit the exact sample-zone growth and authored tuning round-trip exit criteria.
+Construct a captured root with sampler-bearing instrument patches, owned channels,
+two distinct authored tunings, project-default and explicit per-instance selection,
+and persisted editor layouts. Start from a real referenced one-zone PCM asset;
+add a second key or velocity zone without changing the instrument/patch/channel
+or editor model. Preserve map identity and original zone identity. Check boundary
+selection, authored overlap order, root reload and revision publication.
+
+Falsifiers: adding a zone needs a new sampler/voice-authoring/schema/editor type;
+existing sampler references or editor identities change; a map selects by an
+unrelated pool position; authored tuning selectors follow name/vector order;
+reload replaces scale/mapping/provenance with a prepared table; or an unsupported
+multi-zone map is claimed playable. Discard derived frequency tables before
+round-trip and rebuild them only from the retained authored definition. Reject
+prepared-cache fields and missing tuning entities explicitly.
+
+Inspect the actual Sound Core map/zone/player types and the frontend boundary.
+The engine's current named MapBeyondOneZone refusal and the absence of a native
+V2 GUI consumer must be stated, not hidden behind a serde-only witness. If the
+full sampler criterion needs an implementation this evidence does not provide,
+leave it open; do not weaken the criterion to get another checkmark. The tuning
+criterion can be judged independently. No schema/API break or shipping consumer
+is introduced. Final acceptance needs the independent semantic read and complete
+repository gate; other phase obligations and pending approvals remain binding.
+
+
+Independent findings: the sampler exit is not proven, irrespective of green
+gates. Project storage/EditorMetadata preservation does not exercise runtime
+voices or an active GUI consumer. PreparedNode embeds one zone, NodeState lacks
+selected-zone state, the trigger carries only ONE, and root-frequency binding
+is one-zone-specific. A concrete implementation or design proof across those
+boundaries is required. The test is renamed to instrument/editor metadata
+preservation; the requirement matrix now names voice/project/GUI so it cannot
+silently narrow the exit. Project FirstMatch conformance is not Core selection
+qualification. Derived-frequency rebuilding is a demonstration, not independent
+proof of excluding prepared state. The tuning type/round-trip/refusal evidence
+is supported at its exact scope after the complete gate. No sampler checkmark.
+
+
+Final qualification: Main passes all 29 complete-repository commands cleanly,
+freezing 39 changed Rust and 41 other inputs. Standalone Arp and all model
+proposals combined each pass six targeted normal-consumer/boundary/Clippy/MSRV
+and documentation checks, freezing 42/55 Rust with the same 41 other inputs.
+These are not new complete proposal gates; production Rust is identical to the
+previous complete-gate snapshots, with only test consumer extensions. Both patch
+orders agree, standalone Arp is restored exactly, and all model patches remain
+unchanged and pending approval.
+
+Only the authored tuning exit is checked. The sampler exit remains open even
+though project storage and the new tests pass: its voice/GUI boundaries need
+concrete design or implementation evidence. Three of eight exits are checked;
+five remain open. No sampler runtime, native GUI, format, admission or unrelated
+model approval follows. Acceptance/status records receive the fast documentation
+gate again, with final hashes recorded separately from frozen pre-acceptance
+sources. Next sampler work must address its actual voice/GUI gap, not repeat the
+narrower project persistence test as if it completed the criterion.
+
+### Multizone sampler design and selector frame
+
+The previous turn made progress: authored tuning is accepted, and independent
+review falsifies sampler closure from project/editor persistence alone. Work now
+addresses the actual voice boundary. Before implementing any real-time change,
+write the concrete prepared-map, per-voice cursor, event ordering, memory/work
+admission, retirement and editor projection design and obtain an independent
+design consultation. The reader critiques the authored design; it does not write
+the criteria. No sampler exit closes on a selector prototype alone.
+
+The first implementation component is a separately named FirstMatch selector,
+prepared off-thread from existing Core SampleMap zones. It must accept arbitrary
+finite binary32 NoteVelocity values, not only MIDI's discrete values, and include
+range ties, gaps and both zero encodings. It must not change current sampler
+admission or silently import Project's policy into Core. The actual kernel,
+trigger and GUI wiring remain explicit following work.
+
+Falsifiers: two zones require a distinct selector type; inclusive ties/gaps differ
+from ordered authored ranges; negative zero changes selection; query allocates,
+locks, logs, panics or scans unbounded zones; preparation allocates before checking
+bounded work/scratch/prepared requirements; a slot escapes its immutable map as
+persistent identity; selection controls are encoded in the old scalar gate;
+selection/pitch/gate ordering depends on accidental declaration order; old-plan
+slots are copied into another plan; or this preparatory component is called a
+playable sampler/GUI/phase exit. A false claim, contract hole or unsupported
+safety assumption blocks the design and its integration.
+
+
+The independent design consultation permits the standalone selector only. Runtime
+integration is blocked on singleton keyless/miss semantics, all trigger routes,
+prepared storage and scope tuning, actual timing-sort order, seek/reset, early
+resource estimation, pitch-tracking/node fine tuning, explicit policy and GUI
+baseline. The design records those findings without claiming to solve them.
+Selector ownership is bound to its own object, reservations use preflight plus
+post-capacity refusal/drop with no shrink, both zero endpoints normalize, and all
+variable builder loops have explicit logical work accounting. The implementation
+must remain outside kernel/admission/plan; no sampler exit follows.
+
+
+The final selector read finds no blocker in this component. Minor repairs add
+negative-zero low/both-endpoint cases, narrow the storage-test name to its actual
+coverage, distinguish an impossible internal work-bound breach from a caller
+WorkLimit, and correct the older local-slot wording to selector-bound token.
+The capacity/overflow helper tests do not force a real allocator failure or a
+post-reservation surplus-capacity path; those paths rest on code inspection and
+checked wiring, not an exercised OOM claim. No algorithm, resource contract,
+real-time integration decision or sampler-exit conclusion changes.
+
+
+Standalone selector final verification: all 29 Main repository commands pass
+without warnings/errors, freezing 43 changed Rust and 42 other inputs. Arp-only
+and combined proposals pass seven focused selector/library and normal-consumer
+checks each, freezing 46/59 Rust with the same 42 other inputs. These are not
+new complete proposal gates. Shared new Core code is qualified by the full Main
+gate; model code-only deltas remain unchanged. Both patch orders agree and the
+standalone Arp snapshot is restored exactly. No model proposal is applied to Main.
+
+The verification record is reviews/phase-10a-sampler-selector-quality-results.json.
+It retains design/code findings and repairs, exact source hashes, actual command
+logs and the unchanged two-zone refusal. Six tests qualify the preparatory index,
+not a voice cursor, admitted sampler, runtime policy or GUI model. The current
+three checked/five open exit requirements are unchanged. Consulted blockers1-8
+must be resolved before real-time integration; another project serde witness
+cannot substitute for that work. No unsafe code or shipping dependency was added.
+
+### Singleton sampler migration into a generic prepared map
+
+The previous turn made progress: the standalone selector is implemented/reviewed,
+but it does not close the sampler criterion. The next concrete change migrates
+the active one-zone kernel to one generic plan-owned prepared-map/player shape.
+Before editing that real-time path, obtain independent design consultation for
+the bounded migration contract in phase-10a-sampler-design.md. It does not enable
+multizone admission, add context events, change scalar gate/pitch/velocity laws,
+introduce a Project consumer or settle the full runtime design's other blockers.
+
+Falsifiers: any accepted legacy one-zone trace changes; keyless triggering stops
+working; an out-of-range note cuts a legacy fading tail that previously continued;
+reset or seek acquires new semantics; map data allocates before the new variable
+immutable-byte estimate is checked; two scopes share an incorrect root frequency;
+a cursor from another map/plan resolves by equal local index; a kernel allocates,
+locks or logs; retirement drops data while an old voice reads it; or hand-built
+two-zone kernel data is called admitted/rendered multizone support. Generic table
+and cursor shapes must be shared, while production MapBeyondOneZone remains.
+
+### First repair: typed magnitude-to-prepared binding
+
+The singleton migration consultation found an existing bug: Trigger reads
+prepared_nodes using NoteMagnitudeTarget.node, a NodeSlot into per-instance
+state. With an earlier voice node and more than one voice, this differs from
+the node's shared PreparedSlot and can bypass authored key/velocity ranges.
+Repair this before migrating the player. This deliberately corrects an accepted
+multivoice trace that violated ADR-0026; the earlier migration's unchanged-trace
+falsifier excludes this documented defect. No persisted or wire format changes.
+The experimental Engine Rust API may gain an explicit PreparedSlot binding under
+the standing approval, with all local consumers updated together.
+
+The repair binds the prepared slot off-thread, uses constant-time array access
+on the audio thread, and preserves state-slot addressing for control writes.
+Falsifiers: an earlier replicated node still makes an out-of-zone note sound;
+valid range endpoints stop sounding; the miss diagnostic changes from one per
+rejected note; the renderer scans operations or allocates to resolve the binding;
+or structural continuation compares unrelated local prepared indices instead of
+checking each plan's binding and normalizing the matched records. Missing or
+foreign bindings must fail closed. Re-run sampler/continuation tests, obtain an
+independent uncommitted review, and run the core gate before delivery. The other
+singleton migration consultation blockers remain open; no sampler exit follows.
+
+
+The first isolated-repair review confirms the index correction but finds that a
+bare PreparedSlot in the public target can be mixed from another plan/node, and
+that a non-Sampler Trigger record still falls through to ONE. The repair now
+uses an opaque NotePreparedBinding containing plan, state node and prepared slot;
+the hot path checks its owner/node plus the parameter's node/control, and Trigger
+requires a Sampler record. Tests include mixed foreign and same-plan bindings,
+a wrong in-range record kind, and mismatched parameter routing. Continuation
+checks the opaque binding before normalizing the compared owner/local addresses.
+A stale render-purity comment is corrected. The before-log is an earlier version
+of the regression scenario, not the identical final test body. These repairs
+require focused independent reread and renewed affected verification; they do not
+implement the generic map/player migration or accept any additional phase exit.
+
+
+Focused reread confirms the production binding/continuation repair and earlier
+wording fixes, but finds that adversarial tests used velocity 1.0, already outside
+the fixture's 0.5..0.75 zone. Author repair uses accepted velocity 0.5 with an
+explicit Some positive control, isolates binding owner/node checks with the real
+Sampler record, adds a same-node/wrong-control case, and asserts both accepted
+and rejected lookups inside the allocation probe. The binding documentation now
+says mixed bindings are detected/refused when used. Production behavior and the
+reviewed contract/conclusion are unchanged; this test/minor wording repair uses
+author self-audit and renewed affected verification under the review protocol.
+
+
+Final isolated Trigger repair verification: all 29 Main repository commands pass
+without warnings/errors on 50 changed Rust and 42 other frozen inputs. The
+standalone Arp and combined proposals each pass eight focused checks: complete
+Engine library tests in default and mixed-transfer configurations, crate boundary
+and normal-consumer witnesses, fixture Clippy/MSRV, documentation and diff check.
+The 50/53/66 Rust snapshots retain every earlier changed Rust hash and add
+the seven repair paths. These are targeted composition
+checks, not new complete repository gates for those proposals.
+
+Four deliberate private-worktree mutations remove the binding owner, binding
+node, parameter-control check or Sampler-record requirement individually. Each
+makes the accepted-input regression fail as required. All mutations are restored
+before qualification. Both model patch orders produce identical source hashes,
+and the standalone Arp snapshot is restored exactly. Model patch bytes and
+pending approval scopes remain unchanged; no model proposal is applied to Main.
+
+The record is reviews/phase-10a-sampler-binding-quality-results.json, including
+the original defect reproduction, both independent reads, author test repair,
+all command/source/log hashes and failed mutation probes. Production code was
+accepted on the focused read; its test-only and minor wording finding was
+repaired with author audit and renewed verification under the review protocol.
+The two-zone admission refusal still passes. No unsafe code, persisted/wire
+change, shipping dependency or additional 10A exit was introduced. Three checked
+and five open exits remain; the generic prepared-map/player migration is still
+pending the other consulted contract/accounting/fallback decisions.
+
+
+### Resume generic map/player migration after the qualified Trigger fix
+
+The previous goal turn made authoritative progress: a reproduced multi-voice
+range defect is fixed with opaque plan/node-bound prepared addresses, independent
+production review, meaningful positive-control/adversarial tests, four failing
+guard-removal probes, all 29 Main commands and two exact isolated compositions.
+The five remaining phase exits are unchanged. The next available safe action is
+to revise the bounded map/player contract against the consultation findings.
+
+The revised section in phase-10a-sampler-design.md resolves public opaque API
+visibility, exact/structural continuation refusal, full-zone estimate/refusal
+precedence, legacy SampleSlot attribution without double charge, nested host
+bytes, enum-wide record accounting, missing-resource output/state/diagnostics,
+and production zone-zero/reset boundaries. The initial consultation is retained
+as historical findings. Request a focused independent reread of these decisions
+before real-time implementation. The reader must not author replacement frames.
+Acceptance stops on a false claim, contradiction or unfillable contract hole.
+No model proposal is applied and no additional phase exit is accepted here.
+
+
+The focused revised-map consultation completed with no blocking contract hole.
+Its accounting/wording findings were read and reported before repairs: retain a
+boxed bank, floor the already-attributed slot subtraction per node with explicit
+missing/empty cases, use the existing saturation/limit policy, update Sampler
+payload declarations rather than weaken guard tests, rewrite the combined-charge
+witness, and state zone-zero Trigger lookup separately from per-voice cursors.
+The reviewed section is repaired accordingly. Implementation can now proceed
+inside the unstable Engine boundary and repository-local kernel consumers.
+
+
+The bounded map/player code is implemented and undergoing qualification. The
+plan owns boxed map/zone slices, Sampler common records carry typed map slots,
+and each voice holds one map-bound fixed cursor. Context preparation is per node
+with scoped root tuning; map/PCM owner checks precede reads. The resolver and
+zone leaf reads now live in sample/prepared/hot.rs inside the purity scan's
+explicit region. resolve_zone is distinct from parameter composition; that rule
+is kept intact. Only the constant borrowed-plan-view accessor is justified
+outside the region. No production nonzero cursor constructor is introduced.
+
+The ten new tests cover checked resources and zero-allocation two-zone kernel
+representation/reset, unavailable resource output and unchanged state, logical
+map attribution, exact-limit/pre-issuance refusal, unsupported-zone refusal
+precedence, constructor rejection of unknown maps, scope-qualified roots through
+stable authored node identity, nested host bytes, and explicit map-bank-only
+refusal of exact/structural continuation. The 20 existing sampler oracles remain,
+with the sample-sharing witness rewritten to check combined map attribution.
+The two-zone witness is kernel-only; compiler admission remains MapBeyondOneZone.
+Full repository verification and final independent review are still owed.
+
+
+The final code read finds no correctness, real-time, retirement or identity defect,
+but blocks the resource-evidence claim on weak tests. Author repair counts the
+reported immutable row against held renderer records/input bindings/PCM/maps;
+uses a counterfactual no-map limit and an initial structural-refusal report;
+and sets the unsupported-zone limit to the physically held singleton estimate.
+The reset fixture now spans two quanta and asserts Playing before reset, rather
+than ending the region before the reset arrives. The EVD-0010 opening sentence
+is repaired. These evidence repairs require focused independent reread and
+renewed verification. No production behavior or phase-exit conclusion changes.
+
+
+Final bounded map/player qualification: the focused reread closes all four code-
+review findings. The new resource tests compare reported bytes with held records,
+input bindings, PCM, boxed maps and latency data; the initial refusal report is
+checked before latency analysis. The singleton-held limit discriminates full
+unsupported-zone storage. Reset is exercised while Playing over a two-quantum
+region. Six private negative controls fail as intended, then every source/input
+is restored. The one-zone-estimate probe stops at the direct estimator assertion;
+its budget consequence follows by reasoning and the all-reports probe, not a
+separate empirical budget failure for that mutant. No broader claim is made.
+
+All 29 Main repository commands pass without warnings/errors on 64 changed Rust
+and 42 other frozen inputs. Each isolated model composition passes eight targeted
+Engine-library default/mixed, boundary/normal-consumer, fixture Clippy/MSRV and
+documentation/diff checks, on 67 standalone-Arp and 80 combined Rust paths. Both
+patch orders agree exactly and standalone Arp is restored. Other previous changed
+Rust hashes outside the declared 22-path migration are unchanged. These focused
+proposal checks are not new complete repository gates. Proposal patch bytes and
+pending approval scopes are unchanged; none is applied to Main.
+
+The record is reviews/phase-10a-sampler-map-quality-results.json. It retains both
+design reads, production code review and focused evidence acceptance, the exact
+source/log/gate hashes, explicit private annotation self-audit, failed controls,
+and restoration proof. All ten new witnesses and 20 legacy sampler oracles pass;
+all 15 purity checks pass with the new resolver/zone reads inside the scanned
+region. The production path remains zone zero and MapBeyondOneZone admission.
+Kernel-only two-zone reads demonstrate generic player representation, not an
+admitted selector, policy, event context, Project adapter or GUI implementation.
+
+The active singleton now uses the generic map/player shape; the full sampler
+requirement and the other four open exits remain unaccepted. No unsafe code,
+shipping dependency edge or persisted/wire change is added. No commit is made
+while the separately proposed canonical contract breaks await specific approval.
+
+### Normal-consumer instrument duplication and shared-track exit witness
+
+The previous goal turn made authoritative progress: the active singleton now
+uses generic maps and fixed cursors with independent review and exact full gate.
+The five open exits remain. The next acceptance scope is the entire independent-
+instrument/shared-track storage criterion, using the public normal dependency
+consumer and actual revision publication/reload. Existing internal copy tests
+provide useful supporting evidence but do not replace this combined witness.
+
+Falsifiers: source and copied owned identity closures overlap; patch/channel/
+graph/node/layout references keep source-owned IDs; editing the copy changes the
+original; two tracks bound to one instance lose either gain stage, sends or
+separate track/instance automation; different shared controls fail native editing
+validation; or serialization/reload changes any of that data. A missing required
+copy policy must refuse before publication. Sample-map/tuning pool references
+retained by in-document copy are deliberate external references, not owned IDs
+that should be remapped. No rendering, LOWER expansion or native execution law
+is qualified by this authoring witness. No saved schema or production API change
+is planned. Keep the exit unchecked until independent semantic review and the
+complete repository gate accept its full scope.
+
+
+Source inspection fixes the copy-witness policy premise: same-current-document
+copy deliberately retains exact existing external references and ProjectDefault
+intent; it must not request a foreign-import default policy. The negative control
+uses another plan's bindings over the same source identities and requires a
+ForeignBindings refusal with no publication. Cross-document import policy remains
+covered by earlier dedicated tests and is not claimed by this in-document probe.
+
+
+The independent full-exit read finds no blocking implementation/test defect and
+supports the declared authoring/storage scope, conditional on the complete gate.
+Its mandatory record repair separates runtime conformance from this exit in the
+requirement table. Minor repairs name synth_core explicitly, distinguish new
+ProjectDefault coverage from code/existing-test explicit-tuning coverage, and
+state that patch-trim automation has separate existing root coverage. The public
+witness now also rechecks the captured pre-edit snapshot bytes after publication.
+The exit stays unchecked until the complete gate passes. No rendering law changes.
+
+
+The full independent-instrument/shared-track authoring exit is accepted after
+independent semantic review, the required table/scope repairs and all 29 Main
+repository commands passing cleanly. Both isolated model compositions pass eight
+targeted checks each, preserve unchanged proposal bytes and restore exactly in
+both patch orders. The new public normal-dependency witnesses execute inside the
+crate-boundary control; all 11 consumer tests pass without engines or GUI.
+
+The record is reviews/phase-10a-instrument-copy-quality-results.json. It preserves
+source/log hashes for 65 Main, 68 standalone-Arp and 81 combined Rust paths and
+43 other inputs. Only four test paths differ from the previous qualification;
+no saved schema, production API, runtime law or pending model approval changes.
+The master-plan exit is checked only after those checks and the review condition
+are satisfied. This advances Phase 10A from three checked/five open to four
+checked/four open exits. Remaining ledger, identity, sampler and reusable-clip
+requirements remain binding; full Phase 10A acceptance is not claimed.
+
+
+### Reusable-source independence qualified — 2026-10-24
+
+The complete reusable-pattern/automation-clip exit now passes independent semantic
+review and the public normal-dependency witnesses in the serialization consumer.
+One source of each kind retains identical authored bytes on two instruments,
+through committed track/node rebindings and after every concrete track/instrument/
+placement is removed. The shared Document-owned Note Grid remains an intentional
+neutral source dependency. All relative variants, assigned/null slots, exact
+foreign-owner refusal, closed schema, reload and fresh open are covered.
+
+The audit is inventories/reusable-source-boundary.md and the verification record
+is reviews/phase-10a-reusable-source-quality-results.json. All 29 Main commands and
+eight focused checks per isolated model composition pass cleanly. Source/log
+hashes cover 66 Main, 69 standalone-Arp and 82 combined Rust paths plus 44 other
+inputs. Only three test paths differ from the previous qualification. The model
+proposal bytes, source restoration and both patch orders are verified unchanged.
+The exit count is five checked/three open; complete ledger, stable-reference and
+sampler voice/project/GUI requirements, P07 and remaining Work obligations still
+bind full Phase 10A acceptance. No runtime or serialized-contract approval is
+inferred and no commit is made.
+
+
+### Stable Script parameter-reference gap and isolated completion frame — 2026-10-24
+
+The [parameter-reference frame](phase-10a-parameter-reference-design.md) and
+[development record](reviews/phase-10a-parameter-reference-design-results.json)
+make one remaining stable-reference hole executable: ordinary automation and
+ModMatrix accept a Script knob key even when its explicit Script has no retained
+parameter reservation. Existing Script bindings already use owner-local IDs.
+This is a persisted identity-contract gap, without a running-engine claim.
+
+A fresh same-family design reader found no blocker after Claude's quota and
+Gemini's client/authentication failure made qualifying readers unavailable. The
+record names the required review waiver; no independent-review claim is made.
+An isolated shared selector/history-check foundation passes two new tests, five
+existing binding tests and fifteen consumer tests plus package Clippy. The old
+acceptance counterexample is temporary, not the intended law. Complete format,
+validation/copy/resolver integration, review/gates and explicit break approval
+remain. Main Rust is unchanged; the phase stays five checked/three open.
+
+
+### Parameter references integrated in the isolated Root composition — 2026-10-24
+
+The [implementation boundary](inventories/parameter-reference-boundary.md) and
+[integration record](reviews/phase-10a-parameter-reference-integration-results.json)
+cover all nine parameter-target families with a common native-key/Script-local-ID
+selector. Known Script owners require a reserved ID, including retired knobs;
+wrong kinds, name-only selectors and missing IDs fail with exact context/owner.
+Explicit unbound intent is retained and checked when bound. The six new normal
+consumer witnesses cover round-trip, old-input refusal, atomic publication and
+real independent namespace copy. The unchanged copy walkers preserve local IDs.
+
+All 497 Project tests, twenty normal-consumer tests, package/consumer Clippy and
+fifteen crate-boundary checks pass. A fresh same-family code reader reports no
+blocking defect; the required waiver and unavailable-reader evidence are explicit
+in the record. No qualifying-independent-review claim is made. The full gate is
+running against 79 frozen Rust paths and 46 other inputs; Arp/color compositions
+and exact restoration still remain. The parameter-only seventeen-path patch
+requires the separately pending Root patch and is not approval-ready yet. Main's
+66 changed Rust paths remain identical to the previous qualification. Legacy V1
+field/conversion gaps, all pending approvals and the five-checked/three-open phase
+status remain unchanged; full 10A acceptance is not claimed.
+
+
+### Parameter proposal qualified for specific approval — 2026-10-24
+
+The seventeen-path parameter-selector patch now passes its complete 29-command
+primary gate, nine focused checks per Arp/combined composition, and exact source
+restoration in both patch orders. The integration record preserves 79/81/87 Rust
+source hashes and 46 other inputs per composition. Root, Arp and Chord/color patch
+bytes are unchanged. No name-based legacy conversion is qualified by these tests;
+field inventories retain their existing explicit gaps.
+
+Fresh-context same-family design/code review reports no blocking defect; both
+waivers and unavailable-reader evidence are explicit in the record and cannot
+qualify merge to main or release. The proposed break is explicit tagged native/
+Script parameter fields, old-string rejection and no migration in the unfinished
+unversioned Project prototype. Specific new approval and the separately pending
+Root approval are required before applying to Main. The five-checked/three-open
+phase status and complete remaining Work scope remain binding. Main Rust is
+unchanged and no commit is made.
+
+
+### Native sample-map GUI component qualified — 2026-10-24
+
+The [component audit](inventories/sample-map-editor-boundary.md) and
+[verification record](reviews/phase-10a-sample-editor-quality-results.json)
+qualify the captured map projection and actual non-shipping egui consumer.
+One/two/empty maps share one canonical map/zone/view path; selection follows stable
+identity and rejects stale/wrong-lifetime requests, and current PCM uses one
+immutable asset lease. Typed requests cannot publish. Actual pointer clicks add,
+select, reorder and remove zones through a privileged test host using real owner
+admission, preserving the sampler definition and nonempty layout. A stale click
+cannot change revision/content. Existing no-GUI serialization remains separate.
+
+Design, pure-model and widget/harness reads report no consequential defect under
+explicit same-family waivers; no qualifying-independent-review claim is made.
+All 31 Main checks and eleven focused checks per four pending-model compositions
+pass. Both patch orders match and standalone sources are exactly restored.
+Source/log hashes cover 72/75/88/85/93 Rust paths and 51 other inputs. Pending
+Root/parameter/Chord/Arp patch bytes and approval scopes remain unchanged.
+
+The component changes no canonical schema, existing API or shipping dependency.
+The legacy SampleSelect GUI is not migrated and multizone rendering remains
+refused. Selection/context/order/seek/resource/policy and full Project-to-Core
+runtime integration still block the complete sampler exit. Master-plan status
+stays five checked/three open; every other Phase 10A Work obligation still binds.
+
+
+### Active sampler loop work bounded — 2026-10-24
+
+The [loop-work contract](phase-10a-sampler-loop-bound.md) and
+[verification record](reviews/phase-10a-sampler-loop-quality-results.json)
+repair a reachable callback hang: an admitted finite extreme pitch made repeated
+loop subtraction stop progressing. The old compiled render regression times out
+in a bounded subprocess; the repaired path uses one subtraction and at most one
+remainder, with explicit multiple-wrap rounding in ADR-0026/SOUND-INV-026.
+All twenty legacy sampler tests remain bit-exact, and two new regressions cover
+admission, four compiled playback cases, fine-tune endpoints, short/nonzero loops,
+fractional multiple wraps, interior-quantum pitch recovery, release and no render
+allocation. All 31 Main checks and eleven focused checks per four model
+compositions pass; both patch orders agree and exact standalone sources restore.
+
+Design and final-code reads find no defects under the named fresh-context
+same-family waiver; they cannot qualify merge to main/release. Pending proposal
+patch bytes and approval scopes remain unchanged. No schema, public Rust signature, unsafe
+code or shipping dependency changes. Multizone runtime integration and all other
+Phase 10A Work obligations remain open; master status stays five checked/three
+open. No changes are committed.
+
+
+### Common sampler player retains effective pitch — 2026-10-24
+
+The [pitch-state contract](phase-10a-sampler-pitch-state.md) and
+[verification record](reviews/phase-10a-sampler-pitch-quality-results.json)
+implement the stored effective Frequency required by the multizone player.
+An owner-checked test-only rebind formerly read the new PCM at the old zone's
+rate. The same player now rederives rate from retained pitch and the resolved
+root/fine factor, without another pitch write. An exact 19-TET/rebind oracle,
+idle/gate/off/RESET controls and composed renderer/voice-steal output verify
+the invariant with zero kernel/render allocations. All 22 old sampler/loop
+tests and four old map tests remain green. The registry charges the added
+Frequency; existing widest-state and resource controls remain enforced.
+
+All 31 Main checks and eleven focused checks per four model compositions pass.
+Both patch orders match and exact standalone sources restore. Design and final
+code reads find no defects under the named same-family review waiver; these
+reads cannot qualify main merge or release. The clean experimental Core enum
+change uses the standing Rust API approval and updates its local literal.
+There is no persisted/wire change, unsafe code or shipping dependency change.
+Pending proposal patch bytes/approval scopes remain unchanged. Timed selection,
+ownership/order/cut/resource/policy and Project-to-Core integration remain open;
+master status stays five checked/three open and the full Phase 10A Work scope
+remains binding. Changes are uncommitted.
+
+
+### Timed control runs exclude stale capacity — 2026-10-24
+
+The [run-boundary audit](phase-10a-timed-control-runs.md) and
+[verification record](reviews/phase-10a-control-run-quality-results.json)
+repair a public compiled-path counterexample: an out-of-zone note could read a
+positive trigger left in a preceding quantum's unwritten scratch tail and
+restart its sample. Kernels now borrow actual writes only. A node append also
+checks its own reserved end before global backing storage, preserving the next
+node's sentinel on overflow. Global and node-local shortages remain separately
+exercised with exact required/written/rejected counters; new render/append calls
+are allocation-guarded. All existing producer/prepass/adoption and sampler/
+pitch/loop tests remain green.
+
+All 31 Main checks and eleven focused checks per four model compositions pass.
+Both patch orders agree and exact standalone sources restore. Final source
+review finds no defects under the named same-family waiver; it cannot qualify
+main merge/release. No schema/wire/API/profile-capacity change, unsafe code or
+shipping dependency change is made. Pending model patch bytes/approval scopes
+remain unchanged and no changes are committed.
+
+The [full timed-selection proposal](phase-10a-sampler-runtime-integration.md)
+now records reviewed repairs for public trigger-slot capability, mixed row
+coverage and exclusive versus mixed zero-restoration routes. Consultations are
+explicit waivers; no implementation or multizone acceptance is claimed. Actual
+selection/cut/profile/policy and Project-to-Core integration remain outstanding.
+Master status stays five checked/three open and the entire Phase 10A Work scope
+remains binding.
+
+
+### Explicit FirstMatch sampler integration — 2026-10-24
+
+The [runtime integration work](phase-10a-sampler-runtime-integration.md) now has
+an actual bounded note-context consumer on the common sampler player. Explicit
+host opt-in admits selected maps; legacy singleton policy remains separate.
+Compiled/live first-frame selection, range priority/endpoints, root/fine/pitch
+tracking, misses, foreign-context writeback and compiled-only OneShot cuts have
+rendered controls. The mixed cut retains live nonzero-zone playback. A
+nonshipping captured canonical map/tuning/PCM bridge renders the same map with
+one/two zones while retaining its node/layout/map identity and old snapshots.
+
+The [quality record](reviews/phase-10a-sampler-runtime-quality-results.json)
+records 31 successful Main checks and eleven checks for each of four proposal
+compositions, identical patch orders and exact restored sources. Review found
+and repaired preflight timing, incomplete map-byte accounting and canonical
+field indices; its final bounded read finds no defects under the explicit
+same-family branch waiver. Shipping dependencies and persisted contracts are
+unchanged; pending proposal bytes/approval scopes remain unchanged.
+
+This is component progress. Remaining runtime/corpus witnesses, complete saved
+performance lowering, value mapping and reference qualification still bind.
+Master status stays five checked/three open. Changes remain uncommitted.
+
+
+### Captured full-pass note-source preparation — 2026-10-24
+
+The [saved performance integration frame](phase-10a-saved-performance-integration.md)
+and [quality record](reviews/phase-10a-placement-source-quality-results.json)
+add an actual capture-qualified source API across the existing transform,
+shape and interval pipeline. It derives the entire occupied pass, retains its
+revision/request/context and excludes out-of-domain stream history before
+later processors, while preserving RawNotes and standalone signed behavior.
+Direct V1 tick controls distinguish suppressed delayed onset110 from natural
+release130 and prevent grace-5 from echoing at5. A generator control preserves
+trigger60 for echo80; partial repeats, explicit stop/work refusals and old
+capture retention after commit are also exercised.
+
+The same change strengthens sampler evidence for polyphony, steal/stale-release
+isolation and two-node aggregate preparation/layout limits, with all sampler
+render helper calls guarded against allocation. All 31 Main checks and eleven
+checks per four proposal compositions pass; exact path sets, both patch orders
+and restored standalone sources agree. Reviews use the named fresh-context
+same-family branch waiver; they cannot qualify merge/release. Pending proposal
+patch bytes and approval scopes remain unchanged. Changes are uncommitted.
+
+The full owned-patch/performance renderer, combined source admission, complete
+V1 fidelity/value mapping and reference audit still remain. This source API is
+not a renderer certificate or an enabling decision. No phase exit is accepted;
+master status stays five checked/three open and the entire 10A Work scope binds.
+
+
+### Actual owned-patch development rendering — 2026-10-24
+
+The [owned-patch integration frame](phase-10a-owned-patch-integration.md) and
+[quality record](reviews/phase-10a-owned-patch-quality-results.json) connect one
+captured instance's actual Sampler/Envelope/Amplifier graph, saved full-pass
+sources and exact note admission to rendered audio. The development adapter
+reads real track/performance/tuning/trim/channel/master fields and refuses
+unqualified active fields and policies. Equal shared-track controls use a
+separate instance-owned derived role. Actual lowered nodes retain their full
+logical identities and scopes. A shared PCM bank stages preparation atomically;
+selector preflight respects caller caps and aggregate source/projection/event
+limits refuse combined overruns.
+
+Eighteen sampler bridge tests include actual output/cable/envelope controls,
+independent velocity, saved Delay and tempo, shared-instance sources, nonzero
+zone selection, old-capture lifetime and exact gain order across the voice sum.
+Actual-path rendering is allocation-guarded. The first full gate caught the
+three missing test-support paths in the dependency boundary allowlist; the
+exact-path repair and focused read preserve normal/shipping prohibitions.
+All 31 Main checks and eleven per four proposal compositions pass after repair,
+with both patch-order controls and exact standalone restoration. Reviews use
+the named fresh-context same-family branch waiver; merge/release remain excluded.
+Pending patch bytes and five approval scopes are unchanged. No commit is made.
+
+This is a development consumer, not the complete saved-performance renderer or
+P07 fidelity acceptance. Full catalogue/multi-instrument/voice semantics,
+additional audio/lifecycle/failure corpus, V1 value/default mapping and reference
+audit remain required. No shipping route or phase exit is enabled; master status
+remains five checked/three open and the entire Phase 10A Work scope binds.
+
+
+### Actual native values and constructor defaults — 2026-10-24
+
+The [native value reconstruction frame](phase-10a-native-value-reconstruction.md),
+[actual default inventory](inventories/native-parameter-defaults.json) and
+[quality record](reviews/phase-10a-native-values-quality-results.json) add a typed
+Application helper for all eighteen retained reference-free configurations.
+Complete shared Param slices become actual closed NodeDefinitions; missing,
+duplicate, foreign, alias and reference-bearing inputs refuse atomically with
+owner/path diagnostics. Defaults are not invented. A separate concrete-field
+reader checks the actual V1 constructors and set/get behavior rather than
+sharing the forward assignments or field-address inventory.
+
+Nine conformance tests cover 168 actual typed constructor values and 659
+requests over 169 descriptor fields, including all 51 choice requests. Seven
+descriptor/default mismatches are recorded: Delay tone and six MSEG fields.
+MSEG's ordinary snapshot omits inactive segments; the reviewed host materializer
+reads every actual dormant value without activating it, and incomplete slices
+remain refused. Existing zero laws remain explicit. Golden floating values are
+compared at declared binary32 width, with controls against disappearing values,
+integer narrowing, sign loss and hidden legacy wrapper clamping.
+
+All 31 Main checks and eleven per four proposal compositions pass, including
+normal-dependency serialization/GUI witnesses and MSRV. Seventeen boundary tests
+keep the actual V1 module oracle test-only. Exact source sets, patch orders and
+restored standalone variants agree; pending patch bytes/approval scopes remain
+unchanged. The design's MSEG source hole was repaired and reread. Reviews use
+the named fresh-context same-family branch waiver, excluding merge/release.
+Changes remain uncommitted.
+
+This establishes complete typed-state value conversion for these eighteen
+kinds, not raw old-file default reconstruction, reference-bearing conversion,
+full V1 ownership/value/ref mapping or complete saved-performance audio fidelity.
+Those obligations, the remaining sampler lifetime/failure qualification and the
+whole Phase 10A Work scope remain required. No shipping consumer or phase exit
+is enabled; the master still has five checked criteria and three open.
+
+
+### Raw native parameter preparation and value admission — 2026-10-24
+
+The [saved parameter frame](phase-10a-saved-native-parameters.md) and
+[quality record](reviews/phase-10a-saved-parameters-quality-results.json) add a
+bounded raw ModuleState parameter-object converter for the eighteen retained
+reference-free kinds. Actual complete constructors supply missing fields;
+original numeric tokens pass through canonical validation before narrowing.
+Source lookup and BTree order follow the two actual legacy loader contexts.
+Every source key has a resolution/default/shadowing disposition, and invalid
+intermediate updates refuse even when a later alias could overwrite them.
+
+Preparation retains authored values. Separate admission compares the draft
+against complete actual private V1 getter values and refuses every difference;
+a refused draft remains inspectable. Controls keep Q9, Chorus voices9 and
+unison200 while refusing their V1 clamps. Twelve application integration tests
+include exact decimal/integer/choice boundaries, malformed/duplicate/reference
+inputs, one-over bounds, signed zero, Delay alias permutations and inactive
+MSEG values. All 528 getter-derived actual ParamValue wire cases admit. These
+are parameter-wire controls, not 528 full application project saves.
+
+A real SynthSession countercontrol shows why the synchronous control cache
+cannot certify effective load state: it omits Delay's write-only Time alias.
+The actual setter/getter result admits and the cache refuses. The actual
+build_project_from_engine saver writes those cache values; their reload admits
+but cannot recover the original macro outcome. Old saves that omitted dormant
+MSEG edits similarly reconstruct defaults without claiming lost-value recovery.
+No V1 production cache or saved format is changed by these controls.
+
+All 31 Main checks and thirteen checks for each of four proposal compositions
+pass, including the new application integration test/Clippy in every variant.
+Eighteen boundary tests preserve the dev-only edge and exact allowed consumers;
+source sets, both patch orders and restored standalone variants match. Pending
+proposal bytes and approval scopes remain unchanged. Consultation and code
+review report no defects under the named fresh-context same-family branch
+waiver, which excludes merge/release. Changes remain uncommitted.
+
+This converts raw parameter objects, not whole modules, graphs or projects.
+Source identity, layouts, graph edges, assets, other root/note values and all
+reference-bearing kinds remain required, as do the full saved-performance and
+sampler lifetime/failure/service qualifications. No shipping consumer or phase
+exit is enabled; the master still has five checked criteria and three open.
+
+
+### Whole saved native module declarations — 2026-10-24
+
+The [whole-module continuation frame](phase-10a-saved-native-parameters.md#whole-modulestate-batch-continuation)
+and [quality record](reviews/phase-10a-saved-modules-quality-results.json) extend
+the qualified raw-parameter component to complete ModuleState arrays for the
+eighteen retained reference-free kinds. Every field is decoded, reconstructed
+from its actual legacy optional default, converted or refused. Descriptions and
+strict finite positions become GraphNode/NodeLayout data; authored scripts on
+these kinds refuse instead of disappearing. The raw array has typed encoded-byte
+and module-count limits, with capacity checked before each payload allocation.
+
+A trusted source adapter supplies exact source-key-to-NodeId/kind contexts.
+Missing/extra/duplicate contexts, reused target IDs, duplicate declarations and
+kind mismatches refuse. No prefix, display name or declaration position mints a
+canonical identity. Reordering declarations/contexts and explicitly renaming
+source keys preserve output IDs and metadata. These are temporary conversion
+addresses: V1 ModuleId alias resolution, namespace/freshness and whole identity
+fidelity remain source-adapter obligations, not claims made by this helper.
+
+The borrowed whole-batch draft admits only against exactly one complete actual
+private V1 effective snapshot per node. Missing/foreign/duplicate snapshots or
+any parameter-value disagreement yield no admitted batch and retain every draft.
+Admitted output contains ID-sorted node and position declarations with its graph
+owner; it does not invent edges, graph output, groups or publication authority.
+
+Nineteen application integration tests pass, including seven new whole-module
+tests covering all eighteen actual factory/ModuleState configurations, exact
+metadata, absent/empty/null distinctions, every duplicate/unknown/missing field,
+source-binding failures, malformed/nested bounds and atomic later-module value
+loss. All 31 Main checks and thirteen per four proposal compositions pass with
+no warnings. Exact source sets, both patch orders and restored standalone states
+match; pending patch bytes/approvals remain unchanged. Design and code reviews
+report no defects under the named fresh-context same-family branch waiver,
+excluding merge/release. Changes remain uncommitted.
+
+Complete patch/project conversion, source identity qualification, graph edges,
+settings/groups/assets and all reference-bearing kinds remain required. Full
+saved-performance audio and sampler lifetime/failure/service obligations remain.
+No shipping consumer or phase exit is enabled; five master criteria are checked
+and three remain open.
+
+
+### Captured V1 module identities in the central service — 2026-10-24
+
+The [frame](phase-10a-saved-native-parameters.md#legacy-source-identity-and-central-planning-continuation)
+and [quality record](reviews/phase-10a-legacy-module-identities-quality-results.json)
+add a source adapter beneath the central copy/remapping service. A temporary
+legacy address has V1's exact prefix/one-hyphen/u16 parse law, including zero,
+leading zeros and numeric plus aliases. The actual synth_engine::ModuleId parser
+agrees over 198,269 acceptance/kind/instance/canonical-display controls, including
+all 75 types and every u16 value in three spellings. Source addresses are not
+canonical V2 references or an identity-restoration policy.
+
+The plan owns the bounded immutable ModuleState array and captures the actual
+canonical destination snapshot and existing DSP graph. Malformed IDs, normalized
+declaration collisions and prefix/saved-kind mismatch refuse before staging.
+V1 may partly load mismatched IDs with warnings; this path explicitly refuses
+that unqualified behavior. Fresh NodeIds come from the existing allocation
+mechanism above the captured high-water mark in the destination namespace, never
+from the old instance number, prefix or declaration position. The prospective
+allocation snapshot reserves and publishes nothing.
+
+Normalized references obtain opaque source tokens from one plan. Clones remain
+valid there; another capture cannot consume them even with identical source
+bytes, namespaces and local IDs. Actual owner custody/current-revision checks
+reject foreign equal-token owners, content-only edits and reopen before later
+publication. Planned original-key/kind/node contexts integrate with the qualified
+whole-module value batch for all eighteen supported kinds; foreign/missing or
+duplicate contexts refuse. A compile-fail witness rejects destination IDs used
+as source tokens. Seven new identity tests bring the application suite to 26.
+
+All 31 Main checks and thirteen per four proposal compositions pass without
+warnings, including actual validated prospective-ID publication and allocation
+exhaustion controls. Exact source sets, patch orders and restored standalone
+variants agree; pending patch bytes and approval scopes remain unchanged.
+Design and code review report no defects under the named fresh-context
+same-family branch waiver, excluding merge/release. Changes remain uncommitted.
+
+This qualifies captured source-module identity planning, not complete patch or
+project import. New graph/root/instance construction, ports/edges/output, groups,
+settings/assets, reference-bearing kinds and publication orchestration remain.
+The manually assembled publication control does not claim full metadata/graph
+fidelity. Full saved-performance audio and sampler lifetime/failure/service
+obligations still bind; five master criteria are checked and three remain open.
+
+
+### Source voice-graph connections and output projections — 2026-10-24
+
+The [frame](phase-10a-saved-native-parameters.md#voice-graph-connections-and-source-output-continuation)
+and [quality record](reviews/phase-10a-legacy-voice-graph-quality-results.json)
+extend the central source identity service with bounded raw ConnectionState
+preparation. Exact legacy aliases and source-only stereo-port migrations resolve
+through captured identities. Actual descriptors validate names/directions and
+shared signal compatibility. Every source row remains in a resolution report;
+normalized duplicate edges share a fresh EdgeId with an explicit disposition.
+Source row reordering preserves canonical edges and processing/output selection.
+Fan-in remains represented; cycles and invalid endpoints refuse atomically.
+
+Six new integration tests bring the application suite to 32. All 2,601 actual
+native voice-descriptor port pairs agree with real ModuleGraph::connect; 534
+accept, with exact processing order, and 2,067 refuse. Real apply_patch controls
+confirm source stereo-name migration; command enqueue and control snapshots are
+not used as graph-acceptance oracles. Exact/one-over input bounds, malformed and
+duplicate fields, alias/duplicate reports, foreign capture/owner checks and
+edge-allocation exhaustion are covered.
+
+The author found a boundary missing from the initial low-level output frame:
+ModuleGraph's mono selector differs from Voice's StereoOutput/Amplifier/Mixer
+priority and per-channel extraction. The repaired projection keeps mono and
+selected terminal/left/right endpoints distinct. Focused consultation confirms
+the law, and actual Graph/Voice probes use distinguishable nonzero candidates
+and different channel buffers. A single canonical GraphDefinition.output is
+not claimed to encode that stereo law; native adaptation remains required.
+
+All 31 Main checks and thirteen per four proposal compositions pass without
+warnings. Exact source sets, both patch orders and restored standalone variants
+agree; pending patch bytes and approval scopes are unchanged. Design, focused
+reread and code review report no defects under the named fresh-context
+same-family branch waiver, excluding merge/release. Changes remain uncommitted.
+
+This qualifies source voice topology projection, not native audio or complete
+patch/project conversion. Effects still need their separate chain conversion;
+metadata/settings/groups/assets, new graph/owner construction and complete
+publication orchestration remain. Existing named renderer refusals, reference
+families, full performance audio and sampler lifetime/failure/service obligations
+remain required. Five master criteria are checked and three remain open.
+
+
+### Embedded settings and voice/channel source partition — 2026-10-24
+
+The [frame](phase-10a-saved-native-parameters.md#embedded-patch-settings-and-instrument-partition-continuation)
+and [quality record](reviews/phase-10a-legacy-effect-settings-quality-results.json)
+connect captured module identities to one existing canonical instrument's paired
+patch and channel graphs. All eighteen native module IDs are allocated once,
+partitioned as eleven voice and seven effect nodes, and retain the complete
+prospective floor. Voice edges allocate after every staged node. Each child has
+its own source-token scope; unrelated graph/instance/partition inputs refuse.
+
+A bounded closed reader reconstructs actual embedded PatchSettings defaults.
+Missing whole settings gives bpm Some120; a present empty object gives None,
+matching the real V1 decoder. Preview octave remains typed instrument intent.
+BPM/master/glide project constants and the derived canvas-size hint keep their
+raw values and explicit accepted STATE/ADR removal dispositions. They do not
+become patch trim, global mix/tempo or a viewport. This is embedded project
+ownership, not a removal or qualification of standalone-patch settings.
+
+All 2,801 order words of length zero through four over seven actual effects agree
+with real EffectChain ordering, including alias and duplicate rows. Listed
+first occurrences move forward; unlisted effects retain source arrival order.
+Two Delay instances retain distinct IDs, different loaded values and proper
+alias/duplicate order. Full explicit order is independent of declaration arrival,
+while partial/empty
+order deliberately preserves that audible source intent. Unknown/non-effect
+references refuse; duplicate and appended targets remain reported. A real
+project install/save control confirms global-master ownership, applied effect
+order and constant patch-setting output, without claiming whole-project fidelity.
+
+The new settings shape test exposed Serde's positional struct-sequence escape.
+Settings/canvas and the related source module/position/connection readers now
+explicitly require named JSON objects. Regressions reject positional arrays;
+this does not certify every canonical whole-document shape. Test assumptions
+about an edge display prefix and FIRST instrument ID were corrected against
+actual types. Eight new tests bring the application suite to forty.
+
+All 31 Main checks and thirteen per four proposal compositions pass without
+warnings. Exact source sets, both patch orders and restored standalone variants
+agree; pending patch bytes and approval scopes remain unchanged. Design and code
+reviews report no defects under the named fresh-context same-family branch
+waiver, excluding merge/release. Changes remain uncommitted.
+
+Whole patch/root construction, metadata/groups/assets, complete canonical
+shape/value/reference audits, native stereo/effect/voice DSP and full performance
+audio remain required, together with reference-family and sampler service/lifetime
+obligations. No shipping importer/renderer or phase exit is enabled; five master
+criteria are checked and three remain open.
+
+### Phase 10A — instrument editor surface proposal (unapproved)
+
+The [evidence](phase-10a-saved-native-parameters.md#instrument-editor-proposal-evidence-and-application-order)
+preserve one authored group across an instrument's patch and channel graphs via
+a checked version2 GraphLayout scope. Nine normal-consumer witnesses, all
+thirty-two standalone gate commands and thirteen combined commands pass.
+Fresh-context same-family branch-waiver design/code/focused/composition reviews
+accept the bounded result, excluding merge/release. Two alternative unapplied
+patches cover the current model and the four earlier proposals. The four earlier
+patch bytes and approval scopes remain unchanged. Main Rust is unchanged pending specific
+approval of this new serialized/Rust break. No GUI, source importer, native audio
+or phase exit is claimed; the master remains five checked and three open.
+
+### Phase 10A — saved patch metadata and editor patch repair
+
+The [metadata evidence](phase-10a-saved-native-parameters.md#saved-metadata-evidence)
+adds a bounded seven-field saved metadata reader with exact V1 defaults/presence,
+inert strings/ordered tags and explicit color normalization. Eight new real-oracle
+and lifecycle tests bring the application suite to forty-eight; all thirty-two
+Main checks and thirteen per two proposal compositions pass without warnings.
+The composition attempt exposed four existing files mispackaged as additions in
+the earlier editor patch. Complete-worktree forward/reverse/reapply proof now
+replaces the insufficient partial-base proof; source target bytes and approval
+scope are unchanged. Fresh-context same-family branch-waiver code, focused and
+packaging reviews accept the bounded result, excluding merge/release. Six pending
+approvals remain separate. No whole importer, GUI, audio or phase exit is claimed;
+five master criteria remain checked and three open.
+
+### Phase 10A — explicit canonical JSON admission
+
+The [boundary and evidence](phase-10a-canonical-json-boundary.md)
+add off-thread decode/whole-root validation with typed byte/depth limits,
+borrowed-lexeme duplicate checks and strict named-object dispatch. Seven new
+normal-consumer tests cover 331 object/duplicate positions, all twenty-one
+native kinds, exact scalars/IDs, assets/references and explicit publication.
+The twelve-kind Note fixture crosses the boundary; a separate six-kind Mod
+adapter control covers local shape. All thirty-two Main commands and thirteen
+per two proposal compositions pass without warnings; patch bytes and six pending
+approval scopes remain unchanged. Fresh-context same-family branch-waiver
+reviews accept the bounded result, excluding merge/release. Generic DTO Serde,
+future vocabularies and native/legacy file codecs do not inherit this policy.
+No phase exit is claimed: five master criteria remain checked and three open.
+
+
+### Phase 10A — captured instrument headers and atomic owned creation
+
+The [bounded result](phase-10a-legacy-instrument-shells.md#recorded-result) adds
+closed raw instrument/Patch capture, complete header dispositions and five fresh
+owned identities per instrument. Headers, library, graphs, settings/order and
+focus prepare privately against the original real owner and publish once;
+no intermediate shell owner is used. Every u8 oversampling code crosses actual
+V1 installation/save, and a newly imported owned patch drives common Core audio
+from sealed half-amplitude PCM. The audio witness selects its new identity with
+a separate explicit native track edit; legacy track conversion remains open.
+
+All 32 complete repository/evidence/configuration/MSRV commands, two isolated
+Core no-default controls and ten private proposal checks pass without warnings; eight new application tests bring that
+suite to96 and one new audio witness brings the bridge suite to22. Source-order,
+strict reload/copy, late failure/stale/foreign and every smaller identity budget
+preserve the original root. Fresh-context same-family branch-only design/code/configuration
+reviews have no blocking findings and cannot qualify merge/release. Original six
+pending proposal artifacts and editor supplement are unchanged and unapplied.
+Full root/song/track/global/return joins, sidechain/editor-group qualification,
+full native/performance/stereo/source-rate/P07 and remaining sampler obligations
+remain open. Five master criteria stay checked and three open; no phase exit.
+
+
+### Phase 10A — captured mixer source IDs and atomic joins
+
+The [bounded result](phase-10a-legacy-mixer-joins.md#recorded-result) captures
+actual tracks/return/global fragments, keeps source view order and allocates
+fresh native identity maps. Separate return-effect carriers join by source bus
+ID; controls/sends, header/default/removal and ignored-global/order ledgers stay
+available. Explicit active routing, duplicate sends and retained placement-node
+scope are importer admission checks; native editing contracts are unchanged.
+The existing empty master layout retains its ID, viewport and empty groups.
+Instruments/tracks/returns/master/library/graphs/layouts and an explicit native
+pattern-placement join prepare privately and publish once. Common Core audio
+then consumes the created track immediately, with no post-publication edit.
+
+All32 complete-gate commands plus two isolated Core no-default controls and ten
+private proposal checks pass without warnings on final hashes. Ten new
+application tests bring that suite to106; one new audio witness brings the
+bridge suite to23. Actual installed master/glide observations, every smaller
+identity budget, stale/foreign/late failure, strict reload and direct central
+independent copy witnesses pass. Design findings and the initial glide observer/
+nullable-color fixture failures are repaired; preliminary passes are excluded.
+Fresh same-family branch-only design/code/focused evidence waiver applies,
+excluding merge/release. Original six proposal artifacts and editor supplement
+remain unchanged and unapplied. Full project/song/pattern/arrangement/automation/
+Note/Mod/transport/editor conversion, full native effect/send/stereo/performance/
+source-rate/P07 and remaining sampler obligations remain open. The master stays
+five checked/three open; no phase exit or shipping path is enabled.
+
+
+### Phase 10A — captured song metadata and explicit transport interpretation
+
+The [bounded result](phase-10a-legacy-song-source.md#recorded-result) adds actual
+song headers, independent structured root credit, clock baselines/maps, saved
+loop, raw row grid and fresh typed sections to the same original-owner private
+instrument/mixer/library/graph preparation. Complete source/default/projection
+ledgers remain available after one publication. Existing sections survive;
+source keys allocate deterministically without replacing their view order.
+
+Required explicit timing policy refuses followed ramps when V1 timing is
+requested, or records accepted ADR-0049 period interpolation. Actual V1 math
+observes the difference; flat followed ramps keep the existing conservative
+category, and trailing ramps hold. Actual serde controls preserve positive raw
+grid values below40 and exact f32/u64 meaning, while malformed zero/fallback
+input refuses. Strict reload, independent copy, caps/allocation/late-failure and
+foreign/stale-owner tests pass. The named Project/Core bridge immediately renders
+nonzero audio from a note inside the imported ramp after one publication.
+
+All34 final complete-plus-extra commands and ten final private proposal checks
+pass; eight new application tests bring the suite to114 and one new bridge test
+brings it to24. The initial direct Core application reference was rejected by
+the complete gate and moved into the existing named oracle without changing the
+boundary allowlist or manifests. Preliminary runs are excluded. Fresh design,
+code and focused consumer reads accept the bounded result under the documented
+same-family branch-only waiver, which cannot qualify merge/release. Six pending
+contract proposals and the editor supplement remain unchanged and unapplied.
+Full source-root/pattern/note/arrangement/automation/Note/Mod/editor conversion,
+full runtime/sampler qualification and Work/P07 remain required. Five master
+criteria stay checked and three open; no phase exit is claimed.
+
+
+### Phase 10A — captured source patterns, notes and arrangement
+
+The [bounded result](phase-10a-legacy-timeline-source.md#recorded-result) joins
+actual Pattern/Note/PatternPlacement fragments with the existing captured song,
+instrument/mixer and sealed library/graph preparation. Fresh typed identities
+qualify notes by source pattern; deterministic allocation is separate from
+source note tie order and arrangement occurrence multiplicity. Source cursor
+input is retained/validated and replaced by the real monotone native authority;
+full-root six-cursor/open conversion remains required. Editor lane intent is
+separate from the scoped, actual-playback-proved vestigial Note.track removal.
+
+Actual V1 serde controls catch Ornament member Flat versus constructor Crescendo
+and lowercase placement loop tokens; neither is inferred from constructors.
+Authored expression/glide/vibrato/ornament fields, saturation/raw receipts,
+hidden notes and absent/zero duration survive checked reconstruction. Strict
+reload, independent copy, all smaller allocation budgets and foreign/stale/late
+failure controls pass. A new named Project/Core witness imports actual source
+notes/placements into an empty native timeline and renders nonzero ramp audio
+immediately after one publication, preserving the old song-only regression.
+
+Eight new application tests bring that suite to122 and one new Core witness
+brings the bridge suite to25. All34 final complete-plus-extra commands and ten
+final private proposal checks pass without warnings. The first code reader's P2
+negative-case mutation finding was reported, repaired with actual parent insertion
+and target assertion, and accepted by a focused reread. Preliminary runs are
+excluded. Fresh review uses the documented same-family branch-only waiver,
+excluding merge/release; original six proposals and editor supplement are
+unchanged and unapplied. Nonempty source automation/rack/graph references refuse
+until complete typed joins; full root/graph-pool/automation/editor and Work/P07
+obligations remain. Five master exits stay checked and three open; no phase exit.
+
+
+### Phase 10A — actual Note Grid configs and source-scalar reconstruction
+
+The [bounded prerequisite](phase-10a-legacy-note-config.md#recorded-result)
+converts actual twelve-kind NoteModuleConfig fragments with closed byte/array
+capture and explicit raw/default/projected receipts. It preserves widths, exact
+seeds, enums, zero/no-op fields and ordered banks. Main refuses requests outside
+its current representable Chord/Arp domains. The original unchanged pending
+models plus a separate Rust-only Chord consumer patch retain all256 requested
+counts/octaves and the complete bank in isolated compositions; no approval or
+native schema change is inferred from those results.
+
+The first code reader found P2 at raw decimal midpoints. Actual decoder controls
+show feature-selected direct f32 and separately buffered untagged ParamValue
+paths. Shared private helpers now match those source paths in configuration,
+headers/mixer/song/timeline and saved parameter interpretation. Continuous raw
+updates pass original native lexical-domain validation before source-f32
+normalization; aliases retain raw receipts and cannot hide invalid input.
+Canonical native decimal parsing is unchanged. Actual V1 installation, complete
+captured-root field controls and an independent plain normal consumer verify the
+repair, which a focused fresh read accepts.
+
+The133-test single allowed application oracle includes nine config controls and
+two new cross-source midpoint controls; its previous122 tests remain. The Core
+bridge remains25. All35 final complete-plus-extra commands and sixteen private
+proposal checks pass without warnings, including fixture formatting and full
+Project document tests. Initial partial/failed runs, test-organization and patch-
+context failures are excluded. Original allowlists, manifests, six proposal
+artifacts and editor supplement remain unchanged. Fresh review uses the recorded
+same-family branch-only waiver, excluding merge/release. Full source-pool graph/
+layout/rack binding, pattern/note references, automation/editor/root/cursor and
+all Work/P07/sampler/compiler/service obligations remain; configuration data is
+not event admission or audio qualification. Five master criteria stay checked
+and three open; no phase exit is claimed.
+
+
+### Phase 10A — actual pooled Note Grid source topology
+
+The [pool prerequisite](phase-10a-legacy-note-pool.md#recorded-checks) captures
+actual Song.note_graphs with closed, byte/local/aggregate-bounded containers,
+source graph and scoped node keys, configuration receipts, metadata and canvas
+positions. Drawn-edge validation and longest-chain/smallest-source-terminal
+selection agree with actual V1 controls. Inert nodes remain authored; semantic
+control ports replace execution indices while raw ignored stream input/index
+receipts remain. No native IDs, prepared event source or publication is produced.
+
+The first reader found P2: a full map copied the excess String key before
+checking capacity. The repaired seed refuses before requesting decoding; a
+focused fresh read accepts it and the escaped oversized-key control. All37 final
+complete-plus-consumer checks and sixteen isolated proposal checks pass without
+warnings, on unchanged158 Rust/82 other inputs. The single allowed application
+oracle now has139 tests, six new pool controls; Core sampler bridge remains25.
+Original proposals/supplements are byte-identical. Preliminary checks are
+excluded and the stopped driver/terminal-child audit is retained. Final evidence
+review found no consequential defects under the fresh same-family branch-only waiver, unavailable
+for merge/release. Native graph allocation/layout/root binding, retired racks,
+pattern/note joins, Script/compiler admission and pool-driven audio remain
+mandatory, alongside all Work/P07 obligations. Five exits stay checked, three
+open; no staging, commit, merge or push.
+
+
+### Phase 10A — original-owner Note Grid, retired rack and timeline joins
+
+The [source integration](phase-10a-legacy-note-pool-joins.md#recorded-result)
+adds pool/layout/effective-output identity remapping and both pattern/note graph
+bindings to the same private instrument/mixer/song/timeline/library/DSP candidate.
+Active legacy racks become linear ordinary Note Grids; valid pooled bindings
+keep precedence and shadowed rack data remains in unbound graph assets with
+receipts. No separate persisted rack or inferred dangling-reference fallback.
+Native dependency/control and active Script checking precede the sole prepared
+snapshot. Public getters expose reports, with a compile-fail guard against
+lower-level preparation bypass. Whole source/random/event/resource fidelity is
+not inferred from configuration retention or compilation.
+
+Seven new application controls cover actual V1 precedence and native pitches,
+scoped refs/layout/output, rack kinds/domains/receipts/budgets, native failures,
+exact allocation exhaustion, stale/foreign/late atomicity, reload and independent
+copy consumption. One new Core bridge control imports both source scopes into
+an empty timeline/pool, executes Script pitch65 then scale62 and matches varying-
+PCM reference audio exactly after one original publication. All39 final complete-
+plus-consumer commands and sixteen private proposal checks pass without warnings
+on unchanged161 Rust/89 other inputs. Application146, bridge26, Project doctests20;
+the existing plain consumer remains27 and Core548 plus one ignored.
+
+Fresh design/code reads found no consequential defects. Author self-audit aligned
+the active-rack field receipt with the final binding; focused reread accepts it
+and the bounded borrowed visitor. Preliminary failed development/context checks
+are excluded and documented; no final gate retry or process interruption. All
+original proposals and previous Rust supplements remain unchanged/unapplied;
+a separate new Rust-only constructor supplement composes in private editor trees.
+Final semantic evidence review found no consequential defects under the fresh
+same-family branch-only waiver, unavailable for merge/release. A separate factual
+reread accepts repeated actual-Git full-tree checks after the reader's custom
+memory matcher stopped on context; original proof and conclusions are unchanged. Full source root/automation/cursors/
+Mod/editor and all remaining Work/P07/sampler/compiler/service obligations bind.
+Five master exits remain checked, three open; no index, commit, merge or push.
+
+
+### Phase 10A — complete actual ProjectFile input for additive source import
+
+The [source root entry](phase-10a-legacy-project-source.md#recorded-result) closes
+actual ProjectFile1.1/Song vocabulary, routes borrowed raw values with exact
+pre-ownership fragment byte admission and privately derives all supported
+instrument/mixer/song/timeline/pool captures. It preserves structured top credit
+separately from free Song.author. Explicit ExactReference/V1LoadFallback policy
+qualifies observable source focus resolution, including real0 and source-order
+fallback; unknown pre-save absence intent is not recovered. Existing V1 load
+calls the extracted identical read-only helper used by the source oracle.
+
+All six historical typed cursor domains retain raw/default/maxima/stale values,
+while final receipts name the checked selected-owner AllocationState replacing
+them. Source values never mint native IDs or establish a native floor. This is
+additive import retaining its original owner namespace/history; full V1
+conversion still requires fresh namespace and full-open qualification. Existing
+pattern-local cursor validation and pending/unsupported field refusals remain.
+
+Six new application controls cover actual root serde/defaults/focus, namespace-
+qualified authority replacement, exact root/fragment byte boundaries, raw scalar
+midpoints, closed/known-version input, credit presence and failure atomicity,
+one publication/reload. A new complete-root Core mode feeds the source Script65/
+scale62 varying-PCM witness directly from one ProjectFile input. All39 final
+complete-plus-consumer and sixteen private proposal checks pass without warnings
+on unchanged165 Rust/90 other inputs: application152, bridge27, doctests21.
+Original proposals and three Rust supplements remain unchanged/unapplied; no
+new supplement. Fresh design/code and final semantic evidence reads found no consequential
+defects under the branch-only same-family waiver,
+unavailable for merge/release. Full source opening/root/automation/Mod/editor,
+remaining typed references/sampler criterion and all Work/P07/compiler/service
+requirements stay required. Five master criteria checked, three open; no stage,
+commit, merge or push.
+
+
+### Phase 10A — fallible compiler sampler map-bank preparation
+
+The [map-bank witness](phase-10a-sampler-bank-failures.md) replaces infallible
+header-table reservation with a fallible exact reservation before plan identity
+issuance, rejects surplus capacity and preserves attributed refusal reports.
+An incomplete table from later failed lowering is dropped cold without shrinking
+into a partial boxed table. Four tests exercise the actual compiler for one/two
+samplers, real reservation errors, successful surplus reservation, unchanged
+input and healthy retry, early refusal ordering and the no-sampler path.
+
+All eighteen core-plus-explicit-unit checks pass without warnings. A fresh code
+read found no consequential defects under the same-family branch-only waiver,
+which cannot qualify merge/release; the final evidence read is recorded separately.
+No total compiler allocation, owner-combination, saved-performance, P07 or phase
+acceptance claim follows. All pending proposals remain unchanged/unapplied,
+with five master criteria checked and three open. No stage, commit, merge or push.
+
+
+### Phase 10A — compiled sampler zone and selector reservation controls
+
+The [compiled preparation witness](phase-10a-sampler-preparation-failures.md)
+passes private cold strategies through the real compiler and shared selector
+constructor. Singleton maps reuse their reserved resolved payload. Three tests
+cover eighteen compiled allocation/surplus faults across resolved zones and
+selector zones/runs/boundaries, both FirstMatch sampler nodes under exact
+aggregate limits, singleton storage and legacy multizone refusal. Second-node
+faults follow successful first-map preparation; every fault retains the exact
+report, leaves input unchanged, refuses publication and permits a healthy retry.
+
+All nineteen core-plus-unit/direct-compiler checks pass without warnings;
+existing bank/selector/storage/audio/mixed controls remain green. The preliminary
+unused test import failure is excluded and recorded. Fresh code review found no
+consequential defects under the established same-family branch-only waiver,
+unavailable for merge/release. Final evidence review is recorded separately.
+These checks do not qualify total compiler/OS-OOM/shared-owner allocation.
+Remaining owner combinations, saved-performance, P07 and full Work remain required. Six approval scopes and
+all proposal artifacts remain pending/unchanged/unapplied. Five master criteria
+checked, three open; no stage, commit, merge or push.
+
+
+### Phase 10A — sampler binding and context owner matrices
+
+The [owner/context witness](phase-10a-sampler-owner-matrix.md) reproduces mixed
+same-plan prepared slots accepted by both singleton magnitude resolution and
+FirstMatch collection. A map comparison against existing parameter metadata
+now rejects the other sampler's slot; singleton rows retain Scalar policy and
+never produce context cuts. This handles fabricated internal sealed bindings,
+not a demonstrated public fabrication route. No new table or runtime allocation.
+
+Two plan matrices cover 1,200 owner/node/address tuples; three kernel matrices
+cover 280 context/map/zone and selected PCM-address combinations. They include
+positive controls, nonzero selected cursors, complete prior-state retention,
+valid prefix/invalid silent remainder, canaries and zero allocation/deallocation
+counts. Valid idle stops may retain an owner-valid previous cursor, as the
+runtime frame permits. Twenty frozen core-plus-unit/direct-matrix commands
+pass without warnings, including existing singleton/audio/seek/mixed controls.
+Fresh design and code reads found no consequential defects under the branch-only
+same-family waiver; final evidence read is recorded separately. Full Work,
+saved-performance and P07 remain required; master 5/8 and all six pending approval
+scopes unchanged. No stage, commit, merge or push.
+
+
+### Phase 10A — current execution-readiness audit
+
+The [readiness audit](phase-10a-execution-readiness-audit.md) checks all thirteen
+Work matrix rows and the six saved-performance deliverables against current
+source and retained output. It separates actual 27-case owned/bridge evidence
+from the one-instance, three-active-kind and neutral voice-policy restrictions,
+and records why current component/register counts cannot certify full P07 or
+conversion. Exact current code/build inputs permit reuse of the latest core
+checks; final full phase gates remain outstanding. The next implementation is
+the complete saved vocabulary/composition-to-owned-audio corpus through the
+existing path, without waiving graph, routing, voice or source obligations.
+Master five checked/three open and six pending approval scopes are unchanged.
+
+
+### Phase 10A — saved Note Grid/rack to owned-audio corpus
+
+The [saved corpus](phase-10a-saved-note-corpus.md) extends the existing complete
+ProjectFile source/original-owner/one-publication path: all twelve kinds in both
+contexts, active scalar consumers and stream chains, retired racks and pool
+precedence. Forty-one audio configurations compare exact actual V1 deterministic
+streams or explicitly classified native random/full-window timing domains, then
+use the saved DSP/tuning/PCM with allocation-guarded callbacks. All 34 bridge tests
+pass, preserving the 27 older controls. Two actual saved placements add aggregate
+source/material/work and duplicate-request refusals.
+
+A reader caught falsely reported timing sites behind a replacing pattern generator.
+The regression fails before repair; existing seeded-source analysis now excludes
+those hosts and unused graph budgets. Focused reread accepts the repair and exact
+test-only boundary pins. Thirty-nine complete-plus-conformance commands and sixteen
+private-proposal checks pass without warnings; final evidence reading is recorded
+in the linked quality record under the branch-only same-family waiver.
+
+This is bounded execution integration, not full P07/source-fidelity acceptance.
+Complete saved graph/routing/voice/seek, resource/history and schema/source joins
+remain required. Native note Delay/Ratchet full-window timing differs from V1's
+dry-only single-note policy; native random coupling does not prove V1 RNG parity.
+Master five checked/three open, six pending serialized scopes and the owned
+compiler's whole-performance marker stay unchanged. No stage, commit, merge or push.
+
+
+### Phase 10A — saved repeated placement passes and explicit stop
+
+The [saved pass corpus](phase-10a-saved-pass-corpus.md) now compiles three occupied
+passes of one actual saved Repeat placement from the same original-owner capture.
+It covers nonzero song offset, local phase reset, a partial final pass, excluded
+prior-pass echo history and explicit stop clipping while saved PCM is audible.
+Full event streams and semantic origin/emission paths are checked per pass;
+logical occurrence identities remain distinct even when graph draws repeat.
+Native Humanize/graph probability preserve pass-independent draws; Script draws
+reroll under the existing versioned policy. These are qualified native random
+domains, not V1 random-stream parity or an independent random-math proof.
+
+Three new functions preserve all 34 earlier bridge controls, for 37 passing tests.
+Twenty-six source configurations provide 32 flattened owned-audio comparisons;
+the reference uses the same saved DSP/tuning/PCM in a separate long plain-note
+pattern. Independent endpoint/release assertions cover the explicit stop, and
+early-stop/unoccupied-pass requests refuse without altering the capture.
+Thirty-nine complete-plus-conformance and sixteen private-proposal commands
+pass without warnings. Fresh design/code review uses the established branch-only
+same-family waiver; final evidence review is recorded in the linked quality record.
+
+This closes the tested repeated-pass integration gap, not full P07 or live
+source/publication/seek qualification. Full resource/history/fidelity ceilings,
+retained DSP/logical identity, routing/voice and source/schema joins remain.
+Master five checked/three open, six pending approval scopes and the owned
+compiler's whole-performance marker are unchanged. No stage, commit, merge or push.
+
+
+### Phase 10A — saved resource/history fidelity and nondropping admission
+
+The [saved resource corpus](phase-10a-saved-resource-corpus.md) compares explicit
+native timing goldens with actual V1 resource observations through the complete
+source-root/original-owner/owned-DSP path. Both scopes cover delay products beyond
+V1's7680 history, gain cutoff and the third nested delay contribution. Actual
+single-note V1 timing remains distinguished from native full-window timing.
+A program policy disposition names the existing native resource law without
+claiming that inert nodes emitted or removing the whole-performance marker.
+
+All41 bridge tests pass, preserving37 prior controls. Twenty-six configurations
+provide twelve independent flat-audio controls, eight audible V1 truncation
+counterfactuals,32 exact-budget/one-less pairs, six exact-share refusals and eight
+prepublication cycle refusals. The unchanged host share is96: source 97/128/129
+survive preparation and then refuse exact admission with typed counts, while
+V1's separate tick buffer drops one at 129. Source StreamOnset probes isolate
+960/961; native active terminal feedback refuses through the real service with
+owner revision/allocation/document unchanged, and inert controls render normally.
+
+Thirty-nine complete-plus-conformance commands and sixteen private-proposal
+checks pass without warnings. Fresh design/code review uses the established
+branch-only same-family waiver; final evidence review is recorded separately.
+No native timing contract, persisted format or production algorithm was rewritten.
+Full Work/S007/P07, unsupported StreamOnset, live publication/coexistence/seek,
+retained DSP/logical identity, routing/voice and remaining source/schema joins
+still bind. Master five checked/three open, six pending approval scopes and the
+whole-performance marker remain unchanged. No stage, commit, merge or push.
+
+
+### Phase 10A — actual Project note-pool joins and 32-stage limits
+
+The [saved join corpus](phase-10a-saved-join-corpus.md) now routes invalid note
+sources through the actual whole ProjectFile parser. A failing regression exposed
+fragment pre-parsing in the test factory; another exposed the production missing
+pattern graph diagnostic naming processors. Shared exact caller limits and lazy
+fragment parsing repair provenance, and the diagnostic now names note_graph.
+Original owner revision/allocation/document remain unchanged on refusal.
+
+Actual V1 Song load sanitation, fallback and rack migration are the oracles for
+opposite Value writer orders, cycles, dangling versus absent/empty bindings and
+32/33 stages. Single-writer, explicit-null, empty-graph precedence and meaningful
+last-stage controls reach actual owned DSP, with exact receipt ownership. Native
+33-node/stage graphs refuse before publication; V1's real rack migration loses
+its meaningful stage 33. The maximum 7680-by-16 delay fields also render every
+configured native repeat in both contexts through the independent resource oracle.
+
+Six new test functions preserve all 41 prior controls, for 47 passing bridge
+tests. Twenty-four source configurations give twelve accepted audio references
+and twelve typed root refusals. Thirty-nine complete-plus-conformance commands
+and sixteen private-proposal checks pass without warnings. Fresh design/code
+review uses the established branch-only same-family waiver; final evidence
+review is recorded separately. No error variant, format or execution meaning is
+changed by the diagnostic fix. Full Work/S007/P07, live publication/coexistence/
+seek, unsupported StreamOnset, retained DSP/identity/routing/voice and remaining
+source/schema/fresh-opening joins still bind. Master five checked/three open,
+six pending approval scopes and the whole-performance marker are unchanged.
+No stage, commit, merge or push.
+
+
+### Phase 10A — actual saved native oscillator, filter and output
+
+The [native DSP increment](phase-10a-native-dsp-integration.md) extends the real
+raw ProjectFile source factory and captured owned graph compiler with sine/saw,
+static Standard lowpass and terminating stereo output. Actual V1 setters supply
+effective import context; typed IR retains every authored logical identity.
+Supported waveform/level/filter/output/pitch controls reach allocation-guarded
+audio. Unqualified fields and ports refuse. Cable-free enabled matrix routes
+refuse before inert classification; disabled-route audio remains unchanged.
+
+Six new tests preserve all 47 prior bridge tests, for 53 passing tests, including
+22 source field refusals and source order invariance. The retained fixture tuning
+is checked as authored, with adjacent-key 440/880 Hz audio. Limiter selection is
+tested above its knee. Thirty-nine complete-plus-conformance commands and sixteen
+private pending-proposal checks pass without warnings. Fresh design/code review
+uses the established branch-only same-family waiver; final evidence review is
+recorded separately. This qualifies saved-to-Core integration only, with no
+independent V1 DSP parity or whole-performance claim. Complete catalogue,
+modulation identity/execution, voice/routing, source and live-operation work
+still bind; master status and six pending approval scopes are unchanged. No
+stage, commit, merge or push.
+
+
+### Phase 10A — actual saved ModMatrix source and LFO routes
+
+The [saved modulation path](phase-10a-saved-modulation-integration.md) adds the
+missing bound ModMatrix value/reference converter and real captured LFO routing.
+A shared same-source reference index resolves full native IDs, complete 65-role
+constructor/effective snapshots agree before publication, and original raw
+resolutions/default roles remain inspectable. Unsupported normalized parameter
+reads and Script source conversion remain explicit refusals. Ordinary scalar
+conversion still refuses reference-bearing matrices.
+
+Actual raw ProjectFile imports now drive four LFO shapes and qualified filter/
+oscillator modulation laws. Full matrix owner plus fixed slot role identifies
+each immutable Core route, with no proxy DSP node. Hidden slot16, two slots and
+two distinct matrix owners retain identity and audible composition; reached LFO
+cables, unsupported zero-amount routes and combined one-under capacity refuse.
+Seven new bridge tests preserve all 53 earlier controls, for 60 passing tests.
+Five private converter contract functions and 18 actual root input refusal
+configurations cover raw/reference/effective boundaries and unchanged owners.
+
+Review found and independently reproduced two admission defects: original
+amount tokens were range-checked after narrowing, and unknown destination members
+could pass. Strict raw bipolar decoding and exact descriptor membership repair
+them; the explicit oscillator pitch-only role retains its qualified scale. A
+focused reread accepts both repairs. Thirty-nine complete-plus-conformance
+commands and sixteen private proposal checks pass without warnings, under the
+established fresh-context same-family branch-only review waiver. This is bounded
+integration evidence, not independent V1 source-timing, continuation or complete
+P07/10A acceptance. Remaining full catalogue/modulation/voice/routing/live/source
+work and all six pending approvals still bind. Master status is unchanged. No
+stage, commit, merge or push.
+
+
+### Phase 10A — actual saved channel and master effects
+
+The [saved effect integration](phase-10a-saved-effects-integration.md) executes
+captured channel inserts and master effects through the existing qualified Core
+SoftClip Distortion, free Mono Delay and Compressor laws. Actual raw ProjectFile
+imports retain full identities, separate graph scopes, explicit chain order and
+dormant values. Effects run once at the channel/master stages; aggregate source
+caps and ordinary history/memory admission remain enforced without higher host
+ceilings. Other algorithms and unqualified sidechain/return/send routing refuse.
+
+Nine new bridge tests preserve all 60 prior controls, for 69 passing tests.
+Independent real V1 effect processing matches bitwise over the shared dry Core
+voice, including noncommuting chains, stereo, both mix policies and loud clipping.
+The design read caught saturated reference extraction clipping twice; all dry
+extraction now uses FloatHeadroom, and focused review accepted that repair.
+Per-delay timing declarations and actual post-note-off echoes verify retained
+history; the voice filter still prevents a stated whole-plan tail. Exact source
+caps and dry-report-derived memory ceilings distinguish admitted and refused
+candidates. The final code read found no consequential defects. All 39 complete
+repository/conformance commands and 16 private proposal checks pass without
+warnings under the established fresh-context same-family branch-only waiver.
+This does not qualify full V1 voice/timing parity, merge/release or Phase 10A.
+Full Work/S007/P07, all remaining catalogue/voice/routing/live/source work and all
+six pending serialized approvals still bind. Master status is unchanged. No
+stage, commit, merge or push.
+
+
+### Phase 10A — complete saved Distortion processing laws
+
+The [Distortion catalogue](phase-10a-distortion-catalogue.md) adds five fixed
+Core processing laws beside unchanged SoftClip: HardClip, Tube, Foldback,
+Bitcrush and VariableClip. Actual saved choice IDs select exact IR kinds and
+native identities in channel/master scope. Every declaration participates in
+discovery, layout, control, memory and timing admission. Bitcrush preserves checked
+fractional bit depth and prepares its quantization coefficient off the render
+thread; other modes retain explicit dormant depth. Dynamic depth has no slot,
+and the new prepared variants do not acquire an unqualified continuation law.
+
+Five new bridge functions preserve all 69 prior functions, for 74 passing tests;
+the former HardClip refusal becomes an actual positive conformance case. All six
+modes compare with independent real V1 effect processing in both scopes/policies,
+with scalar/depth/order controls, stereo extremes, state across quanta, exact
+sample reset and rejection of foreign prepared variants. Actual callbacks remain
+allocation guarded. The new Core depth test rejects nonfinite and out-of-range
+values while preserving fractions. The automatic hot-region scan caught kernel
+exponentiation; off-thread coefficient preparation and complete byte attribution
+repair it without weakening the scan. Focused review accepted the repair.
+
+All 39 complete repository/conformance commands and 16 private proposal checks
+pass without warnings under the established fresh-context same-family branch-only
+waiver. This is fresh effect rendering evidence, not full voice/source-timing
+parity, dynamic depth, continuation, merge/release or Phase 10A acceptance. Full
+Work/S007/P07, remaining catalogue/voice/routing/live/source work and all six
+pending serialized approvals remain mandatory. No stage, commit, merge or push;
+master status is unchanged.
+
+
+### Phase 10A — six approved model breaks integrated
+
+The user explicitly approved all six prepared model API/format breaks on
+2026-10-25. The [approval record](phase-10a-approved-model-breaks.md) names their
+exact scopes and version decisions: ScriptDefinition v2, required root Mod
+Grids, Chord All/Prefix and nullable group color, raw Arp octave requests,
+Native/Script parameter selectors and GraphLayout v2 scopes. Incompatible older
+prototype input rejects clearly without migration; no existing native-file
+version is reinterpreted. None of these six scopes still awaits user permission.
+
+Script v2 was already present in the uncommitted draft. Eight correctly ordered
+patch/supplement artifacts now integrate the other approved changes and current
+library, note-config and note-pool consumers. The alternative standalone editor
+patch is not applied. All original proposal bytes and historical quality records
+remain unchanged. All 1,225 current Rust files match the previously verified
+full composition, allowing explicit reuse of its eight unchanged-source checks.
+The actual integrated worktree independently passes all 39 complete repository/
+conformance commands without warnings, including the normal-dependency witnesses.
+Direct preflight counts are 320 document, 74 bridge and 152 application tests.
+A fresh code read found no consequential defects under the established same-family
+branch-only waiver; that waiver cannot qualify merge or release.
+
+The five in-progress Delay kernel paths were preserved separately and the exact
+qualified baseline restored before integration. Their unresolved design findings
+are not approved or qualified by the six model decisions. Full Work/S007/P07,
+remaining catalogue/voice/routing/live/source work and the whole-phase completion
+audit remain required. Approval alone closes no master criterion. Master status
+is unchanged; no stage, commit, merge or push.

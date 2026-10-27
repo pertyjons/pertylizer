@@ -532,6 +532,8 @@ fn sampler_voice() -> CompiledPlan {
         .node(
             SOURCE,
             IrNodeKind::Sampler {
+                pitch_tracking: synth_engine_v2::sample::PitchTracking::Follow,
+                fine_tune: synth_engine_v2::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedLevel::FULL,

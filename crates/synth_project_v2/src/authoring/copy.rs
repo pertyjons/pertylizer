@@ -1,5 +1,8 @@
 //! Shared source-qualified identity planning and current-schema copy preparation.
 
+pub mod legacy_modules;
+pub mod legacy_sampler;
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use thiserror::Error;
@@ -134,6 +137,7 @@ mod tuning;
 pub use tuning::CopiedTunings;
 mod timeline;
 pub use timeline::CopiedTimeline;
+mod mod_grid;
 mod note_grid;
 pub use note_grid::CopiedNoteGrids;
 mod bus;

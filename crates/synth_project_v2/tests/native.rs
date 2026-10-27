@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 16);
+    assert_eq!(cases.len(), 20);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -80,7 +80,11 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(w.octave.as_i32(), 7);
                 assert_eq!(w.detune.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
             }
-            NodeDefinition::AudioInput(_)
+            NodeDefinition::LevelMeter(_)
+            | NodeDefinition::Oscilloscope(_)
+            | NodeDefinition::SignalMonitor(_)
+            | NodeDefinition::SpectrumAnalyzer(_)
+            | NodeDefinition::AudioInput(_)
             | NodeDefinition::Filter(_)
             | NodeDefinition::Limiter(_)
             | NodeDefinition::Noise(_)
@@ -359,6 +363,45 @@ fn fixed_mixer_tuple_and_non_state_aliases_are_refused() {
             }
             invalid[*key] = value.clone();
             assert!(decode(kind, invalid).is_err(), "{kind}.{key}");
+        }
+    }
+}
+
+#[test]
+fn authored_observation_settings_reject_capture_state_and_invalid_values() {
+    for (kind, body) in configurations::cases().into_iter().filter(|(kind, _)| {
+        matches!(
+            *kind,
+            "level_meter" | "oscilloscope" | "signal_monitor" | "spectrum_analyzer"
+        )
+    }) {
+        for field in [
+            "buffer",
+            "fft_frames",
+            "subscribers",
+            "freeze_snapshot",
+            "meter_peaks",
+        ] {
+            let mut bad = body.clone();
+            bad[field] = json!([]);
+            assert!(decode(kind, bad).is_err(), "{kind}.{field}");
+        }
+        for field in ["peak_hold", "time_scale", "gain", "trigger_level"] {
+            if body.get(field).is_some() {
+                for value in [json!(-0.125), json!(1e50), Value::Null] {
+                    let mut bad = body.clone();
+                    bad[field] = value;
+                    assert!(decode(kind, bad).is_err(), "{kind}.{field}");
+                }
+            }
+        }
+        if body.get("trigger_level").is_some() {
+            let mut bad = body.clone();
+            bad["trigger_level"] = json!(1.25);
+            assert!(decode(kind, bad).is_err());
+            let mut bad = body.clone();
+            bad["initially_frozen"] = json!(0);
+            assert!(decode(kind, bad).is_err());
         }
     }
 }

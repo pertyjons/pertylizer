@@ -1,0 +1,886 @@
+--- a/crates/synth_project_v2/tests/support/owned_patch.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch.rs
+@@ -200,6 +200,12 @@
+     },
+     InertNode(NodeId),
+     ModulationContainer(NodeId),
++    /// V1-derived static destination law under either output policy. A newly
++    /// captured program is required to change its base fader or Macro value.
++    StaticMasterModGrid {
++        graph: GraphId,
++        target: NodeId,
++    },
+     DormantEffectField {
+         node: NodeId,
+         field: &'static str,
+@@ -484,12 +490,6 @@
+             "transpose outside supported instance domain",
+         ));
+     }
+-    if !data.mod_grids.is_empty() {
+-        return Err(Fault::Project {
+-            namespace: data.allocation.namespace(),
+-            field: "Mod Grid execution",
+-        });
+-    }
+     if !data.returns.is_empty()
+         || !data.automation.is_empty()
+         || data
+@@ -503,6 +503,97 @@
+         });
+     }
+     Ok(())
++}
++/// Constant-fold only the closed static Macro-to-master shape. Other grid intent
++/// still refuses rather than acquiring unqualified execution or being discarded.
++fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposition>)> {
++    use synth_project_v2::{
++        automation::TargetOwner,
++        mod_grid::{ModCombine, ModGridConfig, ModGridScope, ModGridTarget},
++        parameter_reference::ParameterSelector,
++    };
++    let data = snapshot.document().data();
++    let base = data.master.volume.as_gain().as_f32();
++    if data.mod_grids.is_empty() {
++        return Ok((amplitude(base)?, None));
++    }
++    let refuse = || Fault::Project {
++        namespace: data.allocation.namespace(),
++        field: "Mod Grid execution",
++    };
++    // V1 bounds its stored fader before composing the grid offset. Qualify
++    // only bases already inside that domain; retain other native gain intent.
++    if !(0.0..=2.0).contains(&base) {
++        return Err(refuse());
++    }
++    let [grid] = data.mod_grids.as_slice() else {
++        return Err(refuse());
++    };
++    let grid = grid.data();
++    if grid.scope != ModGridScope::Global
++        || !grid.assigned_tracks.is_empty()
++        || grid.nodes.len() != 2
++    {
++        return Err(refuse());
++    }
++    let macro_node = grid.nodes.iter().find_map(|node| match &node.config {
++        ModGridConfig::Macro { value, .. } => Some((node.id, *value)),
++        _ => None,
++    });
++    let target_node = grid.nodes.iter().find_map(|node| match &node.config {
++        ModGridConfig::Target {
++            target: ModGridTarget::Absolute(target),
++            amount,
++            combine: ModCombine::Add,
++        } if target.owner == TargetOwner::Bus(data.master.id)
++            && matches!(&target.parameter, ParameterSelector::Native(key) if key.as_str() == "volume") =>
++        {
++            Some((node.id, *amount))
++        }
++        _ => None,
++    });
++    let (Some((source, value)), Some((target, amount))) = (macro_node, target_node) else {
++        return Err(refuse());
++    };
++    let [edge] = grid.edges.as_slice() else {
++        return Err(refuse());
++    };
++    if edge.from.node != source
++        || edge.from.port.as_str() != "out"
++        || edge.to.node != target
++        || edge.to.port.as_str() != "in"
++    {
++        return Err(refuse());
++    }
++    let value = value.as_normalized().as_f32();
++    let amount = amount.as_f32();
++    if base.is_subnormal() || value.is_subnormal() || amount.is_subnormal() {
++        return Err(refuse());
++    }
++    // Admission must not depend on the caller's flush-to-zero flags. Widen
++    // only the cold underflow check; the admitted coefficient uses f32 steps.
++    let tiny = |value: f64| value != 0.0 && value.abs() < f64::from(f32::MIN_POSITIVE);
++    if tiny(f64::from(value) * f64::from(amount)) {
++        return Err(refuse());
++    }
++    // Finite unit value, finite depth and bounded base cannot overflow here.
++    let contribution = value * amount;
++    // V1 starts each block at positive zero and skips zero contributions.
++    let mut offset = 0.0_f32;
++    if contribution != 0.0 {
++        offset += contribution;
++    }
++    if tiny(f64::from(base) + f64::from(offset)) {
++        return Err(refuse());
++    }
++    let effective = base + offset;
++    Ok((
++        amplitude(effective.clamp(0.0, 2.0))?,
++        Some(Disposition::StaticMasterModGrid {
++            graph: grid.id,
++            target,
++        }),
++    ))
+ }
+ fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<BTreeSet<NodeId>> {
+     let limit = limits.graph_nodes;
+@@ -695,6 +786,7 @@
+     let instance = binding.instance;
+     let graph = &instance.patch.graph;
+     validate_settings(snapshot, instance, host)?;
++    let (master_gain, master_disposition) = master_gain(snapshot)?;
+     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
+     let channel_effects = effects::PreparedChain::prepare(
+         &instance.channel.inserts,
+@@ -939,9 +1031,7 @@
+         DerivedNodeRole::MasterFader {
+             owner: master_owner,
+         },
+-        IrNodeKind::Trim {
+-            level: amplitude(data.master.volume.as_gain().as_f32())?,
+-        },
++        IrNodeKind::Trim { level: master_gain },
+         ExecutionScope::Global,
+     ));
+     if policy == MixPolicy::V1Saturation {
+@@ -1008,6 +1098,7 @@
+         .resolve_note(gate_address)
+         .ok_or_else(|| unsupported(gate, "compiled note address"))?;
+     let mut dispositions = vec![Disposition::UnqualifiedWholePerformance];
++    dispositions.extend(master_disposition);
+     dispositions.extend_from_slice(channel_effects.dispositions());
+     dispositions.extend_from_slice(master_effects.dispositions());
+     dispositions.extend(
+--- a/crates/synth_project_v2/tests/support/owned_patch_cases.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+@@ -3366,3 +3366,400 @@
+     );
+     let _retry = compile(&baseline, MixPolicy::FloatHeadroom);
+ }
++
++mod static_master_grid {
++    use super::*;
++    use synth_project_v2::{
++        assets::CanonicalAssets,
++        automation::{AbsoluteTarget, TargetOwner},
++        mod_grid::{
++            ModCombine, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
++            ModGridNode, ModGridScope, ModGridTarget, TargetRelativeDepth,
++        },
++        parameter_reference::ParameterSelector,
++        sampling::UnitValue,
++        values::{LinearGain, ParameterKey},
++    };
++
++    fn source(base: f32, value: f32, amount: f32) -> (ProjectCandidate, CanonicalAssets) {
++        let (mut data, assets) = fixture();
++        data.master.volume = LinearGain::try_from(synth_core::Gain::new(base)).unwrap();
++        let authority = AllocationAuthority::open(data.allocation.clone());
++        let mut batch = authority.begin();
++        // Allocate the target first: definition order is not a source role.
++        let target = mint(&mut batch);
++        let source = mint(&mut batch);
++        data.mod_grids.push(
++            ModGridDefinition::try_from(ModGridCandidate {
++                id: mint(&mut batch),
++                name: "Static master".into(),
++                description: "Bounded constant execution".into(),
++                color: None,
++                scope: ModGridScope::Global,
++                assigned_tracks: vec![],
++                nodes: vec![
++                    ModGridNode {
++                        id: source,
++                        description: String::new(),
++                        config: ModGridConfig::Macro {
++                            name: "Constant".into(),
++                            value: UnitValue::try_from(value).unwrap(),
++                        },
++                    },
++                    ModGridNode {
++                        id: target,
++                        description: String::new(),
++                        config: ModGridConfig::Target {
++                            target: ModGridTarget::Absolute(AbsoluteTarget {
++                                owner: TargetOwner::Bus(data.master.id),
++                                parameter: ParameterKey::try_from("volume".to_owned())
++                                    .unwrap()
++                                    .into(),
++                            }),
++                            amount: TargetRelativeDepth::try_from(amount).unwrap(),
++                            combine: ModCombine::Add,
++                        },
++                    },
++                ],
++                edges: vec![ModGridEdge {
++                    id: mint(&mut batch),
++                    from: endpoint(source, "out"),
++                    to: endpoint(target, "in"),
++                }],
++            })
++            .unwrap(),
++        );
++        data.allocation = batch.candidate_snapshot(&authority).unwrap();
++        (data, assets)
++    }
++
++    #[test]
++    fn static_macro_master_gain_reaches_audio_with_exact_bounds_and_immutable_reload() {
++        let cases: Vec<(f32, f32, f32, u32)> = serde_json::from_str(include_str!(concat!(
++            env!("CARGO_MANIFEST_DIR"),
++            "/../../plans/v2/inventories/static-master-mod-grid-cases.json"
++        )))
++        .unwrap();
++        for (base, value, amount, gain) in cases
++            .into_iter()
++            .map(|(base, value, amount, bits)| (base, value, amount, f32::from_bits(bits)))
++            .chain([
++                (0.25, 0.0, f32::MAX, 0.25),
++                (0.25, 1.0, f32::MAX, 2.0),
++                (0.25, 1.0, -f32::MAX, 0.0),
++                (0.25, 1.0, -0.0, 0.25),
++            ])
++        {
++            if gain.to_bits() == 0x3e23_d70a {
++                assert_eq!(value.mul_add(amount, base).to_bits(), gain.to_bits() + 1);
++            }
++            let (data, assets) = source(base, value, amount);
++            let snapshot = capture(data.clone(), assets.clone());
++            let before = serde_json::to_string(snapshot.document()).unwrap();
++            let mut expected = data;
++            expected.mod_grids.clear();
++            expected.master.volume = LinearGain::try_from(synth_core::Gain::new(gain)).unwrap();
++            let expected = capture(expected, assets.clone());
++            for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
++                let actual = compile(&snapshot, policy);
++                let reference = compile(&expected, policy);
++                let fader = actual.lowered_nodes().iter().find_map(|node| {
++                    if let Some(identity) = node.derived_identity()
++                        && matches!(identity.role(), DerivedNodeRole::MasterFader { .. })
++                        && let synth_engine_v2::ir::IrNodeKind::Trim { level } = node.kind()
++                    {
++                        return Some(level.as_f32());
++                    }
++                    None
++                });
++                assert_eq!(fader.unwrap().to_bits(), gain.to_bits());
++                assert!(actual.dispositions().iter().any(|value| matches!(value,
++                    owned_patch::Disposition::StaticMasterModGrid { graph, target }
++                    if *graph == snapshot.document().data().mod_grids[0].data().id
++                        && snapshot.document().data().mod_grids[0].data().nodes.iter()
++                            .any(|node| node.id == *target && matches!(node.config, ModGridConfig::Target { .. }))
++                )));
++                let audio = render(&actual, 1024);
++                assert_eq!(audio, render(&reference, 1024));
++                assert_eq!(
++                    actual.lowered_nodes().len(),
++                    reference.lowered_nodes().len()
++                );
++                if gain != 0.0 {
++                    assert!(audio.iter().any(|sample| sample.abs() > 0.001));
++                }
++            }
++            assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
++            let reloaded = synth_project_v2::document::ProjectDocument::decode_json(
++                &before,
++                &assets,
++                synth_project_v2::json::CanonicalJsonLimits {
++                    bytes: synth_project_v2::json::CanonicalJsonBytes::new(before.len()),
++                    depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
++                },
++            )
++            .unwrap();
++            let reloaded = capture(reloaded.candidate(), assets);
++            assert_eq!(
++                render(&compile(&reloaded, MixPolicy::FloatHeadroom), 1024),
++                render(&compile(&snapshot, MixPolicy::FloatHeadroom), 1024)
++            );
++        }
++    }
++
++    #[test]
++    fn static_macro_master_fader_stays_after_noncommuting_master_effect() {
++        let (mut data, assets) = source(0.25, 0.5, 0.5);
++        let authority = AllocationAuthority::open(data.allocation.clone());
++        let mut batch = authority.begin();
++        let effect = mint(&mut batch);
++        data.master.effects.nodes.push(GraphNode {
++            id: effect,
++            description: "Nonlinear order witness".into(),
++            definition: serde_json::from_str(
++                r#"{"distortion":{"mode":"SoftClip","drive":0.9,"tone":0.6,"mix":1.0,"bit_depth":16.0}}"#,
++            )
++            .unwrap(),
++        });
++        data.master.effect_order.push(effect);
++        data.allocation = batch.candidate_snapshot(&authority).unwrap();
++        let actual = capture(data.clone(), assets.clone());
++        let mut expected = data.clone();
++        expected.mod_grids.clear();
++        expected.master.volume = LinearGain::try_from(synth_core::Gain::new(0.5)).unwrap();
++        let expected = capture(expected, assets.clone());
++        let mut wrong_order = data;
++        wrong_order.mod_grids.clear();
++        // Equal input/output gain products differ because the effect is nonlinear.
++        wrong_order.master.volume = LinearGain::try_from(synth_core::Gain::UNITY).unwrap();
++        wrong_order.instruments[0].trim = LinearGain::try_from(synth_core::Gain::new(0.5)).unwrap();
++        let wrong_order = capture(wrong_order, assets);
++        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
++            let audio = render(&compile(&actual, policy), 1024);
++            assert_eq!(audio, render(&compile(&expected, policy), 1024));
++            let wrong_audio = render(&compile(&wrong_order, policy), 1024);
++            assert!(
++                audio
++                    .iter()
++                    .zip(wrong_audio)
++                    .any(|(a, b)| (a - b).abs() > 0.001)
++            );
++        }
++    }
++
++    #[test]
++    fn static_macro_master_refuses_tiny_operands_and_intermediates_under_either_float_mode() {
++        for (base, value, amount) in [
++            (0.0, 1e-20, 1e-20),
++            (0.0, 1e-40, 1.0),
++            (1e-40, 0.0, 1.0),
++            (0.0, 1.0, 1e-40),
++            (f32::from_bits(0x0080_0001), 1.0, -f32::MIN_POSITIVE),
++            (0.0, f32::MIN_POSITIVE, f32::MIN_POSITIVE),
++            (f32::from_bits(0x0040_0000), 1.0, f32::MIN_POSITIVE),
++            (0.0, f32::from_bits(0x0040_0000), 4.0),
++        ] {
++            let (data, assets) = source(base, value, amount);
++            let snapshot = capture(data, assets);
++            let before = serde_json::to_string(snapshot.document()).unwrap();
++            let refused = || {
++                assert!(matches!(
++                    owned_patch::compile(
++                        &snapshot,
++                        &requests(&snapshot),
++                        profile(),
++                        limits(),
++                        MixPolicy::FloatHeadroom
++                    ),
++                    Err(owned_patch::Fault::Project {
++                        field: "Mod Grid execution",
++                        ..
++                    })
++                ));
++            };
++            refused();
++            {
++                let _guard = synth_core::DenormalGuard::new();
++                refused();
++            }
++            assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
++        }
++    }
++
++    #[test]
++    fn static_macro_master_rejects_other_valid_shapes_and_unqualified_base_gain() {
++        for case in 0..14 {
++            let (mut data, assets) = source(0.25, 0.5, 1.0);
++            let mut grid = data.mod_grids[0].candidate();
++            match case {
++                0 => grid.scope = ModGridScope::Track,
++                1 => grid.assigned_tracks.push(data.tracks[0].id()),
++                2 => grid.edges.clear(),
++                3 => {
++                    for node in &mut grid.nodes {
++                        if let ModGridConfig::Target {
++                            target: ModGridTarget::Absolute(target),
++                            ..
++                        } = &mut node.config
++                        {
++                            target.parameter = ParameterSelector::Native(
++                                ParameterKey::try_from("pan".to_owned()).unwrap(),
++                            );
++                        }
++                    }
++                }
++                4 => {
++                    for node in &mut grid.nodes {
++                        if let ModGridConfig::Target {
++                            target: ModGridTarget::Absolute(target),
++                            ..
++                        } = &mut node.config
++                        {
++                            target.owner = TargetOwner::Channel(data.instruments[0].channel.id);
++                        }
++                    }
++                }
++                5 => {
++                    for node in &mut grid.nodes {
++                        if matches!(node.config, ModGridConfig::Macro { .. }) {
++                            node.config = ModGridConfig::Transport {
++                                source: synth_project_v2::mod_grid::ModTransportSource::Tempo,
++                            };
++                        }
++                    }
++                }
++                6 => {
++                    // A valid extra Macro is stored intent, even without a cable.
++                    let authority = AllocationAuthority::open(data.allocation.clone());
++                    let mut batch = authority.begin();
++                    grid.nodes.push(ModGridNode {
++                        id: mint(&mut batch),
++                        description: String::new(),
++                        config: ModGridConfig::Macro {
++                            name: "Unused".into(),
++                            value: UnitValue::MAX,
++                        },
++                    });
++                    data.allocation = batch.candidate_snapshot(&authority).unwrap();
++                }
++                7 => {
++                    // A valid native base lies outside the qualified V1 domain.
++                    (data, _) = source(f32::MAX, 1.0, f32::MAX);
++                    grid = data.mod_grids[0].candidate();
++                }
++                8 => {
++                    let authority = AllocationAuthority::open(data.allocation.clone());
++                    let mut batch = authority.begin();
++                    let mut extra = grid.clone();
++                    extra.id = mint(&mut batch);
++                    extra.nodes.clear();
++                    extra.edges.clear();
++                    data.mod_grids
++                        .push(ModGridDefinition::try_from(extra).unwrap());
++                    data.allocation = batch.candidate_snapshot(&authority).unwrap();
++                }
++                9 => {
++                    // V1 first bounds 3 to 2, then subtracts 0.5. Raw folding
++                    // would give 2 instead of 1.5, so this scope must refuse.
++                    (data, _) = source(3.0, 1.0, -0.5);
++                    grid = data.mod_grids[0].candidate();
++                }
++                10 => {
++                    for node in &mut grid.nodes {
++                        if let ModGridConfig::Target { target, .. } = &mut node.config {
++                            *target = ModGridTarget::Relative(
++                                synth_project_v2::timeline::RelativeTarget::ThisTrackPitch,
++                            );
++                        }
++                    }
++                }
++                11..=13 => {
++                    for node in &mut grid.nodes {
++                        if matches!(node.config, ModGridConfig::Macro { .. }) {
++                            node.config = match case {
++                                11 => ModGridConfig::MidiCc {
++                                    version: synth_project_v2::mod_grid::ModMidiCcVersion,
++                                    cc: synth_core::MidiCcNumber::new(1).unwrap(),
++                                    channel: synth_project_v2::mod_grid::ModMidiChannelSelection::Omni {},
++                                },
++                                12 => ModGridConfig::AudioTap {
++                                    source: synth_project_v2::mod_grid::ModGridAudioTap::TrackSourceChannel {
++                                        track: data.tracks[0].id(),
++                                        position: synth_project_v2::document::TapPosition::PreFader,
++                                    },
++                                },
++                                _ => ModGridConfig::Module {
++                                    definition: Box::new(data.instruments[0].patch.graph.nodes[0].definition.clone()),
++                                    seed: None,
++                                },
++                            };
++                        }
++                    }
++                }
++                _ => unreachable!(),
++            }
++            data.mod_grids[0] = ModGridDefinition::try_from(grid).unwrap();
++            let snapshot = capture(data, assets);
++            let before = serde_json::to_string(snapshot.document()).unwrap();
++            assert!(
++                matches!(
++                    owned_patch::compile(
++                        &snapshot,
++                        &requests(&snapshot),
++                        profile(),
++                        limits(),
++                        MixPolicy::FloatHeadroom
++                    ),
++                    Err(owned_patch::Fault::Project {
++                        field: "Mod Grid execution",
++                        ..
++                    })
++                ),
++                "case {case}"
++            );
++            assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
++        }
++    }
++
++    #[test]
++    fn static_macro_master_survives_independent_namespace_copy() {
++        use synth_project_v2::authoring::copy::{
++            CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits,
++        };
++        let (data, assets) = source(0.25, 0.5, 0.5);
++        let source = capture(data, assets);
++        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
++        let owner = registry
++            .copy_independent_with(
++                source.clone(),
++                &[],
++                CopyLimits {
++                    selected_entities: CopyEntityCount::new(1000),
++                    binding_choices: CopyChoiceCount::new(1000),
++                    captured_document_bytes: CopyByteCount::new(1_000_000),
++                    prepared_document_bytes: CopyByteCount::new(1_000_000),
++                    referenced_asset_bytes: CopyByteCount::new(1_000_000),
++                },
++                |bytes| {
++                    bytes.fill(91);
++                    Ok(())
++                },
++                |bytes| {
++                    bytes.fill(92);
++                    Ok(())
++                },
++            )
++            .unwrap();
++        let copied = owner.snapshot();
++        assert_ne!(
++            source.document().data().allocation.namespace(),
++            copied.document().data().allocation.namespace()
++        );
++        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
++            assert_eq!(
++                render(&compile(&source, policy), 1024),
++                render(&compile(&copied, policy), 1024)
++            );
++        }
++    }
++}
+--- a/crates/pertylizer/src/mod_grid_build.rs
++++ b/crates/pertylizer/src/mod_grid_build.rs
+@@ -506,6 +506,171 @@
+         }
+     }
+ 
++    /// Raw saved assignments bypass the UI's deduplication. Repeated hosts own
++    /// independent DSP state even when their authored seed and host are equal.
++    #[test]
++    fn saved_assignment_order_and_multiplicity_build_independent_instances() {
++        use synth_core::{AudioBuffer, ProcessContext, SampleCount};
++
++        let mut song = Song::new("saved assignments");
++        let a = song.create_track("a");
++        let b = song.create_track("b");
++        let gid = song.create_mod_graph("random");
++        let graph = song.mod_graph_mut(gid).unwrap();
++        graph
++            .try_insert_node(
++                ModNodeId::new(0),
++                ModNodeConfig::Module(ModuleNode {
++                    module_type: ModuleType::RandomGates,
++                    params: Default::default(),
++                    seed: Some(7),
++                }),
++            )
++            .unwrap();
++        graph
++            .try_insert_node(
++                ModNodeId::new(1),
++                ModNodeConfig::Target(ModTarget {
++                    target: AutomationTarget::Track {
++                        track: None,
++                        param: TrackParam::Volume,
++                    },
++                    amount: synth_sequencer::ModulationAmount::new(1.0),
++                    combine: Default::default(),
++                }),
++            )
++            .unwrap();
++        graph
++            .try_connect(ModConnection::new(
++                ModNodeId::new(0),
++                "cv",
++                ModNodeId::new(1),
++                TARGET_INPUT_PORT,
++            ))
++            .unwrap();
++        let mut saved = serde_json::to_value(&song).unwrap();
++        saved["mod_graphs"][0]["scope"] = serde_json::json!("Track");
++        saved["mod_graphs"][0]["assigned_tracks"] = serde_json::json!([b, a, b]);
++        let saved = serde_json::to_string(&saved).unwrap();
++        let mut restored: Song = serde_json::from_str(&saved).unwrap();
++        assert_eq!(restored.mod_graph(gid).unwrap().assigned_tracks, [b, a, b]);
++
++        let mut runtime = build_mod_grid_runtime(&restored);
++        let hosts: Vec<_> = runtime.instances.iter().map(|i| i.host_track).collect();
++        assert_eq!(hosts, [Some(b), Some(a), Some(b)]);
++        for instance in &runtime.instances {
++            assert_eq!(
++                instance.targets[0].target,
++                AutomationTarget::Track {
++                    track: instance.host_track,
++                    param: TrackParam::Volume,
++                }
++            );
++        }
++        let render = |instance: &mut ModGridInstance| {
++            let Some(ModSource::Dsp(module, port)) = instance.targets[0].source else {
++                panic!("expected hosted random source");
++            };
++            let context = ProcessContext {
++                samples: SampleCount::new(64_000),
++                ..ProcessContext::default()
++            };
++            instance
++                .dsp
++                .process(&mut AudioBuffer::new(64_000), &context);
++            instance
++                .dsp
++                .get_module_output(module, port)
++                .unwrap()
++                .as_slice()
++                .to_vec()
++        };
++        let first = render(&mut runtime.instances[0]);
++        let advanced = render(&mut runtime.instances[0]);
++        let other_host = render(&mut runtime.instances[1]);
++        let duplicate = render(&mut runtime.instances[2]);
++        assert_eq!(first, duplicate, "equal seed and host reproduce output");
++        assert_ne!(first, advanced, "processing advances this instance's state");
++        assert_ne!(first, other_host, "host folding decorrelates the seed");
++
++        assert!(restored.assign_mod_graph(gid, &[b, a, b]));
++        let ui_runtime = build_mod_grid_runtime(&restored);
++        assert_eq!(ui_runtime.instances.len(), 2, "UI assignment deduplicates");
++        assert_eq!(restored.mod_graph(gid).unwrap().assigned_tracks, [b, a]);
++    }
++
++    /// Pool order is independent of graph identity; target order follows numeric
++    /// source-node keys rather than node insertion or cable order.
++    #[test]
++    fn saved_pool_and_target_orders_follow_actual_v1_builder() {
++        use synth_sequencer::{GlobalParam, MacroNode, ModGraphId};
++
++        let mut song = Song::new("saved order");
++        let graph_ids = [ModGraphId::new(80), ModGraphId::new(3)];
++        for id in graph_ids {
++            let mut graph = ModGraph::new(id, "ordered");
++            graph
++                .try_insert_node(
++                    ModNodeId::new(0),
++                    ModNodeConfig::Macro(MacroNode {
++                        name: "constant".into(),
++                        value: 1.0.into(),
++                    }),
++                )
++                .unwrap();
++            for (node, amount) in [(90, 0.9), (2, 0.2), (10, 0.1)] {
++                graph
++                    .try_insert_node(
++                        ModNodeId::new(node),
++                        ModNodeConfig::Target(ModTarget {
++                            target: AutomationTarget::Global(GlobalParam::MasterVolume),
++                            amount: synth_sequencer::ModulationAmount::new(amount),
++                            combine: Default::default(),
++                        }),
++                    )
++                    .unwrap();
++            }
++            for node in [10, 90, 2] {
++                graph
++                    .try_connect(ModConnection::new(
++                        ModNodeId::new(0),
++                        "out",
++                        ModNodeId::new(node),
++                        TARGET_INPUT_PORT,
++                    ))
++                    .unwrap();
++            }
++            assert!(song.insert_mod_graph(graph));
++        }
++        let saved = serde_json::to_string(&song).unwrap();
++        let restored: Song = serde_json::from_str(&saved).unwrap();
++        let runtime = build_mod_grid_runtime(&restored);
++        assert_eq!(
++            runtime
++                .instances
++                .iter()
++                .map(|i| i.graph_id)
++                .collect::<Vec<_>>(),
++            graph_ids
++        );
++        for instance in &runtime.instances {
++            let amounts: Vec<_> = instance
++                .targets
++                .iter()
++                .map(|target| target.amount)
++                .collect();
++            assert_eq!(amounts, [0.2, 0.1, 0.9]);
++            assert_ne!(amounts, [0.9, 0.2, 0.1], "node insertion order differs");
++            assert_ne!(amounts, [0.1, 0.9, 0.2], "cable order differs");
++            assert!(
++                instance
++                    .targets
++                    .iter()
++                    .all(|target| matches!(target.source, Some(ModSource::Constant(1.0))))
++            );
++        }
++    }
++
+     #[test]
+     fn global_scope_drops_relative_track_targets() {
+         let mut song = Song::new("t");
+--- a/crates/pertylizer/tests/mod_grid_render.rs
++++ b/crates/pertylizer/tests/mod_grid_render.rs
+@@ -138,6 +138,142 @@
+     );
+ }
+ 
++/// Compare the real V1 grid pre-pass and final master stage with independently
++/// selected ordinary fader settings. Expected gains are explicit controls, not
++/// values calculated by the native V2 compiler or its proposed folding helper.
++#[test]
++fn static_global_macro_matches_effective_master_fader_after_nonlinear_effects() {
++    use pertylizer::audio::arrangement_render::render_arrangement_to_buffer_with_scope;
++    use synth_core::{AnalysisScope, DistortionMode, DistortionParam, NormalizedValue, Param};
++    use synth_engine::{ModuleId, shared_state::ReturnEffectSnapshot};
++
++    let rig = setup_with_patch(&sustain_patch());
++    let (song, _, _) = build_sustained_note_song("static master macro");
++    rig.session
++        .state()
++        .master_effects
++        .write()
++        .push(ReturnEffectSnapshot {
++            module_id: ModuleId::new(ModuleType::Distortion, 1),
++            module_type: ModuleType::Distortion,
++            parameters: vec![
++                Param::Distortion(DistortionParam::Mode(DistortionMode::SoftClip)),
++                Param::Distortion(DistortionParam::Drive(NormalizedValue::new(0.8))),
++                Param::Distortion(DistortionParam::Tone(NormalizedValue::MAX)),
++                Param::Distortion(DistortionParam::Mix(NormalizedValue::MAX)),
++            ],
++            bypassed: false,
++        });
++    let render = || {
++        let result = render_arrangement_to_buffer_with_scope(
++            &rig.session,
++            &rig.sample_library,
++            &song,
++            0,
++            960,
++            AnalysisScope {
++                master_effects: true,
++                ..AnalysisScope::default()
++            },
++        )
++        .unwrap();
++        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
++        assert!(result.samples.iter().all(|sample| sample.is_finite()));
++        result.samples
++    };
++    let cases: Vec<(f32, f32, f32, u32)> = serde_json::from_str(include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../plans/v2/inventories/static-master-mod-grid-cases.json"
++    )))
++    .unwrap();
++    for (base, source, depth, bits) in cases.into_iter().chain([
++        // Deliberately inject an out-of-range capture: the offline engine's
++        // SetMasterVolume clamps the base to 2 before the grid subtracts 0.5.
++        (3.0, 1.0, -0.5, 0x3fc0_0000),
++    ]) {
++        let effective = f32::from_bits(bits);
++        rig.session.state().master_volume.store(effective);
++        let expected = render();
++        if bits == 0x3e23_d70a {
++            assert_eq!(source.mul_add(depth, base).to_bits(), bits + 1);
++            rig.session
++                .state()
++                .master_volume
++                .store(f32::from_bits(bits + 1));
++            assert_ne!(
++                render(),
++                expected,
++                "one-ULP fader must change output samples"
++            );
++        }
++        rig.session.state().master_volume.store(base);
++        let baseline = render();
++        assert!(left_rms(&baseline) > 1e-4);
++        let original_song = serde_json::to_string(&*song.read()).unwrap();
++        let graph_id = {
++            let mut data = song.write();
++            let graph_id = data.create_mod_graph("master macro");
++            let graph = data.mod_graph_mut(graph_id).unwrap();
++            graph
++                .try_insert_node(
++                    ModNodeId::new(80),
++                    ModNodeConfig::Macro(MacroNode {
++                        name: "static".into(),
++                        value: source.into(),
++                    }),
++                )
++                .unwrap();
++            graph
++                .try_insert_node(
++                    ModNodeId::new(3),
++                    ModNodeConfig::Target(ModTarget {
++                        target: AutomationTarget::Global(GlobalParam::MasterVolume),
++                        amount: synth_sequencer::ModulationAmount::new(depth),
++                        combine: Default::default(),
++                    }),
++                )
++                .unwrap();
++            graph
++                .try_connect(ModConnection::new(
++                    ModNodeId::new(80),
++                    "out",
++                    ModNodeId::new(3),
++                    "in",
++                ))
++                .unwrap();
++            graph_id
++        };
++        let authored_song = serde_json::to_string(&*song.read()).unwrap();
++        let routed = render();
++        assert_eq!(
++            routed, expected,
++            "base={base}, source={source}, depth={depth}"
++        );
++        assert_eq!(render(), routed, "repeated rendering must not drift");
++        assert_eq!(
++            rig.session.state().master_volume.load().to_bits(),
++            base.to_bits()
++        );
++        assert_eq!(serde_json::to_string(&*song.read()).unwrap(), authored_song);
++        assert!(song.write().remove_mod_graph(graph_id).is_some());
++        assert_eq!(render(), baseline, "removal restores the base-only audio");
++        // Creating/removing a graph advances pool allocation history; compare
++        // the original and restored musical content independently of that floor.
++        let original: synth_sequencer::Song = serde_json::from_str(&original_song).unwrap();
++        assert_eq!(song.read().mod_graph_pool(), original.mod_graph_pool());
++    }
++
++    rig.session.state().master_volume.store(0.5);
++    let gain_after_effects = render();
++    rig.session.state().master_volume.store(1.0);
++    set_first_track_fader(&song, 0.5, 0.0);
++    let gain_before_effects = render();
++    assert!(
++        left_rms(&gain_before_effects) > left_rms(&gain_after_effects) * 1.2,
++        "the nonlinear master fixture must distinguish earlier attenuation"
++    );
++}
++
+ /// A dark patch: sawtooth → lowpass @120 Hz → env-amp → out. The 120 Hz cutoff
+ /// sits below C4's 261 Hz fundamental, so the note renders very quiet until the
+ /// filter opens.
+--- a/plans/v2/inventories/static-master-mod-grid-cases.json
++++ b/plans/v2/inventories/static-master-mod-grid-cases.json
+@@ -0,0 +1,8 @@
++[
++  [0.5, 0.5, 0.5, 1061158912],
++  [0.5, 0.5, -0.5, 1048576000],
++  [0.25, 1.0, -1.0, 0],
++  [1.5, 1.0, 1.0, 1073741824],
++  [0.25, 0.0, -1.0, 1048576000],
++  [0.1, 0.6, 0.1, 1042536202]
++]

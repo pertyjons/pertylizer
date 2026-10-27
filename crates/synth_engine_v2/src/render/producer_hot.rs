@@ -312,11 +312,11 @@ impl PreparedRenderer {
             *self
                 .timed_controls
                 .get_mut(position)
-                .ok_or(INTERNAL_STORAGE)? = TimedControl {
-                offset: event.offset,
-                control: crate::node::kernels::ControlIndex::RESET,
-                value: ParameterValue::ONE,
-            };
+                .ok_or(INTERNAL_STORAGE)? = TimedControl::parameter(
+                event.offset,
+                crate::node::kernels::ControlIndex::RESET,
+                ParameterValue::ONE,
+            );
             let fill = self.control_fill.get_mut(node).ok_or(INTERNAL_STORAGE)?;
             *fill = fill.checked_add(1).ok_or(INTERNAL_STORAGE)?;
         }

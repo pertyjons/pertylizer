@@ -1,0 +1,15 @@
+--- a/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs
++++ b/crates/synth_project_v2/src/authoring/saved_note_config/projection.rs
+@@ -95,11 +95,9 @@
+     strum: TickSpan,
+     direction: StrumDirection,
+ ) -> ConfigResult<NoteGridConfig> {
+-    if count.get() != 8 {
+-        return Err(LegacyNoteConfigError::PendingChord { requested: count });
+-    }
+     Ok(NoteGridConfig::Chord {
+         intervals,
++        selection: ChordSelection::Prefix(ChordPrefixCount::new(u32::from(count.get()))),
+         strum,
+         direction,
+     })

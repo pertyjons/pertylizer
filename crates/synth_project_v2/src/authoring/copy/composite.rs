@@ -98,7 +98,7 @@ pub(super) fn master_removals(
         .editor
         .layouts
         .iter()
-        .filter(|l| l.graph == data.master.effects.id)
+        .filter(|l| l.scope.graph() == Some(data.master.effects.id))
         .map(|l| l.id)
         .collect();
     let roots = std::iter::once(EntityIdentity::of(data.master.id))
@@ -137,6 +137,7 @@ pub(super) fn materialize(
         layouts: _note_grid_layout_delta,
     } = plan.copy_note_grids(bindings)?;
     candidate.note_graphs = graphs;
+    candidate.mod_grids = plan.copy_mod_grids(bindings)?;
     candidate.transport = plan.copy_transport(bindings, policies.clock)?;
     for source in plan
         .source
@@ -199,6 +200,7 @@ fn root_intent(
         sampling: _,
         patterns: _,
         note_graphs: _,
+        mod_grids: _,
         automation_clips: _,
         placements: _,
         transport: _,

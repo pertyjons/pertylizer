@@ -1,0 +1,152 @@
+{
+  "scope": "Type-qualified static module-parameter field-address evidence for Phase 10A STATE-0026; no production model/API/persistence change or conversion acceptance.",
+  "date": "2026-10-23",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "risk_selected_gate": "Evidence method + documentation-checker behavior and independent semantic review. The sole new Rust file is a synth_project_v2 integration oracle; targeted package fmt/Clippy/tests suffice. No Core simulator closure, scheduling, identity implementation, protocol, feature, dependency or build configuration changed in this scope.",
+  "reused_rust_checks": "The alias repair changed Python controls and record wording only. The Rust oracle and field-map JSON match their source-guarded hashes from the completed package gate; its format/Clippy/test results are reused. The evidence/docs gates are rerun for the repair.",
+  "source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+    "crates/synth_project_v2/src/mod_grid.rs": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+    "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+    "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+    "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+    "scripts/check_v2_docs.py": "3f9db8ef8a35e53d1be62142974a2a24a760c84c6d1256c3db407adc39f6dd5f",
+    "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+    "scripts/test_check_v2_docs.py": "fcb66d4775bdad7d4e5b1b841431093fbfec798480bb547fd43d0870b0d2c291"
+  },
+  "source_guard": "All changed Rust/Python inputs and the field map hashed after every selected command; no imported target artifacts.",
+  "field_map": {
+    "path": "plans/v2/inventories/module-parameter-fields.json",
+    "sha256": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+    "source_surface": "generated_schema_only",
+    "counts": {
+      "retained": {
+        "types": 22,
+        "static_parameter_keys": 242
+      },
+      "observation_gap": {
+        "types": 4,
+        "static_parameter_keys": 10
+      },
+      "deferred": {
+        "types": 49,
+        "static_parameter_keys": 307
+      }
+    },
+    "known_dynamic_script_families": [
+      "audio_script",
+      "script"
+    ]
+  },
+  "controls": {
+    "python_field_map_tests": 24,
+    "rust_field_address_tests": 7,
+    "documentation_checker_tests": 50
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.695410535001429,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-overlap-gate/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.25787365100040915,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-overlap-gate/02.log",
+      "log_sha256": "50b86bdbfa098742ccabde066b8afad1c1cc09e5aac497ea06b3a600e59b9867"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.0878850820008665,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-repaired-gate/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets",
+      "exit_code": 0,
+      "seconds": 0.28215298199938843,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-repaired-gate/04.log",
+      "log_sha256": "83debd201ea3b194af250f6a3276cfc6a697a3a87639cd7a1b3913bbd0697478",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_project_v2",
+      "exit_code": 0,
+      "seconds": 1.2731602509993536,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-repaired-gate/05.log",
+      "log_sha256": "f69fb738eda77784d47e83ea6472a492e3add38afc0c53836338097c3e0e7892",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.030673544999444857,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-overlap-gate/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "independent_reviews": [
+    {
+      "reader": "Claude Code, fresh independent context, Read/Grep/Glob only, no slash commands/MCP/delegation",
+      "scope": "All 242 retained field mappings, schema/disposition coverage, actual serde oracle and records.",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-review.txt",
+      "log_sha256": "bd0083ad311418cd102d1555c30d091d8dd0b3fba2bcdce8a1f1012351993d22",
+      "findings": "## Review: module parameter field-routing work\n\nI found no false target among the 242 retained key-to-field mappings. There are three defects in the evidence controls and records, and three minor robustness gaps. I couldn't run the checkers or tests (I only had read/search tools), so the counts and pass claims below come from reading the files.\n\n**Note on the snapshot:** the worktree changed while I was reviewing. The current map, checker, tests and `state-ownership.md` now include `source_surface`, `known_source_gaps` and the `other_state_fields` \u2192 `outside_static_keys` rename, none of which were in the diff I was given. I reviewed the current files.\n\n### Defects\n\n1. **The phase record's control counts are out of date** (`plans/v2/phase-10a-work.md:6788-6789`). It still says \"The 15 Python mutation controls pass. Six Rust controls\u2026\". The current files have 17 Python tests and 7 Rust tests: `test_dynamic_script_gaps_cannot_disappear`, `test_schema_coverage_cannot_claim_the_complete_saved_surface` and `dynamic_schema_gap_addresses_require_real_history_and_value_fields` were added. A reviewed evidence record with a wrong count is a false factual claim.\n\n2. **The `alias` role gets around the double-claim check.** `check_module_parameter_fields.py:150-152` only counts non-alias claims on a target, and any key may be marked `alias`.\n   - **Concrete bypass:** if V2 lost `DelayDefinition.high_cut_position`, relabelling `delay.tone` as `{\"role\":\"alias\",\"targets\":[\"/mix\"]}` would pass both checks. Python sees one non-alias owner of `/mix`. The Rust oracle sees every pointer exist and every leaf covered.\n   - **Effect on the record:** \"renamed, deleted, added or double-claimed keys fail\" (`state-ownership.md:587-588`) therefore overstates the control.\n   - **Missing negative control:** none of the tests exercises the alias path.\n   - **Possible fix:** an allowlist (only `delay.time`), plus a rule that every alias target is also owned by a `value` key that the note names.\n\n3. **The appendix calls `/parameter_state` \"other ledger state\", but the same paragraph assigns it to STATE-0026.**\n   - The appendix says \"Separate generated-field and other-state lists keep these roles and the other ledger state\u2026\" (`state-ownership.md:583-585`).\n   - But the list is now `outside_static_keys`, and for both Script kinds it includes `/parameter_state`.\n   - Lines 577-579 and the `known_source_gaps` notes say those knob values are STATE-0026, not other-ledger state.\n   - The paragraph should describe the list as fields outside the static schema keys, not as state owned elsewhere.\n\n### Minor gaps\n\n4. **Running the new unit test file directly fails.** `scripts/test_check_module_parameter_fields.py:6` uses `from scripts import \u2026`, which only works with the repo root on `sys.path`. The gate's `python -m unittest scripts/\u2026` from the root works, but the file's own `unittest.main()` entry point (`python3 scripts/test_\u2026py`) would raise `ModuleNotFoundError`. The sibling coverage tests insert `scripts/` into `sys.path` instead.\n\n5. **The scope-table count isn't checked.** `approved_dispositions` ignores the `(\\d+)` count in each 0B-07 row, so if the stated count and the listed names drift apart, nothing reports it.\n\n6. **The hook test doesn't check which label failed.** `test_module_parameter_field_failures_reach_documentation_gate` only asserts the shared stderr text. It would still pass if the controls and checker failures were reported under each other's labels. Ordering and the single error are checked.\n\n### Verified, no defect\n\n- **Counts:**\n  - 22 retained kinds, 242 keys (summed per kind), 10 observation keys across 4 kinds, 75 kinds in total.\n  - Three `ModuleState` locations, which matches the schema's three `$ref`s.\n  - Each kind's disposition matches the 0B-07 rows at `phase-00b-decisions.md:261-263`.\n- **Target spot-checks** against the V1 descriptors, the existing lowerer and the V2 types. These targets are all correct:\n  - `sc_filter` \u2192 `/sidechain_filter` (high-pass Hz) and `sidechain` \u2192 `/sidechain_enabled`.\n  - Delay `tone` \u2192 `/high_cut_position` (damping/high-cut).\n  - Filter `cv_amt` \u2192 `/cutoff_mod`.\n  - `uni_phase` \u2192 `/unison_phase_random` and `x_mod` \u2192 `/cross_mod_amount`.\n  - MSEG `segments` \u2192 `/active_count`.\n  - Oscillator `octave` \u2192 `Transpose` (semitones); wavetable `octave` \u2192 `Octaves`.\n  - StereoOutput `master` \u2192 `/level`.\n  - ModMatrix `grid_size` is presentation-only in both V1 and V2.\n  - `slot_N` maps to position N\u22121, matching `ModMatrixPosition::parameter_key`.\n  - `segN` maps to slot N, matching `MsegSegmentSlot::parameter_key`.\n- **Qualification boundaries:** these are all labelled as unqualified, so none can pass as qualified conversion:\n  - Delay `time` is an alias.\n  - Sampler `sample_select` is a reference.\n  - MSEG slots and matrix positions are generated roles.\n  - Script/matrix child source is excluded as STATE-0029.\n  - The dynamic Script knobs are recorded in `known_source_gaps`, which `identities.md:345` had already documented.\n- **Actual serde round trip, inverse leaf coverage, and hook wiring:** the Rust test genuinely deserializes and re-serializes each `NodeDefinition` case. Inverse coverage is exact set equality over leaves, and subtree pointers cover nested values correctly. The hook appends a failure for any non-zero exit, runs the controls before the checker, and the existing gate treats those errors as failures.\n"
+    },
+    {
+      "reader": "Claude Code, fresh independent context, Read/Grep/Glob only, no slash commands/MCP/delegation",
+      "scope": "Focused alias/control repair, which found the ancestor-pointer overlap bypass.",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-rereview.txt",
+      "log_sha256": "6a87d8cc5cd9fab2740d66124dc7a247a456efcc556ea486d65b34eaa976025c",
+      "findings": "I found one defect. The reported `delay.tone` bypass is closed, but a duplicate claim can still pass both controls through an ancestor pointer, without any alias.\n\nI couldn't run the checker or the tests because I only had read and search tools. Everything below comes from reading the current files.\n\n### Defect: an ancestor pointer can double-claim fields and hide a lost canonical field\n\n**Where:**\n- `scripts/check_module_parameter_fields.py:163-169` only compares exact pointer strings, in both the owner count and the check against `generated_fields`/`outside_static_keys`.\n- The Rust oracle (`crates/synth_project_v2/tests/module_parameter_fields.rs:134-147`) collects every leaf under each target into a set. Overlapping claims just merge in that set, and the oracle has no ownership check of its own.\n\n**How it gets through:** a key that targets a container claims every field under it. A key that targets one of those child fields is a different string, so neither control sees the overlap.\n\n**Concrete bypass:**\n1. Suppose V2 lost `ModMatrixDefinition.grid_size`, so `/grid_size` disappears from the serialized output.\n2. Relabel `mod_matrix.grid_size` as `{\"role\":\"value\",\"targets\":[\"/slots\"]}`.\n3. Python sees one owner of `/slots`, distinct from `/slots/9/amount` and the rest, and no exact clash with `/slots/N/position` or `/slots/N/script`.\n4. Rust finds that `/slots` exists, and the merged leaves still equal the serialized leaves.\n5. Both pass.\n\nThe same shape works for MSEG (`/segments`) and Mixer (`/input_levels`). It can't happen in Delay, because every Delay field is a plain scalar.\n\n**Records this falsifies:**\n- `state-ownership.md:591` says \"double-claimed keys fail\".\n- The phase record says the repair closes duplicate-field ownership (`phase-10a-work.md:6808-6814`).\n- Your reread claim that \"only delay.time can overlap its exact two real value owners\" is false for the nested kinds: `grid_size` \u2192 `/slots` would overlap every `slot_N_*` value owner.\n\n**Fix:** either check overlap by prefix (a claimed pointer must not be an ancestor or descendant of another claim, or of a generated/outside field), or require every parameter target to be a serialized leaf. Add a negative control for each kind with nested fields.\n\n### Confirmed, no defect\n- **Alias allowlist:**\n  - `role: alias` is accepted only for `('delay','time')`, and its targets must be exactly `/time_left` and `/time_right`.\n  - Each of those must be owned only by its matching `value` key, `time_left` or `time_right`.\n  - Relabelling `time` as a value fails. `tone`\u2192`/mix` and every other arbitrary alias fails with \"unqualified alias\".\n  - No fake alias can hide a lost canonical field.\n- **Mutation controls:** there are 22 Python tests, including the five new ones. There are 7 Rust tests and 50 documentation-checker tests, so the stated counts match.\n- **Scope table:** the count in each scope-table row is now compared with the names listed; the current rows (22, 4, and the Defer row) match.\n- **Direct invocation:** the test file inserts `scripts/` into `sys.path`, and the checker uses an absolute `ROOT`, so running it directly works from any directory.\n- **Hook test:** it asserts the exact single label, `\"<label> failed: \u2026\"`, for each command, matching how `check_v2_docs.py:649-651` reports errors, and it checks that the controls run before the checker.\n- **Scope of the records:** the final sections of `state-ownership.md` (563-621) and `phase-10a-work.md` (6786-6820) state the generated-schema-only limitation, the dynamic Script gap routes and what `outside_static_keys` covers. They infer no conversion, no full saved-surface census and no Phase 10A exit. The Mod Grid root approval and the Script format approval are left pending.\n"
+    },
+    {
+      "reader": "Claude Code, fresh independent context, Read/Grep/Glob only, no slash commands/MCP/delegation",
+      "scope": "Focused ancestor/descendant ownership repair and final bounded claims.",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-parameter-fields-overlap-rereview.txt",
+      "log_sha256": "90d5756ec04734dce09dc19d9ea9f548014cdbf686371cd1f495f790bbfa014e",
+      "findings": "I found no defects. I could only read and search files, so I didn't run the checker or the tests; everything below comes from reading the current files.\n\n**The overlap repair holds.**\n- `scripts/check_module_parameter_fields.py:171-174` builds one list from three sources: every claimed parameter target, plus `generated_fields` and `outside_static_keys`. It then rejects any pair where one pointer is an ancestor or descendant of the other. The `+ '/'` boundary avoids false prefix matches, and the pointer regex allows no escaped segments.\n- One key listing both a container and its child is also caught, because both targets enter the same list.\n- Exact matches are still caught as before: line 167 handles duplicate parameter owners, and line 169 handles clashes with generated or outside fields.\n- **ModMatrix:** pointing `grid_size` at `/slots` collides with the `/slots/N/amount`-style value owners, the `/slots/N/position` generated fields and the `/slots/N/script` outside fields.\n- **MSEG:** pointing `time_scale` at `/segments` collides with the segment value owners and the `/segments/N/slot` generated fields.\n- **Mixer:** pointing `master` at `/input_levels` collides with `input_1`\u2013`input_8` \u2192 `/input_levels/0..7` (JSON lines 943-997).\n- The test at `test_check_module_parameter_fields.py:147-155` covers all three kinds. Each mutation gets past the exact-match checks and fails only on the overlap message.\n- The test at lines 157-163 appends `/slots` to `generated_fields` and to `outside_static_keys`. Neither mutation hits the exact-match check at line 169, so both reach the overlap error.\n- **Why this closes the bypass:** the Rust oracle (`module_parameter_fields.rs:121-148`) requires every claimed pointer to exist and the claimed subtrees together to cover every serialized leaf. Python now requires those subtrees to be pairwise disjoint, except for the alias. Together, a lost field's key has nowhere to point: every remaining leaf is already claimed by something else, so any new target is either an exact duplicate or an overlap.\n\n**The Delay.time alias is unchanged.**\n- `role: alias` is still accepted only for `('delay','time')`, and its targets must be exactly `/time_left` and `/time_right` (lines 155-161).\n- Each of those must be owned only by its matching `value` key.\n- Both alias targets are plain leaves with no ancestor or descendant claims. Their shared ownership is an exact match, which the owner count at line 167 already allows, so the new overlap check does not reject them.\n\n**The counts match.**\n- The field-map test file has 24 Python tests: the 22 confirmed earlier plus the two new overlap tests.\n- The Rust oracle has 7 `#[test]` functions.\n- `test_check_v2_docs.py` has 50 `def test_` methods.\n\n**The records match the code.**\n- The last section of `state-ownership.md` says ancestor and descendant overlaps fail across parameter addresses, generated roles and outside-static-key fields. It also says Delay.time is the only alias exception, with its two named value owners. Its earlier claim that \"double-claimed keys fail\" is now true.\n- The last section of `phase-10a-work.md` gives the same scope: the two new controls, the counts 24/7/50, and field addresses kept separate from conversion. Neither section claims conversion, a full saved-surface census or a Phase 10A exit. The Mod Grid root approval and the Script format approval are still left pending.\n"
+    }
+  ],
+  "repairs": "Only delay.time can be alias; it must target both exact time_left/right addresses with their named value owners. Reject all ancestor/descendant overlaps across parameter/generated/excluded pointers. Added nested-container and subtree controls, alias bypass/target/owner/relabel controls, scope-table count guard, direct test invocation, exact hook error labels and corrected counts/exclusion wording.",
+  "limits": [
+    "The generated schema does not enumerate installed Script knob names; known gaps retain their existing history/value addresses, not qualified conversion.",
+    "Pointers are relative to NodeDefinition payloads; source-chain graph partition, units, choices, defaults, clamping, aliases and reference resolution remain conversion work.",
+    "49 deferred capabilities require named whole-input refusal; four observation replacements still lack authored schemas.",
+    "The 1359-leaf root-source census is not replaced or established as complete saved-surface/target mapping. No Phase 10A exit checkbox is closed here.",
+    "Existing Script version-2 and isolated required-mod_grids format proposals remain separately unapproved; this work implies no approval and no commit."
+  ]
+}

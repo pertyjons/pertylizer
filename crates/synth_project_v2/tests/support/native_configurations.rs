@@ -6,6 +6,16 @@ use synth_core::params::{
 pub fn cases() -> Vec<(&'static str, Value)> {
     let segments:Vec<_>=(0..16).map(|slot|json!({"slot":slot,"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})).collect();
     vec![
+        ("level_meter", json!({"peak_hold":1.5})),
+        (
+            "oscilloscope",
+            json!({"time_scale":0.125,"gain":2.5,"trigger_level":0.375,"initially_frozen":true}),
+        ),
+        (
+            "signal_monitor",
+            json!({"time_scale":0.25,"gain":0.5,"trigger_level":0.625,"initially_frozen":false}),
+        ),
+        ("spectrum_analyzer", json!({"gain":1.75})),
         ("audio_input", json!({"level":0.25})),
         (
             "chorus",

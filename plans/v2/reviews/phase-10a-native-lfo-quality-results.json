@@ -1,0 +1,342 @@
+{
+  "scope": "Test-only saved native LFO execution and explicit static rate/depth key translation in the existing Global unordered-Patch graph oracle; actual native configurations and full logical identities installed in separate interface and final graphs.",
+  "date": "2026-10-23",
+  "target_dir": "/home/per/github/pertylizer/target/10a-binding-table-private",
+  "source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "6c45af7ee00c6cd1981328adeda93363e69e336d7e66e31b3e823535be19469c",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "4be1830a6f018ffc60078004177486e2f9471a150b213331f8973f219996c96c",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "source_guard": "Runner checks all changed Rust source hashes after every command; no shared-target artifacts imported.",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.47166608200132,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.2573841450030159,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/02-attempt-1.log",
+      "log_sha256": "e0c156c78d1de718a3c72606f134df9ccd4a0e38f35779259d1f408aad5b8a3c"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 4.396767426998849,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 0.29290666700035217,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/04-attempt-1.log",
+      "log_sha256": "2d9dfb9d56ffc93d0ef2a0db0569a11426a3ec6922488a0836936ad37a31e972",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 1.5812804660017719,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/05-attempt-1.log",
+      "log_sha256": "d0e7365d87e5145718875d8e1a764bf59e510cee1be722836d26dbb0afc4ad85",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.4116578489993117,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/06-attempt-1.log",
+      "log_sha256": "9189642441d4be81e1c5c46d06c0498fba1144a1393fe59ac94bdec929b63b43",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 51.798667727001884,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/07-attempt-1.log",
+      "log_sha256": "6e4a77ef39a5591e0b86eb9e2c5f9129b502d96e8ad590b2810c40b653768610",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 0.2036173080014123,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/08-attempt-1.log",
+      "log_sha256": "57c129e17e3e4480cb23830ad52882db21e6856ed7574008cec596816a287aac",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.2582466299973021,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/09-attempt-1.log",
+      "log_sha256": "0282deecfe7caf9692951e540757d4d31ff703851a05fd621cb47c02ba009e20",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.11988282799939043,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/10-attempt-1.log",
+      "log_sha256": "a6ff356be92bf050974278d850749187d03258c2b5ffa43e93df9b1ead22e96f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.631329087002086,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/11-attempt-1.log",
+      "log_sha256": "c34f70df0e3d2d5c7e53f693cf7ffba4da18fb5dcb4d5a06f6949857adf54571",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 7.9607759220016305,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/12-attempt-1.log",
+      "log_sha256": "be0724d140c03caf4068039d09de8a29ad35d85269802a3eb7be9d21c65d61ae",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.2836444269996719,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/13-attempt-1.log",
+      "log_sha256": "2b222dff9f77bd845cd6151a6e47d4a9043cff3af7b0270498bebce5d4828f0e",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.18150779899951885,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/14-attempt-1.log",
+      "log_sha256": "bf407c5f01067fab815737b53ca1cdcadc55c305a559876ae780aaa26f2d21ba",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.14525518500158796,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/15-attempt-1.log",
+      "log_sha256": "d56f8017fdb688aa91018f9770a87762a9dac78927956b2b519f59a185d481a0",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 3.3195598450001853,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/16-attempt-1.log",
+      "log_sha256": "788a457ac1cb4ada7966bf7fbf225a64104cfaa8a1b5c0fb17c1ac7e49967a8e",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 0.8716130850007175,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/17-attempt-1.log",
+      "log_sha256": "f27f88bbfe8cbabacc00c75a58c0a7f1e013b5e8a084ab765cba58e3666128ce",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 1.0320105270002387,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/18-attempt-1.log",
+      "log_sha256": "3b3bd919174ed4e1a928ac4a1e713862fc4b751d30b4f44cdb7120ed4f2cd1cf",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.11483572100041783,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/19-attempt-1.log",
+      "log_sha256": "20b8fc4714452ef4c6a0c4252fafc06a2457eec2059ee690ee124f7c904511cc",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.17484717199840816,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/20-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.3316102220014727,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/21-attempt-1.log",
+      "log_sha256": "bc8ac4cd1392d058657b217b230598c5bf5ec686e2d8919db577986efc1c5e8f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 29.90245096899889,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/22-attempt-1.log",
+      "log_sha256": "9fb6d4475afca609b759cbc946797ff3172fdb2e828beb50784e78c5c96c5495",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.23449453099965467,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/23-attempt-1.log",
+      "log_sha256": "dc4bd33146c5cd04176f1915288dfc076e8841c340776a13eade58d2ff98f29b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 0.27932183200027794,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/24-attempt-1.log",
+      "log_sha256": "2d9dfb9d56ffc93d0ef2a0db0569a11426a3ec6922488a0836936ad37a31e972",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.8209270740007923,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.942157267996663,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/26-attempt-1.log",
+      "log_sha256": "40b894a658e57a2ddff2086a12a11b4d3b393615e4956cd6ba6660776f03b8fc"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.027590543999394868,
+      "verification_log": "/tmp/pertylizer-10a-native-lfo-gate/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "reviews": [
+    {
+      "reader": "Claude Code, fresh context and different model family from author; Read/Grep/Glob only, slash commands disabled, strict empty MCP configuration; instructed not to delegate",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-native-review.txt",
+      "log_sha256": "837dc5aaf469e91878d47886b8a8fd861a21b68e1d8efef4f6654699f9060c3b",
+      "finding_and_disposition": "No blocking defect. Documented inspected V1 clamp 0.01\u201350 Hz versus existing Core unclamped finite native V2 rate law; corrected stale status/module wording. Strengthened lengths, exact key/domain/port failure causes and active/unused spans; added zero-rate frozen-phase test. No boundary-sensitive repair or broad reread required under review protocol 6."
+    }
+  ],
+  "review_waiver": false,
+  "conformance": "Nineteen saved graph tests pass after repairs, including five new native tests. All four deterministic LFO waveforms use reloaded saved phase/rate/depth at 48/96 kHz, compared against analytic samples within 1e-6 and exactly across declaration order, compact address remapping through u32::MAX and whole/irregular/single-frame callbacks. Explicit static rate/depth keys read authored bases; real depth automation distinguishes Base/Automated/PreviousResolved with expected quantum timing. Active and unused unknown/static phase keys, missing ports and valid-key wrong audio domains refuse with specific failure causes, Script owner and source spans exactly when available. Zero-rate saved Sawtooth freezes its authored phase, explicitly differing from V1 minimum-rate substitution. Tempo sync, retrigger and both random modes refuse at native owner even without active readers. Serialization remains unchanged.",
+  "method_boundary": "Only native LFO deterministic free-running bipolar execution is added. Positive/finite typed quantities are translated without clamping, name lookup or default substitution; inactive sync division remains saved authoring data. Only out, rate and depth have executable mappings. Native nodes in interface graph are never admitted; final graph independently installs identical checked native kinds and full authored identities, then binds actual Scripts with sealed claims. Final native node equality and actual Script interface checks precede ActualGraph admission. No persisted/API/manifest/dependency/shipping boundary changes. V1 free-running LFO clamps 0.01\u201350 Hz, while this native V2 consumer uses the existing finite physical Core rate directly. No V1 conversion fidelity claim at 0 or 375 Hz.",
+  "development_failures": [
+    {
+      "verification_log": "/tmp/pertylizer-10a-native-development-2.log",
+      "result": "Fixture used raw float constructors for wrappers accepting Hertz and BeatDivision. Corrected to existing typed constructors; subsequent eighteen targeted tests and full gate pass."
+    },
+    {
+      "verification_log": "/tmp/pertylizer-10a-native-repair-tests.log",
+      "result": "Strengthened key diagnostics test initially expected an extra Identifier wrapper in ParameterKey Debug output. Inspected actual key representation and failure output, corrected expected strings; complete repaired workspace tests pass."
+    }
+  ],
+  "remaining": "This does not qualify the remaining native catalogue, tempo-following or retrigger LFO execution, native random seeds, normalization, structural cables, actual owner/voice scope and ordered mix/send/gain stages, saved Note Grid lowering, full field mapping or production compiler boundaries. Whole Phase 10A remains open. Specific version-2 Script persisted/Rust API break approval remains pending; nothing committed.",
+  "post_review_source_sha256": {
+    "crates/synth_engine_v2/src/ir.rs": "9e513eec39ead229605399a6ad464cf51bd2f9320512a956bd0d2d37607773a8",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+    "crates/synth_engine_v2/src/node.rs": "e5ca7d92b2818f363386e976f692bdd08088c7523de730ead56192045b2494f5",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+    "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+    "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+    "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+    "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+    "crates/synth_project_v2/src/lib.rs": "6c45af7ee00c6cd1981328adeda93363e69e336d7e66e31b3e823535be19469c",
+    "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+    "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/tests/document.rs": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+    "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+    "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+    "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d"
+  },
+  "post_review_commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 10.339216456999566,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/01-attempt-1.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.25589736300025834,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/02-attempt-1.log",
+      "log_sha256": "e0c156c78d1de718a3c72606f134df9ccd4a0e38f35779259d1f408aad5b8a3c"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.067379381001956,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 1.4312045730002865,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/04-attempt-1.log",
+      "log_sha256": "4186f6439276835a7e167a44e1cb131a3dc1b58b3263cf374f40c314af0dd222",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 49.2855093750004,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/05-attempt-1.log",
+      "log_sha256": "c90951fa8bba2037cd91577be22f86267364159ce1489770c5c57c277461ecf4",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.02782981999916956,
+      "verification_log": "/tmp/pertylizer-10a-native-repaired-gate/06-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "post_review_change": "Only test and module-comment repairs in tests/document.rs: length assertion, exact failure causes and active-row spans, zero-rate audio regression. Production/admission/identity behavior unchanged. Author audit plus all affected gate commands repeated under a fresh hash guard; prior full gate retained for unchanged configurations and behavior."
+}

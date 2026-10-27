@@ -241,6 +241,47 @@ class DocumentationCheckerTests(unittest.TestCase):
         self.assertLess(commands.index("scripts/test_check_capability_coverage.py"),
                         commands.index("scripts/check_capability_coverage.py"))
 
+    def test_module_parameter_field_failures_reach_documentation_gate(self) -> None:
+        for failing, label in [("scripts/check_module_parameter_fields.py", "typed module parameter fields"),
+                               ("scripts/test_check_module_parameter_fields.py", "module parameter field controls")]:
+            def completed(command, **kwargs):
+                return subprocess.CompletedProcess(command, int(command[-1] == failing), "", "uncovered typed field")
+
+            with self.subTest(failing=failing), mock.patch.object(CHECKER.subprocess, "run", side_effect=completed) as run:
+                errors: list[str] = []
+                CHECKER.check_inventory_coverage(errors)
+                self.assertEqual(errors, [f"{label} failed: uncovered typed field"])
+                commands = [call.args[0][-1] for call in run.call_args_list]
+                self.assertLess(commands.index("scripts/test_check_module_parameter_fields.py"),
+                                commands.index("scripts/check_module_parameter_fields.py"))
+
+    def test_note_mod_graph_field_failures_reach_documentation_gate(self) -> None:
+        for failing, label in [("scripts/check_note_mod_graph_fields.py", "note/mod graph field addresses"),
+                               ("scripts/test_check_note_mod_graph_fields.py", "note/mod graph field controls")]:
+            def completed(command, **kwargs):
+                return subprocess.CompletedProcess(command, int(command[-1] == failing), "", "uncovered graph field")
+
+            with self.subTest(failing=failing), mock.patch.object(CHECKER.subprocess, "run", side_effect=completed) as run:
+                errors: list[str] = []
+                CHECKER.check_inventory_coverage(errors)
+                self.assertEqual(errors, [f"{label} failed: uncovered graph field"])
+                commands = [call.args[0][-1] for call in run.call_args_list]
+                self.assertLess(commands.index("scripts/test_check_note_mod_graph_fields.py"),
+                                commands.index("scripts/check_note_mod_graph_fields.py"))
+
+    def test_project_source_field_failures_reach_documentation_gate(self) -> None:
+        for failing, label in [("scripts/check_project_source_fields.py", "project source field routes"),
+                               ("scripts/test_check_project_source_fields.py", "project source field controls")]:
+            def completed(command, **kwargs):
+                return subprocess.CompletedProcess(command, int(command[-1] == failing), "", "uncovered project field")
+            with self.subTest(failing=failing), mock.patch.object(CHECKER.subprocess, "run", side_effect=completed) as run:
+                errors: list[str] = []
+                CHECKER.check_inventory_coverage(errors)
+                self.assertEqual(errors, [f"{label} failed: uncovered project field"])
+                commands = [call.args[0][-1] for call in run.call_args_list]
+                self.assertLess(commands.index("scripts/test_check_project_source_fields.py"),
+                                commands.index("scripts/check_project_source_fields.py"))
+
     def test_same_document_fragments_are_checked(self) -> None:
         self.write(
             "README.md",

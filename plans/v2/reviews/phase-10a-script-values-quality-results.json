@@ -1,0 +1,349 @@
+{
+  "scope": "Versioned Script value integration draft, including ModMatrix children; not Phase 10A acceptance",
+  "date": "2026-10-23",
+  "source_sha256": {
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/scripts.rs": "97025f44220f847bb76cde8c56af312db8bda2c04df8b184654d484c98d91937",
+    "crates/synth_project_v2/tests/document.rs": "b1975c6161d990197c3fb973db226c54d06a3cb7a11c16090e724bde3a063239",
+    "crates/synth_project_v2/tests/mod_matrix.rs": "e53b40df1ca557166fad0ccd8644380e0dbeabddf476fc75c811638610971908",
+    "crates/synth_project_v2/tests/scripts.rs": "f52d52e4d089224ab5a9d57c420751581b006a28b5411aef9ac1561c46cc969c"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.999698270000408,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/01-attempt-1.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.2505983440005366,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/02-attempt-1.log",
+      "log_sha256": "41db1faec04938610d550a2c2db96858bfd008582929f78027bf7fb2074a3b2f"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.014071352999963,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/03-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 4.84679865400085,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/04-attempt-1.log",
+      "log_sha256": "67d45f041231ef6e12aa1ec30096cfe55205406ac907e2f6b1e44476eaadadf1",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 3.378853911999613,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/05-attempt-1.log",
+      "log_sha256": "edc181a7007a479561dc2bcb80ee74fcb8eb81da70cfc9d4834b47856cd780e3",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.4061382660001982,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/06-attempt-1.log",
+      "log_sha256": "9189642441d4be81e1c5c46d06c0498fba1144a1393fe59ac94bdec929b63b43",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 55.613402602999486,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/07-attempt-1.log",
+      "log_sha256": "c58dafcb022e452c2e60836b1192e00de15fec69e2fb63e5bd99f5bbc1a6b415",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 0.20125022100000933,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/08-attempt-1.log",
+      "log_sha256": "94e0aa8c93be873a50b66199934bffa964b24002f957293a35b28142e5272d79",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.2586952419997033,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/09-attempt-1.log",
+      "log_sha256": "bda783e16fe21a6374de5f2007525579d96859b3e145d9c7f41715756df53939",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.12057223000010708,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/10-attempt-1.log",
+      "log_sha256": "3748f1ef1ce974de111529fff9dce0213868a747d89f9b8a356cfca6acf49869",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.574286392999966,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/11-attempt-1.log",
+      "log_sha256": "5c62446571c37b8bdd7ac52841875ca94920139097a805288631276343e9db84",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 8.005088696000712,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/12-attempt-1.log",
+      "log_sha256": "a4ba2ea2e61c4f4810442b159ea4f926750bd218162030819118a59f4245c8db",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.2603214850005315,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/13-attempt-1.log",
+      "log_sha256": "9afae88fec33cddee057ff3a2dae3054e4658f2e6d89712cdaf6d97d2420cb1e",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.1776421719996506,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/14-attempt-1.log",
+      "log_sha256": "bf407c5f01067fab815737b53ca1cdcadc55c305a559876ae780aaa26f2d21ba",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.1396546430005401,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/15-attempt-1.log",
+      "log_sha256": "869f207e94c649f288291c43f4b80bebb54db8a0b3c2c91ea644f4e6b220ad4c",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 2.8382382370000414,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/16-attempt-1.log",
+      "log_sha256": "b8fade52100942580cea19878cd3be275c77157332248b2a4c4c45cda815abf0",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 2.0624514810006076,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/17-attempt-1.log",
+      "log_sha256": "bdc09f63510c71beca8983bce639f7a8876cdab14b212a1593ebacce5eab1353",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 1.5739437020001787,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/18-attempt-1.log",
+      "log_sha256": "d0e7365d87e5145718875d8e1a764bf59e510cee1be722836d26dbb0afc4ad85",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.17490827799974795,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/19-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.1749039679998532,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/20-attempt-1.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.3312164760000087,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/21-attempt-1.log",
+      "log_sha256": "bc8ac4cd1392d058657b217b230598c5bf5ec686e2d8919db577986efc1c5e8f",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 25.158017630999893,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/22-attempt-1.log",
+      "log_sha256": "f0d8535d636ad83c6c565d896a29fa34b2020bddae536707bf76b3577f1bd4c0",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 0.2628542409993315,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/23-attempt-1.log",
+      "log_sha256": "51eafbed4ff70229ad8baaa3468721b5f2db8fedc1f1c31dc828118807fd99cc",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 1.6726197340003637,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/24-attempt-1.log",
+      "log_sha256": "6ed0f5e13e6d4e0c9d02fd4b99c5e4d198a8f865c8fecdc3b5e641cd12abf2a2",
+      "compiler_warnings": 0
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.7338137739998274,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/25-attempt-1.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.764182477999384,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/26-attempt-1.log",
+      "log_sha256": "9f98ab64e8e51eeaa9384b787a387cca2bec6a87921904819f975dcc23f75d07"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.018963751000228513,
+      "verification_log": "/tmp/pertylizer-10a-final-gate/27-attempt-1.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "prior_failure": {
+    "command": "cargo check --workspace --all-targets --all-features",
+    "exit_code": 101,
+    "diagnostic": "Tests consumed libsynth_project_v2-40ed602b668fb155.rmeta with the former ScriptDefinition constructor and no parameter_state accessor. The verbose rerun reproduced the failure. After preserving that artifact and clearing only synth_project_v2 generated artifacts, the same configuration check passed. No source was changed to repair this failure.",
+    "artifact_sha256": "5b55b1f9ee34a2e958453ce210862850a8418cffa0b2ed3bdf4fcfdcdfdb716c",
+    "initial_log_sha256": "565b1d2305bd24be6d67858ae70f1170d0df84421a19c9ef3bbf8fcd30b3eb0e",
+    "diagnostic_log_sha256": "c7cfd72b379819d0305aa068bbef2fb012e7176ca6dc7fac7fe1ca662b7ed596"
+  },
+  "approval": "Specific persisted/Rust API break approval remains pending; draft is uncommitted.",
+  "independent_reviews": [
+    {
+      "reader": "Claude Code, read-only tools, MCP and delegation disabled",
+      "scope": "Versioned Script value integration, before non-blocking repairs",
+      "exit_code": 0,
+      "blocking_findings": 0,
+      "non_blocking_findings": 5,
+      "disposition": "Four suggestions repaired; wider error propagation intentionally retained and documented for approval. Focused rereads recorded below.",
+      "log_sha256": "eb00418d76d764d385edf68c0b36a10495b92ee71c3ea69dc7394dfa252689fe"
+    },
+    {
+      "reader": "Claude Code, read-only tools, MCP and delegation disabled",
+      "scope": "First focused reread",
+      "exit_code": 0,
+      "findings": "Evidence qualification defect plus two minor suggestions; source behavior accepted. Split-run evidence superseded, isolated verification added, error wording and owner-path coverage repaired. Final focused acceptance recorded below.",
+      "log_sha256": "70772593ca050bc8e689185ad6c80e55040e46b96a700821119af609070f18f1"
+    },
+    {
+      "reader": "Claude Code, read-only tools, MCP and delegation disabled",
+      "scope": "Final focused evidence, error wording and owner-path reread",
+      "exit_code": 0,
+      "blocking_findings": 0,
+      "disposition": "All three repairs accepted; reviewer explicitly requires no further reread. Optional provenance clarifications recorded without changing code or the verification method.",
+      "log_sha256": "0e8d09937ff3ce83a68368b240916a4075de9d0032d9f86e98797bf99380bb22"
+    }
+  ],
+  "artifact_freshness": {
+    "superseded_suite": "The first resumed run combined commands before and after package cleanup. It is not used for acceptance.",
+    "historical_writer": "Unidentified; no cause is inferred from metadata timestamps.",
+    "current_workspace_suite": "One complete post-repair run. Commands 4, 5, 7, 17, 18 and 24 explicitly compile/check synth_project_v2.",
+    "isolated_project_target": "A newly created target directory with no copied artifacts supplies independent Project test, configuration and Clippy checks. Source hashes are checked unchanged across those commands.",
+    "source_hash_scope": "Top-level source hashes were recomputed against final worktree files and equal the private runner snapshot, which is enforced unchanged across each of its four commands. The workspace gate uses explicit compilation/checking logs rather than a per-command source-hash guard."
+  },
+  "isolated_project_verification": {
+    "target_dir": "/home/per/github/pertylizer/target/10a-script-values-isolated",
+    "commands": [
+      {
+        "command": "cargo test -p synth_project_v2",
+        "exit_code": 0,
+        "seconds": 14.31477386000006,
+        "verification_log": "/tmp/pertylizer-10a-isolated-verification/01.log",
+        "log_sha256": "122f68d43b584717c2ff8fde6e8a6143ab891eea6e2c3cadcd4648080dd5e927",
+        "compiler_warnings": 0
+      },
+      {
+        "command": "cargo check -p synth_project_v2 --all-targets --no-default-features",
+        "exit_code": 0,
+        "seconds": 12.763095708999572,
+        "verification_log": "/tmp/pertylizer-10a-isolated-verification/02.log",
+        "log_sha256": "20627bcd77883558596c43ff828045f9d4d6e4e8d7254303ee19d097cc6b4476",
+        "compiler_warnings": 0
+      },
+      {
+        "command": "cargo check -p synth_project_v2 --all-targets --all-features",
+        "exit_code": 0,
+        "seconds": 0.12244263100001263,
+        "verification_log": "/tmp/pertylizer-10a-isolated-verification/03.log",
+        "log_sha256": "8aeedd3aad4fb614e692047ac14998dd18e85e30d29610200baf283679f0587a",
+        "compiler_warnings": 0
+      },
+      {
+        "command": "cargo clippy -p synth_project_v2 --all-targets",
+        "exit_code": 0,
+        "seconds": 10.315273375000288,
+        "verification_log": "/tmp/pertylizer-10a-isolated-verification/04.log",
+        "log_sha256": "73d8256f9eccb1fd5dab52ea7f86563824156e0e6cda69fa7243a099149eb7e2",
+        "compiler_warnings": 0
+      }
+    ],
+    "bootstrap": {
+      "command": "CARGO_TARGET_DIR=target/10a-script-values-isolated cargo test -p synth_project_v2",
+      "exit_code": 0,
+      "verification_log": "/tmp/pertylizer-10a-isolated-project-tests.log",
+      "log_sha256": "937604ffcfa72a34ea3ac4efa9ce45d576f91eeb6f94b21c107b538e102051e7",
+      "purpose": "Initially populated the new private target by compiling its dependencies from source. The four subsequent isolated checks legitimately reuse those artifacts."
+    }
+  },
+  "final_record_checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 11.689657178000743,
+      "verification_log": "/tmp/pertylizer-10a-delivery-record-checks/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.25595075999990513,
+      "verification_log": "/tmp/pertylizer-10a-delivery-record-checks/02.log",
+      "log_sha256": "609c7f98b88f5295b023e2e2ac0fe941bb861e339d33699f6b95d63aaa261029"
+    },
+    {
+      "command": "python3 -B scripts/check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.9007229839999127,
+      "verification_log": "/tmp/pertylizer-10a-delivery-record-checks/03.log",
+      "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+      "exit_code": 0,
+      "seconds": 2.9609777810001106,
+      "verification_log": "/tmp/pertylizer-10a-delivery-record-checks/04.log",
+      "log_sha256": "0f9cbeb9dc81d92ca7a889028d938a60f93334928418f0a1ad31063ecfd5ecd2"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.018728162000115844,
+      "verification_log": "/tmp/pertylizer-10a-delivery-record-checks/05.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

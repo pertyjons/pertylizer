@@ -308,6 +308,17 @@ impl<'a> VoiceProgram<'a> {
             if self.node(a.node) != Some(b.node) || self.parameter(a.parameter)? != b.parameter {
                 return Err(ContinuationError::Plan);
             }
+            if a.prepared.plan() != self.old.id
+                || a.prepared.node() != a.node
+                || b.prepared.plan() != self.new.id
+                || b.prepared.node() != b.node
+                || self.old.prepared_slot_for_node(a.node) != Some(a.prepared.slot())
+                || self.new.prepared_slot_for_node(b.node) != Some(b.prepared.slot())
+            {
+                return Err(ContinuationError::Binding);
+            }
+            // Structural continuation may insert global records before the same voice program.
+            b.prepared = a.prepared;
             b.node = a.node;
             b.parameter = a.parameter;
             b.tuning = match (a.tuning, b.tuning) {

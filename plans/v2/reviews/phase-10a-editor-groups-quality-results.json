@@ -1,0 +1,441 @@
+{
+  "date": "2026-10-26",
+  "scope": "Saved editor-group source decoding and instrument-local voice/effect joins through existing strict development imports. No native serialized schema change, production enablement or phase exit.",
+  "status": "Editor-group baseline passed five focused controls and all 49 repository/conformance commands without warnings before subsequent authored-observation additions. Independent code review accepted endpoint repair; its normalization note is repaired.",
+  "source_hashes": {
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments.rs": "80230bb171e1432f251765c283e632af2f295269228861a79a90c85130efdbcd",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/headers.rs": "653bb704833c00beef936a2cf03d43a55b0e7a48e4a8f3e8a3c8f774671e4ec7",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/groups.rs": "33826a85e099a8f00bb5f151ea09880c162f405215fa726dfd0968dcf53c74cb",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer.rs": "786c264d4ea733da700a5afc1b319168b4ed373b3d5c331cee72f59873c5b311",
+    "crates/pertylizer/tests/support/fresh_legacy_open.rs": "c7bddc6270326fedad2ad15300da8e0ce8a91e4ee846415cae38c633976540f3",
+    "crates/pertylizer/tests/support/legacy_editor_groups.rs": "db8bffa513b84d19d8228680d258642092b2c18e9be6b9ba09b435fa63febd1e",
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "1c2db2fd8f974f180d26a89982f67ead87f83918fcc8380911b3515824ce5ceb",
+    "crates/synth_project_v2/tests/project_source_fields.rs": "86309a83d49e8ab5b7881116fefc0bf1eb2745a0866c2d39c20b728bedab0640",
+    "scripts/check_project_source_fields.py": "6bff8fe2f324a9c125f240e26aa0af2ee795a5f27b0cde027d2ac1aa9b7efd5d",
+    "scripts/test_check_project_source_fields.py": "5533a181eb11cce05881441935e1fa43016f6524b8d33b883195f129b40c375c"
+  },
+  "complete_gate": {
+    "results": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "exit_code": 0,
+        "elapsed_seconds": 15.9,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/01.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.28,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/02.log",
+        "warnings_or_errors": [],
+        "log_sha256": "065eabfdbe31ad7a461a4e3f81b499bd8c7c37e1f5785a32a6c3f35f38a32c82"
+      },
+      {
+        "command": "cargo fmt --check",
+        "exit_code": 0,
+        "elapsed_seconds": 5.59,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/03.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo build --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 28.77,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/04.log",
+        "warnings_or_errors": [],
+        "log_sha256": "b58f9ea17817732584dcb4c35558b02b16bba8a0d9a8bcf515de5d322aff8e8c"
+      },
+      {
+        "command": "cargo clippy --workspace --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 11.94,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/05.log",
+        "warnings_or_errors": [],
+        "log_sha256": "cef015677a2fbfe0a926a34c00f8d95dd444f80692bca3649be33cd46530c0cd"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+        "exit_code": 0,
+        "elapsed_seconds": 5.52,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/06.log",
+        "warnings_or_errors": [],
+        "log_sha256": "76fbdbe6dfe2bc62e7e12e1f5437797362173f2991a6f7950be597960a887630"
+      },
+      {
+        "command": "cargo test --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 104.58,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/07.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e0c4c4b32fad7b05fc2cb3384bbd313d8fdffd3526153babb69adb9270de8735"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+        "exit_code": 0,
+        "elapsed_seconds": 2.62,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/08.log",
+        "warnings_or_errors": [],
+        "log_sha256": "4dfd0e5e979aafc7f5d3ce2c148e2952bc0196490fbd147294cee54b6075895f"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "elapsed_seconds": 3.91,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/09.log",
+        "warnings_or_errors": [],
+        "log_sha256": "02477f5e9cc37ce2b9e23f08f720552d10ca89074f35cd700e8fc28e10dac7bf"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 0.14,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/10.log",
+        "warnings_or_errors": [],
+        "log_sha256": "6d0fadbc2553e293b9261ecfd592f0443213cd4cd2cf430cff4943bcea90981d"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 25.66,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/11.log",
+        "warnings_or_errors": [],
+        "log_sha256": "4dfa79423c9689def13d5da6aa0b6de0d6e4a209b73728d2dc4b32b0c58b33a7"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+        "exit_code": 0,
+        "elapsed_seconds": 8.31,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/12.log",
+        "warnings_or_errors": [],
+        "log_sha256": "7f7aded6272e37522f9d6b56f58c87301450f04c7767db4ff8012ed00ff69dba"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+        "exit_code": 0,
+        "elapsed_seconds": 1.03,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/13.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ef45d4eca59fb738ed561e04278f0db7e81d26ce94e650e66f4aa0742f806d8a"
+      },
+      {
+        "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 0.32,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/14.log",
+        "warnings_or_errors": [],
+        "log_sha256": "703dbf50400e49f08206013242dc7aa04e80e90489a2f7b1501905bd52199c5d"
+      },
+      {
+        "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+        "exit_code": 0,
+        "elapsed_seconds": 0.16,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/15.log",
+        "warnings_or_errors": [],
+        "log_sha256": "849d82884a621066f72fda3529d5fb064e1cf1d927b706e5298734aded88a7f0"
+      },
+      {
+        "command": "cargo doc --workspace --no-deps",
+        "exit_code": 0,
+        "elapsed_seconds": 76.11,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/16.log",
+        "warnings_or_errors": [],
+        "log_sha256": "edff061e84b3ce8cd36ea4a10f973e18d70967cedf5d6a4a688e9c6aabdbe3df"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 6.16,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/17.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e66e39298896a96086656e675281a64df02d11182d3828d32823db6b7f56cbc2"
+      },
+      {
+        "command": "cargo check --workspace --all-targets --all-features",
+        "exit_code": 0,
+        "elapsed_seconds": 10.1,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/18.log",
+        "warnings_or_errors": [],
+        "log_sha256": "f46cadf7c32ecc05bcf6f2438a86e21484bb58b3dbcab8d84b4d5602d074d0a7"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+        "exit_code": 0,
+        "elapsed_seconds": 0.19,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/19.log",
+        "warnings_or_errors": [],
+        "log_sha256": "7c958b867acc0452a58e559b4310ee00280193f2a5a46105e10217dafec5332c"
+      },
+      {
+        "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "elapsed_seconds": 0.19,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/20.log",
+        "warnings_or_errors": [],
+        "log_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+        "exit_code": 0,
+        "elapsed_seconds": 2.78,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/21.log",
+        "warnings_or_errors": [],
+        "log_sha256": "25167187380254a598c68471c6d78deb5b433266dcaf427dc529b3465130113d"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+        "exit_code": 0,
+        "elapsed_seconds": 29.61,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/22.log",
+        "warnings_or_errors": [],
+        "log_sha256": "35852a4db11f69114729a189610378b082fc31be7af7d4917d58a2d986305216"
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+        "exit_code": 0,
+        "elapsed_seconds": 4.02,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/23.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a5449b94c8e29adad4ba55cbc95e02e1238b0de900329ea0e19319e1fba75870"
+      },
+      {
+        "command": "cargo +1.98.0 check --workspace",
+        "exit_code": 0,
+        "elapsed_seconds": 7.33,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/24.log",
+        "warnings_or_errors": [],
+        "log_sha256": "500c5cd84e07163e4397e59ebb003b43cd07dffe48cdda94074ba5285721d218"
+      },
+      {
+        "command": "python3 -B scripts/check_capability_coverage.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.95,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/25.log",
+        "warnings_or_errors": [],
+        "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.86,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/26.log",
+        "warnings_or_errors": [],
+        "log_sha256": "b55a96269cbbb7b08993aee08b3822d848f2f4535a3a22df1fb2139abe00a33f"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "elapsed_seconds": 7.83,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/27.log",
+        "warnings_or_errors": [],
+        "log_sha256": "dfbcb48b0b097d661f051a50f695949fcf4627664fed866bcdf1088a863e7683"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 6.78,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/28.log",
+        "warnings_or_errors": [],
+        "log_sha256": "91c6edd05e08f378933e0d0b46c618d082293a1a64e6d4b850cf313b906bd7ab"
+      },
+      {
+        "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+        "exit_code": 0,
+        "elapsed_seconds": 6.5,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/29.log",
+        "warnings_or_errors": [],
+        "log_sha256": "8a3c1a354bdfcc632986eb75881fc4a89b4a75b1b368fa14f0e01720680f8b2a"
+      },
+      {
+        "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+        "exit_code": 0,
+        "elapsed_seconds": 6.11,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/30.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d66c5489478ca3e42c5948e3314ac10b696a25c69ed477004b25ed5e852a7c59"
+      },
+      {
+        "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "elapsed_seconds": 19.28,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/31.log",
+        "warnings_or_errors": [],
+        "log_sha256": "babf036cf8faf2977b3792301bed94ec688be9faef1f764a38b09abba1c24598"
+      },
+      {
+        "command": "git diff --check",
+        "exit_code": 0,
+        "elapsed_seconds": 0.1,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/32.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters source_projects::",
+        "exit_code": 0,
+        "elapsed_seconds": 0.4,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/33.log",
+        "warnings_or_errors": [],
+        "log_sha256": "6aa70576862b0db2fff70a8b0e5f1117a189eb972c85b134c378a44dcf0cca62"
+      },
+      {
+        "command": "cargo check -p synth_engine_v2 --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 0.24,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/34.log",
+        "warnings_or_errors": [],
+        "log_sha256": "f231a59f59409552e76a3ef1db2827350e07adc67da73a39f4e63b1be2b9d784"
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --lib",
+        "exit_code": 0,
+        "elapsed_seconds": 0.17,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/35.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a15526ec870ab13980e599bad1d5761d8f1bb74bc41924daf90ee89094968397"
+      },
+      {
+        "command": "cargo test -p pertylizer --test native_project_parameters",
+        "exit_code": 0,
+        "elapsed_seconds": 1.02,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/36.log",
+        "warnings_or_errors": [],
+        "log_sha256": "9979acceb34a29c9730e90cac4a2b6b76f509e192e722528658a3c54ca65ff90"
+      },
+      {
+        "command": "cargo fmt --check --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "exit_code": 0,
+        "elapsed_seconds": 0.08,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/37.log",
+        "warnings_or_errors": [],
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 22.15,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/38.log",
+        "warnings_or_errors": [],
+        "log_sha256": "f247970a1f608ca1382f3c733ee8b55e2de541cdee55ad91cbc7ae72af296fa0"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --doc",
+        "exit_code": 0,
+        "elapsed_seconds": 1.69,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/39.log",
+        "warnings_or_errors": [],
+        "log_sha256": "a0a66d23f4c7cb9618d4076a4665c371394ca40dcf7d1c622b9944295ef64d29"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test note_request_source_values --test note_mod_graph_fields",
+        "exit_code": 0,
+        "elapsed_seconds": 5.1,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/40.log",
+        "warnings_or_errors": [],
+        "log_sha256": "ab128e0220fd2def7789a22c7502c7b847f5429ff8e83b61227b9b4fbc4856d7"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_note_mod_graph_fields.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.82,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/41.log",
+        "warnings_or_errors": [],
+        "log_sha256": "1f039d558dc93bbe8e0591a7cc1e5bdb53cb0b432a6837902f7077fd327ed5f3"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --test document reference_copy_cases:: -- --nocapture",
+        "exit_code": 0,
+        "elapsed_seconds": 29.89,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/42.log",
+        "warnings_or_errors": [],
+        "log_sha256": "5004d72444d21df7d08217e7111df8e64d9c2915ca7b754976c3b85ce7078fcd"
+      },
+      {
+        "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 8.49,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/43.log",
+        "warnings_or_errors": [],
+        "log_sha256": "d57f124538d3b9ad94322c9e7c2da298a5c5842ead74e0f21a9e23a80d205372"
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+        "exit_code": 0,
+        "elapsed_seconds": 53.97,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/44.log",
+        "warnings_or_errors": [],
+        "log_sha256": "1d6cb36a958121bae66a9cb53fd6bf2a2d7f08c34b3e7aed13aa22a15ef2e658"
+      },
+      {
+        "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "exit_code": 0,
+        "elapsed_seconds": 9.18,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/45.log",
+        "warnings_or_errors": [],
+        "log_sha256": "b9b9d9da85ed7f096188f83cea5a938ca713d858d72b0f92f312cd6587b978e7"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --test mod_grid_render",
+        "exit_code": 0,
+        "elapsed_seconds": 0.94,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/46.log",
+        "warnings_or_errors": [],
+        "log_sha256": "5f590d06c8acab4e7e6237a4558b99a57f4d89cd12d2495c9339ecfe38b3a199"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --lib mod_grid_build::tests::saved_",
+        "exit_code": 0,
+        "elapsed_seconds": 2.65,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/47.log",
+        "warnings_or_errors": [],
+        "log_sha256": "19d7b9f138970ddb2e9e198718dc8c42c201c2b408002ef48f169fbfa5ee8942"
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --test native_project_parameters",
+        "exit_code": 0,
+        "elapsed_seconds": 19.89,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/48.log",
+        "warnings_or_errors": [],
+        "log_sha256": "51dd04dd298ca7bb3a30c626399ca64ef20a2f56c886a097dde0bf429bd9dda2"
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --no-default-features",
+        "exit_code": 0,
+        "elapsed_seconds": 3.7,
+        "log": "/tmp/pertylizer-10a-editor-groups-gate/49.log",
+        "warnings_or_errors": [],
+        "log_sha256": "b9f945832b10811835ef1896feb40fb96aa55450ad50997237e8bc5fc0fce4a4"
+      }
+    ]
+  },
+  "independent_reviews": {
+    "review": {
+      "path": "/tmp/pertylizer-10a-editor-groups-review.txt",
+      "sha256": "64f05174ef8375b2111c70e1fa72784cdce0053f812e79fd4e2bb6ff86a0bf29",
+      "report": "I found one consequential defect. Note that `/tmp/pertylizer-10a-editor-groups.patch` is out of date: the working tree already decodes group positions through `parse_legacy_value` and adds a numeric-decoding test and a direct-instrument test. I reviewed the current files.\n\n## Finding: exposed-port names are stored without checking them against the module\n\n`groups.rs:84-99` (`ports`) resolves each exposed port's module to a `NodeId`, but stores the V1 `port` string as a `PortKey` unchecked. Nothing later checks it either: `EditorMetadata::validate_structure` (`editor.rs:180-240`) only checks duplicates and that the port's node is a group member. As a result, a canonical document can be published and reloaded with an exposed port that:\n\n- names a port the module doesn't have;\n- is listed under `exposed_inputs` but is actually an output, or the reverse;\n- uses an old V1 port name that connection import renames but group import doesn't. The connection path (`connections.rs:438-442`) renames Amplifier/StereoOutput `left`/`right` to `out_l`/`out_r`, then checks each endpoint's existence and direction against the module's port descriptor (`connections.rs:389-406`). The group path does neither.\n\nThis happens with real files, not just corrupt ones. V1 migrates the old port names only for connections (`session.rs:1481`). When a cable crosses a group boundary, V1 automatically exposes that port (GRP-12), so older projects with Output groups can carry `amp-N` exposures named `left`/`right`. After import, those point at a port the V2 Amplifier doesn't have, with no diagnostic. The register's claim that \"Invalid colors/references refuse\" (`project-source-fields.json:511` and following) is therefore too broad: node references refuse, port references don't.\n\nThe tests can't catch this. The fixture exposes `pitch` and `out` on whichever modules come first and last, and nothing asserts those ports exist with the right direction. A fix would also need the port lists kept somewhere: `append_groups` runs after `build_candidate` has used up the graph contexts that carry them.\n\n## Checked and found sound\n\n- **Numbers:** group `x`/`y` go through `parse_legacy_value` \u2192 `parse_legacy_scalar`. That matches V1's direct `serde_json::from_str` f32 path (`ProjectFile::load` \u2192 `InstrumentState`'s `Raw`, with no buffering or untagged layer). Underflow and overflow refuse loudly, and signed zero becomes plain zero, consistent with the coordinate type.\n- **Colors:** `saved_metadata::color` follows the same rules as V1's `parse_hex_rgba`. V1 quietly falls back to a default color for an invalid string, where V2 refuses the file; that is loud, and no V1 writer produces one.\n- **Members:** V1 silently drops stale, duplicate and overlapping members, while V2 refuses them. V1's own editor already keeps these invariants, and I spot-checked factory `add_group` callers (`fm_bell`) with no problems. Keeping empty groups is a decision recorded in `phase-10a-work.md:20-29`.\n- **Allocation and atomicity:** group IDs come from a single batch on `candidate.allocation`, which is written only on success; any error throws the candidate away before `owner.prepare`. Mod Grid IDs are reserved during staging, before `finish_mixer` takes the allocation snapshot, and `mods.finalize` allocates nothing, so the two can't collide.\n- **Import paths:** the only two callers of graph-set `prepare_finalized` (direct instrument import and mixer, which also covers song, timeline, note pool and project open) both run `append_groups`.\n- **Layout merge:** the inputs are guaranteed empty (`NonemptyLayout`), so dropping the separate effect layout loses nothing. Node positions are combined, the scope's graphs match `EditorLayoutScope::graphs`, and the copy path (`copy/editor.rs`) remaps instrument scope, group IDs and exposed-port nodes.\n",
+      "process_exit_code": 0
+    },
+    "focused-review": {
+      "path": "/tmp/pertylizer-10a-editor-groups-focused-review.txt",
+      "sha256": "b03167f9c011e71abe0db13876de36e24b9a05dcf2ff72e2ddc5f2027f60061d",
+      "report": "The repair holds. I found no defect in the code or tests that blocks acceptance. One documentation gap remains: the new port-name migration isn't recorded anywhere.\n\n## Finding: the `left`/`right` \u2192 `out_l`/`out_r` migration isn't recorded\n\n`groups.rs:114-126` now changes a saved port value: an exposure saved as `left` or `right` on an Amplifier or StereoOutput becomes `out_l` or `out_r`. V1 doesn't do this. It migrates only connection sources (`session.rs:1356`), so in V1 such an exposure stays pointing at `left` and is broken. The V2 behaviour is better, and it's the intended design. But it differs from V1, and nothing records that:\n- **Phase notes:** `phase-10a-work.md:13-35` (the conversion evidence the register points to) says names, member/port order and labels are kept. It doesn't mention this port rewrite. Its list of refusals also leaves out the new ones: unknown port, wrong direction, ambiguous name, and effect modules (which have no ports).\n- **Register:** the `.port` rows in `project-source-fields.json:546-588` say only that ports resolve through captured bindings.\n- **Import report:** groups produce no `InterpretedV1` field entry. Only the raw text in the receipts preserves the old name.\n\nThat conflicts with the rule at `phase-10a-work.md:18` against silently reinterpreting saved files, and with the project practice of recording intended V1 differences. One sentence in the phase notes and the `.port` constraints would fix it. No code change is needed.\n\n## Checked and found sound\n\n- **Capture order and consistency:** both `prepare` paths build `GroupPorts::capture(&contexts)` before the contexts are used up (`instruments.rs:440`, `mixer.rs:317`), and both pass it to `append_groups`. The catalog is keyed by `NodeId`. Each context's node and kind must equal its own plan binding (`legacy_modules.rs:321`), and nodes can't repeat within a graph (`saved_modules.rs:281`). So the catalog holds the same descriptor the graph is built from, for the same nodes `resolve` returns. If a context is invalid, the whole candidate fails before `append_groups`'s result can matter.\n- **Endpoint checks:** each endpoint is resolved through the instrument's own voice and effect bindings. A missing descriptor, missing name, repeated name or wrong direction each refuses. The stored `PortKey` is the checked, migrated name.\n- **Migration scope:** it applies only to outputs on Amplifier/StereoOutput with `left`/`right`. That matches `connections.rs:438-442` and V1's `migrate_stereo_out_port`. An input named `left` is not migrated and refuses, because the amplifier has no input called `left`.\n- **Tests against real descriptors:** the fixture's `instrument()` (`native_project_parameters.rs:6649`) puts `amp-1` and `dly-1` in both instruments. Contexts come from the real factory descriptors. The Amplifier has inputs `in`/`in_l`/`in_r`/`cv`/`pan_cv` and outputs `out`/`out_l`/`out_r`, and Delay has no ports.\n  - The six negative cases each change one field of a fixture that otherwise opens, so each can only fail on the intended port check: reversed (`out` as input, `in` as output), unknown name, effect with no ports (`dly-1` in/out), and an input named `left`. The test asserts only `is_err()`, not the error reason, but the setup leaves no other way to fail.\n  - The three positive cases (`left`, `right`, `out`) check the stored name and pass `assert_reload`.\n- **Group color fixture:** `ModuleGroup.color` is a required `Option<ProjectColor>` (`required_option`, no skip) that round-trips through the typed struct as `null`. `targets()` therefore produces only the `/color` leaf with no array indices, and the register's single `/color` pointer is exact. The constraint's claim that non-null RGBA conversion is checked by the importer tests holds (`legacy_editor_groups.rs:28-31`).\n- **Register wording:** \"Invalid colors/references refuse\" is now true for port references too.\n\nOutside this repair: `EditorMetadata::validate_structure` still doesn't check exposed ports against node descriptors when a canonical document is decoded. The repair closes only the import producer the original finding named.\n",
+      "process_exit_code": 0
+    }
+  },
+  "review_repairs": [
+    "Port catalog captured before consuming graph contexts; endpoints validate unique descriptor name and direction.",
+    "Amplifier/StereoOutput output left/right normalizes to out_l/out_r, explicitly documented as an intentional repair of old V1 group exposures.",
+    "Group color address witnesses actual native null; non-null byte conversion uses actual-root conformance controls."
+  ],
+  "test_counts": {
+    "focused_editor_group_controls": 5,
+    "application_default": 201,
+    "application_headless": 201,
+    "project_source_components": 3,
+    "source_checker_unit_controls": 29
+  },
+  "phase_10a_complete": false,
+  "remaining": "Four authored observation replacements and exhaustive native field/ownership acceptance remain open. Best-effort product import policy is ADR-0102; its product implementation belongs to Phase 10D."
+}

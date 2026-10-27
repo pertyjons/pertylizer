@@ -1,0 +1,1521 @@
+{
+  "scope": "Source navigation inventory, not automatic proof of persisted reachability or reference semantics. Native definition/identity/newtype macros inspected separately. Includes nonpersisted helper/error/decoder types to avoid inferring persistence from syntax alone.",
+  "sources": {
+    "crates/synth_project_v2/src/document.rs": "8f6a66554ad8ce2b6b42dbdfa320f14c50454581b4796fb9e2deeb3585e3f369",
+    "crates/synth_project_v2/src/identity.rs": "3a642160f5c9f83d608489c2ec9e18a56e5c7ef4eb844be9c96a0ea72861d969",
+    "crates/synth_project_v2/src/identity_table.rs": "4754c6e1cbc3f0af890fdc6c1a5e6b9836f40cb893795a9f1a0c0a24d8997de5",
+    "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+    "crates/synth_project_v2/src/native.rs": "f330ddaa47bbd8c2fb732168b51b05daad1b07722823ab0dbdf80606d2203ef2",
+    "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+    "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+    "crates/synth_project_v2/src/script_bindings.rs": "5ab38d5753e653c5d7117de4c5c44c977fdf06374a2100b19481b9617eea561a",
+    "crates/synth_project_v2/src/parameter_reference.rs": "feb5d8ed3cb2ede969da77890ec83e6c35eac29c0fdc9e7ed08edc75882fadfd",
+    "crates/synth_project_v2/src/automation.rs": "abf02d81e29b9201ae038bc9c1fc1ad5f3f7678699693ee954e25d1bdad97418",
+    "crates/synth_project_v2/src/timeline.rs": "b9787212274ea2fe2b56306e048cf25cf2fb4a95b82d04ae9e6aa4fd87d46170",
+    "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+    "crates/synth_project_v2/src/notes.rs": "fd02ad45a48bffa4ff36bcf8fdd55aeb106ad244088ccde65e0864d26f3f7e4d",
+    "crates/synth_project_v2/src/note_grid.rs": "6a10f37d1a235f98144f0f81ca8634b4c9e4488da8b8ebb95b7a8ff0b136f7d0",
+    "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+    "crates/synth_project_v2/src/mod_grid.rs": "1527ed4a9463f579ace1da00127619e6771d83995e40553136d480e9073e39a4",
+    "crates/synth_project_v2/src/editor.rs": "5f2fc39abfa10a86e4f4d054f2c16e94ecb4a618516fb08dcdcb8726f4cf7d60",
+    "crates/synth_project_v2/src/transport.rs": "fcbb01e8a5c417ae7facc2784b030da932e77fbe3a77173c739d95be3216797c",
+    "crates/synth_project_v2/src/tuning.rs": "3ecc08a7dd91c00d1bc256f83c4bf4c2beef373111e4e8a6398fbbecc7a87bde",
+    "crates/synth_project_v2/src/sampling.rs": "c27373a5dfee4e402d54a5f2825ebdc0468f038830f5f08a0c5b865d8d772a6b",
+    "crates/synth_project_v2/src/assets.rs": "17d100bf07d3449bcf5730360c8602fc59847c6d89fc91335c2896cc2ba34bc9",
+    "crates/synth_project_v2/src/values.rs": "6c649131c131f5fddebc8866391d0d39fc645db697e8c6199bb8a106d18d8b12",
+    "crates/synth_project_v2/src/native/values.rs": "28fda8e126bb67d83e24dd60525570199d1177cd989d05c00b77c1bb15bbdd4b",
+    "crates/synth_project_v2/src/native/decimal.rs": "56b919469e8afca22c7204deda511f603ab5ac6b785b4115209be512121bcf3e",
+    "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+    "crates/synth_project_v2/src/schema.rs": "0091072d44ac3a2647fc188c8dbbfac7b183b71785c8ae70dd042c0354bc5d2a",
+    "crates/synth_project_v2/src/schema/json.rs": "c93af6a7c7e57a19b6d006411132ed228517f0034a6f405498cdd639ed9dff01"
+  },
+  "type_items": {
+    "crates/synth_project_v2/src/patterns.rs": [
+      {
+        "name": "ClipLength",
+        "line": 22
+      },
+      {
+        "name": "Error",
+        "line": 29
+      },
+      {
+        "name": "Pattern",
+        "line": 39
+      },
+      {
+        "name": "PatternError",
+        "line": 56
+      }
+    ],
+    "crates/synth_project_v2/src/script_parameters.rs": [
+      {
+        "name": "ScriptKnobValue",
+        "line": 16
+      },
+      {
+        "name": "Error",
+        "line": 23
+      },
+      {
+        "name": "ScriptStoredValue",
+        "line": 45
+      },
+      {
+        "name": "ScriptParameterState",
+        "line": 55
+      },
+      {
+        "name": "ParameterStateInput",
+        "line": 61
+      },
+      {
+        "name": "Error",
+        "line": 66
+      },
+      {
+        "name": "ScriptParameterStateError",
+        "line": 141
+      }
+    ],
+    "crates/synth_project_v2/src/automation.rs": [
+      {
+        "name": "SongTick",
+        "line": 16
+      },
+      {
+        "name": "AutomationPoint",
+        "line": 31
+      },
+      {
+        "name": "AutomationCurve",
+        "line": 39
+      },
+      {
+        "name": "CurveStrength",
+        "line": 50
+      },
+      {
+        "name": "Error",
+        "line": 57
+      },
+      {
+        "name": "TargetOwner",
+        "line": 74
+      },
+      {
+        "name": "AbsoluteTarget",
+        "line": 100
+      },
+      {
+        "name": "TrackLaneTarget",
+        "line": 109
+      },
+      {
+        "name": "TrackAutomationLane",
+        "line": 116
+      },
+      {
+        "name": "ProjectAutomationLane",
+        "line": 124
+      },
+      {
+        "name": "AutomationError",
+        "line": 131
+      }
+    ],
+    "crates/synth_project_v2/src/parameter_reference.rs": [
+      {
+        "name": "ParameterSelector",
+        "line": 16
+      },
+      {
+        "name": "ParameterReferenceError",
+        "line": 31
+      }
+    ],
+    "crates/synth_project_v2/src/scripts.rs": [
+      {
+        "name": "ScriptParameterId",
+        "line": 19
+      },
+      {
+        "name": "Error",
+        "line": 29
+      },
+      {
+        "name": "ScriptParameterReservation",
+        "line": 52
+      },
+      {
+        "name": "ScriptParameterHistory",
+        "line": 61
+      },
+      {
+        "name": "HistoryInput",
+        "line": 67
+      },
+      {
+        "name": "Error",
+        "line": 73
+      },
+      {
+        "name": "ScriptSourceText",
+        "line": 170
+      },
+      {
+        "name": "ScriptDomain",
+        "line": 184
+      },
+      {
+        "name": "ScriptDefinitionVersion",
+        "line": 194
+      },
+      {
+        "name": "ScriptDefinitionVersionError",
+        "line": 197
+      },
+      {
+        "name": "Error",
+        "line": 199
+      },
+      {
+        "name": "ScriptDefinition",
+        "line": 217
+      },
+      {
+        "name": "ScriptDataError",
+        "line": 326
+      }
+    ],
+    "crates/synth_project_v2/src/graph.rs": [
+      {
+        "name": "DspGraphRole",
+        "line": 23
+      },
+      {
+        "name": "OscillatorDefinition",
+        "line": 34
+      },
+      {
+        "name": "AmplifierDefinition",
+        "line": 55
+      },
+      {
+        "name": "SamplerDefinition",
+        "line": 63
+      },
+      {
+        "name": "NodeDefinition",
+        "line": 77
+      },
+      {
+        "name": "GraphNode",
+        "line": 103
+      },
+      {
+        "name": "GraphEndpoint",
+        "line": 111
+      },
+      {
+        "name": "GraphEdge",
+        "line": 118
+      },
+      {
+        "name": "GraphDefinition",
+        "line": 128
+      }
+    ],
+    "crates/synth_project_v2/src/identity_table.rs": [
+      {
+        "name": "EntityIdentity",
+        "line": 19
+      },
+      {
+        "name": "EntityOwner",
+        "line": 43
+      },
+      {
+        "name": "EntityDeclaration",
+        "line": 51
+      },
+      {
+        "name": "IdentityTableError",
+        "line": 73
+      },
+      {
+        "name": "IdentityTable",
+        "line": 102
+      },
+      {
+        "name": "OwnedEntityClosure",
+        "line": 114
+      }
+    ],
+    "crates/synth_project_v2/src/timeline.rs": [
+      {
+        "name": "MixParameter",
+        "line": 26
+      },
+      {
+        "name": "RelativeTarget",
+        "line": 35
+      },
+      {
+        "name": "NodeBindingSlot",
+        "line": 51
+      },
+      {
+        "name": "ClipPoint",
+        "line": 57
+      },
+      {
+        "name": "ClipLane",
+        "line": 64
+      },
+      {
+        "name": "AutomationClip",
+        "line": 71
+      },
+      {
+        "name": "NodeBinding",
+        "line": 81
+      },
+      {
+        "name": "LoopMode",
+        "line": 88
+      },
+      {
+        "name": "PatternPlacement",
+        "line": 94
+      },
+      {
+        "name": "AutomationPlacement",
+        "line": 108
+      },
+      {
+        "name": "Placement",
+        "line": 120
+      },
+      {
+        "name": "TimelineError",
+        "line": 224
+      },
+      {
+        "name": "ResolvedClipTarget",
+        "line": 288
+      },
+      {
+        "name": "BindingUnavailable",
+        "line": 310
+      },
+      {
+        "name": "ClipTargetResolution",
+        "line": 321
+      },
+      {
+        "name": "BindingLookupError",
+        "line": 326
+      }
+    ],
+    "crates/synth_project_v2/src/native.rs": [
+      {
+        "name": "MsegFields",
+        "line": 206
+      },
+      {
+        "name": "MsegDefinition",
+        "line": 220
+      },
+      {
+        "name": "Error",
+        "line": 285
+      },
+      {
+        "name": "NativeConfigurationError",
+        "line": 304
+      },
+      {
+        "name": "MsegSegmentParameter",
+        "line": 311
+      }
+    ],
+    "crates/synth_project_v2/src/script_bindings.rs": [
+      {
+        "name": "ScriptModuleInstance",
+        "line": 25
+      },
+      {
+        "name": "ScriptModuleSelector",
+        "line": 38
+      },
+      {
+        "name": "SelectorFields",
+        "line": 45
+      },
+      {
+        "name": "Error",
+        "line": 51
+      },
+      {
+        "name": "ScriptBindingConstant",
+        "line": 113
+      },
+      {
+        "name": "Error",
+        "line": 120
+      },
+      {
+        "name": "ScriptParameterRepresentation",
+        "line": 128
+      },
+      {
+        "name": "ScriptAudioLayout",
+        "line": 134
+      },
+      {
+        "name": "ScriptAudioChannel",
+        "line": 140
+      },
+      {
+        "name": "ScriptParameterAddress",
+        "line": 149
+      },
+      {
+        "name": "ScriptBindingTarget",
+        "line": 175
+      },
+      {
+        "name": "ScriptBinding",
+        "line": 332
+      },
+      {
+        "name": "ScriptBindingTable",
+        "line": 340
+      },
+      {
+        "name": "BindingTableFields",
+        "line": 345
+      },
+      {
+        "name": "Error",
+        "line": 349
+      },
+      {
+        "name": "ResolvedScriptModule",
+        "line": 452
+      },
+      {
+        "name": "ScriptBindingError",
+        "line": 458
+      }
+    ],
+    "crates/synth_project_v2/src/identity.rs": [
+      {
+        "name": "IdentityEncodingError",
+        "line": 13
+      },
+      {
+        "name": "EntityOrdinal",
+        "line": 37
+      },
+      {
+        "name": "Error",
+        "line": 46
+      },
+      {
+        "name": "Err",
+        "line": 56
+      },
+      {
+        "name": "EntityKind",
+        "line": 85
+      },
+      {
+        "name": "ProjectNamespace",
+        "line": 205
+      },
+      {
+        "name": "Err",
+        "line": 228
+      },
+      {
+        "name": "AllocationHighWater",
+        "line": 265
+      },
+      {
+        "name": "Err",
+        "line": 280
+      },
+      {
+        "name": "AllocationError",
+        "line": 310
+      },
+      {
+        "name": "AllocationState",
+        "line": 334
+      },
+      {
+        "name": "LogicalNodeIdentity",
+        "line": 373
+      }
+    ],
+    "crates/synth_project_v2/src/transport.rs": [
+      {
+        "name": "TempoBpm",
+        "line": 18
+      },
+      {
+        "name": "Error",
+        "line": 25
+      },
+      {
+        "name": "TempoShape",
+        "line": 43
+      },
+      {
+        "name": "TempoChange",
+        "line": 49
+      },
+      {
+        "name": "Meter",
+        "line": 80
+      },
+      {
+        "name": "MeterChange",
+        "line": 86
+      },
+      {
+        "name": "TransportLoop",
+        "line": 92
+      },
+      {
+        "name": "SectionKind",
+        "line": 99
+      },
+      {
+        "name": "Section",
+        "line": 112
+      },
+      {
+        "name": "Transport",
+        "line": 122
+      },
+      {
+        "name": "TransportError",
+        "line": 132
+      },
+      {
+        "name": "SectionLength",
+        "line": 191
+      },
+      {
+        "name": "Error",
+        "line": 198
+      },
+      {
+        "name": "TempoSegment",
+        "line": 208
+      }
+    ],
+    "crates/synth_project_v2/src/tuning.rs": [
+      {
+        "name": "TuningError",
+        "line": 18
+      },
+      {
+        "name": "ScaleCents",
+        "line": 48
+      },
+      {
+        "name": "Error",
+        "line": 57
+      },
+      {
+        "name": "ReferenceFrequency",
+        "line": 77
+      },
+      {
+        "name": "Error",
+        "line": 86
+      },
+      {
+        "name": "ScaleInterval",
+        "line": 105
+      },
+      {
+        "name": "ScaleDefinition",
+        "line": 165
+      },
+      {
+        "name": "ScaleFields",
+        "line": 172
+      },
+      {
+        "name": "Error",
+        "line": 178
+      },
+      {
+        "name": "ScaleDegree",
+        "line": 231
+      },
+      {
+        "name": "KeyboardMapping",
+        "line": 250
+      },
+      {
+        "name": "MappingFields",
+        "line": 272
+      },
+      {
+        "name": "TuningProvenance",
+        "line": 310
+      },
+      {
+        "name": "ProvenanceFields",
+        "line": 317
+      },
+      {
+        "name": "Error",
+        "line": 325
+      },
+      {
+        "name": "TuningDefinition",
+        "line": 358
+      },
+      {
+        "name": "TuningFields",
+        "line": 370
+      },
+      {
+        "name": "Error",
+        "line": 382
+      },
+      {
+        "name": "TuningSelection",
+        "line": 549
+      },
+      {
+        "name": "DerivedTuningFrequencies",
+        "line": 557
+      }
+    ],
+    "crates/synth_project_v2/src/values.rs": [
+      {
+        "name": "ValueError",
+        "line": 10
+      },
+      {
+        "name": "Pan",
+        "line": 150
+      },
+      {
+        "name": "Error",
+        "line": 173
+      },
+      {
+        "name": "BipolarAmount",
+        "line": 193
+      },
+      {
+        "name": "Error",
+        "line": 200
+      },
+      {
+        "name": "ProjectSeed",
+        "line": 251
+      },
+      {
+        "name": "ProjectColor",
+        "line": 284
+      },
+      {
+        "name": "PreviewOctave",
+        "line": 322
+      },
+      {
+        "name": "CanvasCoordinate",
+        "line": 336
+      },
+      {
+        "name": "Error",
+        "line": 343
+      },
+      {
+        "name": "ViewZoom",
+        "line": 360
+      },
+      {
+        "name": "Error",
+        "line": 367
+      }
+    ],
+    "crates/synth_project_v2/src/native/values.rs": [
+      {
+        "name": "CurveShape",
+        "line": 67
+      },
+      {
+        "name": "Error",
+        "line": 74
+      },
+      {
+        "name": "PhaseCycle",
+        "line": 84
+      },
+      {
+        "name": "Error",
+        "line": 91
+      },
+      {
+        "name": "ContinuousBitDepth",
+        "line": 111
+      },
+      {
+        "name": "Error",
+        "line": 118
+      },
+      {
+        "name": "CompressionRatio",
+        "line": 178
+      },
+      {
+        "name": "Error",
+        "line": 185
+      }
+    ],
+    "crates/synth_project_v2/src/editor.rs": [
+      {
+        "name": "CanvasPosition",
+        "line": 16
+      },
+      {
+        "name": "Viewport",
+        "line": 22
+      },
+      {
+        "name": "NodeLayout",
+        "line": 28
+      },
+      {
+        "name": "ExposedPort",
+        "line": 34
+      },
+      {
+        "name": "ModuleGroup",
+        "line": 41
+      },
+      {
+        "name": "EditorLayoutVersion",
+        "line": 56
+      },
+      {
+        "name": "EditorLayoutVersionError",
+        "line": 59
+      },
+      {
+        "name": "Error",
+        "line": 61
+      },
+      {
+        "name": "EditorLayoutScope",
+        "line": 81
+      },
+      {
+        "name": "GraphLayout",
+        "line": 115
+      },
+      {
+        "name": "EditorMetadata",
+        "line": 126
+      },
+      {
+        "name": "EditorRowCount",
+        "line": 247
+      },
+      {
+        "name": "Error",
+        "line": 254
+      },
+      {
+        "name": "EditorTicksPerRow",
+        "line": 264
+      },
+      {
+        "name": "Error",
+        "line": 271
+      },
+      {
+        "name": "EditorRowGrid",
+        "line": 280
+      },
+      {
+        "name": "VoiceLaneIndex",
+        "line": 287
+      },
+      {
+        "name": "NoteLaneIntent",
+        "line": 298
+      }
+    ],
+    "crates/synth_project_v2/src/mod_grid.rs": [
+      {
+        "name": "TargetRelativeDepth",
+        "line": 31
+      },
+      {
+        "name": "Error",
+        "line": 38
+      },
+      {
+        "name": "ModModuleSeed",
+        "line": 62
+      },
+      {
+        "name": "ModGridScope",
+        "line": 74
+      },
+      {
+        "name": "ModTransportSource",
+        "line": 80
+      },
+      {
+        "name": "ModGridTarget",
+        "line": 92
+      },
+      {
+        "name": "ModGridAudioTap",
+        "line": 98
+      },
+      {
+        "name": "ModCombine",
+        "line": 114
+      },
+      {
+        "name": "ModGridConfig",
+        "line": 123
+      },
+      {
+        "name": "ModGridNode",
+        "line": 152
+      },
+      {
+        "name": "ModGridEdge",
+        "line": 159
+      },
+      {
+        "name": "ModGridVersion",
+        "line": 170
+      },
+      {
+        "name": "ModGridVersionError",
+        "line": 174
+      },
+      {
+        "name": "Error",
+        "line": 176
+      },
+      {
+        "name": "ModGridCandidate",
+        "line": 196
+      },
+      {
+        "name": "ModGridDefinition",
+        "line": 219
+      },
+      {
+        "name": "Error",
+        "line": 314
+      },
+      {
+        "name": "HostedReferenceKind",
+        "line": 440
+      },
+      {
+        "name": "ModGridDataError",
+        "line": 446
+      }
+    ],
+    "crates/synth_project_v2/src/notes.rs": [
+      {
+        "name": "ClipTick",
+        "line": 19
+      },
+      {
+        "name": "TickSpan",
+        "line": 34
+      },
+      {
+        "name": "NoteVelocity",
+        "line": 48
+      },
+      {
+        "name": "GlideFrom",
+        "line": 60
+      },
+      {
+        "name": "GlideInterpolation",
+        "line": 66
+      },
+      {
+        "name": "NoteGlide",
+        "line": 72
+      },
+      {
+        "name": "VibratoShape",
+        "line": 79
+      },
+      {
+        "name": "Vibrato",
+        "line": 87
+      },
+      {
+        "name": "NoteExpression",
+        "line": 95
+      },
+      {
+        "name": "OrnamentSpacing",
+        "line": 117
+      },
+      {
+        "name": "OrnamentDynamics",
+        "line": 124
+      },
+      {
+        "name": "OrnamentPlacement",
+        "line": 131
+      },
+      {
+        "name": "OrnamentHitCount",
+        "line": 140
+      },
+      {
+        "name": "Ornament",
+        "line": 151
+      },
+      {
+        "name": "Note",
+        "line": 167
+      },
+      {
+        "name": "NoteError",
+        "line": 185
+      }
+    ],
+    "crates/synth_project_v2/src/mod_matrix.rs": [
+      {
+        "name": "ModMatrixPosition",
+        "line": 24
+      },
+      {
+        "name": "Error",
+        "line": 43
+      },
+      {
+        "name": "ModMatrixParameter",
+        "line": 58
+      },
+      {
+        "name": "ModulationParameter",
+        "line": 68
+      },
+      {
+        "name": "ModulationParameterLayer",
+        "line": 76
+      },
+      {
+        "name": "ModulationSource",
+        "line": 84
+      },
+      {
+        "name": "ControlScriptNode",
+        "line": 115
+      },
+      {
+        "name": "ControlScriptFields",
+        "line": 122
+      },
+      {
+        "name": "Error",
+        "line": 128
+      },
+      {
+        "name": "ModMatrixSlot",
+        "line": 161
+      },
+      {
+        "name": "ModMatrixDefinition",
+        "line": 176
+      },
+      {
+        "name": "ModMatrixFields",
+        "line": 182
+      },
+      {
+        "name": "ModMatrixDataError",
+        "line": 319
+      }
+    ],
+    "crates/synth_project_v2/src/schema/json.rs": [
+      {
+        "name": "Strict",
+        "line": 8
+      },
+      {
+        "name": "Seed",
+        "line": 9
+      },
+      {
+        "name": "Value",
+        "line": 11
+      },
+      {
+        "name": "Sequence",
+        "line": 16
+      },
+      {
+        "name": "Error",
+        "line": 18
+      },
+      {
+        "name": "Map",
+        "line": 29
+      },
+      {
+        "name": "Error",
+        "line": 31
+      },
+      {
+        "name": "Enum",
+        "line": 48
+      },
+      {
+        "name": "Variant",
+        "line": 49
+      },
+      {
+        "name": "Error",
+        "line": 51
+      },
+      {
+        "name": "Variant",
+        "line": 52
+      },
+      {
+        "name": "Error",
+        "line": 63
+      },
+      {
+        "name": "Object",
+        "line": 88
+      },
+      {
+        "name": "Value",
+        "line": 90
+      },
+      {
+        "name": "Wrapped",
+        "line": 98
+      },
+      {
+        "name": "Value",
+        "line": 122
+      },
+      {
+        "name": "Error",
+        "line": 159
+      }
+    ],
+    "crates/synth_project_v2/src/assets.rs": [
+      {
+        "name": "AssetError",
+        "line": 21
+      },
+      {
+        "name": "AssetId",
+        "line": 53
+      },
+      {
+        "name": "Err",
+        "line": 72
+      },
+      {
+        "name": "AssetEncoding",
+        "line": 107
+      },
+      {
+        "name": "SourceSampleRate",
+        "line": 118
+      },
+      {
+        "name": "Error",
+        "line": 121
+      },
+      {
+        "name": "SourceChannelCount",
+        "line": 139
+      },
+      {
+        "name": "Error",
+        "line": 142
+      },
+      {
+        "name": "SourceFrameCount",
+        "line": 159
+      },
+      {
+        "name": "Error",
+        "line": 162
+      },
+      {
+        "name": "PcmShape",
+        "line": 180
+      },
+      {
+        "name": "CanonicalAsset",
+        "line": 220
+      },
+      {
+        "name": "CanonicalAssets",
+        "line": 360
+      },
+      {
+        "name": "CanonicalAssetLease",
+        "line": 376
+      }
+    ],
+    "crates/synth_project_v2/src/sampling.rs": [
+      {
+        "name": "SamplingError",
+        "line": 16
+      },
+      {
+        "name": "SampleFrame",
+        "line": 51
+      },
+      {
+        "name": "SampleFrameLength",
+        "line": 66
+      },
+      {
+        "name": "SampleRegion",
+        "line": 80
+      },
+      {
+        "name": "RegionFields",
+        "line": 87
+      },
+      {
+        "name": "Error",
+        "line": 93
+      },
+      {
+        "name": "SampleLoop",
+        "line": 129
+      },
+      {
+        "name": "UnitValue",
+        "line": 157
+      },
+      {
+        "name": "Error",
+        "line": 160
+      },
+      {
+        "name": "UnitDecimal",
+        "line": 199
+      },
+      {
+        "name": "SampleVelocity",
+        "line": 292
+      },
+      {
+        "name": "ZoneGain",
+        "line": 309
+      },
+      {
+        "name": "Error",
+        "line": 320
+      },
+      {
+        "name": "ZoneFineTune",
+        "line": 345
+      },
+      {
+        "name": "Error",
+        "line": 356
+      },
+      {
+        "name": "KeyRange",
+        "line": 380
+      },
+      {
+        "name": "KeyRangeFields",
+        "line": 387
+      },
+      {
+        "name": "Error",
+        "line": 393
+      },
+      {
+        "name": "VelocityRange",
+        "line": 424
+      },
+      {
+        "name": "VelocityFields",
+        "line": 431
+      },
+      {
+        "name": "Error",
+        "line": 437
+      },
+      {
+        "name": "SampleDefaults",
+        "line": 472
+      },
+      {
+        "name": "DefaultsFields",
+        "line": 480
+      },
+      {
+        "name": "Error",
+        "line": 490
+      },
+      {
+        "name": "SampleOrigin",
+        "line": 536
+      },
+      {
+        "name": "SampleSource",
+        "line": 547
+      },
+      {
+        "name": "SampleAsset",
+        "line": 573
+      },
+      {
+        "name": "SampleZoneSettings",
+        "line": 671
+      },
+      {
+        "name": "ZoneSettingsFields",
+        "line": 683
+      },
+      {
+        "name": "Error",
+        "line": 695
+      },
+      {
+        "name": "SampleZone",
+        "line": 760
+      },
+      {
+        "name": "ZoneSelection",
+        "line": 812
+      },
+      {
+        "name": "SampleMap",
+        "line": 819
+      },
+      {
+        "name": "MapFields",
+        "line": 828
+      },
+      {
+        "name": "Error",
+        "line": 836
+      },
+      {
+        "name": "SamplingData",
+        "line": 910
+      },
+      {
+        "name": "SamplingFields",
+        "line": 917
+      },
+      {
+        "name": "Error",
+        "line": 923
+      }
+    ],
+    "crates/synth_project_v2/src/note_grid.rs": [
+      {
+        "name": "ArpOctaveRequest",
+        "line": 67
+      },
+      {
+        "name": "ChordSelection",
+        "line": 116
+      },
+      {
+        "name": "NoteRandomSeed",
+        "line": 140
+      },
+      {
+        "name": "StrumDirection",
+        "line": 152
+      },
+      {
+        "name": "ArpMode",
+        "line": 158
+      },
+      {
+        "name": "ArpVelocity",
+        "line": 170
+      },
+      {
+        "name": "ArpRate",
+        "line": 177
+      },
+      {
+        "name": "Arpeggiator",
+        "line": 197
+      },
+      {
+        "name": "LfoShape",
+        "line": 212
+      },
+      {
+        "name": "EnvelopeTrigger",
+        "line": 220
+      },
+      {
+        "name": "NoteGridConfig",
+        "line": 230
+      },
+      {
+        "name": "NoteGridNode",
+        "line": 426
+      },
+      {
+        "name": "NoteSignal",
+        "line": 433
+      },
+      {
+        "name": "NoteInput",
+        "line": 440
+      },
+      {
+        "name": "NoteGridEdge",
+        "line": 446
+      },
+      {
+        "name": "NoteGridOutput",
+        "line": 455
+      },
+      {
+        "name": "NoteGrid",
+        "line": 461
+      },
+      {
+        "name": "NoteGridDataError",
+        "line": 472
+      },
+      {
+        "name": "Boundary",
+        "line": 524
+      }
+    ],
+    "crates/synth_project_v2/src/document.rs": [
+      {
+        "name": "DocumentError",
+        "line": 39
+      },
+      {
+        "name": "DocumentWalk",
+        "line": 123
+      },
+      {
+        "name": "DspGraphCapture",
+        "line": 134
+      },
+      {
+        "name": "ReferenceRole",
+        "line": 151
+      },
+      {
+        "name": "Reference",
+        "line": 157
+      },
+      {
+        "name": "Author",
+        "line": 290
+      },
+      {
+        "name": "ProjectMetadata",
+        "line": 299
+      },
+      {
+        "name": "PatchMetadata",
+        "line": 310
+      },
+      {
+        "name": "InstrumentCategory",
+        "line": 327
+      },
+      {
+        "name": "MidiChannelSelection",
+        "line": 340
+      },
+      {
+        "name": "AllocationMode",
+        "line": 346
+      },
+      {
+        "name": "StealingStrategy",
+        "line": 354
+      },
+      {
+        "name": "Oversampling",
+        "line": 363
+      },
+      {
+        "name": "TapPosition",
+        "line": 370
+      },
+      {
+        "name": "AudioTapOwner",
+        "line": 378
+      },
+      {
+        "name": "AudioTap",
+        "line": 384
+      },
+      {
+        "name": "PerformanceSettings",
+        "line": 391
+      },
+      {
+        "name": "PatchDefinition",
+        "line": 414
+      },
+      {
+        "name": "ChannelMix",
+        "line": 422
+      },
+      {
+        "name": "ChannelStrip",
+        "line": 429
+      },
+      {
+        "name": "InstrumentInstance",
+        "line": 438
+      },
+      {
+        "name": "TrackPerformanceMix",
+        "line": 453
+      },
+      {
+        "name": "TrackSendBinding",
+        "line": 460
+      },
+      {
+        "name": "TrackMetadata",
+        "line": 468
+      },
+      {
+        "name": "InstrumentTrack",
+        "line": 475
+      },
+      {
+        "name": "AutomationTrack",
+        "line": 486
+      },
+      {
+        "name": "Track",
+        "line": 496
+      },
+      {
+        "name": "ReturnSend",
+        "line": 511
+      },
+      {
+        "name": "ReturnBus",
+        "line": 518
+      },
+      {
+        "name": "MasterBus",
+        "line": 528
+      },
+      {
+        "name": "ProjectCandidate",
+        "line": 539
+      },
+      {
+        "name": "ProjectDocument",
+        "line": 572
+      }
+    ]
+  },
+  "status": "Approved Mod Grid version-2 order/multiplicity integration; the bounded independent proposal review and integration receipt qualify this component change, without whole-phase acceptance.",
+  "audit": "plans/v2/phase-10a-stable-reference-audit.md",
+  "copy_and_consumer_sources": {
+    "crates/synth_engine_v2/src/logical/derived.rs": "a6d9ccfd7288988872d3bb4ed3002245ede30cb9578fce1cfb4e0ca276cfe1b1",
+    "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+    "crates/synth_engine_v2/src/node/kernels.rs": "7cd55a079ef62af8c44859c05cff2b4a9ff77b9009a58b5a5ffa1189aeeddafa",
+    "crates/synth_engine_v2/src/script/hot.rs": "59f04cef15dd201a1b5cc0ae8d911671a6139a4454aedf17b53bd31ddb90395c",
+    "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "344fd6f617976f9e54c3601c40565c06ae394da1cdf768a3d6814cfa7c6e501a",
+    "crates/synth_project_v2/Cargo.toml": "8b7cc6cb2026a1edd238979d829912cadfca8d0b890e65444657ec5248a0fd98",
+    "crates/synth_project_v2/src/authoring/copy/admission.rs": "47f5a6855e249fc5ac16366dc509e0036bacda208a29b9ca29aced29916b7038",
+    "crates/synth_project_v2/src/authoring/copy/bus.rs": "a4eb481d8bc48a6054b2f2c70ceeafacc757da701a369a3a13959fad08c4103d",
+    "crates/synth_project_v2/src/authoring/copy/composite.rs": "2325515cf32485fef84ae79ff7e32b767aa8e09b594421385242af0069c0df33",
+    "crates/synth_project_v2/src/authoring/copy/editor.rs": "f498a77bc3f194965387668d6d2cb0b38a3bccd7480700e9582c92f175e401b8",
+    "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+    "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+    "crates/synth_project_v2/src/authoring/copy/instrument.rs": "a31a26b7cea7f114bb8cc30d4f719e5b7c594c08c78f3756ab1189ba0735e8f3",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules.rs": "16b364dbaa04b8656eb508f0a3fc996394869fa9403f9356747f49307630ed2e",
+    "crates/synth_project_v2/src/authoring/copy/legacy_sampler.rs": "75ef9f3ad65ca4891742ee27bdc0aa9dd635abe0d7b08e75eb7767b4d64a610b",
+    "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "98155127df19bf62e5b239a3c29792b07b859f2e9dc58c7877f1853536454d4a",
+    "crates/synth_project_v2/src/authoring/copy/model.rs": "e7fd1858e521e5401818d3f5b1c23bc2265cd78d579583176747ab4d2336bd5b",
+    "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "d0dc7b355804509440279a463f5bdf30983e811e2285f585d244ea2693cdac3d",
+    "crates/synth_project_v2/src/authoring/copy/references.rs": "a81ae64af064b20bc7a6f0a48454f13ba7d07a09afb9bfa36acb788d94bd21be",
+    "crates/synth_project_v2/src/authoring/copy/sampling.rs": "663b625aab0948085145b8b92dce45ffe8f70694391504b53241f705a82e78db",
+    "crates/synth_project_v2/src/authoring/copy/timeline/relative.rs": "7c72dc0dc45615f4a4cd9a78a0e4b3e99772844aef194fca2a52021256f94a51",
+    "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+    "crates/synth_project_v2/src/authoring/copy/transport.rs": "32bc118a6e331e7d8a79f01e7fb4d45ed32da5a3ef2f06fa0db3dacb4eace93e",
+    "crates/synth_project_v2/src/authoring/copy/tuning.rs": "9c4ca2d3ab930a67f5a2c651726389db0ebccf1987fa1309754e5f4ff2114db6",
+    "crates/synth_project_v2/src/authoring/copy/usage.rs": "bcae664cb85af2cf1e08c780ad835564b1a7e11eaf5f4fef764d4d65d3dba729",
+    "crates/synth_project_v2/src/authoring/copy.rs": "923e703cabd1ad4f183f0848dc687cb9b6c12fa6b82299ce380e3b44538c9a37",
+    "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+    "crates/synth_project_v2/src/authoring.rs": "34ca05091848e3502459ba351f0f10bfd2f3838e609aefe5a6505ce81ad05f90",
+    "crates/synth_project_v2/src/note_random.rs": "146b64f305052f1d7b8ac8fb05ccb6c57dcd6dba6be8b2c7b6bad0f9b7aed920",
+    "crates/synth_project_v2/src/note_script.rs": "7750826a3622d0d1ca4e88f23e06c96eea5087a8e487b40d6de44f238811e3d7",
+    "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+    "crates/synth_project_v2/src/placement_source.rs": "d57ce3b4aad2c682a8c6091fc1bc87bf835217a6a46cd67a3ec7b57d34bacba6",
+    "crates/synth_project_v2/tests/document.rs": "22aa67b0984b5f700a68da31d488169822da1bd77d5aa7be87fc39f2fb7f6021",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "e688ade9f7d7e89d6f60eb39b64486476ba5369c6b56b038064ec3451bb259e7",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+    "crates/synth_project_v2/tests/sampler_runtime_bridge.rs": "cf2bebcb6d0b5da16c966ab49842fccccd00fbd765ea22438a9de6a5b1e60e36",
+    "crates/synth_project_v2/tests/support/owned_patch.rs": "0fd778c9f7171945d31c2e48762eabf06d3c69adddecd6f44d622f60f0a34b16",
+    "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "bab881cac0ed0859f31ac0ba673811da31b891401511be925794182eec1b13a6",
+    "crates/synth_project_v2/tests/support/owned_patch_distortion_cases.rs": "50f67a1159d14d4ef8d3d51d6122c0082b43ff87b261fccb967c3d510cb5913c",
+    "crates/synth_project_v2/tests/support/owned_patch_effect_cases.rs": "6733ad7a2e21e3df0d3b4ea75a722062bdda9d00c88b9d4aa7013c7c0d18dbea",
+    "crates/synth_project_v2/tests/support/owned_patch_effects.rs": "21274c263d0e79c92499c967646ffb8f3f1c7bf43191309b3d46bd4a2166dc2f",
+    "crates/synth_project_v2/tests/support/owned_patch_matrix_contract.rs": "50afd92b1ab7225bce265521b1de92739334d6e678d04ab0415f9165dcf111b8",
+    "crates/synth_project_v2/tests/support/owned_patch_modulation.rs": "0a2b97a508bf87d9c6da07b7641918af529acb302f0a9684c8d09205a1bd648f",
+    "crates/synth_project_v2/tests/support/owned_patch_modulation_cases.rs": "653461ac959f98bf225be9ca53cfa98dc6bbc3dfec88ccb2bd8c8e7df176fc47",
+    "crates/synth_project_v2/tests/support/owned_patch_native_dsp.rs": "f25a07ff32b197215d06217463fc643eba93c0309c33d5102b9b47eae2ea3d4f",
+    "crates/synth_project_v2/tests/support/owned_patch_native_kinds.rs": "0d7014583302ba1295c1ced75721757e8fef823f22c9d01fd94c72e87ce38c57",
+    "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "573ebae63baa7a92039426c92e7fc3ecb1ee75570b79f942ff51e04697a02a67",
+    "crates/synth_project_v2/tests/support/owned_patch_saved_joins.rs": "d03cda7bafe40b27a8b383e619e8f2436f48f3ea76b08901b392b0664f8ed523",
+    "crates/synth_project_v2/tests/support/owned_patch_saved_passes.rs": "9c648a0beb9af197e82353ac778edf8c84fabb0783805f06944836e38fe2b7ca",
+    "crates/synth_project_v2/tests/support/owned_patch_saved_resources.rs": "ce6a81afebc08062e264863e3078e94d956c65fb70d13ec2ca2896df8377c710",
+    "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "e04d1f66f9564e59b03c1c66db3ff616d9f7ea574cbe250c4f530d762dbfa7a0",
+    "crates/synth_project_v2/tests/support/reference_copy_cases.rs": "92cac9928bd435b80113a6d3d18af096020ed715fafda9ec24712d46626ecdc7",
+    "crates/synth_project_v2/tests/support/sampler_core_bridge.rs": "cf4b76a682b8b67970f91e9bf8ceb589f8e9823cd94486947b5a2fa2706a96e5"
+  },
+  "source_opening_sources": {
+    "crates/pertylizer/tests/native_project_parameters.rs": "f02f2595c8efc5b9e0f84e419b0619f33fb8670089235721fc371b95419cac02",
+    "crates/pertylizer/tests/support/fresh_legacy_open.rs": "eaea3d970690c95c0b0385540202eed0ff05dd95426ad112bf7575a1233bbf24",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/bound.rs": "3dc473a33a68e7efc43edd6b318313474d0272edb1de6bb3e2e0333766733f91",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/connections.rs": "07d0491ddd964e36093639f7d52a5a3a8e7c5776c37e88d26b28515b0bb6f06c",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/effects.rs": "3e4402010682301a08a3407e2761e284438ad507f6207fc75a494fc3a9e9e1e2",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song.rs": "990393192698a8cd891a76619f47e16a021b51c8a333f4845ebab3d296f70b18",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline.rs": "0dfe3459a922083c40b77bf031c0e22a38fefceae9fccd1b204f8864b22b5592",
+    "crates/synth_project_v2/src/authoring/copy/legacy_modules/library/instruments/mixer/song/timeline/note_pool.rs": "4045f66fb9f5afd65364ab7b6f75db6ceb7f7b485542b650c1d354e3a63c2b11",
+    "crates/synth_project_v2/src/authoring/saved_legacy_project.rs": "1fa58eefd5098891d3c4f16f81761c31c775afc51dcb2283f903e24917a33db3",
+    "crates/synth_project_v2/src/authoring/saved_legacy_project/open.rs": "7bdfe910f4f1d6be7d2e93595bfbf099a9fe07c6b2a5ea881f683d97ef9c6ac8",
+    "crates/synth_project_v2/src/authoring/saved_legacy_project/open/receipts.rs": "8bdb7d46dc407415dd916d1fd416698dc121060361d8fda63086c49f5da4a153"
+  }
+}

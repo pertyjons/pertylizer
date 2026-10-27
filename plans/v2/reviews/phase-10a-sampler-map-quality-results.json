@@ -1,0 +1,1124 @@
+{
+  "scope": "Active legacy singleton now uses generic plan-owned ordered maps and a fixed map-bound voice cursor; bounded representation migration only, not admitted multizone/GUI/Phase10A exit",
+  "date": "2026-10-24",
+  "baseline_commit": "4b108a94d4a78a3a2ae841c8a63aa9558ef4a7e2",
+  "code_scope": [
+    "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs",
+    "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs",
+    "crates/synth_engine_v2/src/compile.rs",
+    "crates/synth_engine_v2/src/compile/sampler_map_tests.rs",
+    "crates/synth_engine_v2/src/ir.rs",
+    "crates/synth_engine_v2/src/node.rs",
+    "crates/synth_engine_v2/src/node/kernels.rs",
+    "crates/synth_engine_v2/src/plan.rs",
+    "crates/synth_engine_v2/src/plan/continuation.rs",
+    "crates/synth_engine_v2/src/plan/continuation/structural.rs",
+    "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs",
+    "crates/synth_engine_v2/src/render/hot.rs",
+    "crates/synth_engine_v2/src/sample.rs",
+    "crates/synth_engine_v2/src/sample/prepared.rs",
+    "crates/synth_engine_v2/src/sample/prepared/hot.rs",
+    "crates/synth_engine_v2/src/sample/prepared/tests.rs",
+    "crates/synth_engine_v2/src/tests/kernels.rs",
+    "crates/synth_engine_v2/src/tests/modulation.rs",
+    "crates/synth_engine_v2/src/tests/sampler.rs",
+    "crates/synth_engine_v2/src/tests/taps.rs",
+    "crates/synth_engine_v2/tests/render_loop_purity.rs",
+    "crates/synth_engine_v2/tests/stereo_to_mono.rs"
+  ],
+  "gates": {
+    "main": {
+      "scope": "Complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "e417b3b5e24ec2d61e4d5fe51a1444b954794846de258dcf5a560b6ae61eefb7",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+        "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+        "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+        "crates/synth_project_v2/src/mod_grid.rs": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+        "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+        "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "e238e688cb6146c73482f549aa0822d6a18c8f3a93f0b4d13b387710d3000479",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "40eb1292402fe3bf3d1378e6d692de2db3c6cb1e3689a4d3df6ebba00647095e",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "6e44de67c7f55be796705e223550353cd6c9de92d138e0bdbc4e7017518f0ea6",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "a7ed60aeb4849296f55a36b41b9f0b11d698494e72fe39de66effe1bd89af3ff",
+        "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+        "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "51a2e8f35ccdef767212d19eda0f0f5ad0b95a603f60493d3f2aa20b44a2b4ab",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "8198c576fd24945365cf29fb58f4765797caed4e343fde6b77011341920c608e",
+        "crates/synth_project_v2/src/note_transforms.rs": "174fdc009f19aeb031e664cc1d7f798627148628c2caac34c8094a8a95c56d2f",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "13dd825e7cefcfdbcb6c9f6f5bd8e19aa8a43fdb8cd714debfb524c82f30d12c",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "6ad4f47fb6b0a029d2fbe46bff06d4b5da0ffc90c4016157df9ebd54c09f0616",
+        "plans/v2/NOW.md": "6b432cfbc691868a8e82d2b026fe902a747b9023a0ff8519ca570e8625475eba",
+        "plans/v2/inventories/state-ownership.md": "874b6bbac65bffdb57b163f5a8e73b708da9fbac51064161fb2edd57f8a9b75d",
+        "plans/v2/master-plan.md": "c71e0ed3b8fe54ef597207938680829d18c6c1d2817546ca52d578e3093a6820",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "8f37cb5543c2d34a8849be57e3e7e3813df2a3372ce8d3618d9cb0f4569f9425",
+        "plans/v2/phase-10a-sampler-design.md": "f8d6369175451f06b8353fb3b2bd0ee2bc72a404fb7411e93e805a0a34c52544"
+      },
+      "commands": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "exit_code": 0,
+          "seconds": 17.490944903009222,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/01-attempt-1.log",
+          "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26407426300283987,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/02-attempt-1.log",
+          "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+        },
+        {
+          "command": "cargo fmt --check",
+          "exit_code": 0,
+          "seconds": 5.116297697997652,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/03-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "cargo build --workspace",
+          "exit_code": 0,
+          "seconds": 2.451906018992304,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/04-attempt-1.log",
+          "log_sha256": "32405a267be4fd44aa74dbe8e2f9caae5d381e50b13c102e26a544745dad56e8"
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "exit_code": 0,
+          "seconds": 7.3973801730026025,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/05-attempt-1.log",
+          "log_sha256": "916c9ac264c5da040c22304491bcba60cc21f23f1db0c84abd0908441378849d"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 4.808641369003453,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/06-attempt-1.log",
+          "log_sha256": "c54da5f6285efd1900576da3b504c1010f045e1b20bffd87fbef78ca7b36aef9"
+        },
+        {
+          "command": "cargo test --workspace",
+          "exit_code": 0,
+          "seconds": 63.01288868000847,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/07-attempt-1.log",
+          "log_sha256": "a2455c697ecf3bd347ac046521eb32140ad466896632763ca36435aa4363ba23"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+          "exit_code": 0,
+          "seconds": 2.610938216006616,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/08-attempt-1.log",
+          "log_sha256": "c7d82e510ec3dc6d71e2237f555b1d34ae33e41fce989751c7d3210c6a8131c2"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 3.962519680004334,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/09-attempt-1.log",
+          "log_sha256": "08d9ad6ccb4740432b5933167c8e2637894d4c99736e95b631da64f655a8e7d0"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+          "exit_code": 0,
+          "seconds": 3.5863116109976545,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/10-attempt-1.log",
+          "log_sha256": "8f8282f44129e4b3f26968286aa8bb620ea9dc1c831ad94dfb936802980aa32b"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+          "exit_code": 0,
+          "seconds": 27.28122500301106,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/11-attempt-1.log",
+          "log_sha256": "a3419f742fb9c34c2a49772969932b62da95da5ef95a1b9fda31680881547364"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 17.861481881001964,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/12-attempt-1.log",
+          "log_sha256": "2454847df2ff9f973a19e3d4ea58f59a49217bca64831530df6d477b3bd886c8"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+          "exit_code": 0,
+          "seconds": 1.0269136919960147,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/13-attempt-1.log",
+          "log_sha256": "97ccd546406c15f6c4ab1e48523c5a11503454561bf9be2619a5a20492274d70"
+        },
+        {
+          "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+          "exit_code": 0,
+          "seconds": 5.942546580001363,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/14-attempt-1.log",
+          "log_sha256": "fed4b8acc6c12512727a7367f5e0ce90da996f0f2898d170419691d5f3a41998"
+        },
+        {
+          "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+          "exit_code": 0,
+          "seconds": 0.1588836009905208,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/15-attempt-1.log",
+          "log_sha256": "d56f8017fdb688aa91018f9770a87762a9dac78927956b2b519f59a185d481a0"
+        },
+        {
+          "command": "cargo doc --workspace --no-deps",
+          "exit_code": 0,
+          "seconds": 5.088230110006407,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/16-attempt-1.log",
+          "log_sha256": "620526acdc6626d8397360452893fa22a4838849c2ef1e551909f9edbcb71f04"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --no-default-features",
+          "exit_code": 0,
+          "seconds": 3.0488279970013537,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/17-attempt-1.log",
+          "log_sha256": "7644abe12effc6013d08d89a19d357817a61d605a9c8f4187815ab1277232c8f"
+        },
+        {
+          "command": "cargo check --workspace --all-targets --all-features",
+          "exit_code": 0,
+          "seconds": 4.578099519989337,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/18-attempt-1.log",
+          "log_sha256": "8fdad9644c071463ae4ac9e3c70802f8bc35f8bd57aff9b87719b6d97dbc9dbc"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+          "exit_code": 0,
+          "seconds": 2.3670658790069865,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/19-attempt-1.log",
+          "log_sha256": "b3ea196027b2096e35b98e85a16fad0b94c32e89fd0f7a6fa8993130ea9f5a72"
+        },
+        {
+          "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 2.966971021000063,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/20-attempt-1.log",
+          "log_sha256": "fbf89c225f4fe942d9597df48e04428803ff6f42b85feff054aa2a53b6965f2e"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+          "exit_code": 0,
+          "seconds": 5.970711853005923,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/21-attempt-1.log",
+          "log_sha256": "335693db31e53f8cf1c768f8fc28621eb7b4cee1a1dd878313899419553fe0a2"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+          "exit_code": 0,
+          "seconds": 33.388293784999405,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/22-attempt-1.log",
+          "log_sha256": "937d6ec69cc5a60ec167e7ce77358717ea0906acf9d87ba3bdfa849fb9b02f4d"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "seconds": 4.355320405011298,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/23-attempt-1.log",
+          "log_sha256": "69d016a440a5947e03063221fffe8181cfdb6178b6ac680204de899f3596d22d"
+        },
+        {
+          "command": "cargo +1.98.0 check --workspace",
+          "exit_code": 0,
+          "seconds": 1.6774881569872377,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/24-attempt-1.log",
+          "log_sha256": "6c50254d10038dc294db6d592d956f42674e69206b3f3838369f9c727144150c"
+        },
+        {
+          "command": "python3 -B scripts/check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.6429120309912832,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/25-attempt-1.log",
+          "log_sha256": "372b590a914ff25dc88f8f615f14650daae63c56a6568010144999dd3bbbfc4f"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_capability_coverage.py",
+          "exit_code": 0,
+          "seconds": 2.9626989099924685,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/26-attempt-1.log",
+          "log_sha256": "9b0132ca2567fd03517716a0a08b9c4af5974a4fe4ff3f8c54ed75b9c7a48600"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 0.08013439099886455,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/27-attempt-1.log",
+          "log_sha256": "02db5a66fa0c60ca8618bd08aac556eac4f3ec863e8630a0d353dba6a0f6e126"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 0.06949614500626922,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/28-attempt-1.log",
+          "log_sha256": "ee1d3fffa2022e962e63e0dbe4d35c9c198450a20c29fc09030f635dbb38bfcd"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.05875781200302299,
+          "log": "/tmp/pertylizer-10a-map-qualified-main/29-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "arp": {
+      "scope": "Targeted complete Engine library default/mixed-transfer, crate boundary/normal consumer, fixture Clippy/MSRV and fast docs/diff checks; not a complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "e417b3b5e24ec2d61e4d5fe51a1444b954794846de258dcf5a560b6ae61eefb7",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3529e7494e0a79e0b6393f56a82497f1dc8bf757f96890e8c7b7b50d3ce71b8f",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/document.rs": "158af564ae0a92c7a5dd32a674266de2c7736c4367a81be44acbd36813aa0ca3",
+        "crates/synth_project_v2/src/graph.rs": "7a2154db01d0ca4652d750c657ec32401d70c13f3cb4be6b4f3000152b62bbaa",
+        "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+        "crates/synth_project_v2/src/mod_grid.rs": "79f3d47e879208718461092acc7b7a5e80e915cb135c975dd2fadb0746726362",
+        "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+        "crates/synth_project_v2/src/note_arpeggiator.rs": "7cf0abbfa97187d8787356cdd4ebeaae743fc8df5fa6a35bc09873c77fa96a8d",
+        "crates/synth_project_v2/src/note_grid.rs": "92e71e3a6df8dc2d138fecf99cda90305333babf16fe84ef3123f222e1c359cf",
+        "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/tests/arp_octave_request.rs": "e96b36d0f6b763f67e3cf15847827b57492f06a62a09239af74fc7a109dfa8ff",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "0c6f27e746d85ce794d1b0aa30e44387129e765f64b31da7f9eec31e75211f03",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "40eb1292402fe3bf3d1378e6d692de2db3c6cb1e3689a4d3df6ebba00647095e",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "6e44de67c7f55be796705e223550353cd6c9de92d138e0bdbc4e7017518f0ea6",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "a7ed60aeb4849296f55a36b41b9f0b11d698494e72fe39de66effe1bd89af3ff",
+        "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "048ed2c8a3e56d4eae7138b2124a055352ac4c1c77e524cc0e388a732b0b9106",
+        "crates/synth_project_v2/tests/note_rack.rs": "4effe8aec9b96d724d9f7a420c35b234a25c7c5b70603a8e2183ddf3e1f22d1b",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "51a2e8f35ccdef767212d19eda0f0f5ad0b95a603f60493d3f2aa20b44a2b4ab",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "92e71e3a6df8dc2d138fecf99cda90305333babf16fe84ef3123f222e1c359cf",
+        "crates/synth_project_v2/src/note_transforms.rs": "174fdc009f19aeb031e664cc1d7f798627148628c2caac34c8094a8a95c56d2f",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "13dd825e7cefcfdbcb6c9f6f5bd8e19aa8a43fdb8cd714debfb524c82f30d12c",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "6ad4f47fb6b0a029d2fbe46bff06d4b5da0ffc90c4016157df9ebd54c09f0616",
+        "plans/v2/NOW.md": "6b432cfbc691868a8e82d2b026fe902a747b9023a0ff8519ca570e8625475eba",
+        "plans/v2/inventories/state-ownership.md": "874b6bbac65bffdb57b163f5a8e73b708da9fbac51064161fb2edd57f8a9b75d",
+        "plans/v2/master-plan.md": "c71e0ed3b8fe54ef597207938680829d18c6c1d2817546ca52d578e3093a6820",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "8f37cb5543c2d34a8849be57e3e7e3813df2a3372ce8d3618d9cb0f4569f9425",
+        "plans/v2/phase-10a-sampler-design.md": "f8d6369175451f06b8353fb3b2bd0ee2bc72a404fb7411e93e805a0a34c52544"
+      },
+      "commands": [
+        {
+          "command": "cargo test -p synth_engine_v2 --lib",
+          "exit_code": 0,
+          "seconds": 9.747596022003563,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/01-attempt-1.log",
+          "log_sha256": "812c5007f88a7c3a652d7566b6f736b2372501db02ffe8a0faefc60b3a769385"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 33.497613890998764,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/02-attempt-1.log",
+          "log_sha256": "fb2c48bfb5f633523dac0d25a45cb8668cec92e8878eee38a914d01f2c41a4dd"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary",
+          "exit_code": 0,
+          "seconds": 20.963667080999585,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/03-attempt-1.log",
+          "log_sha256": "c3368117faaee0e58301ab7f97eb927fa1ed4a81ed8838db11452ddba9c5cb0b"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 4.9081101619958645,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/04-attempt-1.log",
+          "log_sha256": "853712970d3f947d53c3b0c8e7c56bdd299140f249cbec0817c5ccb3650008aa"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 4.839707171995542,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/05-attempt-1.log",
+          "log_sha256": "0e113986d15bfc9aed2d313bf93e10a99f400ee2363af41eed2da8196d5be09e"
+        },
+        {
+          "command": "python3 -B scripts/check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 14.751261533994693,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/06-attempt-1.log",
+          "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26175531699846033,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/07-attempt-1.log",
+          "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.058097861998248845,
+          "log": "/tmp/pertylizer-10a-map-qualified-arp/08-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "combined": {
+      "scope": "Targeted complete Engine library default/mixed-transfer, crate boundary/normal consumer, fixture Clippy/MSRV and fast docs/diff checks; not a complete repository gate",
+      "source_sha256": {
+        "crates/synth_engine_v2/examples/evd_0009_dispatch_cost.rs": "505611c6fd8f339dce1635f33e5373dc67190b41503a2e53dd545f73c615048e",
+        "crates/synth_engine_v2/examples/evd_0010_layout_cost.rs": "49cb018cc97f15cb48a69f1a8f4780e107e875eaf26c54ba7d76a33d888a1179",
+        "crates/synth_engine_v2/src/compile.rs": "03653a7cfa20fe1702497b6be001f90d35a69c3ac5e571279a71ba5e41f019e6",
+        "crates/synth_engine_v2/src/compile/sampler_map_tests.rs": "5e0c8f30718840a77e2a1c19f2b5c9ecd962f2b3ae0c35d0c332ceb6d474cfb6",
+        "crates/synth_engine_v2/src/diagnostics.rs": "ec7b3b686e18aa359dfb2437526cdfda8a693aa66ec8f5c218ca201d98f00c2d",
+        "crates/synth_engine_v2/src/ir.rs": "212c5999e52af4b358a5d28fd5515da926302628cac4e91dbeda5be328aadd57",
+        "crates/synth_engine_v2/src/logical.rs": "5b3dfe58a2be887718006c44b8f9fc75a368f11bf37054a6463b95c942a118d2",
+        "crates/synth_engine_v2/src/logical/derived.rs": "0a189b2303e60bc793be11ce135eb11f183d0f1c72b3cecb8f04f0f76e11a0f9",
+        "crates/synth_engine_v2/src/node.rs": "87907a6f721fbe6b40446157a0f8e52f68a41f56744351ac8f721817f5f410da",
+        "crates/synth_engine_v2/src/node/kernels.rs": "cc2c3d4b18a045bc4c3bff80a87cf6b453178a5607f92c9339c8bdfe34d9ec45",
+        "crates/synth_engine_v2/src/plan.rs": "312795a69aff72439ebb55a94dc3943d0937a5f13f899a64fd494ef5ad77499e",
+        "crates/synth_engine_v2/src/plan/continuation.rs": "fac76d3852ac48e4ce6fd7c2ad18403efbe3add37c072e1648a34ef89fa0f311",
+        "crates/synth_engine_v2/src/plan/continuation/structural.rs": "526a075eda240fb5fbc7c5552f444aaea2d954f5f8488b54bcd1f37955adea9d",
+        "crates/synth_engine_v2/src/plan/continuation/voice.rs": "d1a01b9b57e7d97c2be1041f0bbca079e1fc843833474f9dbf84f30999d561b4",
+        "crates/synth_engine_v2/src/plan/sampler_storage_tests.rs": "6b966472d6e5f4893993596810ac56f63bf409753a1e85070cc427db8bee506b",
+        "crates/synth_engine_v2/src/quantities.rs": "affc837ac2e52acf74c352eee0438cd3280f70b19575fd627ceb66dbb732ba78",
+        "crates/synth_engine_v2/src/render/hot.rs": "a7d798e0b23bb08838b47d62e6ad572a921ca5913fb4d118c0dd6409b3e3d2a2",
+        "crates/synth_engine_v2/src/sample.rs": "83d5d0785cca7df4ae44ee2102d4dd279635c16c7b18fd37bd132b314797d1c1",
+        "crates/synth_engine_v2/src/sample/prepared.rs": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+        "crates/synth_engine_v2/src/sample/prepared/hot.rs": "8f143d84872ad7c5db5ff8abbc91cf16ba4bfda75a9fa01b891c32884fe8940f",
+        "crates/synth_engine_v2/src/sample/prepared/tests.rs": "061c62cbde2e222dacb1526b2ea9a57cdc71820c75f95bd0ce6374cca5f7e396",
+        "crates/synth_engine_v2/src/sample/selection.rs": "aeeef0c234f8a4d7621b4e9bfc9491109691fad5dd7336231cf8da569fe43091",
+        "crates/synth_engine_v2/src/sample/selection/tests.rs": "5b07893b5e43a06bd177977cf96d32764d0bce1e843ab6f7591ee3fde01ceb2f",
+        "crates/synth_engine_v2/src/script.rs": "589a4cd602e12eb09c3bf33de0c2e6c094c67889b1e163be0962dd5dc0d72a3a",
+        "crates/synth_engine_v2/src/tests/kernels.rs": "0e0d138775312f6e578b3dcc162db2b3bea6e51de5cfde6d39ec11f1792d5f7c",
+        "crates/synth_engine_v2/src/tests/modulation.rs": "ef308e5f945e5b7312316aa152362667e1b4e2ba6d563e752197efc35c6dce45",
+        "crates/synth_engine_v2/src/tests/sampler.rs": "9a068003f128f17e3b0820c8da9fa91c2b981a8bcb0a5239c296273f37ad245e",
+        "crates/synth_engine_v2/src/tests/taps.rs": "5187793d3f3f4079e174fd7185101bfc9c96a7d1ce41abc2a86e34e694f138ef",
+        "crates/synth_engine_v2/tests/crate_boundary.rs": "e417b3b5e24ec2d61e4d5fe51a1444b954794846de258dcf5a560b6ae61eefb7",
+        "crates/synth_engine_v2/tests/derived_identity.rs": "56fcf6cee8288e5dec536a64439f16b5498aa40f4f1b8ab46012308674d60ccf",
+        "crates/synth_engine_v2/tests/logical_node_map.rs": "81b6d7953dbd35ecd5d27942aaab468080d61d772bacda590fb8812679cad785",
+        "crates/synth_engine_v2/tests/logical_script_sources.rs": "4b137ff6b817fc0620939fcad01b06bbbb259ecbd6b121464b73b97a40be6715",
+        "crates/synth_engine_v2/tests/render_loop_purity.rs": "e4dba683434f5bbbd637bb8c183ae7236f40cf1f1b84d0806bd04dfefe4394bd",
+        "crates/synth_engine_v2/tests/script_preparation.rs": "6db6256fefafddada6254b28137610635ee52671b256b2ac97e5721483f5973b",
+        "crates/synth_engine_v2/tests/stereo_to_mono.rs": "2a18278024b3c1cdff16378ee8bd57fa784d195ee7de4a6c376ebd491fcccb8d",
+        "crates/synth_project_v2/src/authoring.rs": "657951a39bfd252636f915f434f9c357cb350b36096c6f11886b9a897d30f2ea",
+        "crates/synth_project_v2/src/authoring/copy.rs": "86057edae7541d997e627cb299d6cd28b12b6304072e3465ea4269409d488db0",
+        "crates/synth_project_v2/src/authoring/copy/composite.rs": "4007fe70edc1dea04d6264dbb31b3bcb7e576a1d7845d54a22648c6b086bc96f",
+        "crates/synth_project_v2/src/authoring/copy/graph.rs": "3276b06b5b6071db5f6c34ce61834326bded0ee361c8ed7a4f64de7db2aa86e6",
+        "crates/synth_project_v2/src/authoring/copy/independent.rs": "521976a1675ec3f5967da440dab5512a0fcb24a91072279acfd257374e8ad691",
+        "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
+        "crates/synth_project_v2/src/authoring/copy/model.rs": "c92e4ac90e8917823a66c5bbaf0c15c23cfb46b32797ec822d5609da1ccc7a33",
+        "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "cdadae4683c6fa8fa755992f2e81cf6498e31b8dba6a849c3f3086b2b9293274",
+        "crates/synth_project_v2/src/authoring/copy/timeline.rs": "9817f3fbe320f16c2f4c18c91a0ae7ba42864d21bf4d3d042eef919a91699613",
+        "crates/synth_project_v2/src/authoring/note_rack.rs": "67f2f282949b7ff459113931d22e9f90379258566ff396ec91ecd95e430ef69c",
+        "crates/synth_project_v2/src/authoring/revision.rs": "89f70c4ec88fa9f67e1ed5492ef9865017c5480bed2c4e9e46b052f531ee28a0",
+        "crates/synth_project_v2/src/authoring/script.rs": "096f6c0243f6400c48e716ef1009c38dd94d682f5a9a2d507719bbd33423fea2",
+        "crates/synth_project_v2/src/document.rs": "d16e69ad82eb3b5f22822d43f6181954972d3825e0cfab18299ec92ecdc6ee8b",
+        "crates/synth_project_v2/src/editor.rs": "d3b5f9ca38a0e2330647972cb0887d3d9f98a0f06304aa0638df75b2b6cfe8c0",
+        "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+        "crates/synth_project_v2/src/lib.rs": "78a3945bdab87ba56c166c50073a688f63accd6d447323f985fb08f33e6175c3",
+        "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
+        "crates/synth_project_v2/src/mod_matrix.rs": "f6fb9f9c5a322de47f752f4487da39b739e16e4ca32758c974bbfd4880d7309e",
+        "crates/synth_project_v2/src/note_arpeggiator.rs": "7cf0abbfa97187d8787356cdd4ebeaae743fc8df5fa6a35bc09873c77fa96a8d",
+        "crates/synth_project_v2/src/note_grid.rs": "5959c0086c4f6a566d67fcd869ecdad93dc3dd2aa780b15c26464596cc6e38f1",
+        "crates/synth_project_v2/src/note_transforms.rs": "7c7d8bcf43530959214a2bd34aeed490a5db63279f49363e2093a6b769055996",
+        "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+        "crates/synth_project_v2/src/patterns.rs": "e1a11bb6522a550483c0014f6946e3836149145e2471867907185e7d8b748c6c",
+        "crates/synth_project_v2/src/script_bindings.rs": "88e8775a8d98307c474921ad6423d48a30a19ac79ce5b46dfc799e8e9bf2a3f3",
+        "crates/synth_project_v2/src/script_parameters.rs": "72f7ed1b443db2c4db690af58b5e4c8cdc5cc2c6e524f24beef88118b6d96856",
+        "crates/synth_project_v2/src/scripts.rs": "1580e71bd75c3fb44c7150a46758d8b776418961bc2d02a9e5017709719c2d4c",
+        "crates/synth_project_v2/tests/arp_octave_request.rs": "e96b36d0f6b763f67e3cf15847827b57492f06a62a09239af74fc7a109dfa8ff",
+        "crates/synth_project_v2/tests/chord_selection.rs": "6902cc85359e496285a3eb6f0ac8e2bc351ab4aa78389024a49733a947d23788",
+        "crates/synth_project_v2/tests/delay_semantic_audit.rs": "a3294d5b4c73be24c641cbde32bb9443ef8b865d6221210abfa69022ec676db5",
+        "crates/synth_project_v2/tests/document.rs": "cac699207f4dbd6bcfed34589845a0d9a6177c544bd5ad68b41878400fb333f8",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/asset_boundaries.rs": "40eb1292402fe3bf3d1378e6d692de2db3c6cb1e3689a4d3df6ebba00647095e",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/automation_only.rs": "6e44de67c7f55be796705e223550353cd6c9de92d138e0bdbc4e7017518f0ea6",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/src/lib.rs": "a7ed60aeb4849296f55a36b41b9f0b11d698494e72fe39de66effe1bd89af3ff",
+        "crates/synth_project_v2/tests/group_color.rs": "a787230ed0c6f121b0444d0db29c55fae6cf0dc1e56ee2a13dfbe06c58a32c5b",
+        "crates/synth_project_v2/tests/mod_grid.rs": "5f9ba0b8570b820399df2a25cdc255ad7a0a00bf4f0bc3ed295b665c61ae5ab1",
+        "crates/synth_project_v2/tests/mod_matrix.rs": "d6993d28edb84e2d935ee1982349589f4fd78ea41b8f169a14956b7aa105ce46",
+        "crates/synth_project_v2/tests/module_parameter_fields.rs": "3cf3af6ce88b56d085540e656df7e073264f624e13ce221f457831bf51e07434",
+        "crates/synth_project_v2/tests/note_mod_graph_fields.rs": "1656cd5e20e05cd6f366cfebbcd82254d3eb3fcad91bbb3c5988772955c6f4a7",
+        "crates/synth_project_v2/tests/note_rack.rs": "e3d5a81da995895a049cd95b2c4c1db3372254e76d8e446ca0774f30684348d1",
+        "crates/synth_project_v2/tests/project_source_fields.rs": "ae1d59631aa4d92736e04abcb87a58114999513d77ddf862e1e5cb83f8b119b9",
+        "crates/synth_project_v2/tests/script_bindings.rs": "57c78558918c4cfdeae8f8faad2b4382402a20577726b4fd4739e2e27a74c672",
+        "crates/synth_project_v2/tests/scripts.rs": "d23e55fb0b86d1f4ff71cefcef9591262f196bcdb9307cbe82273c8f03db7a70",
+        "crates/synth_project_v2/tests/support/note_rack_fixture.rs": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+        "crates/synth_project_v2/tests/support/script_binding_targets.rs": "f3e69d8d73875a3d790f41552ef190036a31ed9978320e09d793c60e1499bd9d",
+        "crates/synth_sequencer/src/note_graph.rs": "54ad1ad2e8cadb666fb194d29543982f91eac78287e2f5435a2eb375e654efc7"
+      },
+      "evidence_source_sha256": {
+        "scripts/check_v2_docs.py": "1313ab5900a2f981b0c1d61c0f9dbce921dacc4449227cd64b31de9277ccfa04",
+        "scripts/test_check_v2_docs.py": "c8b46188945d772272b91d88fb858a0843c5247f3d1500a733aa156b8cce64de",
+        "scripts/check_state_ownership_coverage.py": "429f308e5f900ddb5e30d5472890f48e198eeea992fe3ac4b87ecef800b7a0f5",
+        "scripts/test_check_state_ownership_coverage.py": "b874248a2495461e0df395974da7c5997d14e0c4c25510437c995b2db032d948",
+        "scripts/check_module_parameter_fields.py": "27162cfcfeea4ee6a766c47e77186529a968ffe802d5f4fef20287a75db956f8",
+        "scripts/test_check_module_parameter_fields.py": "63da4b55abe14a1edc1644fa97776276dd6761ae70dc9e69c9534a0a6ca99f47",
+        "scripts/check_note_mod_graph_fields.py": "01c3b8ec293551f14b5f6699125eb9c52bc5fe822f8b3018837fd2e8206bd70f",
+        "scripts/test_check_note_mod_graph_fields.py": "f0ec1bddd10bdf0e1dc88c1a16791b7e0c277071b28cf9c4559b567a8f6a3d03",
+        "plans/v2/inventories/module-parameter-fields.json": "a62a600638072b260d01ce26c5165362627069d70cf17ad3fb9cb96c3088288d",
+        "plans/v2/inventories/note-mod-graph-fields.json": "3675003cf7b6166316a5266748271009d2b4d8d76ab9e954e4dbd3bbc989b1f8",
+        "schemas/project.schema.json": "55821cf2cd1fbb976bf4cf2ecb4d37f700cd88948be3dc7b00aff4bfe66b3107",
+        "scripts/check_project_source_fields.py": "c012347026b9dbf855c4d73ad3ea92a21c1f391610f196545db65fd48691133f",
+        "scripts/test_check_project_source_fields.py": "4d70a9700cc598231954b31e40fdd2d93d5426a329f1d5701d963192c9a498a5",
+        "plans/v2/inventories/project-source-fields.json": "b27d4e44421bca7e1c7111e8cc934bcacb16cbfcc3147c0cf8f4f478b31f26d7",
+        "Cargo.toml": "3c5307fba24684e7959ef8b5aeab9d77116f425f8c4dbaa370c64acbfb59ed65",
+        ".cargo/config.toml": "e8813e10761315b0807b8468bbd71e97e9e542f301773d668ccdc3a00154d6c8",
+        "Cargo.lock": "41adc328ad661f2ee9712427616a98883911e1c9521cd2aa613f649ba3ab9719",
+        "crates/synth_project_v2/Cargo.toml": "968e12601ea6ba36094ae985400f94130db81f12b28359c89098e1b965b14d4b",
+        "plans/v2/inventories/delay-semantic-cases.json": "ea0977795250c5e1740d70ac6b3231adf25829c212ad8ceb315e9f5c87653f4d",
+        "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+        "crates/synth_sequencer/src/note_processor.rs": "d6b3314ca3a8bfd26ddea81089cd13ccf3ad35c05c2893869afccb3fc0425a10",
+        "crates/synth_sequencer/src/note.rs": "7c3835f18d301ad9515ec4c70f8481b2f13aad713882c3b89d7386df9f2697a1",
+        "crates/synth_sequencer/src/pitch.rs": "690605fd088079043aa40799c69adc6d7e8d49d4ba8ce763604c22cade8e3c55",
+        "crates/synth_sequencer/src/time.rs": "032d65e1e69be30c1431719f4e8b437e9d2ac6f10f3a05a3e8f018f5278615be",
+        "crates/synth_project_v2/src/note_grid.rs": "5959c0086c4f6a566d67fcd869ecdad93dc3dd2aa780b15c26464596cc6e38f1",
+        "crates/synth_project_v2/src/note_transforms.rs": "7c7d8bcf43530959214a2bd34aeed490a5db63279f49363e2093a6b769055996",
+        "crates/synth_project_v2/src/note_sources.rs": "f24d52c9ad3ed20a47b2c8817aa04543b6b9895f3d9a8ac1d10ac65c4eee1905",
+        "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+        "crates/synth_project_v2/src/sampling.rs": "2112d04af3db543b98e0a35ec8a40a85c0e3a184788b1a1e5b0768e855d192fd",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml": "af23ace23c5365027c9c8c57cca7ec72244be83cbc076cd440379c988b8dd575",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.lock": "90461fb96509fe4030ef8a46f81ae66108865e520681955c859d906bf625917b",
+        ".github/workflows/quality.yml": "afe9c6f7648f086654814bd90a703ffcf0e2ad7813e7e82d9ccae2af227f3b0f",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/.gitignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "CLAUDE.md": "3eb2f7d1c537910262b06abc5cb7b683a7ad86ea46839e204728b46f70d5924b",
+        "plans/v2/inventories/project-serialization-boundary.md": "d3ef19b4901d2de5ca79c00df6bcdd173b83ba551ad364317b60e1f356e11ab3",
+        "plans/v2/phase-10a-work.md": "6ad4f47fb6b0a029d2fbe46bff06d4b5da0ffc90c4016157df9ebd54c09f0616",
+        "plans/v2/NOW.md": "6b432cfbc691868a8e82d2b026fe902a747b9023a0ff8519ca570e8625475eba",
+        "plans/v2/inventories/state-ownership.md": "874b6bbac65bffdb57b163f5a8e73b708da9fbac51064161fb2edd57f8a9b75d",
+        "plans/v2/master-plan.md": "c71e0ed3b8fe54ef597207938680829d18c6c1d2817546ca52d578e3093a6820",
+        "plans/v2/inventories/automation-only-track-boundary.md": "173bb18dcbfe4936865aa10790bb47f2271f2ffe83fe20a6cb76a7f89191e3eb",
+        "plans/v2/inventories/sample-tuning-boundaries.md": "8f37cb5543c2d34a8849be57e3e7e3813df2a3372ce8d3618d9cb0f4569f9425",
+        "plans/v2/phase-10a-sampler-design.md": "f8d6369175451f06b8353fb3b2bd0ee2bc72a404fb7411e93e805a0a34c52544"
+      },
+      "commands": [
+        {
+          "command": "cargo test -p synth_engine_v2 --lib",
+          "exit_code": 0,
+          "seconds": 0.39620261199888773,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/01-attempt-1.log",
+          "log_sha256": "01266fbecfd29b02d86a07e29c66db3c11068f35b0c1140757f6a97a3389e5d4"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "seconds": 7.9253951990103815,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/02-attempt-1.log",
+          "log_sha256": "2515afff503aba0c00b1577cddf58c3460fa84c39dfedd04cad56139f10548be"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --test crate_boundary",
+          "exit_code": 0,
+          "seconds": 12.85890541000117,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/03-attempt-1.log",
+          "log_sha256": "16ee907e4ab56d6ac0a987d5548f8dba1055fe5d9501b357a379266b29931d45"
+        },
+        {
+          "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+          "exit_code": 0,
+          "seconds": 4.9093957239965675,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/04-attempt-1.log",
+          "log_sha256": "853712970d3f947d53c3b0c8e7c56bdd299140f249cbec0817c5ccb3650008aa"
+        },
+        {
+          "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+          "exit_code": 0,
+          "seconds": 4.552753376003238,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/05-attempt-1.log",
+          "log_sha256": "46c56be906d86dbca6abed2c4061d59b4498e09d610e8dd4ca639df053712024"
+        },
+        {
+          "command": "python3 -B scripts/check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 14.736782573003438,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/06-attempt-1.log",
+          "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "seconds": 0.26285142499546055,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/07-attempt-1.log",
+          "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+        },
+        {
+          "command": "git diff --check",
+          "exit_code": 0,
+          "seconds": 0.06150117400102317,
+          "log": "/tmp/pertylizer-10a-map-qualified-combined/08-attempt-1.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  },
+  "reviews": {
+    "original_design": {
+      "log": "/tmp/pertylizer-10a-singleton-map-design-consult.txt",
+      "sha256": "75e22550b96ddad633ab00272a986af7e13e113b69987bc42ab8eec5fab7c6b1",
+      "exit_code": 0,
+      "findings": "I read only, wrote nothing and delegated nothing. Sources checked: the \"Bounded next migration\" section and the singleton migration frame, the earlier consultation in `/tmp`, and the current code. That covers `prepare_sampler`, `lower`, the three `build_report` calls, `sample_bytes`/`prepared_bytes`, `CompiledPlan::new` and `host_table_bytes`, `magnitude_value` and its hot-path callers, `NodeIo`/`NodeResources`/`bind` and the render walk, `NodeState::initial` and the kernel's reset, global migration, both plan-continuation paths, and the sampler, restoration and evidence-example consumers.\n\n## Verdict\n\nThis migration doesn't depend on the unresolved context, ordering, seek-cut, policy or GUI contracts. The zone stays 0, no controls are added, and the trigger law, miss/tail behaviour and seek stay scalar. That separation holds. Real-time code still shouldn't start: one existing behaviour the frame promises to preserve is itself defective, and four contract holes need closing first.\n\n## Blocking\n\n**1. The trigger range check already reads the wrong prepared record, so \"same miss behaviour\" isn't well defined.**\n- `plan.rs:1965` looks up `prepared_nodes` using `magnitude.node.index()`.\n- `magnitude.node` is the sampler's first-instance state slot (`compile.rs:2689`, `2733\u20132734`). `prepared_nodes` is indexed by prepared slot (`compile.rs:1624\u20131627`), and a voice node has one prepared record but one state slot per voice (`compile.rs:1691`, `1933\u20131934`).\n- The two indices drift apart as soon as any voice-scope node with more than one instance is lowered before the sampler. The lookup then hits another record or nothing, and the `_ => Some(ONE)` arm triggers with no key/velocity filtering.\n- Current tests can't see it: all fixtures use one voice with the sampler first (`tests/sampler.rs:32`, `:203`), and the restoration fixtures use full ranges.\n- Moving the range check into the map can't fix a wrong-record lookup.\n- Decide explicitly before implementing:\n  - **Keep the bug:** document it and pin it with a test.\n  - **Fix it:** that changes accepted multi-voice output, which is the frame's own stated falsifier, so it needs to be recorded as a deliberate change with a multi-voice, restricted-range regression test. It also needs a constant-time real-time route from a state slot to the map. None exists today, so the likely route is a new field on the public `NoteMagnitudeTarget`, which the continuation code compares.\n\n**2. \"Crate-private\" types can't sit inside the public kernel interface without failing the clean gate.**\n- `pub mod node` / `pub mod kernels` make `PreparedNode`, `NodeState`, `NodeIo`, `NodeResources` and `bind` public, with public variant fields (`kernels.rs:214`, `510`, `1248`, `3349`, `1358`).\n- A crate-private map slot, cursor or resources view placed there triggers the warn-by-default `private_interfaces` lint, which the no-warnings gate refuses.\n- Outside the crate, `tests/stereo_to_mono.rs` and the `evd_0009`/`evd_0010` examples build `NodeIo` as struct literals.\n- The design should say these types follow the existing `SampleSlot`/`TuningSlot` pattern (`plan.rs:1001`, `1030`): public type, private fields, crate-only constructor. The view also needs a public `Default`.\n- Any constructor that can produce a nonzero zone should be `#[cfg(test)]` only. Otherwise a production-reachable way to select zone 1 exists, contradicting \"cannot be populated\" and \"always zero\".\n\n**3. Plan continuation is a voice-state copy path the design doesn't classify.**\n- Structural continuation copies voice `NodeState`s from the old plan to the new (`render/continuation.rs:159`). That is exactly \"cursor copied into a new plan\".\n- It's safe today only because both continuation paths refuse plans with non-empty `prepared_samples` (`plan/continuation.rs:137`, `continuation/structural.rs:51`).\n- `prepare_exact_continuation` destructures every `CompiledPlan` field so a new field forces a decision (`plan/continuation.rs:76\u2013114`).\n- The design covers global migration but not continuation. It should state an explicit refusal when the sampler map table is non-empty, rather than relying on non-empty samples implying it.\n\n**4. The resource estimate has two gaps.**\n- **(a) Which zone count is charged is unspecified.** Pre-lowering checks return before `lower` runs (`compile.rs:226\u2013232`), while `MapBeyondOneZone`, `DirectionNotBuilt`, `SampleRateMismatch` and `LoopWithoutRegion` only appear during lowering. Charging N zones for a two-zone map can therefore turn the actionable `MapBeyondOneZone` into a memory-limit refusal; charging one zone is a nominal figure for an already-refused plan. `sample_bytes` already charges every zone's audio, so there is precedent, but the design must choose one and state the precedence.\n- **(b) The sample slot would be charged twice.** `sample_bytes` charges one `SampleSlot` per sampler on top of the audio (`ir.rs:1798`, `1815`), and two tests assert exactly that (`tests/sampler.rs:717`, `923`). Moving the slot into the zone record while \"keeping `sample_bytes` unchanged\" charges it twice per sampler. That row is documented as exact because the pre-lowering check may refuse on it (`ir.rs:1741\u20131743`, `1784\u20131785`). Either keep the slot out of the zone record's charge or redefine that term and its tests.\n\n**5. Failure handling when a map doesn't resolve is unspecified in two places.**\n- **In the trigger reader:** a `None` result is counted as a note outside the zone (`render/hot.rs:1179\u20131186`). A corrupt or foreign map would show up as an out-of-zone count. The existing fallthrough instead writes `ONE`. Pick one.\n- **In the kernel:** \"explicit absence/fault off the kernel boundary\" has no mechanism. A kernel returns nothing and `NodeIo` has no diagnostic channel, so the \"fault\" is just silence, indistinguishable from real silence. The existing missing-sample fallback (`kernels.rs:3169\u20133172`) also returns before consuming controls, so held state and velocity freeze for that quantum.\n- Say the new fallback has the same effect, and make the owner/index check a separately testable resolver. That is the only way the \"foreign plan\" tests can see a refusal rather than silence.\n\n## Accounting gaps to fix in the same change\n\n- **`host_table_bytes`** (`plan.rs:1307+`, under `simulated-ingress`) charges each table as capacity \u00d7 element size. A list of maps that each own a boxed zone array is two levels of heap. The design names only the table and its freeze, so both levels must be added here explicitly.\n- **Record width will probably change for every node.** The cost per node is the size of the whole `PreparedNode` enum, i.e. its widest variant (`node.rs:3357`). The sampler's payload looks like the widest. If so, shrinking it changes every node's prepared figure and the reported contributor, and the widest-payload tests move (`node.rs:4083\u20134118`). The state record may grow by the cursor. Worth checking before calling these \"updated static common/state bytes\".\n- **Evidence examples:** `evd_0009`/`evd_0010` must be updated mechanically. Their records pin source revision `6d244e4d`, so the recorded figures stay attributable, but the current harness will no longer have the measured layout.\n\n## Minor\n\n- The kernel never checks a sample slot's plan (`io.samples.get(index)`, `kernels.rs:3169`). The new view carries the plan owner, so checking the zone's sample slot against it too would make the ownership claim uniform.\n- The in-kernel `RESET` rebuilds only the per-quantum playback copy (`kernels.rs:3237\u20133245`); it doesn't call `NodeState::initial`. The cursor survives because it isn't in that copy. \"Reset creates the cursor\" should read \"reset leaves the zone-0 cursor unchanged\".\n- The `prepare_sampler` doc comment says `bind_note_magnitudes` writes the root frequency. The actual binding being removed is `compile.rs:1919\u20131932`.\n- `lower` builds one `PrepareContext` before its loop (`compile.rs:1861`). Per-node scope tuning means building it per node, or passing the scope in.\n- The map must be appended only after every refusal check, since a failed preparation becomes `Silence` and lowering continues (`compile.rs:1909\u20131918`).\n- Reserving the table up front (`try_reserve_exact` for the sampler count) avoids growth-by-doubling allocations above the stated logical bound before freezing.\n\n## Confirmed sound\n\n- Global migration excludes samplers (`render/migration.rs:71\u201398`, `141`).\n- Old-plan renderers keep their table through the plan they already hold.\n- The plan ID is issued before `lower`.\n- Every sampler with a kernel is lowered, so a per-node estimate can be exact (`ir.rs:2156`).\n- History skips trigger rows (`stream.rs:371`), so seek and restoration are untouched.\n- The miss/tail behaviour (no trigger write, pitch and velocity still written) is unaffected as long as item 1 is decided.\n- Kernel-only two-zone tests don't qualify compiler admission, as the frame says.\n\n**Stopping rule:** items 1\u20135 block real-time implementation. The accounting gaps and minor notes can be fixed in the same change with author self-audit.\n"
+    },
+    "revised_design": {
+      "log": "/tmp/pertylizer-10a-map-revised-design-review.txt",
+      "sha256": "6e17599e8c179dcf411ae5d7a0523a7c0a6d26b4a573ca26dea47fc634f7682e",
+      "exit_code": 0,
+      "findings": "I found no remaining blocking contract holes. Blockers 2\u20135 from the first consultation are resolved by the revised section, and the blocker 1 fix is not undone. Real-time implementation can start once the accounting points below are fixed, either in the text or during implementation with author self-audit. I read only, wrote nothing and delegated nothing.\n\n## Verified against current code\n\n- **Blocker 1 stays fixed.** Trigger still finds the Sampler record through `NotePreparedBinding.slot()` (`plan.rs:2014`). It then reaches the map through the record's own `SamplerMapSlot`. That index is separate from both `NodeSlot` and `PreparedSlot`, so the state-slot/prepared-slot mix-up cannot come back.\n- **Blocker 2.** Using public types with private fields matches the existing `SampleSlot`/`TuningSlot` pattern (`plan.rs:1001`, `1030`). `NodeResources` already derives `Default` (`kernels.rs:3348`), and the EVD examples only call `NodeResources::default()`. `NodeIo` struct literals elsewhere just need the new field. The design keeps the nonzero cursor constructor `cfg(test)`-only.\n- **Blocker 3.** Only two paths copy `NodeState` from one plan to another: `render/continuation.rs:159` and `render/migration/hot.rs:96`. The design refuses the first explicitly, and migration already refuses stateful nodes (`migration.rs:141`). Transport adoption (`hot.rs:230`) stays within one renderer and one plan. The exhaustive destructure is at `plan/continuation.rs:77`. The structural path has no destructure, so its explicit refusal list (`structural.rs:34\u201358`) is the right place for the new check.\n- **Blocker 4.**\n  - Precedence is consistent with `compile.rs`. Structural and latency errors come first (`:173\u2013200`), then the preflight memory check (`:226`), then lowering faults, which take priority over the post-lowering limit check (`:274`).\n  - Charging the full zone count only adds to an existing early refusal: `sample_bytes` already charges every zone's audio.\n  - Subtracting one `SampleSlot` gives exactly one count per real slot: the node record holds the map slot (counted in the enum width), and the zone holds the `SampleSlot`.\n- **Blocker 5.** The fallback matches `kernels.rs:3169\u20133172`. The `run` copy is only written back at the end, so returning before the loop leaves all state as it was. A `None` from Trigger is counted as outside-zone (`hot.rs:1179\u20131186`). The resolver's four checks reject default views, foreign plans, foreign map cursors and bad indices before any zone field is read.\n- **Reset and root tuning.** The in-kernel `RESET` rebuilds only `SamplerRun` (`:3237`), so the cursor is untouched. `NodeState::initial` is the only place a Sampler state is built (`:804`). Per-node scope tuning matches the assignment being removed (`compile.rs:1927\u20131935`), and there is only one production `PrepareContext` site (`compile.rs:1864`).\n\n## Defects to fix (non-blocking accounting and wording)\n\n1. **The wrong thing is marked for update in the record-width paragraph.** The Sampler declaration's hand-written payload tuples at `node.rs:2878\u20132900` need updating.\n   - The prepared tuple should become the map slot plus the common fields.\n   - The state tuple must add the cursor.\n   - The text says to \"update those widest-payload tests\" instead. Those tests (`node.rs:4083`, `4102`) exist to catch exactly this drift. Changing them rather than the figures would weaken them.\n   - Neither test catches a stale Sampler figure that is still no larger than the record and is no longer the widest. In that case the contributor attribution can quietly go wrong.\n2. **The map table's capacity needs one clear rule.** One sentence says \"reserves the sampler-node count \u2026 freezes its logical capacity\". Another says \"frozen to logical length before publication\". The prepared row is meant to be exact, and it charges count \u00d7 header size.\n   - `try_reserve_exact` can return extra capacity (the selector section says so itself).\n   - The text should require retained capacity to equal length, for example a boxed slice, or else charge the actual capacity.\n   - `host_table_bytes` charges capacity, so without this the two figures disagree.\n3. **The estimate for invalid maps is unspecified, and \"checked arithmetic must refuse\" has no way to refuse.**\n   - `build_report` takes plain `u64` inputs, so the only refusal mechanism available is the existing one: saturate to the maximum and let the limit check refuse.\n   - A missing map is legal in the IR and only refused during lowering (`node.rs:1064`). `sample_bytes` still charges its `SampleSlot` (`ir.rs:1798`), but there is no \"authored zone count\" for it. Zero-zone maps are also constructible (`sample.rs:600`).\n   - The subtraction should be stated per node with a floor at zero. A single aggregate subtraction would let a missing-map node reduce another node's charge.\n   - The precedence list should also name `SampleMapMissing` and `SampleMissing`.\n4. **A test keeps passing while its claim becomes false.** `equal_samples_are_held_once_and_the_charge_is_what_the_plan_holds` (`tests/sampler.rs:848`) and the `sample_bytes` doc comment say the per-node slot is \"what the plan carries\". Because `sample_bytes` is unchanged, the test still passes, but the slot now lives in the zone. The test should be named explicitly as the one rewritten to check the combined charge, rather than left to \"tests must tie\u2026\".\n5. **Two wording inconsistencies.**\n   - The falsifiers list \"drift from the \u2026 diagnostic baseline\", but the design itself expects the prepared-row figures and possibly the contributor to change. It should say render and miss diagnostics only.\n   - \"Trigger \u2026 resolves the map's zone-zero cursor\" doesn't fit `magnitude_value`, which has no per-voice state. It actually reads zone 0 after checking that the map slot's plan is this plan. A test-only nonzero cursor would therefore filter on zone 0's ranges while playing another zone. That is acceptable only because the design already calls kernel-only two-zone tests representation evidence.\n\nNone of these is a false claim, an internal contradiction, or a gap an implementer cannot fill, so none blocks acceptance under the stopping rule.\n"
+    },
+    "uncommitted_code": {
+      "log": "/tmp/pertylizer-10a-map-code-review.txt",
+      "sha256": "f91f82d4c3a3ea655039c5716d777e22bd839a39a612830a75717dd79ca37f80",
+      "exit_code": 0,
+      "findings": "I found four defects in the declared map/player scope. I found nothing wrong with correctness, real-time safety, retirement or identity. Two of the defects are gaps in the new resource tests, one is a weak reset test, and one is a garbled doc comment.\n\n**1. No test fails if the map bytes are left out of the reported charge (blocking for the \"resource law\" claim).**\nThe map charge is added in `crates/synth_engine_v2/src/compile.rs:163`, `:217` and `:263`. Remove that addition from all three places and every new test still passes:\n- **The test is self-consistent with or without the charge.** `map_storage_is_charged_before_lowering_and_the_exact_singleton_limit_fits` (`compile/sampler_map_tests.rs:93`) uses the reported row value `bytes` as its own limit. Fitting at `bytes` and refusing at `bytes - 1` holds whatever that row includes.\n- **Nothing checks the reported number against the plan's actual size after lowering.** The row is built only from IR figures (`compile.rs:681-693`).\n- **The held-storage checks never read the report.** They call `ir.sampler_map_bytes()` directly (`sampler_map_tests.rs:111`, `:281`, `tests/sampler.rs:878`, `:1093`).\n\nThe design (`phase-10a-sampler-design.md:277-278`) says tests must tie the combined charge to the representation. As it stands they don't.\n- **Suggested fix:** set a limit between the figure without the map and the figure with it, then require refusal. Or assert the row's change against `sampler_map_bytes()`.\n\n**2. The refusal-precedence test can't fail.**\n`unsupported_zone_storage_can_refuse_before_the_named_lowering_refusal` (`sampler_map_tests.rs:144`) sets the memory limit to 1 byte. Every graph is refused at that limit, so the test says nothing about charging the full authored zone count before the `MapBeyondOneZone` refusal (design lines 288-292). It also passes with the charge removed or counted for only one zone.\n- **Suggested fix:** use a limit that admits the one-zone estimate but not the two-zone one, and require `LimitExceeded` instead of `MapBeyondOneZone`.\n\n**3. The reset witness can't fail on silence.**\nIn `the_same_fixed_player_reads_either_zone_without_allocating` (`sample/prepared/tests.rs:179-208`), the region is exactly one 64-frame quantum and the playback rate is 1. So the first quantum already ends with the voice idle, and the reset quantum would be silent even if `RESET` did nothing. Only the cleared held flag and the kept cursor are really tested.\n- **Suggested fix:** to show that reset silences a playing voice, use a region longer than one quantum, or a loop, so the voice is still playing when the reset arrives.\n\n**4. The EVD-0010 doc comment now splits its opening sentence.**\nAt `crates/synth_engine_v2/examples/evd_0010_layout_cost.rs:1-5`, the new paragraph sits between \"\u2026on the\" and \"**real** voice path.\" Rendered docs show a broken summary line. The same note in EVD-0009 is placed correctly.\n"
+    },
+    "focused_reread": {
+      "log": "/tmp/pertylizer-10a-map-focused-rereview.txt",
+      "sha256": "bb708f3a0d84e03ef00d0e9ff96e4f8de64995aae3e4a9dd23f688f4a1b021f4",
+      "exit_code": 0,
+      "findings": "I found no blocking defects in the repaired scope. All four earlier findings are closed. One minor point about the negative-control evidence is worth stating accurately in the record; it doesn't need fixing.\n\n**Prior finding 1 (map charge untested): closed.**\n- **Charge vs. held storage:** `held_renderer_prepared_bytes` (`compile/sampler_map_tests.rs:97`) adds up the stored records, input bindings, PCM, retained map/zone bytes and latency data from the compiled plan. The test requires the reported row to equal that figure (`:138`). This matches how `build_rows`/`build_report` add up the row (`compile.rs:681-693`, `:402`), and the fixture has no tuning, script or program payload.\n- **No-map counterfactual:** with the limit set to held minus the map bytes (`:150`), the compile refuses before plan identity issuance. So the post-latency preflight is shown to carry the charge.\n- **Structural refusal:** the bad-port graph's report equals held minus latency bytes (`:179-183`). That is the first, pre-latency report, built with `paths: None`.\n- Each of the three charge sites is therefore pinned by its own assertion. The mutation logs fail at the expected lines: 179 (initial report), 161 (post-latency), 138 (final), and 138 plus 215 when all three are removed.\n\n**Prior finding 2 (refusal-precedence test couldn't fail): closed.** The limit is now the held singleton figure, and the one-zone graph is shown to fit within it. The two-zone graph has the same PCM and the same single sampler node, so it differs only by the extra zone's bytes. It must refuse with `LimitExceeded` before issuance, while the default profile still gives `MapBeyondOneZone { zones: 2 }`.\n\n**Prior finding 3 (reset witness couldn't fail on silence): closed.** The fixture region and PCM are now two quanta long (`prepared/tests.rs:21`, `:56`) and the rate is 1, so the voice is checked as `Playing` after the first quantum (`:182-186`). The reset quantum must then be all zero, with the cursor kept and `held` cleared. The `reset_preserves_playback` mutation fails at the zero-output assertion (`:211`).\n\n**Prior finding 4 (EVD-0010 summary split): closed.** The opening sentence of `evd_0010_layout_cost.rs` is whole again on lines 1-2, and the new note sits after it.\n\n**Root-association test:** it looks up the prepared map by authored `NodeId` through `non_voice_state_nodes`, not by position. It checks that the two maps are distinct and that each one's root frequency comes from its own scope's tuning. It also checks that held map bytes equal the logical charge plus one `SampleSlot` per sampler.\n\n**Documentation:** the appended paragraphs are identical in `phase-10a-work.md`, `NOW.md` and `phase-10a-sampler-design.md`. They match the code and add no phase-exit or multizone claim. The \"ten new tests\" count is right (4 + 4 + 2 in `sampler_storage_tests.rs`). The repaired logs show 27 and 4 tests passing, and Clippy finished with no warnings.\n\n**Interaction with the earlier scope:** all 22 production Rust paths from `/tmp/pertylizer-10a-map-code-scope.json` appear in the alignment record's `copied` set. The repairs only touch test files and the EVD-0010 comment, so they don't interact with the earlier scope.\n\n**Minor evidence point (not blocking):** the `one_zone_estimate` mutation fails at `sampler_map_tests.rs:200`. That line directly compares `two.sampler_map_bytes() > one.sampler_map_bytes()`; it is not the budget-based refusal at `:215-221`. The budget path would also catch the mutation: with a one-zone estimate the two-zone preflight equals the singleton figure, fits the limit, and issues an identity, so `:215` would fail. The probe just doesn't show that empirically. If the record says the singleton budget \"discriminates\" the two-zone cost, it should say the budget assertion is backed by reasoning plus the `all_reports` probe (which does fail at `:215`), not by the `one_zone_estimate` probe.\n\nI didn't check the complete Main gate result because it was still running. Its progress log shows commands 1-10 of 29 passing (exit 0) and command 11 started.\n"
+    }
+  },
+  "earlier_qualification_record": "plans/v2/reviews/phase-10a-sampler-binding-quality-results.json",
+  "all_other_previous_changed_rust_identical": true,
+  "representation": {
+    "plan": "Box<[PreparedSamplerMap]> with boxed ordered zone payloads; retained bank length has no spare Vec capacity",
+    "prepared": "Copy common node controls plus opaque PlanId-qualified SamplerMapSlot",
+    "voice": "Fixed private map+ZoneOrdinal cursor and existing playback scalars; only production constructor selects zero",
+    "tuning": "One prepared map per sampler node, with that node scope root frequency; shared authored map may have different prepared roots",
+    "pcm": "Existing content-deduplicated PCM table remains owned by the plan",
+    "serialization": false
+  },
+  "resource_law": {
+    "additional": "Per sampler: map header + authored-zone payload count - one already-charged SampleSlot, with floor0 separately per node",
+    "legacy_sample_bytes": "Unchanged distinct PCM plus one SampleSlot per node; actual address is now in the prepared zone",
+    "early_reports": 3,
+    "estimate": "Full authored zone count even for unsupported maps; finite memory refusal may precede lowering-time named refusal",
+    "invalid": "Unknown maps/samples are refused by GraphIrBuilder; defensive preparer faults remain. Missing-map estimate adds0, empty-map estimate floors per node.",
+    "overflow": "Checked layouts map overflow to MAX before per-node subtraction; existing finite-limit policy, no new universal MAX-profile refusal claim",
+    "row_witness": "Report matches held common records/input bindings/PCM/maps/latency data for the scalar fixture; a counterfactual no-map limit refuses before issuance; first structural-refusal report is checked before latency analysis",
+    "host": "Boxed map headers and nested zone arrays counted in host_table_bytes",
+    "declarations": "Sampler prepared/state payload tuples updated; widest-payload guard tests retained"
+  },
+  "owner_checks": [
+    "Cursor map equals common node map slot",
+    "Map slot PlanId equals borrowed resource-view owner",
+    "Map and zone positions bounds checked",
+    "Selected SampleSlot owner equals map owner",
+    "Renderer supplies PCM and maps from the same plan"
+  ],
+  "fallback": "Missing map/cursor/sample-address or absent PCM yields zero output before control consumption and preserves every player/cursor field; internal missing Trigger still counts as outside-zone rather than a new corruption diagnostic",
+  "real_time": {
+    "region": "src/sample/prepared/hot.rs added to explicit66-file purity region",
+    "resolver": "resolve_zone and zone leaf reads scanned; parameter-composition ban kept intact",
+    "external_accessor": "Only constant owner-qualified plan-table borrow is justified outside region",
+    "allocations": "Checked resolver queries and first kernel playback calls for each zone cursor, reset and unavailable-resource fallbacks allocate zero via existing guard; no empirical cold-resolver claim",
+    "new_unsafe": false
+  },
+  "continuation": {
+    "exact": "Explicit nonempty-map-bank refusal; exhaustive field classification",
+    "structural": "Explicit nonempty-map-bank refusal",
+    "global_migration": "Existing stateful-sampler exclusion retained",
+    "retirement": "Maps remain with their plan; no new callback owner clone/drop"
+  },
+  "tests": {
+    "new": 10,
+    "legacy_sampler": 20,
+    "targeted": [
+      {
+        "log": "/tmp/pertylizer-10a-map-sampler-tests-repaired-2.log",
+        "sha256": "22e42a2dfdcad6cb3a4c50579f77b9a0a260fc7b7ad13ad316f9e5c3e2011c7f",
+        "exit_code": 0,
+        "passed": 27
+      },
+      {
+        "log": "/tmp/pertylizer-10a-map-prepared-tests-repaired-2.log",
+        "sha256": "b7bbccebd0647865fa89edc340c67e6c6e1f2debc0e50fc686a76f911822bd10",
+        "exit_code": 0,
+        "passed": 4
+      },
+      {
+        "log": "/tmp/pertylizer-10a-map-purity-5.log",
+        "sha256": "b58cda59a087621ed1a988d063385e0abcb835dab2df61e91424c9afc3ef24e8",
+        "exit_code": 0,
+        "passed": 15
+      }
+    ],
+    "coverage": [
+      "Plan/map/zone/sample-address ownership and bounds",
+      "Both zones through identical fixed player with zero allocations; only cfg(test) chooses nonzero",
+      "Reset while Playing across two-quanta region; cursor kept",
+      "Unavailable resources preserve exact state despite controls",
+      "Combined logical map/sample address attribution",
+      "Exact singleton budget and pre-issuance no-map counterfactual refusal",
+      "Full unsupported-zone memory precedence",
+      "Unknown map constructor rejection",
+      "Scoped roots associated by stable authored NodeId, not table order",
+      "Nested host map bytes and explicit map-only exact/structural refusal"
+    ]
+  },
+  "negative_controls": {
+    "scope": "Deliberate private mutations, restored before qualification",
+    "probes": [
+      {
+        "probe": "initial_report",
+        "modified_path": "crates/synth_engine_v2/src/compile.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "map_storage_is_charged_before_lowering_and_the_exact_singleton_limit_fits"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-initial_report.log",
+        "log_sha256": "726a092bd9cae593979009a30c150219d5edf1471aabe63b4ecec6ca2fc217e2"
+      },
+      {
+        "probe": "post_latency_report",
+        "modified_path": "crates/synth_engine_v2/src/compile.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "map_storage_is_charged_before_lowering_and_the_exact_singleton_limit_fits"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-post_latency_report.log",
+        "log_sha256": "89359bb235d27d31cb9132021df97c9439fb2e28811b6ad1eb41cda399e19c13"
+      },
+      {
+        "probe": "final_report",
+        "modified_path": "crates/synth_engine_v2/src/compile.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "map_storage_is_charged_before_lowering_and_the_exact_singleton_limit_fits"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-final_report.log",
+        "log_sha256": "67ed4a56daea3098296717233de98f3ef89689cadb9c02039537ed8dd599e70d"
+      },
+      {
+        "probe": "all_reports",
+        "modified_path": "crates/synth_engine_v2/src/compile.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "map_storage_is_charged_before_lowering_and_the_exact_singleton_limit_fits",
+          "unsupported_zone_storage_can_refuse_before_the_named_lowering_refusal"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-all_reports.log",
+        "log_sha256": "551b2db4d3355e1b762bfe9cbbf7569f62fe32369e708a3cd563924ccba6f740"
+      },
+      {
+        "probe": "one_zone_estimate",
+        "modified_path": "crates/synth_engine_v2/src/sample/prepared.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "unsupported_zone_storage_can_refuse_before_the_named_lowering_refusal"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-one_zone_estimate.log",
+        "log_sha256": "b9a0497f763f8343993a041ad9bde2f669be0bc34a99b5be5aec536ad2dc9fe5"
+      },
+      {
+        "probe": "reset_preserves_playback",
+        "modified_path": "crates/synth_engine_v2/src/node/kernels.rs",
+        "exit_code": 101,
+        "expected_failure": true,
+        "failed_tests": [
+          "the_same_fixed_player_reads_either_zone_without_allocating"
+        ],
+        "log": "/tmp/pertylizer-10a-map-negative-reset_preserves_playback.log",
+        "log_sha256": "662870b0d4c510e78752f58c375379a7657b625a059c6293a00198ae6b72f849"
+      }
+    ],
+    "source_and_extra_inputs_restored": true
+  },
+  "negative_control_scope_note": "one_zone_estimate fails at the direct two>one estimator assertion, not the budget assertion; budget discrimination is supported by source reasoning plus all_reports failing at pre-issuance/budget assertion",
+  "annotation_self_audit": {
+    "path": "crates/synth_engine_v2/src/sample/prepared.rs",
+    "reason": "Required must_use attribute on the new private domain index",
+    "production_behavior_changed": false,
+    "author_self_audit": "Only this attribute was added; no layout/algorithm/resource/contract change",
+    "before_sha256": "01c97e5e9711df696bc734682b2e87820d6f503293aaaea7424f188e4e0b88c9",
+    "after_sha256": "010f58640cdd34a73500c999ef9a808160ce28b111a0a2ccc6f920753f98df5e",
+    "diff": "--- \n+++ \n@@ -110,6 +110,7 @@\n }\n \n #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n+#[must_use]\n struct ZoneOrdinal(usize);\n \n /// Fixed per-voice map/zone address. Production construction always chooses zone zero.\n",
+    "negative_probe_baseline": "/tmp/pertylizer-10a-map-alignment.json",
+    "qualified_baseline": "/tmp/pertylizer-10a-map-qualified-alignment.json"
+  },
+  "evidence_examples": "EVD-0009/EVD-0010 borrow bundles updated mechanically; historical figures stay pinned to their evidence revision, no new measurement claimed",
+  "api": "Experimental Engine Rust API and repository-local kernel consumers only, under standing clean-break approval; no persisted/wire/shipping edge change",
+  "criterion_acceptance": {
+    "checked": 3,
+    "open": 5,
+    "sampler": false,
+    "new_exit_accepted": false
+  },
+  "remaining": [
+    "Actual multizone selection/context/order/seek/policy runtime qualification",
+    "Saved ProjectDocument-to-Core preparation adapter",
+    "Concrete GUI map model/baseline; existing GUI still selects one legacy sample",
+    "Other Phase10A ownership/identity/copy/relative-clip and fidelity gaps; pending model approvals unchanged"
+  ],
+  "restoration": {
+    "original_order": [
+      "arp",
+      "root",
+      "color"
+    ],
+    "opposite_order": [
+      "root",
+      "color",
+      "arp"
+    ],
+    "combined_hashes_identical": true,
+    "combined_rust": 80,
+    "standalone_rust": 67,
+    "main_rust": 64,
+    "standalone_restored": true,
+    "exact_source_path_sets": true,
+    "other_frozen_inputs": 42,
+    "steps": [
+      {
+        "patch": "arp",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "root",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "root",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "root",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": false,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "color",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "root",
+        "reverse": true,
+        "exit_code": 0
+      },
+      {
+        "patch": "arp",
+        "reverse": false,
+        "exit_code": 0
+      }
+    ],
+    "parent_reapply_checks_exit_code": 0
+  },
+  "development_attempts": [
+    {
+      "log": "/tmp/pertylizer-10a-map-main-progress.log",
+      "qualified": false,
+      "reason": "Complete initial production gate passed but resource/reset tests were too weak; superseded by repaired falsifiers and final qualified gate"
+    },
+    {
+      "log": "/tmp/pertylizer-10a-map-final-main-progress.log",
+      "qualified": false,
+      "reason": "Repaired-test full gate passed before final required private #[must_use] annotation; final64-source gate includes that annotation"
+    },
+    {
+      "log": "/tmp/pertylizer-10a-map-sampler-tests-3.log",
+      "qualified": false,
+      "reason": "Early fixtures omitted required output routing and assumed unknown maps could reach lowering; corrected from actual constructor/validator results"
+    },
+    {
+      "log": "/tmp/pertylizer-10a-map-sampler-tests-6.log",
+      "qualified": false,
+      "reason": "Root proof assumed prepared-record order; replaced by stable authored-node association"
+    },
+    {
+      "log": "/tmp/pertylizer-10a-map-purity-1.log",
+      "qualified": false,
+      "reason": "Initial resolver/getters were outside scanned region and resolve name collided with forbidden parameter composition; moved bounded reads into scanned hot module and named resolve_zone"
+    },
+    {
+      "log": "/tmp/pertylizer-10a-map-sampler-tests-repaired-1.log",
+      "qualified": false,
+      "reason": "Initial held-row test omitted latency data; now includes actual retained latency data and subtracts it only from initial pre-latency report"
+    }
+  ],
+  "model_patches": {
+    "mod-grid-root": {
+      "path": "plans/v2/reviews/phase-10a-mod-grid-root-proposal.patch",
+      "sha256": "c8f533a535cf4e2b438f89e7315c9ddabf98adec7b910555d3dbdf01d0bfca8a",
+      "unchanged": true,
+      "apply_check_exit_code": 0
+    },
+    "canonical-field-fixes": {
+      "path": "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal.patch",
+      "sha256": "ae4836d3986760640206d4781c94429c488adfbde49cd54786892705a67268f1",
+      "unchanged": true,
+      "apply_check_exit_code": 0
+    },
+    "arp-octave-request": {
+      "path": "plans/v2/reviews/phase-10a-arp-octave-request-proposal.patch",
+      "sha256": "9f1a5b96cb874a2c88ad647fc8d0ceaaca95e56405023dc36148c8287cc0463b",
+      "unchanged": true,
+      "apply_check_exit_code": 0
+    }
+  },
+  "final_documentation": {
+    "scope": "Final factual qualification/provenance and pointer updates; no contract or phase-exit change",
+    "inputs_sha256": {
+      "plans/v2/phase-10a-work.md": "d7327445a2e9c52710665a89e3bdc1890f3183fc40e4e2b9d10a2373dd2d1204",
+      "plans/v2/NOW.md": "5ca34fbabd1a856d92eaebbb40a18b662629683d3a1cd299a660cf004ef63ea3",
+      "plans/v2/phase-10a-sampler-design.md": "afd0097188b908e80c46c71bab867533e857849f0f5a27f45445653a7f55f5d3",
+      "plans/v2/inventories/sample-tuning-boundaries.md": "6d9941f07cbf0eb511be22bb389d536294b4e419d400317ca6004c3bbc7a53ca",
+      "plans/v2/inventories/state-ownership.md": "dd198e7543361af4ef2dc838458ffbdeabe898bd0df43664e2ca0a3adac6503d",
+      "plans/v2/reviews/phase-10a-mod-grid-root-proposal-quality-results.json": "204839f7c2aa0e36d7abdac51ded2de2de652da496b70fbdb7a3585593b6697e",
+      "plans/v2/reviews/phase-10a-canonical-field-fixes-proposal-quality-results.json": "ecd7895c754d854f81a46b69f64b7a0f46fd6fb217ee7be5b94c9476bb631f27",
+      "plans/v2/reviews/phase-10a-arp-octave-request-proposal-quality-results.json": "e39c5363db13e28d7e03c89e76766eec47b66bff69c423e8b8878601593bb91f"
+    },
+    "commands": {
+      "main": [
+        {
+          "log": "/tmp/pertylizer-10a-map-final-docs-main.log",
+          "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+          "exit_code": 0
+        },
+        {
+          "log": "/tmp/pertylizer-10a-map-final-docs-tests-main.log",
+          "sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829",
+          "exit_code": 0
+        }
+      ],
+      "arp": [
+        {
+          "log": "/tmp/pertylizer-10a-map-final-docs-arp.log",
+          "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+          "exit_code": 0
+        },
+        {
+          "log": "/tmp/pertylizer-10a-map-final-docs-tests-arp.log",
+          "sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+          "exit_code": 0
+        }
+      ]
+    },
+    "diff_check_exit_code": 0,
+    "qualified_rust_unchanged": true
+  },
+  "sampler_pitch_alignment": {
+    "record": "phase-10a-sampler-pitch-quality-results.json",
+    "main_rust": 75,
+    "arp_rust": 78,
+    "combined_rust": 91,
+    "parameter_rust": 88,
+    "parameter_combined_rust": 96,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  },
+  "control_run_alignment": {
+    "record": "phase-10a-control-run-quality-results.json",
+    "main_rust": 78,
+    "arp_rust": 81,
+    "combined_rust": 94,
+    "parameter_rust": 91,
+    "parameter_combined_rust": 99,
+    "main_commands": 31,
+    "focused_commands_each": 11,
+    "both_patch_orders_identical": true,
+    "standalone_sources_restored": true,
+    "pending_approval_scope_and_patch_bytes_unchanged": true
+  }
+}

@@ -129,7 +129,7 @@ fn effects(
         .editor
         .layouts
         .iter()
-        .filter(|l| l.graph == graph)
+        .filter(|l| l.scope.graph() == Some(graph))
         .map(|layout| {
             if !plan.closure.contains(layout.id) {
                 return Err(CopyModelError::LayoutNotSelected(layout.id));

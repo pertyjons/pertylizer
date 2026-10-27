@@ -175,14 +175,7 @@ pub fn apply_project(
     // Focus the saved active instrument (or the first one) so MIDI /
     // keyboard input is routed correctly. Without this, focus stays on
     // whatever instrument was focused before the load.
-    let focused = {
-        let target = InstrumentId::new(project.active_instrument_id);
-        if project.instruments.iter().any(|i| i.id == target) {
-            Some(target)
-        } else {
-            project.instruments.first().map(|i| i.id)
-        }
-    };
+    let focused = project.resolved_active_instrument();
     sender.send(EngineCommand::SetFocusedInstrument(focused));
 
     // The engine's command ring is bounded and a push onto a full one is

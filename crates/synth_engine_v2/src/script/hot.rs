@@ -21,13 +21,19 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         return;
     };
     let reset_now = io.controls.iter().any(|control| {
-        control.control == ControlIndex::RESET && control.offset == crate::time::QuantumOffset::ZERO
+        control
+            .scalar()
+            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
+            && control.offset == crate::time::QuantumOffset::ZERO
     });
     if *reset_pending || reset_now {
         registers.reset(0, seed.as_u64());
     }
     *reset_pending = io.controls.iter().any(|control| {
-        control.control == ControlIndex::RESET && control.offset != crate::time::QuantumOffset::ZERO
+        control
+            .scalar()
+            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
+            && control.offset != crate::time::QuantumOffset::ZERO
     });
     let mut sources = [0.0; synth_core::script::MAX_SOURCES];
     for (input, source) in program.inputs.iter().zip(&mut sources) {
@@ -63,7 +69,10 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
     let channels = io.channels.channels();
     for frame in 0..io.out.len() / channels {
         if io.controls.iter().any(|control| {
-            control.control == ControlIndex::RESET && usize::from(control.offset.as_u16()) == frame
+            control
+                .scalar()
+                .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
+                && usize::from(control.offset.as_u16()) == frame
         }) {
             registers.reset(0, seed.as_u64());
             *first_sample = true;

@@ -1,0 +1,1073 @@
+--- a/crates/pertylizer/tests/support/mod_grid_reference_import.rs
++++ b/crates/pertylizer/tests/support/mod_grid_reference_import.rs
+@@ -459,4 +459,145 @@
+             assert!(!debug.contains(authority));
+         }
+     }
++    #[test]
++    fn actual_source_order_and_repeated_assignment_invocations_survive_import_reload_and_copy() {
++        let mut raw = source();
++        let a = raw["song"]["tracks"][0]["id"].clone();
++        let b = raw["song"]["tracks"][1]["id"].clone();
++        assert_ne!(a, b);
++        raw["song"]["mod_graphs"][0]["assigned_tracks"] = json!([b, a, b]);
++        raw["song"]["mod_graphs"][0]["connections"]
++            .as_array_mut()
++            .unwrap()
++            .reverse();
++        let old: pertylizer::project::ProjectFile = serde_json::from_value(raw.clone()).unwrap();
++        let old_graphs: Vec<_> = old.song.mod_graphs().collect();
++        assert_eq!(old_graphs[0].id.0, u32::MAX);
++        assert_eq!(old_graphs[1].id.0, 0);
++        assert_eq!(
++            old_graphs[0]
++                .assigned_tracks
++                .iter()
++                .map(|id| id.0)
++                .collect::<Vec<_>>(),
++            vec![
++                u16::try_from(b.as_u64().unwrap()).unwrap(),
++                u16::try_from(a.as_u64().unwrap()).unwrap(),
++                u16::try_from(b.as_u64().unwrap()).unwrap()
++            ]
++        );
++        let mut owner = owner();
++        let plan = owner
++            .plan_legacy_project_import(request(&raw), join_limits())
++            .unwrap();
++        let prepared = plan
++            .prepare_with_mod_grids(&owner, all_contexts(&plan))
++            .unwrap();
++        let data = prepared.snapshot().candidate().data();
++        let graphs = plan.mod_grids().graphs();
++        assert_eq!(
++            data.mod_grids
++                .iter()
++                .map(|g| g.data().id)
++                .collect::<Vec<_>>(),
++            graphs.iter().map(|g| g.graph()).collect::<Vec<_>>()
++        );
++        let bindings = plan.mod_grids().nodes();
++        let native_node = |key| {
++            bindings
++                .iter()
++                .find(|row| {
++                    row.source()
++                        == LegacyScopedModNodeKey {
++                            graph: LegacyModGraphKey::new(u32::MAX),
++                            node: LegacyModNodeKey::new(key),
++                        }
++                })
++                .unwrap()
++                .node()
++        };
++        let grid = data.mod_grids[0].data();
++        assert_eq!(
++            grid.nodes.iter().map(|n| n.id).collect::<Vec<_>>(),
++            (0..11).map(native_node).collect::<Vec<_>>()
++        );
++        assert_eq!(
++            grid.edges
++                .iter()
++                .map(|e| (e.from.node, e.to.node))
++                .collect::<Vec<_>>(),
++            vec![
++                (native_node(1), native_node(7)),
++                (native_node(0), native_node(6))
++            ]
++        );
++        let native_track = |raw: &serde_json::Value| {
++            plan.mixer()
++                .tracks()
++                .iter()
++                .find(|row| row.source.get() == u16::try_from(raw.as_u64().unwrap()).unwrap())
++                .unwrap()
++                .track
++        };
++        assert_eq!(
++            grid.assigned_tracks,
++            vec![native_track(&b), native_track(&a), native_track(&b)]
++        );
++        let publication = owner.commit(prepared.into_parts().0).unwrap();
++        let snapshot = publication.snapshot();
++        let text = serde_json::to_string(snapshot.document()).unwrap();
++        let restored = synth_project_v2::document::ProjectDocument::decode_json(
++            &text,
++            snapshot.assets(),
++            synth_project_v2::json::CanonicalJsonLimits {
++                bytes: synth_project_v2::json::CanonicalJsonBytes::new(text.len()),
++                depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
++            },
++        )
++        .unwrap();
++        assert_eq!(restored.data(), snapshot.document().data());
++        let copied = independent_copy(snapshot.clone());
++        let after = copied.snapshot();
++        let old = snapshot.document().data();
++        let new = after.document().data();
++        assert_eq!(
++            old.mod_grids
++                .iter()
++                .map(|g| &g.data().name)
++                .collect::<Vec<_>>(),
++            new.mod_grids
++                .iter()
++                .map(|g| &g.data().name)
++                .collect::<Vec<_>>()
++        );
++        assert_eq!(
++            new.mod_grids[0].data().assigned_tracks,
++            old.mod_grids[0]
++                .data()
++                .assigned_tracks
++                .iter()
++                .map(|id| {
++                    let source_position = old
++                        .tracks
++                        .iter()
++                        .position(|track| track.id() == *id)
++                        .unwrap();
++                    new.tracks[source_position].id()
++                })
++                .collect::<Vec<_>>()
++        );
++        let mut unversioned: serde_json::Value = serde_json::from_str(&text).unwrap();
++        unversioned["mod_grids"][0]
++            .as_object_mut()
++            .unwrap()
++            .remove("version");
++        assert!(
++            serde_json::from_str::<synth_project_v2::document::ProjectCandidate>(
++                &unversioned.to_string()
++            )
++            .unwrap_err()
++            .to_string()
++            .contains("missing field `version`")
++        );
++    }
+ }
+--- a/crates/synth_project_v2/src/authoring/copy/mod_grid.rs
++++ b/crates/synth_project_v2/src/authoring/copy/mod_grid.rs
+@@ -46,12 +46,12 @@
+         }
+         let mut result = self.destination.document().data().mod_grids.clone();
+         result.extend(generated);
+-        result.sort_by_key(|grid| grid.data().id);
+         Ok(result)
+     }
+ }
+ impl super::CopyIdentityPlan {
+-    /// Captured destination pool plus selected fresh definitions; no publication.
++    /// Retain the captured destination sequence, then append selected fresh
++    /// definitions in captured source order. This method does not publish.
+     pub fn copy_mod_grids(
+         &self,
+         bindings: &CopyModelBindings<'_>,
+@@ -73,6 +73,7 @@
+     source: &ModGridDefinition,
+ ) -> Result<ModGridDefinition, CopyModelError> {
+     let ModGridCandidate {
++        version,
+         id,
+         name,
+         description,
+@@ -83,6 +84,7 @@
+         edges,
+     } = source.data();
+     let candidate = ModGridCandidate {
++        version: *version,
+         id: owned(plan, *id)?,
+         name: name.clone(),
+         description: description.clone(),
+--- a/crates/synth_project_v2/src/authoring/saved_mod_import.rs
++++ b/crates/synth_project_v2/src/authoring/saved_mod_import.rs
+@@ -705,6 +705,7 @@
+                 })
+                 .collect::<Result<Vec<_>>>()?;
+             let definition = ModGridDefinition::try_from(ModGridCandidate {
++                version: crate::mod_grid::ModGridVersion,
+                 id: binding.graph,
+                 name: graph.name().to_owned(),
+                 description: graph.description().to_owned(),
+--- a/crates/synth_project_v2/src/document.rs
++++ b/crates/synth_project_v2/src/document.rs
+@@ -573,6 +573,7 @@
+     pub sampling: SamplingData,
+     pub patterns: Vec<crate::patterns::Pattern>,
+     pub note_graphs: Vec<crate::note_grid::NoteGrid>,
++    /// Ordered invocation pool; each definition requires Mod Grid version 2.
+     pub mod_grids: Vec<crate::mod_grid::ModGridDefinition>,
+     pub automation_clips: Vec<crate::timeline::AutomationClip>,
+     pub placements: Vec<crate::timeline::Placement>,
+@@ -640,7 +641,6 @@
+             graph.canonicalize();
+         }
+         self.patterns.sort_by_key(|pattern| pattern.id);
+-        self.mod_grids.sort_by_key(|grid| grid.data().id);
+         for pattern in &mut self.patterns {
+             pattern.canonicalize();
+         }
+--- a/crates/synth_project_v2/src/mod_grid.rs
++++ b/crates/synth_project_v2/src/mod_grid.rs
+@@ -162,25 +162,57 @@
+     pub to: GraphEndpoint,
+ }
+ 
++/// Version 2 preserves explicit pool, node, cable and assignment sequence order.
++/// Previous unversioned definitions are refused instead of reinterpreted.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(try_from = "u32", into = "u32")]
++#[must_use]
++pub struct ModGridVersion;
++
++#[derive(Debug, Clone, Copy, thiserror::Error)]
++#[error("unsupported Mod Grid version; expected 2")]
++pub struct ModGridVersionError;
++impl TryFrom<u32> for ModGridVersion {
++    type Error = ModGridVersionError;
++    fn try_from(value: u32) -> Result<Self, Self::Error> {
++        if value == 2 {
++            Ok(Self)
++        } else {
++            Err(ModGridVersionError)
++        }
++    }
++}
++impl From<ModGridVersion> for u32 {
++    fn from(_: ModGridVersion) -> Self {
++        2
++    }
++}
++
+ /// Boundary input. GraphLayout owns node positions separately; this is DSP intent.
++/// Root pool, node, cable and assignment sequences retain authored order.
++/// Track-scope repeats request distinct invocations; Global assignments are dormant.
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct ModGridCandidate {
++    pub version: ModGridVersion,
+     pub id: GraphId,
+     pub name: String,
+     pub description: String,
+     #[serde(deserialize_with = "required_option")]
+     pub color: Option<ProjectColor>,
+     pub scope: ModGridScope,
++    /// In Track scope, every reference requests one invocation, including repeats.
+     pub assigned_tracks: Vec<TrackId>,
++    /// Construction and Target visitation order, independent of opaque IDs.
+     pub nodes: Vec<ModGridNode>,
++    /// Cable/injection sequence; the runtime scheduler still needs its own law.
+     pub edges: Vec<ModGridEdge>,
+ }
+ 
+-/// Locally consistent authoring data, with canonical unordered collection order.
++/// Locally consistent authoring data, preserving authored sequence order.
+ /// External references and allocation history still require the full root census
+ /// before publication. Hosted Script is restricted to the Control domain.
+-/// No renderer consumes this.
++/// Runtime admission remains the responsibility of each compiler.
+ #[derive(Debug, Clone, PartialEq, Serialize)]
+ #[serde(transparent)]
+ #[must_use]
+@@ -280,7 +312,7 @@
+ }
+ impl TryFrom<ModGridCandidate> for ModGridDefinition {
+     type Error = ModGridDataError;
+-    fn try_from(mut value: ModGridCandidate) -> Result<Self, Self::Error> {
++    fn try_from(value: ModGridCandidate) -> Result<Self, Self::Error> {
+         let mut identities = BTreeSet::from([value.id.ordinal()]);
+         for node in &value.nodes {
+             validate_node_context(node)?;
+@@ -293,12 +325,6 @@
+         {
+             if !identities.insert(ordinal) {
+                 return Err(ModGridDataError::DuplicateIdentity(ordinal));
+-            }
+-        }
+-        let mut assignments = BTreeSet::new();
+-        for &track in &value.assigned_tracks {
+-            if !assignments.insert(track) {
+-                return Err(ModGridDataError::DuplicateAssignment(track));
+             }
+         }
+         let nodes: BTreeMap<_, _> = value.nodes.iter().map(|node| (node.id, node)).collect();
+@@ -353,9 +379,6 @@
+                 });
+             }
+         }
+-        value.nodes.sort_by_key(|node| node.id);
+-        value.edges.sort_by_key(|edge| edge.id);
+-        value.assigned_tracks.sort();
+         Ok(Self(value))
+     }
+ }
+@@ -432,8 +455,6 @@
+     },
+     #[error("Mod Grid repeats locally declared ordinal {0:?}")]
+     DuplicateIdentity(EntityOrdinal),
+-    #[error("Mod Grid repeats assigned track {0}")]
+-    DuplicateAssignment(TrackId),
+     #[error("Mod Grid edge {edge} references absent node {node}")]
+     MissingEndpoint { edge: EdgeId, node: NodeId },
+     #[error("Mod Grid edge {edge} reads invalid source port {node}.{port:?}")]
+--- a/crates/synth_project_v2/src/schema/json.rs
++++ b/crates/synth_project_v2/src/schema/json.rs
+@@ -228,7 +228,7 @@
+         // This checks local definition shape, not root bindings or execution.
+         let fixture = json!({
+             "id":"1","name":"Shape controls","description":"Inert","color":null,
+-            "scope":"track","assigned_tracks":["200","100"],
++            "version":2,"scope":"track","assigned_tracks":["200","100"],
+             "nodes":[
+                 {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true}},"seed":"18446744073709551615"}}},
+                 {"id":"3","description":"Macro","config":{"macro":{"name":"Amount","value":0.375}}},
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -21741,6 +21741,7 @@
+         ];
+         candidate.mod_grids.push(
+             ModGridDefinition::try_from(ModGridCandidate {
++                version: synth_project_v2::mod_grid::ModGridVersion,
+                 id: grid,
+                 name: "Canonical modulation".to_owned(),
+                 description: "Every reference role".to_owned(),
+@@ -21815,7 +21816,7 @@
+             g.edges.reverse();
+             g.assigned_tracks.reverse();
+         });
+-        assert_eq!(
++        assert_ne!(
+             serde_json::to_vec(&reversed.validate(&assets).unwrap()).unwrap(),
+             saved
+         );
+@@ -22054,6 +22055,254 @@
+         }
+     }
+     #[test]
++    fn version_two_pool_node_cable_and_repeated_assignment_order_survives_reload_and_copy() {
++        let (candidate, assets) = grid_fixture();
++        let (mut candidate, assets) = enrich(candidate, assets);
++        let tracks: Vec<_> = candidate
++            .tracks
++            .iter()
++            .filter_map(|t| match t {
++                Track::Instrument(t) => Some(t.id),
++                Track::Automation(_) => None,
++            })
++            .collect();
++        for (index, grid) in candidate.mod_grids.iter_mut().enumerate() {
++            let mut data = grid.candidate();
++            data.name = format!("Graph {index}");
++            data.assigned_tracks = vec![tracks[1], tracks[0], tracks[1]];
++            for (index, node) in data.nodes.iter_mut().enumerate() {
++                node.description = format!("Node {index}");
++            }
++            data.nodes.reverse();
++            data.edges.reverse();
++            *grid = ModGridDefinition::try_from(data).unwrap();
++        }
++        candidate.mod_grids.reverse();
++        let mut registry = registry();
++        let source_owner = open(&mut registry, 1, candidate, assets.clone());
++        let source = source_owner.snapshot();
++        let old = source.document().data();
++        assert!(old.mod_grids[0].data().id > old.mod_grids[1].data().id);
++        assert!(old.mod_grids[0].data().nodes[0].id > old.mod_grids[0].data().nodes[1].id);
++        assert!(old.mod_grids[0].data().edges[0].id > old.mod_grids[0].data().edges[1].id);
++        let text = serde_json::to_string(source.document()).unwrap();
++        let restored = ProjectDocument::decode_json(
++            &text,
++            &assets,
++            synth_project_v2::json::CanonicalJsonLimits {
++                bytes: synth_project_v2::json::CanonicalJsonBytes::new(text.len()),
++                depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
++            },
++        )
++        .unwrap();
++        assert_eq!(restored.data(), old);
++        let copied = registry
++            .copy_independent_with(
++                source.clone(),
++                &[],
++                limits(),
++                |b| {
++                    b.fill(42);
++                    Ok(())
++                },
++                |b| {
++                    b.fill(2);
++                    Ok(())
++                },
++            )
++            .unwrap();
++        let after = copied.snapshot();
++        let new = after.document().data();
++        let new_tracks: Vec<_> = new
++            .tracks
++            .iter()
++            .filter_map(|t| match t {
++                Track::Instrument(t) => Some(t.id),
++                Track::Automation(_) => None,
++            })
++            .collect();
++        assert_eq!(new.mod_grids.len(), 2);
++        for (old, new) in old.mod_grids.iter().zip(&new.mod_grids) {
++            let old = old.data();
++            let new = new.data();
++            assert_eq!(new.name, old.name);
++            assert_eq!(
++                new.assigned_tracks,
++                vec![new_tracks[1], new_tracks[0], new_tracks[1]]
++            );
++            assert_eq!(
++                old.nodes.iter().map(|n| &n.description).collect::<Vec<_>>(),
++                new.nodes.iter().map(|n| &n.description).collect::<Vec<_>>()
++            );
++            let endpoint_order = |grid: &ModGridCandidate| {
++                grid.edges
++                    .iter()
++                    .map(|edge| {
++                        (
++                            grid.nodes
++                                .iter()
++                                .find(|n| n.id == edge.from.node)
++                                .unwrap()
++                                .description
++                                .clone(),
++                            grid.nodes
++                                .iter()
++                                .find(|n| n.id == edge.to.node)
++                                .unwrap()
++                                .description
++                                .clone(),
++                        )
++                    })
++                    .collect::<Vec<_>>()
++            };
++            assert_eq!(endpoint_order(old), endpoint_order(new));
++        }
++        let mut old_input: Value = serde_json::from_str(&text).unwrap();
++        old_input["mod_grids"][0]
++            .as_object_mut()
++            .unwrap()
++            .remove("version");
++        assert!(
++            serde_json::from_str::<ProjectCandidate>(&old_input.to_string())
++                .unwrap_err()
++                .to_string()
++                .contains("missing field `version`")
++        );
++    }
++
++    #[test]
++    fn ordinary_selected_copy_appends_source_order_after_existing_destination_grids() {
++        let (candidate, assets) = grid_fixture();
++        let (mut candidate, assets) = enrich(candidate, assets);
++        let tracks: Vec<_> = candidate
++            .tracks
++            .iter()
++            .filter_map(|track| match track {
++                Track::Instrument(track) => Some(track.id),
++                Track::Automation(_) => None,
++            })
++            .collect();
++        for grid in &mut candidate.mod_grids {
++            let mut ordered = grid.candidate();
++            ordered.nodes.reverse();
++            ordered.edges.reverse();
++            ordered.assigned_tracks = vec![tracks[1], tracks[0], tracks[1]];
++            *grid = ModGridDefinition::try_from(ordered).unwrap();
++        }
++        candidate.mod_grids.reverse();
++        let mut registry = registry();
++        let mut destination = open(&mut registry, 1, candidate, assets);
++        let source = destination.snapshot();
++        let before = destination.snapshot();
++        let data = source.document().data();
++        let original = serde_json::to_vec(source.document()).unwrap();
++        assert_eq!(data.mod_grids.len(), 2);
++        assert!(data.mod_grids[0].data().id > data.mod_grids[1].data().id);
++        for grid in &data.mod_grids {
++            assert!(grid.data().nodes[0].id > grid.data().nodes[1].id);
++            assert!(grid.data().edges[0].id > grid.data().edges[1].id);
++        }
++        let selected: Vec<_> = data
++            .mod_grids
++            .iter()
++            .flat_map(|grid| {
++                let layout = data
++                    .editor
++                    .layouts
++                    .iter()
++                    .find(|layout| layout.scope.graph() == Some(grid.data().id))
++                    .unwrap();
++                [
++                    EntityIdentity::of(grid.data().id),
++                    EntityIdentity::of(layout.id),
++                ]
++            })
++            .collect();
++        let plan = destination
++            .plan_copy_identities(source.clone(), selected)
++            .unwrap();
++        let bindings = plan.model_bindings().unwrap();
++        let prepared = destination
++            .prepare_copy(&plan, &bindings, policies(), limits())
++            .unwrap();
++        assert!(destination.is_current(&before));
++        assert_eq!(
++            serde_json::to_vec(destination.snapshot().document()).unwrap(),
++            original
++        );
++        assert_eq!(
++            destination.commit(prepared).unwrap().effect(),
++            SnapshotEffect::Published
++        );
++        let after = destination.snapshot();
++        let pool = &after.document().data().mod_grids;
++        assert_eq!(pool.len(), 4);
++        assert_eq!(&pool[..2], data.mod_grids.as_slice());
++        assert_eq!(
++            pool[2..]
++                .iter()
++                .map(|grid| grid.data().id)
++                .collect::<Vec<_>>(),
++            data.mod_grids
++                .iter()
++                .map(|grid| mapped(&plan, grid.data().id))
++                .collect::<Vec<_>>()
++        );
++        // Identity-valued fields are rewritten through the actual copy plan;
++        // retained references remain the same concrete owners in this root.
++        let mut mapping = std::collections::BTreeMap::new();
++        for retained in [
++            tracks[0].as_u64(),
++            tracks[1].as_u64(),
++            data.instruments[0].id.as_u64(),
++            data.instruments[0].patch.id.as_u64(),
++            data.instruments[0].channel.id.as_u64(),
++            patch_sampler(data).as_u64(),
++            data.master.id.as_u64(),
++            data.returns[0].id.as_u64(),
++            data.sampling.maps()[0].id().as_u64(),
++        ] {
++            let text = retained.to_string();
++            mapping.insert(text.clone(), text);
++        }
++        for (src, dst) in plan.mappings() {
++            mapping.insert(
++                src.ordinal().as_u64().to_string(),
++                dst.ordinal().as_u64().to_string(),
++            );
++        }
++        for (source, copied) in data.mod_grids.iter().zip(&pool[2..]) {
++            let mut expected = serde_json::to_value(source).unwrap();
++            remap_serialized_ids(&mut expected, "", &mapping);
++            assert_eq!(serde_json::to_value(copied).unwrap(), expected);
++            assert_eq!(
++                copied.data().assigned_tracks,
++                vec![tracks[1], tracks[0], tracks[1]]
++            );
++            for (old, new) in source.data().nodes.iter().zip(&copied.data().nodes) {
++                assert_eq!(new.id, mapped(&plan, old.id));
++            }
++            for (old, new) in source.data().edges.iter().zip(&copied.data().edges) {
++                assert_eq!(new.id, mapped(&plan, old.id));
++                assert_eq!(new.from.node, mapped(&plan, old.from.node));
++                assert_eq!(new.to.node, mapped(&plan, old.to.node));
++            }
++        }
++        let text = serde_json::to_string(after.document()).unwrap();
++        let restored = ProjectDocument::decode_json(
++            &text,
++            after.assets(),
++            synth_project_v2::json::CanonicalJsonLimits {
++                bytes: synth_project_v2::json::CanonicalJsonBytes::new(text.len()),
++                depth: synth_project_v2::json::CanonicalJsonDepth::MAX,
++            },
++        )
++        .unwrap();
++        assert_eq!(restored.data(), after.document().data());
++        assert_eq!(serde_json::to_vec(source.document()).unwrap(), original);
++    }
++
++    #[test]
+     fn selected_graph_copy_requires_deliberate_bindings_and_atomically_rewrites_owned_and_editor_ids()
+      {
+         let (candidate, assets) = grid_fixture();
+--- a/crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs
++++ b/crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs
+@@ -181,12 +181,13 @@
+         )),
+     });
+     let grid = synth_project_v2::mod_grid::ModGridCandidate {
++        version: synth_project_v2::mod_grid::ModGridVersion,
+         id: mint(&mut batch),
+         name: "Explicit Script control".into(),
+         description: String::new(),
+         color: None,
+         scope: synth_project_v2::mod_grid::ModGridScope::Global,
+-        assigned_tracks: vec![],
++        assigned_tracks: vec![control_track, instrument_track, control_track],
+         nodes: vec![synth_project_v2::mod_grid::ModGridNode {
+             id: mint(&mut batch),
+             description: String::new(),
+@@ -527,6 +528,15 @@
+     );
+     assert_eq!(serde_json::to_vec(before.document()).unwrap(), bytes);
+     assert_local_resolution(snapshot.document(), ScriptParameterId::new(0));
++    let copied_data = snapshot.document().data();
++    assert_eq!(
++        copied_data.mod_grids[0].data().assigned_tracks,
++        vec![
++            copied_data.tracks[1].id(),
++            copied_data.tracks[0].id(),
++            copied_data.tracks[1].id()
++        ]
++    );
+     let TargetOwner::Node(new_node) = snapshot.document().data().automation[0].target.owner else {
+         panic!()
+     };
+@@ -650,3 +660,56 @@
+     );
+     assert_ne!(old_node, other_node);
+ }
++
++#[test]
++fn mod_grid_version_two_normal_dependency_preserves_all_sequence_roles_and_rejects_old_input() {
++    use serde_json::json;
++    use synth_project_v2::mod_grid::ModGridDefinition;
++    let raw = json!({"version":2,"id":"10","name":"Ordered","description":"Independent consumer","color":null,
++    "scope":"track","assigned_tracks":["200","100","200"],
++    "nodes":[
++        {"id":"50","description":"Later target first","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":1.0,"combine":"add"}}},
++        {"id":"20","description":"Macro","config":{"macro":{"name":"M","value":0.5}}},
++        {"id":"30","description":"Earlier target last","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":2.0,"combine":"add"}}}
++    ],"edges":[
++        {"id":"90","from":{"node":"20","port":"out"},"to":{"node":"50","port":"in"}},
++        {"id":"70","from":{"node":"20","port":"out"},"to":{"node":"30","port":"in"}}
++    ]});
++    let decoded: ModGridDefinition = serde_json::from_str(&raw.to_string()).unwrap();
++    assert_eq!(serde_json::to_value(&decoded).unwrap(), raw);
++    assert_eq!(
++        serde_json::from_str::<ModGridDefinition>(&serde_json::to_string(&decoded).unwrap())
++            .unwrap(),
++        decoded
++    );
++    let mut missing = raw.clone();
++    missing.as_object_mut().unwrap().remove("version");
++    assert!(
++        serde_json::from_str::<ModGridDefinition>(&missing.to_string())
++            .unwrap_err()
++            .to_string()
++            .contains("missing field `version`")
++    );
++    for value in [
++        json!(null),
++        json!(1),
++        json!(-1),
++        json!(3),
++        json!(2.0),
++        json!("2"),
++        json!(true),
++        json!(4_294_967_296_u64),
++    ] {
++        let mut bad = raw.clone();
++        bad["version"] = value;
++        assert!(serde_json::from_str::<ModGridDefinition>(&bad.to_string()).is_err());
++    }
++    let mut unknown = raw;
++    unknown["order"] = json!([]);
++    assert!(
++        serde_json::from_str::<ModGridDefinition>(&unknown.to_string())
++            .unwrap_err()
++            .to_string()
++            .contains("unknown field")
++    );
++}
+--- a/crates/synth_project_v2/tests/mod_grid.rs
++++ b/crates/synth_project_v2/tests/mod_grid.rs
+@@ -10,7 +10,7 @@
+ fn fixture() -> Value {
+     json!({
+         "id": "1", "name": "Control garden", "description": "Authored routing",
+-        "color": null, "scope": "track", "assigned_tracks": ["200", "100"],
++        "color": null, "version":2,"scope":"track", "assigned_tracks": ["200", "100"],
+         "nodes": [
+             {"id":"2", "description":"Hosted clock", "config":{"module":{
+                 "definition":{"lfo":{"waveform":"Triangle", "rate":0.5, "depth":0.625,
+@@ -49,7 +49,7 @@
+     assert_eq!(saved["name"], "Control garden");
+     assert_eq!(saved["description"], "Authored routing");
+     assert_eq!(saved["color"], Value::Null);
+-    assert_eq!(saved["assigned_tracks"], json!(["100", "200"]));
++    assert_eq!(saved["assigned_tracks"], json!(["200", "100"]));
+     assert_eq!(decode(&saved).unwrap(), definition);
+     let ModGridConfig::Module {
+         seed: Some(seed), ..
+@@ -224,10 +224,10 @@
+         );
+     }
+     let mut changed = base.clone();
+-    changed["assigned_tracks"] = json!(["100", "100"]);
++    changed["assigned_tracks"] = json!(["200", "100", "200"]);
+     assert_eq!(
+-        structure_error(changed),
+-        ModGridDataError::DuplicateAssignment(TrackId::try_from(100).unwrap())
++        decode(&changed).unwrap().data().assigned_tracks,
++        [200_u64, 100, 200].map(|id| TrackId::try_from(id).unwrap())
+     );
+     for endpoint in ["from", "to"] {
+         let mut changed = base.clone();
+@@ -282,7 +282,7 @@
+ }
+ 
+ #[test]
+-fn declaration_assignment_and_edge_permutations_have_one_serialized_form_beyond_v1_cap() {
++fn declaration_assignment_and_edge_permutations_preserve_explicit_order_beyond_v1_cap() {
+     let mut base = fixture();
+     for ordinal in 30..80 {
+         base["nodes"].as_array_mut().unwrap().push(
+@@ -296,10 +296,9 @@
+     for key in ["nodes", "edges", "assigned_tracks"] {
+         changed[key].as_array_mut().unwrap().reverse();
+     }
+-    assert_eq!(
+-        serde_json::to_vec(&decode(&changed).unwrap()).unwrap(),
+-        expected
+-    );
++    let reordered = decode(&changed).unwrap();
++    assert_eq!(serde_json::to_value(&reordered).unwrap(), changed);
++    assert_ne!(serde_json::to_vec(&reordered).unwrap(), expected);
+     let mut changed = base;
+     changed["id"] = json!(u64::MAX.to_string());
+     assert_eq!(decode(&changed).unwrap().data().id.as_u64(), u64::MAX);
+@@ -340,7 +339,10 @@
+     assert_eq!(definition.data().edges.len(), 1);
+     let mut candidate = definition.candidate();
+     candidate.nodes.reverse();
+-    assert_eq!(ModGridDefinition::try_from(candidate).unwrap(), definition);
++    let expected_nodes = candidate.nodes.clone();
++    let reordered = ModGridDefinition::try_from(candidate).unwrap();
++    assert_eq!(reordered.data().nodes, expected_nodes);
++    assert_ne!(reordered, definition);
+ }
+ 
+ #[test]
+@@ -515,3 +517,42 @@
+         );
+     }
+ }
++
++#[test]
++fn required_version_two_rejects_unversioned_old_null_unknown_and_invalid_integer_contracts() {
++    let mut missing = fixture();
++    missing.as_object_mut().unwrap().remove("version");
++    assert!(
++        decode(&missing)
++            .unwrap_err()
++            .to_string()
++            .contains("missing field `version`")
++    );
++    for value in [
++        json!(null),
++        json!(0),
++        json!(1),
++        json!(3),
++        json!(-1),
++        json!(2.0),
++        json!("2"),
++        json!(true),
++        json!(4_294_967_296_u64),
++    ] {
++        let mut invalid = fixture();
++        invalid["version"] = value.clone();
++        assert!(decode(&invalid).is_err(), "version {value}");
++    }
++    let mut unknown = fixture();
++    unknown["execution_order"] = json!([]);
++    assert!(
++        decode(&unknown)
++            .unwrap_err()
++            .to_string()
++            .contains("unknown field")
++    );
++    assert_eq!(
++        serde_json::to_value(decode(&fixture()).unwrap()).unwrap()["version"],
++        json!(2)
++    );
++}
+--- a/crates/synth_project_v2/tests/mod_midi_request.rs
++++ b/crates/synth_project_v2/tests/mod_midi_request.rs
+@@ -18,7 +18,7 @@
+ }
+ fn grid(config: Value) -> Value {
+     json!({"id":"1","name":"Stored requests","description":"","color":null,
+-        "scope":"global","assigned_tracks":[],"nodes":[
++        "version":2,"scope":"global","assigned_tracks":[],"nodes":[
+             {"id":"2","description":"CC","config":config}],"edges":[]})
+ }
+ 
+--- a/crates/synth_project_v2/tests/note_mod_graph_fields.rs
++++ b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+@@ -145,7 +145,7 @@
+             format!("mod.graph.{suffix}"),
+             checked::<ModGridDefinition>(&json!({
+                 "id":"1","name":"Modulation","description":"Intent","color":color,
+-                "scope":"global","assigned_tracks":[],"nodes":[],"edges":[]
++                "version":2,"scope":"global","assigned_tracks":[],"nodes":[],"edges":[]
+             })),
+         );
+     }
+@@ -153,7 +153,7 @@
+         "mod.graph.assigned".to_owned(),
+         checked::<ModGridDefinition>(&json!({
+             "id":"1","name":"Hosts","description":"Bindings","color":null,
+-            "scope":"track","assigned_tracks":["400","300"],"nodes":[],"edges":[]
++            "version":2,"scope":"track","assigned_tracks":["400","300"],"nodes":[],"edges":[]
+         })),
+     );
+     cases.insert("note.node".to_owned(), checked::<NoteGridNode>(&json!({
+--- a/crates/synth_project_v2/tests/support/mod_grid_reference_models.rs
++++ b/crates/synth_project_v2/tests/support/mod_grid_reference_models.rs
+@@ -54,6 +54,7 @@
+         });
+         candidate.mod_grids.push(
+             ModGridDefinition::try_from(ModGridCandidate {
++                version: synth_project_v2::mod_grid::ModGridVersion,
+                 id: other_graph,
+                 name: "other local scope".into(),
+                 description: String::new(),
+--- a/crates/synth_project_v2/tests/support/owned_patch_cases.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+@@ -3333,6 +3333,7 @@
+     let mut batch = authority.begin();
+     data.mod_grids.push(
+         ModGridDefinition::try_from(ModGridCandidate {
++            version: synth_project_v2::mod_grid::ModGridVersion,
+             id: mint(&mut batch),
+             name: "Unqualified execution".into(),
+             description: String::new(),
+@@ -3391,6 +3392,7 @@
+         let source = mint(&mut batch);
+         data.mod_grids.push(
+             ModGridDefinition::try_from(ModGridCandidate {
++                version: synth_project_v2::mod_grid::ModGridVersion,
+                 id: mint(&mut batch),
+                 name: "Static master".into(),
+                 description: "Bounded constant execution".into(),
+--- a/plans/v2/inventories/canonical-reference-domains.json
++++ b/plans/v2/inventories/canonical-reference-domains.json
+@@ -1,7 +1,7 @@
+ {
+   "scope": "Source navigation inventory, not automatic proof of persisted reachability or reference semantics. Native definition/identity/newtype macros inspected separately. Includes nonpersisted helper/error/decoder types to avoid inferring persistence from syntax alone.",
+   "sources": {
+-    "crates/synth_project_v2/src/document.rs": "7994e5c6f2b813828c0ac67c05888a0fd945f4573ae07b73d07bc2d4dfebc75f",
++    "crates/synth_project_v2/src/document.rs": "8f6a66554ad8ce2b6b42dbdfa320f14c50454581b4796fb9e2deeb3585e3f369",
+     "crates/synth_project_v2/src/identity.rs": "3a642160f5c9f83d608489c2ec9e18a56e5c7ef4eb844be9c96a0ea72861d969",
+     "crates/synth_project_v2/src/identity_table.rs": "4754c6e1cbc3f0af890fdc6c1a5e6b9836f40cb893795a9f1a0c0a24d8997de5",
+     "crates/synth_project_v2/src/graph.rs": "11262bd8862da9b4dbe29d2c0302b5765f2132a9679e760d1a1a7d3e62d57bf1",
+@@ -16,7 +16,7 @@
+     "crates/synth_project_v2/src/notes.rs": "fd02ad45a48bffa4ff36bcf8fdd55aeb106ad244088ccde65e0864d26f3f7e4d",
+     "crates/synth_project_v2/src/note_grid.rs": "6a10f37d1a235f98144f0f81ca8634b4c9e4488da8b8ebb95b7a8ff0b136f7d0",
+     "crates/synth_project_v2/src/mod_matrix.rs": "a496705f17acc9d6f201f3ad468112553a9d2222a0c84a180abb1ce4c63cf4b4",
+-    "crates/synth_project_v2/src/mod_grid.rs": "77dad96a6327d446519d5f91c115d6800d780a753ed0b2bcb2ca5b24a4a95a5d",
++    "crates/synth_project_v2/src/mod_grid.rs": "1527ed4a9463f579ace1da00127619e6771d83995e40553136d480e9073e39a4",
+     "crates/synth_project_v2/src/editor.rs": "5f2fc39abfa10a86e4f4d054f2c16e94ecb4a618516fb08dcdcb8726f4cf7d60",
+     "crates/synth_project_v2/src/transport.rs": "fcbb01e8a5c417ae7facc2784b030da932e77fbe3a77173c739d95be3216797c",
+     "crates/synth_project_v2/src/tuning.rs": "3ecc08a7dd91c00d1bc256f83c4bf4c2beef373111e4e8a6398fbbecc7a87bde",
+@@ -27,7 +27,7 @@
+     "crates/synth_project_v2/src/native/decimal.rs": "56b919469e8afca22c7204deda511f603ab5ac6b785b4115209be512121bcf3e",
+     "crates/synth_project_v2/src/parameter_reference/project.rs": "e81191f5cf156f4e4b18ed45090ea208a5d1c8168e808e1c13cbd4421d46af44",
+     "crates/synth_project_v2/src/schema.rs": "0091072d44ac3a2647fc188c8dbbfac7b183b71785c8ae70dd042c0354bc5d2a",
+-    "crates/synth_project_v2/src/schema/json.rs": "a75e2c25d0714dee79efa0550945472345d752a2775ea3a21962746907947470"
++    "crates/synth_project_v2/src/schema/json.rs": "c93af6a7c7e57a19b6d006411132ed228517f0034a6f405498cdd639ed9dff01"
+   },
+   "type_items": {
+     "crates/synth_project_v2/src/patterns.rs": [
+@@ -761,67 +761,79 @@
+     "crates/synth_project_v2/src/mod_grid.rs": [
+       {
+         "name": "TargetRelativeDepth",
+-        "line": 26
+-      },
+-      {
+-        "name": "Error",
+-        "line": 33
++        "line": 31
++      },
++      {
++        "name": "Error",
++        "line": 38
+       },
+       {
+         "name": "ModModuleSeed",
+-        "line": 57
++        "line": 62
+       },
+       {
+         "name": "ModGridScope",
+-        "line": 69
++        "line": 74
+       },
+       {
+         "name": "ModTransportSource",
+-        "line": 75
++        "line": 80
+       },
+       {
+         "name": "ModGridTarget",
+-        "line": 87
++        "line": 92
+       },
+       {
+         "name": "ModGridAudioTap",
+-        "line": 93
++        "line": 98
+       },
+       {
+         "name": "ModCombine",
+-        "line": 109
++        "line": 114
+       },
+       {
+         "name": "ModGridConfig",
+-        "line": 118
++        "line": 123
+       },
+       {
+         "name": "ModGridNode",
+-        "line": 146
++        "line": 152
+       },
+       {
+         "name": "ModGridEdge",
+-        "line": 153
++        "line": 159
++      },
++      {
++        "name": "ModGridVersion",
++        "line": 170
++      },
++      {
++        "name": "ModGridVersionError",
++        "line": 174
++      },
++      {
++        "name": "Error",
++        "line": 176
+       },
+       {
+         "name": "ModGridCandidate",
+-        "line": 162
++        "line": 196
+       },
+       {
+         "name": "ModGridDefinition",
+-        "line": 181
+-      },
+-      {
+-        "name": "Error",
+-        "line": 259
++        "line": 219
++      },
++      {
++        "name": "Error",
++        "line": 314
+       },
+       {
+         "name": "HostedReferenceKind",
+-        "line": 392
++        "line": 440
+       },
+       {
+         "name": "ModGridDataError",
+-        "line": 398
++        "line": 446
+       }
+     ],
+     "crates/synth_project_v2/src/notes.rs": [
+@@ -1435,7 +1447,7 @@
+       }
+     ]
+   },
+-  "status": "Current source classification reviewed for the stable-reference criterion; navigation counts are not automatic semantic proof.",
++  "status": "Private Mod Grid version-2 order/multiplicity proposal; the prior stable-reference review does not qualify the changed component contract.",
+   "audit": "plans/v2/phase-10a-stable-reference-audit.md",
+   "copy_and_consumer_sources": {
+     "crates/synth_engine_v2/src/logical/derived.rs": "a6d9ccfd7288988872d3bb4ed3002245ede30cb9578fce1cfb4e0ca276cfe1b1",
+@@ -1454,7 +1466,7 @@
+     "crates/synth_project_v2/src/authoring/copy/instrument.rs": "a31a26b7cea7f114bb8cc30d4f719e5b7c594c08c78f3756ab1189ba0735e8f3",
+     "crates/synth_project_v2/src/authoring/copy/legacy_modules.rs": "16b364dbaa04b8656eb508f0a3fc996394869fa9403f9356747f49307630ed2e",
+     "crates/synth_project_v2/src/authoring/copy/legacy_sampler.rs": "75ef9f3ad65ca4891742ee27bdc0aa9dd635abe0d7b08e75eb7767b4d64a610b",
+-    "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "d919735a38d3b8e29326d19cededdfeed4419c40fb31c2152f38eb729034827c",
++    "crates/synth_project_v2/src/authoring/copy/mod_grid.rs": "98155127df19bf62e5b239a3c29792b07b859f2e9dc58c7877f1853536454d4a",
+     "crates/synth_project_v2/src/authoring/copy/model.rs": "e7fd1858e521e5401818d3f5b1c23bc2265cd78d579583176747ab4d2336bd5b",
+     "crates/synth_project_v2/src/authoring/copy/note_grid.rs": "d0dc7b355804509440279a463f5bdf30983e811e2285f585d244ea2693cdac3d",
+     "crates/synth_project_v2/src/authoring/copy/references.rs": "a81ae64af064b20bc7a6f0a48454f13ba7d07a09afb9bfa36acb788d94bd21be",
+@@ -1471,12 +1483,12 @@
+     "crates/synth_project_v2/src/note_script.rs": "7750826a3622d0d1ca4e88f23e06c96eea5087a8e487b40d6de44f238811e3d7",
+     "crates/synth_project_v2/src/occurrence.rs": "d18eab40c15500bda84574de036ddc00a7dd9214efbba5c383aab9803d06b845",
+     "crates/synth_project_v2/src/placement_source.rs": "d57ce3b4aad2c682a8c6091fc1bc87bf835217a6a46cd67a3ec7b57d34bacba6",
+-    "crates/synth_project_v2/tests/document.rs": "baa0d4c4c2cb610c0421d562afd097c58f74a7898ebaa0ec54630b88f8592968",
+-    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "20acb703b21a718f3a6525e05400ec1ad8768f30d76c40c7e6603a6bab8dbb93",
++    "crates/synth_project_v2/tests/document.rs": "22aa67b0984b5f700a68da31d488169822da1bd77d5aa7be87fc39f2fb7f6021",
++    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/parameter_reference_audit.rs": "e688ade9f7d7e89d6f60eb39b64486476ba5369c6b56b038064ec3451bb259e7",
+     "crates/synth_project_v2/tests/fixtures/serialization_probe/src/reusable_sources.rs": "5abd08b2a3689adf3a03607ff0854d1201472d833806f5346b4a124976a850d0",
+     "crates/synth_project_v2/tests/sampler_runtime_bridge.rs": "cf2bebcb6d0b5da16c966ab49842fccccd00fbd765ea22438a9de6a5b1e60e36",
+     "crates/synth_project_v2/tests/support/owned_patch.rs": "0fd778c9f7171945d31c2e48762eabf06d3c69adddecd6f44d622f60f0a34b16",
+-    "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "bb0b5dad098532e9e69615c53b001da280d8750a492926e3900e6342ead4df47",
++    "crates/synth_project_v2/tests/support/owned_patch_cases.rs": "bab881cac0ed0859f31ac0ba673811da31b891401511be925794182eec1b13a6",
+     "crates/synth_project_v2/tests/support/owned_patch_distortion_cases.rs": "50f67a1159d14d4ef8d3d51d6122c0082b43ff87b261fccb967c3d510cb5913c",
+     "crates/synth_project_v2/tests/support/owned_patch_effect_cases.rs": "6733ad7a2e21e3df0d3b4ea75a722062bdda9d00c88b9d4aa7013c7c0d18dbea",
+     "crates/synth_project_v2/tests/support/owned_patch_effects.rs": "21274c263d0e79c92499c967646ffb8f3f1c7bf43191309b3d46bd4a2166dc2f",
+--- a/plans/v2/inventories/note-mod-graph-fields.json
++++ b/plans/v2/inventories/note-mod-graph-fields.json
+@@ -1193,6 +1193,24 @@
+         }
+       ],
+       "scope": "field"
++    },
++    "mod_grid_component_version": {
++      "reason": "Required Mod Grid version 2 declares explicit sequence order and repeated assignment invocations; no V1 field supplies this component version.",
++      "targets": [
++        {
++          "case": "mod.graph.null",
++          "pointer": "/version"
++        },
++        {
++          "case": "mod.graph.color",
++          "pointer": "/version"
++        },
++        {
++          "case": "mod.graph.assigned",
++          "pointer": "/version"
++        }
++      ],
++      "scope": "field"
+     }
+   }
+ }
+--- a/scripts/check_note_mod_graph_fields.py
++++ b/scripts/check_note_mod_graph_fields.py
+@@ -53,6 +53,7 @@
+     'editor_layout_scope_metadata': {('editor.layout', '/version'), ('editor.layout', '/scope/kind'), ('editor.layout.instrument', '/scope/instrument')},
+     'mod_graph_alpha': {('mod.graph.color', '/color/3')},
+     'note_delay_component_version': {('note.delay', '/delay/version')},
++    'mod_grid_component_version': {(f'mod.graph.{suffix}', '/version') for suffix in ('null', 'color', 'assigned')},
+ }
+ 
+ SUBTREES = {'hosted_definition', 'legacy_mod_target'}
+--- a/scripts/test_check_note_mod_graph_fields.py
++++ b/scripts/test_check_note_mod_graph_fields.py
+@@ -143,6 +143,10 @@
+ 
+     def test_source_cannot_claim_a_construction_only_field(self):
+         self.data['fields']['.song.note_graphs[].description']['targets'][0]['pointer'] = '/output'
++        self.rejects('source claims an unqualified target field')
++
++    def test_mod_grid_component_version_cannot_be_claimed_by_a_source_value(self):
++        self.data['fields']['.song.mod_graphs[].name']['targets'][0] = {'case':'mod.graph.assigned','pointer':'/version'}
+         self.rejects('source claims an unqualified target field')
+ 
+     def test_unqualified_target_laws_cannot_disappear(self):

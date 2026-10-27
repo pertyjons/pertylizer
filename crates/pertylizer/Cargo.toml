@@ -159,6 +159,10 @@ winit = { workspace = true, features = ["wayland-csd-adwaita"], optional = true 
 chrono = { workspace = true }
 
 [dev-dependencies]
+# Deterministic failure injection for canonical V1 project opening tests.
+getrandom = { workspace = true }
+# Non-shipping canonical saved-value conversion conformance.
+synth_project_v2 = { path = "../synth_project_v2" }
 # Used only by the Linux V2 callback test binary; no shipping allocator change.
 allocation-counter = { workspace = true }
 # Stopped-plan mailbox for the non-shipping Linux V2 adapter.

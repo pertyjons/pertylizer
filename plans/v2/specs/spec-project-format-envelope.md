@@ -5,15 +5,16 @@
 | Status | Current |
 | Phase | 0B/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-21 |
-| Based on | ADR-0016, ADR-0017, ADR-0014, ADR-0035 |
+| Last reviewed | 2026-10-26 |
+| Based on | ADR-0016, ADR-0017, ADR-0014, ADR-0035, ADR-0102 |
 | Invariant prefix | FORMAT |
 | Supersedes | — |
 | Superseded by | — |
 
 ## Scope
 
-Native V2 container, strict envelope dispatch, canonical asset bytes, bounded decoding and whole-input V1 conversion.
+Native V2 container, strict envelope dispatch, canonical asset bytes, bounded
+decoding and separate best-effort V1 project conversion.
 
 ## Non-goals
 
@@ -87,29 +88,43 @@ contract. Acceptance of a specification is not implementation qualification.
    excessive JSON structure before publishing. User-supplied files cannot raise
    their own limits. Platform address-space/allocation failure is also refusal.
 6. **FORMAT-INV-006** — Decode/convert/validate/open are separate phases over
-   immutable input. V1 converter retains original files, qualifies old IDs by
-   owner, remaps complete reference closures and reports every field/capability
-   disposition, including octave, solo and canvas size. Unsupported catalog,
-   seed, reference, asset or musical behavior refuses the whole ordinary import;
-   no successful partial conversion or unevidenced parity verdict.
-   This converter gate precedes opening: merely storing all source values is not
-   a qualified musical conversion. Unqualified V1 shared-track controls/sends or
-   layering refuse ordinary conversion even if a V2 document could store them.
-   A native V2 document with such valid authored values may open editing-only.
-   A V1 conversion that has passed every source-behavior/fidelity requirement
-   may also open editing-only if later compilation or host admission fails;
-   host capacity alone is not an unsupported conversion. No editing-only open
-   bypasses the earlier source-conversion gate. Validate the
-   complete authored candidate and assets before atomic open. Malformed/invalid
-   content and missing/corrupt assets preserve the old document. Compilation or
-   host-admission failure instead permits an editing-only open with explicit
-   diagnostics, playback disabled and repair/save available. End the previous
-   runtime lifetime before publishing a new document instance; never play its
-   old audio under the new document. Host transition failure preserves the old
-   authored document and reports interruption under APP-INV-005/I/O lifecycle.
-   An explicit salvage workflow may
-   create a separate validated untitled dirty candidate with a retained loss report;
-   it does not count as faithful ordinary conversion.
+   immutable input. V1 project import is one-way best-effort conversion into
+   native V2, under [ADR-0102](../decisions/ADR-0102-best-effort-v1-project-import.md).
+   Recognize ProjectFile 1.0 and 1.1 as read by the pinned current V1 loader;
+   refuse unknown versions/discriminators, malformed/duplicate input and trusted
+   resource-limit violations. Native V2 decoding remains strict.
+   Preserve supported authored values and ownership, including both gain stages,
+   all sends and valid editing-only content. A missing native execution law is
+   diagnosed, never implemented by a V1 runtime compatibility mode.
+   Report unknown source fields and unsupported objects before omitting them.
+   Preserve native raw-request types; otherwise apply the frozen source
+   catalogue's decoder/setter/default/clamp law first and report normalization.
+   For any remaining invalid value, use a declared native default, then permitted
+   absence, else omit its smallest owner and dependent references with reports.
+   Invalid required identity/discriminator/topology structure omits that object.
+   Missing/corrupt/mismatched assets omit their dependent source objects; never
+   substitute same-named bytes. No invented module approximation is permitted.
+   If no valid candidate or complete report fits trusted budgets, fail.
+   All reports use typed dispositions, source paths, original lost/replaced
+   values, reasons and resulting native identities where applicable. Unqualified
+   execution behavior is explicit; an empty loss report proves no audio parity.
+   The source-version-qualified catalogue covers defaults, lookup/choice rules,
+   setter/range/clamp laws and port names, checked against actual V1 in development
+   tests. Product import requires no V1 engine/module shipping dependency.
+   Validate one complete native candidate/assets before atomic open. Complete/
+   None operation effect is independent of reported conversion loss. Native
+   compilation/admission failure permits editing-only open with diagnostics and
+   playback disabled. APP-INV-005 still governs previous-runtime retirement,
+   new-instance publication and failed transition; old audio never plays under
+   a new document. Original source paths are never implicit save destinations.
+   Every import is a new untitled unsaved V2 document; explicit Save As/export
+   may select any path, including the source, under ordinary host overwrite policy.
+   Keep the immutable conversion report and source as session/job data for the
+   opened import lifetime, available for inspection/export. Native saves do not
+   persist the report and native reopen does not recreate it; the UI states this.
+   V1 standalone patch/group-template imports retain their existing strict policy.
+   Native salvage remains a separate explicit flow with a validated untitled dirty
+   candidate and loss report. Neither native salvage nor V1 import claims parity.
 7. **FORMAT-INV-007** — Save captures one immutable revision and asset closure,
    writes a temporary sibling file, verifies completion and atomically replaces
    the destination before updating the saved marker. Surface I/O, sync and rename
@@ -134,15 +149,17 @@ Bounded container dispatch, strict decode and complete authored-reference/asset
 validation precede one Application Core open commit. Attempt audio compilation
 and admission separately; their failure selects editing-only mode with playback
 disabled under APP-INV-005. File identity is distinct from runtime revision.
-V1 patch/group-template import is separate content conversion using the same
-owner-qualified rules; new standalone export schemas remain gated before use.
+V1 patch/group-template import remains separate strict content conversion using
+the same native owner-qualified identity rules; new standalone export schemas remain gated before use.
 
 ## Failure and diagnostics
 
-UnknownVersion, UnknownField, DuplicateKey, ArchivePathInvalid, ReadLimitExceeded, AssetMissing, AssetCorrupt,
-UnsupportedConversion refuse publication with typed target/field diagnostics. Resource
-or I/O failures cannot become empty samples/default projects. Input and prior project remain untouched until
-the declared publication step.
+Native UnknownVersion, UnknownField, DuplicateKey, ArchivePathInvalid,
+ReadLimitExceeded, AssetMissing, AssetCorrupt and UnsupportedConversion refuse
+publication with typed diagnostics. V1 project source issues instead follow
+FORMAT-INV-006's explicit source policy before native validation. Resource or
+I/O failure never becomes fabricated samples/default projects. Preserve input
+and the prior project until the declared publication step.
 
 ## Real-time and resource constraints
 
@@ -159,7 +176,7 @@ tested per supported OS before cutover; Linux is prioritized, not proof for othe
 | FORMAT-INV-003 | asset_digest_length_path_and_closure_rejection; required before 10D; specified conformance, not an executed V2 claim |
 | FORMAT-INV-004 | canonical_pcm_header_and_finite_bit_round_trip; required before 10D; specified conformance, not an executed V2 claim |
 | FORMAT-INV-005 | lying_archive_sizes_and_decode_budget_refusal; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-006 | invalid_open_preserves_old_project_valid_unrenderable_opens_editable; required before 10D; specified conformance, not an executed V2 claim |
+| FORMAT-INV-006 | invalid_open_preserves_old_project_valid_unrenderable_opens_editable; best_effort_v1_reports_every_loss_and_validates_native_result; required before 10D; specified conformance, not an executed V2 claim |
 | FORMAT-INV-007 | atomic_save_failure_replacement_and_asset_lease_retention; required before 10C/10D; specified conformance, not an executed V2 claim |
 
 ## Unresolved questions

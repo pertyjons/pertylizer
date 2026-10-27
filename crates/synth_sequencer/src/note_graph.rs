@@ -1907,10 +1907,10 @@ impl NoteGraph {
         let Some((scratch, rest)) = pool.split_first_mut() else {
             return;
         };
-        // Clamp at use: `NormalizedValue` is `#[serde(transparent)]`, so a
-        // hand-edited/MCP file can carry an out-of-range value — un-clamped, a
-        // feedback > 1 would defeat the audibility floor (echoes that never
-        // decay) and a negative one would kill audible echoes at k = 1.
+        // Defensive clamp for internally constructed values. Deserialization
+        // already clamps through NormalizedValue's From<f32> implementation.
+        // Unclamped feedback above one would defeat the gain cutoff, while a
+        // negative value would stop echoes at k = 1.
         let feedback = delay.feedback.as_f32().clamp(0.0, 1.0);
         for k in 1..=u32::from(delay.live_repeats()) {
             let gain = feedback.powi(k as i32);
@@ -1985,7 +1985,7 @@ impl NoteGraph {
         let Some((scratch, rest)) = pool.split_first_mut() else {
             return;
         };
-        // Clamp at use — same serde-transparent rationale as `apply_delay`.
+        // Defensive clamp for internally constructed values, as in apply_delay.
         let decay = ratchet.decay.as_f32().clamp(0.0, 1.0);
         for m in 1..u32::from(count) {
             let gain = decay.powi(m as i32);

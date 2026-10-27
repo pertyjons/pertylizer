@@ -95,6 +95,7 @@ impl CompiledPlan {
             note_magnitudes: _,
             prepared_tunings: _,
             prepared_samples: _,
+            prepared_sampler_maps: _,
             channel_layout: _,
             sample_rate: _,
             maximum_block_size: _,
@@ -134,6 +135,8 @@ impl CompiledPlan {
             && self.prepass == other.prepass)
             || !self.prepared_scripts.is_empty()
             || !other.prepared_scripts.is_empty()
+            || !self.prepared_sampler_maps.is_empty()
+            || !other.prepared_sampler_maps.is_empty()
             || !self.prepared_samples.is_empty()
             || !other.prepared_samples.is_empty()
             || !self.authored_sources.is_empty()
@@ -295,11 +298,20 @@ impl CompiledPlan {
             }
         }
         for (old, new) in self.note_magnitudes.iter().zip(&other.note_magnitudes) {
-            if old.parameter.plan() != self.id || new.parameter.plan() != other.id {
+            if old.prepared.plan() != self.id
+                || old.prepared.node() != old.node
+                || new.prepared.plan() != other.id
+                || new.prepared.node() != new.node
+                || self.prepared_slot_for_node(old.node) != Some(old.prepared.slot())
+                || other.prepared_slot_for_node(new.node) != Some(new.prepared.slot())
+                || old.parameter.plan() != self.id
+                || new.parameter.plan() != other.id
+            {
                 return Err(ContinuationError::Binding);
             }
             let mut normalized = *new;
             normalized.parameter = ParameterSlot::new(self.id, new.parameter.index());
+            normalized.prepared = NotePreparedBinding::new(self.id, new.node, new.prepared.slot());
             normalized.tuning = match (old.tuning, new.tuning) {
                 (Some(a), Some(b)) if a.plan() == self.id && b.plan() == other.id => {
                     Some(TuningSlot::new(self.id, b.index()))

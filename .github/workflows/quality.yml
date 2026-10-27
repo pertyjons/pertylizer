@@ -34,6 +34,14 @@ jobs:
         run: cargo build --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets
+      - name: Standalone serialization consumer Clippy
+        env:
+          CARGO_TARGET_DIR: target/project-serialization-probe
+        run: cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+      - name: Lint native sample-map GUI consumer
+        env:
+          CARGO_TARGET_DIR: target/sample-map-editor-probe
+        run: cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
       - name: V2 GUI Clippy
         run: cargo clippy -p pertylizer --all-targets --features v2-lowering
       - name: Test
@@ -56,6 +64,10 @@ jobs:
           cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
       - name: Mixed transfer rehearsal Clippy
         run: cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+      - name: Exact project source mixed conformance
+        run: |
+          cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+          cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
       # The oversized-callback resource probe (LIMIT-0001, EVD-0006) has a
       # #[cfg(not(debug_assertions))] arm that dev-profile test runs never
       # compile; without this step no gate would ever execute or type-check it.
@@ -85,3 +97,13 @@ jobs:
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
       - name: Check workspace at MSRV
         run: cargo check --workspace
+      - name: Check exact project source mixed conformance at MSRV
+        run: cargo check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+      - name: Check standalone serialization consumer at MSRV
+        env:
+          CARGO_TARGET_DIR: target/project-serialization-probe
+        run: cargo check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+      - name: Check native sample-map GUI consumer on MSRV
+        env:
+          CARGO_TARGET_DIR: target/sample-map-editor-probe
+        run: cargo check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets

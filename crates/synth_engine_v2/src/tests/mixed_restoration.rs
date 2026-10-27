@@ -55,7 +55,8 @@ fn mixed_boundary_storage_preflight_reads_actual_registry_and_prepared_buffers()
         let span = binding.instance_partition().spans().0;
         let ended = span.indices().len();
         let plan = binding.plan();
-        let gate_needed = ended * plan.max_writes_per_note().get() as usize;
+        let gate_needed = ended * plan.max_writes_per_note().get() as usize
+            + renderer.prepared_record_count().get() as usize;
         let event_width = super::release_group_writes(plan.max_writes_per_note())
             .fanned_out(plan.sample_positioned_fan_out())
             .widest(plan.steal_expansion())
@@ -256,26 +257,63 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
 }
 
 fn sampler_binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot) {
+    sampler_binding_with_selection(compiled_first, false)
+}
+
+fn sampler_binding_with_selection(
+    compiled_first: bool,
+    selected: bool,
+) -> (MixedTargetAdmission, crate::plan::NoteSlot) {
     let rate = SampleRate::new(48_000.0).expect("sample rate");
     let sample = PreparedSample::prepare(vec![0.25; 4096], ChannelLayout::Mono, rate)
         .expect("finite mono sample");
     let region =
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(4096)).expect("nonempty region");
+    let first = SampleZone::new(SampleRef::new(0), KeyIdentity::LOWEST, region);
+    let map = if selected {
+        let key_one = KeyIdentity::new(1).unwrap();
+        SampleMap::first_match(vec![
+            first.selected_by_keys(
+                crate::sample::KeyRange::new(KeyIdentity::LOWEST, KeyIdentity::LOWEST).unwrap(),
+            ),
+            SampleZone::new(SampleRef::new(1), key_one, region)
+                .selected_by_keys(crate::sample::KeyRange::new(key_one, key_one).unwrap()),
+        ])
+    } else {
+        SampleMap::new(vec![first])
+    };
+    let mut profile =
+        HostProfile::harness(rate, FrameCount::new(512), ChannelLayout::Mono).unwrap();
+    if selected {
+        let required = crate::sample::selection::SelectionRequirements::for_map(&map).unwrap();
+        profile = profile.with_sampler_selection(
+            crate::sample::selection::SelectionLimits::new(
+                required.zones(),
+                required.work(),
+                required.scratch(),
+                required.prepared_map_bytes().unwrap(),
+            )
+            .unwrap(),
+        );
+    }
     let ir = GraphIr::builder()
         .sample(sample)
-        .sample_map(SampleMap::new(vec![SampleZone::new(
-            SampleRef::new(0),
-            KeyIdentity::LOWEST,
-            region,
-        )]))
+        .sample(PreparedSample::prepare(vec![-0.5; 4096], ChannelLayout::Mono, rate).unwrap())
+        .sample_map(map)
         .node(
             SOURCE,
             IrNodeKind::Sampler {
+                pitch_tracking: crate::sample::PitchTracking::Follow,
+                fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedLevel::FULL,
                 start_offset: NormalizedLevel::ZERO,
-                play_mode: PlayMode::Sustain,
+                play_mode: if selected {
+                    PlayMode::OneShot
+                } else {
+                    PlayMode::Sustain
+                },
                 direction: PlayDirection::Forward,
             },
             ExecutionScope::Voice,
@@ -304,7 +342,7 @@ fn sampler_binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::
             SignalDomain::Control,
         )
         .connect(
-            (AMPLIFIER, PortId::FIRST),
+            (if selected { SOURCE } else { AMPLIFIER }, PortId::FIRST),
             (OUTPUT, PortId::FIRST),
             SignalDomain::Audio,
         )
@@ -319,8 +357,6 @@ fn sampler_binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::
         })
         .build()
         .expect("sampler mixed graph");
-    let profile =
-        HostProfile::harness(rate, FrameCount::new(512), ChannelLayout::Mono).expect("profile");
     let plan = compile(&ir, &RenderConfig::new(profile))
         .into_plan()
         .expect("admitted sampler plan");
@@ -539,7 +575,7 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
                     &mut ended,
                 ),
                 Err(super::MixedBoundaryReleaseError::GateStorage {
-                    needed: 1 + usize::from(sampler),
+                    needed: 1 + usize::from(sampler) + mixed.prepared_record_count().get() as usize,
                     available: 0,
                 })
             );
@@ -586,7 +622,10 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
                         .binary_search(&row)
                         .is_ok()
                 );
-                assert_eq!(mixed.adoption_gates[index].value, ParameterValue::ZERO);
+                assert_eq!(
+                    mixed.adoption_gates[index].scalar().unwrap().value,
+                    ParameterValue::ZERO
+                );
             }
             assert_eq!(
                 mixed.release_mixed_compiled_boundary(
@@ -1014,12 +1053,12 @@ fn a_scoped_event_crossing_into_live_rows_is_refused_before_writing() {
     let expected = render(&mut plain, &notes);
     let live_span = ParameterInstanceSpan::checked(2, 2, VoiceCount::measured(4))
         .expect("the span fits the group but belongs to live input");
-    let forged = ScopedParameterRestore {
+    let forged = ScopedParameterRestore(super::RestoreScope::Mixed {
         slot: frequency,
         instances: live_span,
         value: value(660.0),
         controller: None,
-    };
+    });
     let events = [
         notes[0],
         TimedEvent::new(
@@ -1201,4 +1240,129 @@ fn scoped_render_resolves_without_audio_thread_allocation() {
             .expect("bounded render");
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn first_match_mixed_cut_stops_released_compiled_one_shots_and_preserves_live_nonzero_zone() {
+    for compiled_first in [true, false] {
+        let (binding, note) = sampler_binding_with_selection(compiled_first, true);
+        let mut table =
+            IdentityTable::from_admitted_ranges(binding.plan().note_producer_ranges()).unwrap();
+        let compiled = table
+            .mint(binding.instance_partition().compiled_producer(), note)
+            .unwrap();
+        let live = table.mint(binding.live_producer(), note).unwrap();
+        let epoch = issue_epoch().unwrap();
+        let mut mixed =
+            PreparedRenderer::prepare(Arc::clone(binding.plan_arc()), ANCHOR, epoch, table.id())
+                .unwrap();
+        let mut reference =
+            PreparedRenderer::prepare(Arc::clone(binding.plan_arc()), ANCHOR, epoch, table.id())
+                .unwrap();
+        assert!(mixed.bind_mixed_partition(Arc::clone(binding.partition_arc())));
+        assert!(reference.bind_mixed_partition(Arc::clone(binding.partition_arc())));
+        let onset = |identity, source, key_value| {
+            TimedEvent::new(
+                EventEnvelope::new(epoch, SampleTime::ZERO, source),
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On {
+                        slot: note,
+                        key: KeyIdentity::new(key_value).unwrap(),
+                        velocity: NoteVelocity::FULL,
+                    },
+                },
+            )
+        };
+        let compiled_on = onset(compiled, TimeSource::Compiled, 0);
+        let live_on = onset(live, TimeSource::Simulated, 1);
+        let _ = render_quantum(&mut mixed, &[]);
+        let _ = render_quantum(&mut reference, &[]);
+        let _ = render_quantum(&mut mixed, &[compiled_on, live_on]);
+        let _ = render_quantum(&mut reference, &[live_on]);
+        let release = TimedEvent::new(
+            EventEnvelope::new(epoch, SampleTime::new(Q as u64), TimeSource::Compiled),
+            EventPayload::Note {
+                identity: compiled,
+                edge: NoteEdge::Off,
+            },
+        );
+        let _ = render_quantum(&mut mixed, &[release]);
+        let _ = render_quantum(&mut reference, &[]);
+        assert_eq!(mixed.live_notes.note_of(compiled), None);
+        let tail = render_quantum(&mut mixed, &[]);
+        let live_tail = render_quantum(&mut reference, &[]);
+        assert!(
+            tail.iter().all(|sample| *sample == -0.25),
+            "released compiled OneShot must still be audible before cut"
+        );
+        assert!(live_tail.iter().all(|sample| *sample == -0.5));
+        let live_states = states(&mixed, binding.instance_partition().live_rows());
+        let mut ended = [None; 2];
+        let mut released = HeldNoteCount::NONE;
+        let allocations = crate::render_allocation::count_allocs(|| {
+            released = mixed
+                .release_mixed_compiled_boundary(
+                    binding.instance_partition().compiled_producer(),
+                    &mut ended,
+                )
+                .unwrap();
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(released, HeldNoteCount::NONE);
+        assert!(
+            mixed.adoption_gate_len > 0,
+            "tail cut must not depend on live-note registry occupancy"
+        );
+        assert_eq!(
+            states(&mixed, binding.instance_partition().live_rows()),
+            live_states
+        );
+        let actual = render_quantum(&mut mixed, &[]);
+        let expected = render_quantum(&mut reference, &[]);
+        assert!(expected.iter().all(|sample| *sample == -0.5));
+        assert_eq!(
+            actual, expected,
+            "compiled tail leaked or live nonzero selection changed"
+        );
+    }
+}
+
+#[test]
+fn exclusive_gate_spans_recheck_group_bounds_and_never_enter_a_mixed_partition() {
+    let (bound, note) = binding(true);
+    let plan = bound.plan();
+    let group = plan.note_targets()[note.index()].parameter;
+    let span = ParameterInstanceSpan::checked(1, 1, VoiceCount::measured(4)).unwrap();
+    let accepts = |restore: ScopedParameterRestore, mixed_owner: bool| {
+        let (plain, mixed, _, epoch) = renderers(&bound, note);
+        let mut renderer = if mixed_owner { mixed } else { plain };
+        let event = TimedEvent::new(
+            EventEnvelope::new(epoch, SampleTime::ZERO, TimeSource::Compiled),
+            EventPayload::ScopedRestore(restore),
+        );
+        let _audio = render(&mut renderer, &[event]);
+        renderer.diagnostics().foreign_slot_events() == 0
+    };
+    let valid = ScopedParameterRestore::exclusive_gate(group, span);
+    assert!(accepts(valid, false));
+    assert!(!accepts(valid, true));
+    let other = binding(false).0;
+    assert!(!accepts(
+        ScopedParameterRestore::exclusive_gate(other.plan().note_targets()[0].parameter, span),
+        false
+    ));
+    let middle = crate::plan::ParameterSlot::new(plan.id(), group.index() + 1);
+    assert!(!accepts(
+        ScopedParameterRestore::exclusive_gate(middle, span),
+        false
+    ));
+    let crossing = ScopedParameterRestore::crossing_gate(plan, note).unwrap();
+    assert!(!accepts(crossing, false));
+    assert!(!accepts(crossing, true));
+    let wider = ParameterInstanceSpan::checked(3, 2, VoiceCount::measured(8)).unwrap();
+    assert!(!accepts(
+        ScopedParameterRestore::exclusive_gate(group, wider),
+        false
+    ));
 }

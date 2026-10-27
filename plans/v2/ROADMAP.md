@@ -35,7 +35,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [8](master-plan.md#phase-8-mixer-channels-buses-effects-and-latency) | Mixer, channels, buses, effects, and latency | Complete | 7 |
 | [9](master-plan.md#phase-9-live-integration-and-immutable-plan-swapping) | Live integration and immutable plan swapping | Active | 8 |
 | [9A](master-plan.md#phase-9a-engine-gate) | Simulated live-engine gate inside Phase 9; not a Phase 9 exit | Complete | 8 |
-| [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Active | 0B |
+| [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Not started | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Not started | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
@@ -229,8 +229,9 @@ after it. Phase 9's exit, which Phase 12 requires, still includes both.
 Outcome: one canonical project document owns persisted musical/editor state and
 stable identities, independent of engine and frontend runtime state.
 
-Exit requires complete inventory coverage, deterministic snapshots, and no
-position- or presentation-derived persistent identity.
+Exit accepted in [REV-P10A](reviews/phase-10a-exit-review.md): complete native
+ownership, deterministic snapshots and stable identity are qualified. Product
+V1 conversion is a separate best-effort import in 10D under ADR-0102.
 
 ### Phase 10B — application operations
 

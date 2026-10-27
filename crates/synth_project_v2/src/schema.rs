@@ -7,3 +7,5 @@ pub(crate) fn required_option<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 ) -> Result<Option<T>, D::Error> {
     Option::deserialize(deserializer)
 }
+
+pub(crate) mod json;

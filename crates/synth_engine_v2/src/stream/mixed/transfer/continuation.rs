@@ -12,7 +12,7 @@ use super::{MixedTransferAudio, MixedTransferBinding, MixedTransferControl};
 use crate::{
     diagnostics::CompileError,
     host::{
-        mixed_targets::{MixedInstancePartition, MixedTargetAdmission},
+        mixed_targets::{MixedCompiledInput, MixedInstancePartition, MixedTargetAdmission},
         session::transfer::replacement::same_continuation_program,
     },
     plan::{
@@ -23,7 +23,6 @@ use crate::{
     },
     quantities::{PreparedBytes, RecordCount},
     render::PreparedRenderer,
-    schedule::AdmittedCompiledStream,
     time::{QUANTUM_FRAMES, SampleTime},
     transport::ActivationSequence,
 };
@@ -119,7 +118,7 @@ pub(in crate::stream::mixed) enum MixedContinuationBindings {
 #[derive(Debug)]
 pub(in crate::stream::mixed) struct MixedContinuationMetadata {
     plan: Arc<CompiledPlan>,
-    stream: AdmittedCompiledStream,
+    stream: MixedCompiledInput,
     compiled_slots: Vec<NoteSlot>,
     live_slot: NoteSlot,
     partition: Arc<MixedInstancePartition>,
@@ -327,14 +326,15 @@ impl MixedTransferControl {
                 check_targets(old, targets, &proof, structural)?;
             }
         }
-        same_continuation_program(
-            &old.plan,
-            targets.plan(),
-            &old.stream,
-            targets.stream(),
-            &proof,
-        )
-        .map_err(MixedContinuationPrepareError::Proof)?;
+        let (MixedCompiledInput::Keyed(old_source), MixedCompiledInput::Keyed(new_source)) =
+            (&old.stream, targets.stream())
+        else {
+            return Err(MixedContinuationPrepareError::Proof(
+                ContinuationError::Timeline,
+            ));
+        };
+        same_continuation_program(&old.plan, targets.plan(), old_source, new_source, &proof)
+            .map_err(MixedContinuationPrepareError::Proof)?;
         // Cold traversal: proof pairs, both partitions, both compiled slot lists, the
         // binding maps and the registry plus both minters at their plan-fixed extents.
         // Audio rechecks the actual traversal, including ingress and event lists.

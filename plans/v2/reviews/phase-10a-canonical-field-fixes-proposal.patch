@@ -1,0 +1,887 @@
+--- a/crates/synth_project_v2/src/note_grid.rs
++++ b/crates/synth_project_v2/src/note_grid.rs
+@@ -80,6 +80,32 @@
+ integer_value!(EuclideanRotation, u32);
+ integer_value!(RatchetCount, u32);
+ integer_value!(ArpMilliHertz, u32);
++integer_value!(ChordPrefixCount, u32);
++
++/// Active selection in an ordered authored bank. Prefix stores the requested
++/// count unchanged; only its effective view saturates at the bank's length.
++/// All retains native all-active intent without deriving a persisted count.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case", deny_unknown_fields)]
++#[must_use]
++pub enum ChordSelection {
++    All,
++    Prefix(ChordPrefixCount),
++}
++impl ChordSelection {
++    /// Stored count and inactive intervals are preserved. A request beyond the
++    /// platform's index range necessarily selects its complete addressable bank.
++    pub fn active_intervals(self, bank: &[ChromaticInterval]) -> &[ChromaticInterval] {
++        let count = match self {
++            Self::All => bank.len(),
++            Self::Prefix(count) => usize::try_from(count.get())
++                .unwrap_or(usize::MAX)
++                .min(bank.len()),
++        };
++        // Both branches prove count <= bank.len().
++        &bank[..count]
++    }
++}
+ 
+ /// Processor-local random salt, distinct from the root project seed and entity
+ /// identity. Uses the same canonical decimal encoding, never a JSON float.
+@@ -183,6 +209,7 @@
+     },
+     Chord {
+         intervals: Vec<ChromaticInterval>,
++        selection: ChordSelection,
+         strum: TickSpan,
+         direction: StrumDirection,
+     },
+@@ -339,10 +366,14 @@
+                     .ok_or(NoteGridDataError::Span)?;
+             }
+             Self::Chord {
+-                intervals, strum, ..
+-            } if !intervals.is_empty() => {
+-                let gaps =
+-                    u64::try_from(intervals.len() - 1).map_err(|_| NoteGridDataError::Span)?;
++                intervals,
++                selection,
++                strum,
++                ..
++            } => {
++                let active = selection.active_intervals(intervals);
++                let gaps = u64::try_from(active.len().saturating_sub(1))
++                    .map_err(|_| NoteGridDataError::Span)?;
+                 gaps.checked_mul(strum.as_u64())
+                     .ok_or(NoteGridDataError::Span)?;
+             }
+--- a/crates/synth_project_v2/src/note_transforms.rs
++++ b/crates/synth_project_v2/src/note_transforms.rs
+@@ -1192,7 +1192,11 @@
+                 {
+                     None
+                 }
+-                NoteGridConfig::Chord { intervals, .. } => Some((intervals.len(), 8)),
++                NoteGridConfig::Chord {
++                    intervals,
++                    selection,
++                    ..
++                } => Some((selection.active_intervals(intervals).len(), 8)),
+                 NoteGridConfig::Ratchet { count, .. } => Some((
+                     usize::try_from(count.get())
+                         .map_err(|_| NoteTransformError::Arithmetic { node: *node })?,
+@@ -1385,11 +1389,14 @@
+                     }
+                     NoteGridConfig::Chord {
+                         intervals,
++                        selection,
+                         strum,
+                         direction,
+                     } => {
+                         let mut tones = Vec::new();
+-                        for (ordinal, interval) in intervals.iter().enumerate() {
++                        for (ordinal, interval) in
++                            selection.active_intervals(intervals).iter().enumerate()
++                        {
+                             let midi =
+                                 i16::from(source.pitch().as_u8()) + i16::from(interval.get());
+                             let pitch = checked_pitch(midi).ok_or(NoteTransformError::Pitch {
+--- a/crates/synth_project_v2/src/occurrence.rs
++++ b/crates/synth_project_v2/src/occurrence.rs
+@@ -355,9 +355,15 @@
+                 }
+                 let config = self.occurrence_node(pattern, host, node)?;
+                 let valid = match (config, role) {
+-                    (NoteGridConfig::Chord { intervals, .. }, EmissionRole::ChordTone(index)) => {
+-                        usize::try_from(index.get()).is_ok_and(|index| index < intervals.len())
+-                    }
++                    (
++                        NoteGridConfig::Chord {
++                            intervals,
++                            selection,
++                            ..
++                        },
++                        EmissionRole::ChordTone(index),
++                    ) => usize::try_from(index.get())
++                        .is_ok_and(|index| index < selection.active_intervals(intervals).len()),
+                     (
+                         NoteGridConfig::Arpeggiator(arp),
+                         EmissionRole::ArpeggiatorVoice { voice: index, .. },
+--- a/crates/synth_project_v2/src/authoring/copy/note_grid.rs
++++ b/crates/synth_project_v2/src/authoring/copy/note_grid.rs
+@@ -7,8 +7,8 @@
+     editor::GraphLayout,
+     identity_table::EntityIdentity,
+     note_grid::{
+-        Arpeggiator, NoteGrid, NoteGridConfig, NoteGridEdge, NoteGridNode, NoteGridOutput,
+-        NoteInput, NoteSignal,
++        Arpeggiator, ChordSelection, NoteGrid, NoteGridConfig, NoteGridEdge, NoteGridNode,
++        NoteGridOutput, NoteInput, NoteSignal,
+     },
+ };
+ use std::collections::BTreeSet;
+@@ -127,9 +127,12 @@
+         NoteGridConfig::ScaleQuantize { root: _, mask: _ } => {}
+         NoteGridConfig::Chord {
+             intervals: _,
++            selection,
+             strum: _,
+             direction: _,
+-        } => {}
++        } => match selection {
++            ChordSelection::All | ChordSelection::Prefix(_) => {}
++        },
+         NoteGridConfig::Arpeggiator(arp) => {
+             let Arpeggiator {
+                 mode: _,
+--- a/crates/synth_project_v2/src/editor.rs
++++ b/crates/synth_project_v2/src/editor.rs
+@@ -41,7 +41,8 @@
+ pub struct ModuleGroup {
+     pub id: GroupId,
+     pub name: String,
+-    pub color: ProjectColor,
++    #[serde(deserialize_with = "required_option")]
++    pub color: Option<ProjectColor>,
+     pub position: CanvasPosition,
+     pub collapsed: bool,
+     pub members: Vec<NodeId>,
+--- a/crates/synth_project_v2/tests/document.rs
++++ b/crates/synth_project_v2/tests/document.rs
+@@ -1015,7 +1015,9 @@
+ #[test]
+ fn arpeggiator_composes_actual_chord_strum_and_downstream_delay() {
+     let configs = vec![
+-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":7,"direction":"up"}}"#),
++        transform_config(
++            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up"}}"#,
++        ),
+         arp_config("up", json!({"ticks":5})),
+         transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":1.0}}"#),
+     ];
+@@ -2049,7 +2051,7 @@
+             groups: vec![ModuleGroup {
+                 id: mint(&mut batch),
+                 name: "Group intent".into(),
+-                color: color(),
++                color: Some(color()),
+                 position: position(5.0),
+                 collapsed: true,
+                 members: vec![amp_id, sampler_id],
+@@ -3625,7 +3627,7 @@
+     let id = mint(&mut batch);
+     let configurations = [
+         r#"{"scale_quantize":{"root":0,"mask":4095}}"#,
+-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+         r#"{"arpeggiator":{"mode":"custom","rate":{"ticks":40},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
+         r#"{"humanize":{"velocity":0.1,"gate":0.2,"seed":"18446744073709551615"}}"#,
+         r#"{"euclidean":{"steps":16,"pulses":4,"rotation":2,"step_length":240,"pitch":60,"velocity":0.7}}"#,
+@@ -4392,7 +4394,9 @@
+ #[test]
+ fn deterministic_graph_transforms_follow_edges_and_ignore_declaration_order() {
+     let configs = vec![
+-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#),
++        transform_config(
++            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
++        ),
+         transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":0.5}}"#),
+     ];
+     let (document, assets, placement) = transform_fixture(configs);
+@@ -4587,7 +4591,7 @@
+ fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
+     use synth_project_v2::occurrence::NoteOrigin;
+     let (document, assets, placement) = transform_fixture(vec![transform_config(
+-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+     )]);
+     let mut candidate = document.candidate();
+     let graph = candidate.note_graphs[0].id;
+@@ -4650,7 +4654,9 @@
+ #[test]
+ fn graph_probability_masks_repeat_across_passes_and_thresholds_reuse_draws() {
+     let (document, assets, placement) = transform_fixture(vec![
+-        transform_config(r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#),
++        transform_config(
++            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
++        ),
+         transform_config(r#"{"probability_gate":{"probability":0.5,"seed":"123"}}"#),
+     ]);
+     let baseline = seeded_transform(&document, placement, 1, 2).unwrap();
+@@ -5388,7 +5394,7 @@
+ fn same_shared_graph_runs_in_note_scope_before_pattern_scope_without_aliasing() {
+     use synth_project_v2::occurrence::*;
+     let (document, assets, placement) = transform_fixture(vec![transform_config(
+-        r#"{"chord":{"intervals":[0,4],"strum":0,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":0,"direction":"up"}}"#,
+     )]);
+     let mut candidate = document.candidate();
+     let graph = candidate.note_graphs[0].id;
+@@ -5417,7 +5423,7 @@
+ fn strum_retimes_actual_upstream_ornaments_and_keeps_authored_tone_ordinals() {
+     use synth_project_v2::occurrence::*;
+     let (document, assets, placement) = transform_fixture(vec![transform_config(
+-        r#"{"chord":{"intervals":[7,0,7,4],"strum":3,"direction":"down"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[7,0,7,4],"strum":3,"direction":"down"}}"#,
+     )]);
+     let mut candidate = document.candidate();
+     let note = &mut candidate.patterns[0].notes[0];
+@@ -5601,6 +5607,7 @@
+     let mut candidate = document.candidate();
+     candidate.note_graphs[0].nodes[0].config = NoteGridConfig::Chord {
+         intervals: vec![],
++        selection: synth_project_v2::note_grid::ChordSelection::All,
+         strum: TickSpan::new(0),
+         direction: synth_project_v2::note_grid::StrumDirection::Up,
+     };
+@@ -5633,7 +5640,7 @@
+         matches!(transform(&invalid, placement, transform_limits()), Err(NoteTransformError::FanOut { node, .. }) if node == next)
+     );
+     candidate.note_graphs[0].nodes[1].config = transform_config(
+-        r#"{"chord":{"intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up"}}"#,
+     );
+     let invalid = candidate.validate(&assets).unwrap();
+     assert!(matches!(transform(&invalid, placement, transform_limits()),
+@@ -5645,7 +5652,7 @@
+ fn transform_budgets_refuse_whole_results_without_changing_document() {
+     use synth_project_v2::note_transforms::*;
+     let (document, assets, placement) = transform_fixture(vec![transform_config(
+-        r#"{"chord":{"intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+     )]);
+     let before = serde_json::to_vec(&document.candidate()).unwrap();
+     let mut limits = transform_limits();
+@@ -5693,7 +5700,7 @@
+ #[test]
+ fn large_strum_offsets_remain_signed_local_material_for_later_time_admission() {
+     let (document, _assets, placement) = transform_fixture(vec![transform_config(
+-        r#"{"chord":{"intervals":[0,4],"strum":18446744073709551615,"direction":"up"}}"#,
++        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":18446744073709551615,"direction":"up"}}"#,
+     )]);
+     let result = transform(&document, placement, transform_limits()).unwrap();
+     assert_eq!(result.notes().len(), 4);
+@@ -6818,7 +6825,9 @@
+ fn script_control_sampling_uses_actual_incoming_onsets_and_preserves_chord_occurrences() {
+     use synth_project_v2::note_grid::*;
+     let (document, assets, placement) = transform_fixture(vec![
+-        transform_config(r#"{"chord":{"intervals":[0,7],"strum":0,"direction":"up"}}"#),
++        transform_config(
++            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":0,"direction":"up"}}"#,
++        ),
+         script_config("out.pitch = 60 + in4*12"),
+     ]);
+     let mut candidate = document.candidate();
+@@ -7266,7 +7275,9 @@
+ fn native_dependencies_describe_incoming_strum_and_arp_streams_without_global_pitch_views() {
+     use synth_project_v2::note_grid::*;
+     let (document, _, _) = transform_fixture(vec![
+-        transform_config(r#"{"chord":{"intervals":[0,7],"strum":3,"direction":"up"}}"#),
++        transform_config(
++            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":3,"direction":"up"}}"#,
++        ),
+         arp_config("up", json!({"ticks":10})),
+     ]);
+     let graph = &document.data().note_graphs[0];
+@@ -13731,6 +13742,21 @@
+     }
+     fn rich() -> (ProjectCandidate, CanonicalAssets) {
+         let (mut candidate, assets) = note_grid_fixture();
++        let synth_project_v2::note_grid::NoteGridConfig::Chord {
++            intervals,
++            selection,
++            ..
++        } = &mut candidate.note_graphs[0].nodes[1].config
++        else {
++            panic!()
++        };
++        intervals.extend(
++            [127, -128, 42, -99, 7].map(synth_project_v2::note_grid::ChromaticInterval::new),
++        );
++        *selection = synth_project_v2::note_grid::ChordSelection::Prefix(
++            synth_project_v2::note_grid::ChordPrefixCount::new(2),
++        );
++
+         let authority = AllocationAuthority::open(candidate.allocation.clone());
+         let mut batch = authority.begin();
+         let graph = &candidate.note_graphs[0];
+@@ -13743,7 +13769,7 @@
+         layout.groups.push(ModuleGroup {
+             id: mint(&mut batch),
+             name: "Processor group".into(),
+-            color: color(),
++            color: Some(color()),
+             position: position(-15.0),
+             collapsed: true,
+             members: vec![graph.nodes[1].id, graph.nodes[0].id],
+--- a/crates/synth_project_v2/tests/note_rack.rs
++++ b/crates/synth_project_v2/tests/note_rack.rs
+@@ -45,7 +45,7 @@
+     serde_json::from_str(&value.to_string()).unwrap()
+ }
+ fn chord() -> NoteGridConfig {
+-    config(json!({"chord":{"intervals":[1],"strum":0,"direction":"up"}}))
++    config(json!({"chord":{"selection":"all","intervals":[1],"strum":0,"direction":"up"}}))
+ }
+ fn quantize() -> NoteGridConfig {
+     config(json!({"scale_quantize":{"root":0,"mask":1}}))
+@@ -254,7 +254,9 @@
+         Err(NoteRackError::MissingPattern(_))
+     ));
+     state_unchanged(&owner, &before);
+-    let invalid = config(json!({"chord":{"intervals":[0,1,2],"strum":u64::MAX,"direction":"up"}}));
++    let invalid = config(
++        json!({"chord":{"selection":"all","intervals":[0,1,2],"strum":u64::MAX,"direction":"up"}}),
++    );
+     let error = prepare(&owner, draft(vec![invalid])).unwrap_err();
+     assert!(
+         matches!(error,NoteRackError::Revision(error) if matches!(*error,RevisionError::Document(ref error) if matches!(**error,DocumentError::NoteGrid(_))))
+--- /dev/null
++++ b/crates/synth_project_v2/tests/chord_selection.rs
+@@ -0,0 +1,372 @@
++//! Chord bank/selection proposal: storage is separate from finite active work.
++#[path = "support/note_rack_fixture.rs"]
++mod note_rack_fixture;
++
++use serde_json::{Value, json};
++use synth_project_v2::{
++    authoring::{
++        copy::{CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits},
++        note_rack::{NoteRackDraft, NoteRackStage},
++        revision::{
++            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
++        },
++    },
++    document::{DocumentError, ProjectCandidate, ProjectDocument},
++    note_grid::*,
++    note_sources::NoteSourceCount,
++    note_transforms::{
++        NoteMaterialCount, NoteTransformError, NoteTransformLimits, NoteTransformWork,
++        PreparedNoteTransforms,
++    },
++    occurrence::{
++        EmissionOrdinal, EmissionRole, EmissionStep, NoteHost, OccurrenceError, PlacementPass,
++        TransportPass,
++    },
++};
++
++fn config(bank: &[i8], selection: Value, strum: u64) -> NoteGridConfig {
++    serde_json::from_value(
++        json!({"chord":{"intervals":bank,"selection":selection,"strum":strum,"direction":"up"}}),
++    )
++    .unwrap()
++}
++fn limits() -> NoteTransformLimits {
++    NoteTransformLimits {
++        graph: NoteGridAnalysisLimits {
++            nodes: 128.try_into().unwrap(),
++            edges: 128.try_into().unwrap(),
++        },
++        sources: NoteSourceCount::new(128),
++        material: NoteMaterialCount::new(256),
++        work: NoteTransformWork::new(4096),
++    }
++}
++fn open(config: NoteGridConfig) -> (OpenInstanceRegistry, DocumentRevisionOwner) {
++    let (candidate, assets) = note_rack_fixture::fixture();
++    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
++    let mut owner = registry
++        .open_with(candidate, assets, |bytes| {
++            bytes.fill(1);
++            Ok(())
++        })
++        .unwrap();
++    let before = owner.snapshot();
++    let pattern = before.document().data().patterns[0].id;
++    let draft = NoteRackDraft {
++        name: "Bank".into(),
++        description: "No discarded tail".into(),
++        color: None,
++        stages: vec![NoteRackStage {
++            description: "Selection".into(),
++            config,
++        }],
++    };
++    let prepared = owner
++        .prepare_pattern_note_rack(before.revision().expected(), pattern, draft, limits().graph)
++        .unwrap();
++    assert_eq!(
++        owner.commit(prepared).unwrap().effect(),
++        SnapshotEffect::Published
++    );
++    (registry, owner)
++}
++fn prepare(document: &ProjectDocument) -> Result<PreparedNoteTransforms, NoteTransformError> {
++    document.prepare_note_transforms(
++        document.data().placements[0].id(),
++        PlacementPass::new(0),
++        TransportPass::new(0),
++        limits(),
++    )
++}
++fn pitches(document: &ProjectDocument) -> Vec<u8> {
++    prepare(document)
++        .unwrap()
++        .notes()
++        .iter()
++        .map(|note| note.pitch().as_u8())
++        .collect()
++}
++fn stored(document: &ProjectDocument) -> &NoteGridConfig {
++    &document.data().note_graphs[0].nodes[0].config
++}
++fn replace_selection(document: &ProjectDocument, selection: ChordSelection) -> ProjectCandidate {
++    let mut candidate = document.candidate();
++    let NoteGridConfig::Chord {
++        selection: current, ..
++    } = &mut candidate.note_graphs[0].nodes[0].config
++    else {
++        panic!()
++    };
++    *current = selection;
++    candidate
++}
++
++#[test]
++fn every_v1_raw_count_keeps_the_complete_bank_and_selects_only_its_live_prefix() {
++    let bank = [0, 4, 7, 11, -12, -5, 12, 19];
++    for raw in 0_u8..=u8::MAX {
++        let (_, owner) = open(config(&bank, json!({"prefix":raw}), 0));
++        let snapshot = owner.snapshot();
++        let document = snapshot.document();
++        let saved = serde_json::to_vec(document).unwrap();
++        let restored = serde_json::from_slice::<ProjectCandidate>(&saved)
++            .unwrap()
++            .validate(snapshot.assets())
++            .unwrap();
++        assert_eq!(&restored, document);
++        let value = serde_json::to_value(stored(&restored)).unwrap();
++        assert_eq!(value["chord"]["intervals"], json!(bank));
++        assert_eq!(value["chord"]["selection"]["prefix"], json!(raw));
++        let expected: Vec<_> = bank[..usize::from(raw).min(bank.len())]
++            .iter()
++            .map(|offset| u8::try_from(60 + i16::from(*offset)).unwrap())
++            .collect();
++        assert_eq!(pitches(&restored), expected, "raw count {raw}");
++        let emitted = prepare(&restored).unwrap();
++        for (index, note) in emitted.notes().iter().enumerate() {
++            assert!(
++                matches!(note.occurrence().path().last(),Some(EmissionStep::Node {role:EmissionRole::ChordTone(ordinal),..}) if usize::try_from(ordinal.get()).unwrap()==index)
++            );
++        }
++    }
++}
++
++#[test]
++fn selection_is_required_closed_and_integer_checked_including_old_root_rejection() {
++    let valid = json!({"chord":{"intervals":[0,4,127],"selection":{"prefix":1},"strum":0,"direction":"up"}});
++    for selection in [
++        Value::Null,
++        json!(1),
++        json!("All"),
++        json!({"prefix":-1}),
++        json!({"prefix":1.5}),
++        json!({"prefix":1.0}),
++        json!({"prefix":true}),
++        json!({"prefix":"1"}),
++        json!({"prefix":u64::from(u32::MAX)+1}),
++        json!({"prefix":1,"all":null}),
++        json!({"other":1}),
++    ] {
++        let mut bad = valid.clone();
++        bad["chord"]["selection"] = selection;
++        assert!(
++            serde_json::from_str::<NoteGridConfig>(&bad.to_string()).is_err(),
++            "{bad}"
++        );
++    }
++    let mut old = valid.clone();
++    old["chord"].as_object_mut().unwrap().remove("selection");
++    let error = serde_json::from_str::<NoteGridNode>(
++        &json!({"id":"99","description":"Old","config":old}).to_string(),
++    )
++    .unwrap_err()
++    .to_string();
++    assert!(
++        error.contains("note node 99:") && error.contains("missing field `selection`"),
++        "{error}"
++    );
++    let (_, owner) = open(serde_json::from_value(valid).unwrap());
++    let snapshot = owner.snapshot();
++    let mut root = serde_json::to_value(snapshot.document()).unwrap();
++    let expected_context = format!(
++        "note node {}:",
++        root["note_graphs"][0]["nodes"][0]["id"].as_str().unwrap()
++    );
++    root["note_graphs"][0]["nodes"][0]["config"]["chord"]
++        .as_object_mut()
++        .unwrap()
++        .remove("selection");
++    let root_error = serde_json::from_str::<ProjectCandidate>(&root.to_string())
++        .unwrap_err()
++        .to_string();
++    assert!(
++        root_error.contains(&expected_context) && root_error.contains("missing field `selection`"),
++        "{root_error}"
++    );
++    for selection in [
++        json!("all"),
++        json!({"prefix":0}),
++        json!({"prefix":u32::MAX}),
++    ] {
++        let value = config(&[], selection, 0);
++        assert_eq!(
++            serde_json::from_str::<NoteGridConfig>(&serde_json::to_string(&value).unwrap())
++                .unwrap(),
++            value
++        );
++    }
++}
++
++#[test]
++fn inactive_tail_does_not_charge_live_fanout_work_pitch_or_span() {
++    let mut bank = vec![0];
++    bank.extend([127; 79]);
++    let (_, owner) = open(config(&bank, json!({"prefix":1}), u64::MAX));
++    let snapshot = owner.snapshot();
++    assert_eq!(pitches(snapshot.document()), vec![60]);
++    let (_, baseline) = open(config(&[0], json!({"prefix":1}), u64::MAX));
++    assert_eq!(
++        prepare(snapshot.document()).unwrap().work(),
++        prepare(baseline.snapshot().document()).unwrap().work()
++    );
++    for (selection, required) in [
++        (ChordSelection::All, 80),
++        (ChordSelection::Prefix(ChordPrefixCount::new(9)), 9),
++    ] {
++        let mut candidate = replace_selection(snapshot.document(), selection);
++        let NoteGridConfig::Chord { strum, .. } = &mut candidate.note_graphs[0].nodes[0].config
++        else {
++            panic!()
++        };
++        *strum = synth_project_v2::notes::TickSpan::new(0);
++        let document = candidate.validate(snapshot.assets()).unwrap();
++        assert!(
++            matches!(prepare(&document),Err(NoteTransformError::FanOut {required:count,capacity,..}) if count.get()==required&&capacity.get()==8)
++        );
++    }
++    let candidate = replace_selection(
++        snapshot.document(),
++        ChordSelection::Prefix(ChordPrefixCount::new(3)),
++    );
++    assert!(
++        matches!(candidate.validate(snapshot.assets()),Err(DocumentError::NoteGrid(NoteGridDataError::Node {cause,..})) if *cause==NoteGridDataError::Span)
++    );
++}
++
++#[test]
++fn zero_empty_and_oversized_prefixes_keep_their_stored_intent() {
++    for (bank, selection, expected) in [
++        (vec![0, 127, -128], json!({"prefix":0}), vec![]),
++        (vec![], json!({"prefix":u32::MAX}), vec![]),
++        (vec![], json!("all"), vec![]),
++        (vec![0, 7], json!({"prefix":u32::MAX}), vec![60, 67]),
++    ] {
++        let (_, owner) = open(config(&bank, selection.clone(), 0));
++        let snapshot = owner.snapshot();
++        assert_eq!(pitches(snapshot.document()), expected);
++        let saved = serde_json::to_value(stored(snapshot.document())).unwrap();
++        assert_eq!(saved["chord"]["selection"], selection);
++        assert_eq!(saved["chord"]["intervals"], json!(bank));
++    }
++}
++
++#[test]
++fn inactive_ordinals_refuse_and_activation_keeps_pitch_and_span_checks() {
++    let (_, owner) = open(config(&[0, 127, 1], json!({"prefix":1}), 0));
++    let snapshot = owner.snapshot();
++    let document = snapshot.document();
++    let data = document.data();
++    let pattern = &data.patterns[0];
++    let node = data.note_graphs[0].nodes[0].id;
++    let source = document
++        .note_occurrence(
++            data.placements[0].id(),
++            pattern.notes[0].id,
++            PlacementPass::new(0),
++            TransportPass::new(0),
++        )
++        .unwrap();
++    let step = |ordinal| EmissionStep::Node {
++        host: NoteHost::Pattern(pattern.id),
++        node,
++        role: EmissionRole::ChordTone(EmissionOrdinal::new(ordinal)),
++    };
++    assert!(document.append_note_emission(&source, step(0)).is_ok());
++    assert_eq!(
++        document.append_note_emission(&source, step(1)),
++        Err(OccurrenceError::Ordinal)
++    );
++    let activated = replace_selection(document, ChordSelection::Prefix(ChordPrefixCount::new(2)))
++        .validate(snapshot.assets())
++        .unwrap();
++    assert!(activated.append_note_emission(&source, step(1)).is_ok());
++    assert!(matches!(
++        prepare(&activated),
++        Err(NoteTransformError::Pitch { .. })
++    ));
++}
++
++#[test]
++fn strum_sorts_only_live_tones_and_keeps_original_bank_ordinals() {
++    let mut cfg = config(&[7, 0, 4, 127, -128, 99, -99, 1], json!({"prefix":3}), 2);
++    let NoteGridConfig::Chord { direction, .. } = &mut cfg else {
++        panic!()
++    };
++    *direction = StrumDirection::Down;
++    let (_, owner) = open(cfg);
++    let snapshot = owner.snapshot();
++    let prepared = prepare(snapshot.document()).unwrap();
++    assert_eq!(
++        prepared
++            .notes()
++            .iter()
++            .map(|note| note.pitch().as_u8())
++            .collect::<Vec<_>>(),
++        vec![67, 64, 60]
++    );
++    assert_eq!(
++        prepared
++            .notes()
++            .iter()
++            .map(|note| note.onset().get())
++            .collect::<Vec<_>>(),
++        vec![0, 2, 4]
++    );
++    let ordinals: Vec<_> = prepared
++        .notes()
++        .iter()
++        .map(|note| match note.occurrence().path().last().unwrap() {
++            EmissionStep::Node {
++                role: EmissionRole::ChordTone(index),
++                ..
++            } => index.get(),
++            _ => panic!(),
++        })
++        .collect();
++    assert_eq!(ordinals, vec![0, 2, 1]);
++}
++
++#[test]
++fn whole_independent_copy_retains_raw_selection_and_inactive_values() {
++    for (bank, raw, expected) in [
++        ([0, 4, 7, 127, -128, 42, -99, 1], 2_u32, vec![60, 64]),
++        (
++            [0, 4, 7, 11, -12, -5, 12, 19],
++            255_u32,
++            vec![60, 64, 67, 71, 48, 55, 72, 79],
++        ),
++    ] {
++        let (mut registry, owner) = open(config(&bank, json!({"prefix":raw}), 0));
++        let source = owner.snapshot();
++        let limits = CopyLimits {
++            selected_entities: CopyEntityCount::new(128),
++            binding_choices: CopyChoiceCount::new(128),
++            captured_document_bytes: CopyByteCount::new(1_000_000),
++            prepared_document_bytes: CopyByteCount::new(1_000_000),
++            referenced_asset_bytes: CopyByteCount::new(1_000_000),
++        };
++        let copied = registry
++            .copy_independent_with(
++                source.clone(),
++                &[],
++                limits,
++                |bytes| {
++                    bytes.fill(99);
++                    Ok(())
++                },
++                |bytes| {
++                    bytes.fill(2);
++                    Ok(())
++                },
++            )
++            .unwrap();
++        let snapshot = copied.snapshot();
++        assert_ne!(
++            snapshot.document().data().allocation.namespace(),
++            source.document().data().allocation.namespace()
++        );
++        assert_eq!(stored(snapshot.document()), stored(source.document()));
++        assert_eq!(pitches(snapshot.document()), expected);
++        assert!(owner.is_current(&source));
++    }
++}
+--- /dev/null
++++ b/crates/synth_project_v2/tests/group_color.rs
+@@ -0,0 +1,146 @@
++//! Required optional group color preserves absence without supplying a palette.
++#[path = "support/note_rack_fixture.rs"]
++mod note_rack_fixture;
++
++use serde_json::{Value, json};
++use synth_project_v2::{
++    authoring::{AllocationAuthority, copy::*, revision::*},
++    document::ProjectCandidate,
++    editor::{CanvasPosition, GraphLayout, ModuleGroup},
++    identity::{EditorLayoutId, GroupId},
++    values::ProjectColor,
++};
++
++fn group(color: Value) -> Value {
++    json!({"id":"1","name":"Presentation","color":color,"position":{"x":0.0,"y":0.0},
++        "collapsed":false,"members":[],"inputs":[],"outputs":[]})
++}
++#[test]
++fn absent_transparent_and_colored_intent_have_distinct_closed_representations() {
++    let colors = [
++        None,
++        Some(ProjectColor::new([0, 0, 0, 0])),
++        Some(ProjectColor::new([12, 34, 56, 78])),
++    ];
++    let mut saved = Vec::new();
++    for color in colors {
++        let value = group(serde_json::to_value(color).unwrap());
++        let decoded: ModuleGroup = serde_json::from_str(&value.to_string()).unwrap();
++        assert_eq!(decoded.color, color);
++        assert_eq!(serde_json::to_value(&decoded).unwrap(), value);
++        saved.push(serde_json::to_vec(&decoded).unwrap());
++    }
++    assert_ne!(saved[0], saved[1]);
++    assert_ne!(saved[0], saved[2]);
++    assert_ne!(saved[1], saved[2]);
++    let mut missing = group(Value::Null);
++    missing.as_object_mut().unwrap().remove("color");
++    assert!(
++        serde_json::from_str::<ModuleGroup>(&missing.to_string())
++            .unwrap_err()
++            .to_string()
++            .contains("missing field `color`")
++    );
++    let mut unknown = group(Value::Null);
++    unknown["palette"] = json!("fallback");
++    assert!(serde_json::from_str::<ModuleGroup>(&unknown.to_string()).is_err());
++    for invalid in [
++        json!([]),
++        json!([0, 0, 0]),
++        json!([0, 0, 0, 0, 0]),
++        json!([-1, 0, 0, 0]),
++        json!([256, 0, 0, 0]),
++        json!([1.5, 0, 0, 0]),
++        json!("#112233"),
++        json!(false),
++    ] {
++        assert!(serde_json::from_str::<ModuleGroup>(&group(invalid).to_string()).is_err());
++    }
++}
++
++fn copy_limits() -> CopyLimits {
++    CopyLimits {
++        selected_entities: CopyEntityCount::new(128),
++        binding_choices: CopyChoiceCount::new(128),
++        captured_document_bytes: CopyByteCount::new(1_000_000),
++        prepared_document_bytes: CopyByteCount::new(1_000_000),
++        referenced_asset_bytes: CopyByteCount::new(1_000_000),
++    }
++}
++#[test]
++fn saved_roots_and_central_independent_copy_preserve_each_color_state() {
++    for color in [
++        None,
++        Some(ProjectColor::new([0, 0, 0, 0])),
++        Some(ProjectColor::new([12, 34, 56, 78])),
++    ] {
++        let (mut candidate, assets) = note_rack_fixture::fixture();
++        let authority = AllocationAuthority::open(candidate.allocation.clone());
++        let mut batch = authority.begin();
++        let layout: EditorLayoutId = batch.allocate().unwrap();
++        let id: GroupId = batch.allocate().unwrap();
++        candidate.editor.layouts.push(GraphLayout {
++            id: layout,
++            graph: candidate.master.effects.id,
++            nodes: vec![],
++            groups: vec![ModuleGroup {
++                id,
++                name: "Presentation".into(),
++                color,
++                position: CanvasPosition {
++                    x: 0.0.try_into().unwrap(),
++                    y: 0.0.try_into().unwrap(),
++                },
++                collapsed: false,
++                members: vec![],
++                inputs: vec![],
++                outputs: vec![],
++            }],
++            viewport: None,
++        });
++        candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
++        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
++        let owner = registry
++            .open_with(candidate, assets, |bytes| {
++                bytes.fill(1);
++                Ok(())
++            })
++            .unwrap();
++        let source = owner.snapshot();
++        let encoded = serde_json::to_vec(source.document()).unwrap();
++        let restored = serde_json::from_slice::<ProjectCandidate>(&encoded)
++            .unwrap()
++            .validate(source.assets())
++            .unwrap();
++        assert_eq!(&restored, source.document());
++        assert_eq!(restored.data().editor.layouts[0].groups[0].color, color);
++        let copied = registry
++            .copy_independent_with(
++                source.clone(),
++                &[],
++                copy_limits(),
++                |bytes| {
++                    bytes.fill(99);
++                    Ok(())
++                },
++                |bytes| {
++                    bytes.fill(2);
++                    Ok(())
++                },
++            )
++            .unwrap();
++        let snapshot = copied.snapshot();
++        let target = snapshot.document();
++        assert_ne!(
++            target.data().allocation.namespace(),
++            source.document().data().allocation.namespace()
++        );
++        assert_eq!(target.data().editor.layouts[0].groups[0].color, color);
++        let mut expected =
++            serde_json::to_value(&source.document().data().editor.layouts[0].groups[0]).unwrap();
++        let actual = serde_json::to_value(&target.data().editor.layouts[0].groups[0]).unwrap();
++        expected["id"] = actual["id"].clone();
++        assert_eq!(actual, expected);
++        assert!(owner.is_current(&source));
++    }
++}
+--- a/crates/synth_project_v2/tests/note_mod_graph_fields.rs
++++ b/crates/synth_project_v2/tests/note_mod_graph_fields.rs
+@@ -11,7 +11,7 @@
+ 
+ // Isolated model proposals declare their additional unapproved fields here.
+ // This is test evidence, never a compatibility reader or source mapping.
+-const MODEL_EXTENSION_TARGETS: &[(&str, &str)] = &[];
++const MODEL_EXTENSION_TARGETS: &[(&str, &str)] = &[("note.chord", "/chord/selection")];
+ 
+ fn mapping() -> Value {
+     serde_json::from_str(include_str!(
+@@ -28,7 +28,7 @@
+         ("scale_quantize", json!({"root":2,"mask":4095})),
+         (
+             "chord",
+-            json!({"intervals":[0,4,7],"strum":5,"direction":"down"}),
++            json!({"intervals":[0,4,7],"strum":5,"direction":"down","selection":"all"}),
+         ),
+         (
+             "humanize",

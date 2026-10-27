@@ -117,7 +117,7 @@ impl CopyContext {
         })
     }
 }
-fn target_owner(
+pub(super) fn target_owner(
     bindings: &CopyModelBindings<'_>,
     source: &TargetOwner,
 ) -> Result<TargetOwner, CopyModelError> {

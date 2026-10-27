@@ -1,7 +1,13 @@
 //! Authored Control/Audio Script content and retained local parameter identities.
 //! No parser, bytecode, host geometry or mutable VM state participates in validity.
 
-use crate::{identity::ScriptStateId, schema::required_option, values::ParameterKey};
+use crate::{
+    identity::ScriptStateId,
+    schema::required_option,
+    script_bindings::ScriptBindingTable,
+    script_parameters::{ScriptParameterState, ScriptParameterStateError, ScriptStoredValue},
+    values::ParameterKey,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
@@ -181,27 +187,56 @@ pub enum ScriptDomain {
     AudioStereo,
 }
 
+/// Binding-aware definition; unversioned and values-only prototypes are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+#[must_use]
+struct ScriptDefinitionVersion;
+#[derive(Debug, Clone, Copy, Error)]
+#[error("unsupported Script definition version; expected 2")]
+struct ScriptDefinitionVersionError;
+impl TryFrom<u32> for ScriptDefinitionVersion {
+    type Error = ScriptDefinitionVersionError;
+    fn try_from(version: u32) -> Result<Self, Self::Error> {
+        if version == 2 {
+            Ok(Self)
+        } else {
+            Err(ScriptDefinitionVersionError)
+        }
+    }
+}
+impl From<ScriptDefinitionVersion> for u32 {
+    fn from(_: ScriptDefinitionVersion) -> Self {
+        2
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct ScriptDefinition {
+    version: ScriptDefinitionVersion,
     domain: ScriptDomain,
     source: ScriptSourceText,
     state: ScriptStateId,
-    parameters: ScriptParameterHistory,
+    parameter_state: ScriptParameterState,
+    bindings: ScriptBindingTable,
 }
 impl ScriptDefinition {
     pub fn new(
         domain: ScriptDomain,
         source: ScriptSourceText,
         state: ScriptStateId,
-        parameters: ScriptParameterHistory,
+        parameter_state: ScriptParameterState,
+        bindings: ScriptBindingTable,
     ) -> Self {
         Self {
+            version: ScriptDefinitionVersion,
             domain,
             source,
             state,
-            parameters,
+            parameter_state,
+            bindings,
         }
     }
     pub const fn domain(&self) -> ScriptDomain {
@@ -214,42 +249,74 @@ impl ScriptDefinition {
         self.state
     }
     pub fn parameters(&self) -> &ScriptParameterHistory {
-        &self.parameters
+        self.parameter_state.history()
+    }
+    pub fn parameter_state(&self) -> &ScriptParameterState {
+        &self.parameter_state
+    }
+    pub fn bindings(&self) -> &ScriptBindingTable {
+        &self.bindings
+    }
+    /// Stage authored bindings; graph/ownership checks run on the full candidate.
+    #[must_use = "place the updated Script definition in a candidate"]
+    pub fn with_bindings(&self, bindings: ScriptBindingTable) -> Self {
+        Self {
+            bindings,
+            ..self.clone()
+        }
+    }
+    /// Pure authored-value replacement; source compilation is a separate admission.
+    pub fn with_values(
+        &self,
+        values: Vec<ScriptStoredValue>,
+    ) -> Result<Self, ScriptParameterStateError> {
+        Ok(Self {
+            parameter_state: self.parameter_state.with_values(values)?,
+            ..self.clone()
+        })
     }
     /// Classify every Script field for independent duplication, preserving local
-    /// reservation history while replacing only the global state identity.
-    pub(crate) fn with_copied_state(&self, copied_state: ScriptStateId) -> Self {
+    /// history and local knob IDs while remapping all global target identities.
+    pub(crate) fn with_copied_state<E>(
+        &self,
+        copied_state: ScriptStateId,
+        remap: impl FnMut(crate::identity::NodeId) -> Result<crate::identity::NodeId, E>,
+    ) -> Result<Self, E> {
         let Self {
+            version,
             domain,
             source,
             state: _,
-            parameters,
+            parameter_state,
+            bindings,
         } = self;
-        Self {
+        Ok(Self {
+            version: *version,
             domain: *domain,
             source: source.clone(),
             state: copied_state,
-            parameters: parameters.clone(),
-        }
+            parameter_state: parameter_state.clone(),
+            bindings: bindings.remap_targets(remap)?,
+        })
     }
     /// Staged source-commit content; reservation names are explicit authoring input.
     pub fn stage_source(
         &self,
         source: ScriptSourceText,
         reserve_names: impl IntoIterator<Item = ParameterKey>,
-    ) -> Result<Self, ScriptDataError> {
+    ) -> Result<Self, ScriptParameterStateError> {
         Ok(Self {
             source,
-            parameters: self.parameters.reserve(reserve_names)?,
+            parameter_state: self.parameter_state.reserve(reserve_names)?,
             ..self.clone()
         })
     }
     pub(crate) fn restore_parameters(
         &self,
         floor: &ScriptParameterHistory,
-    ) -> Result<Self, ScriptDataError> {
+    ) -> Result<Self, ScriptParameterStateError> {
         Ok(Self {
-            parameters: self.parameters.retain_floor(floor)?,
+            parameter_state: self.parameter_state.retain_floor(floor)?,
             ..self.clone()
         })
     }

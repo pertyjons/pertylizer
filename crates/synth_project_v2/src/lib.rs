@@ -1,8 +1,9 @@
 //! Canonical authoring data for Core V2, independent of runtime and frontends.
 //!
-//! This crate is experimental and has no shipping consumer. Its unfinished root
-//! integrates the reviewed identity, tuning and sampling foundations; the full
-//! project schema and acceptance checks remain Phase 10A work.
+//! This crate is experimental and has no shipping consumer. The canonical root
+//! integrates identity, graph, timeline, sampling, tuning and editor ownership.
+//! Application services, packaged files and the product V1 converter are separate
+//! later-phase consumers of these plain authored snapshots.
 
 pub mod assets;
 pub mod authoring;
@@ -12,6 +13,8 @@ pub mod editor;
 pub mod graph;
 pub mod identity;
 pub mod identity_table;
+pub mod json;
+pub mod mod_grid;
 pub mod mod_matrix;
 pub mod native;
 pub mod note_arpeggiator;
@@ -29,12 +32,16 @@ pub mod note_sources;
 pub mod note_transforms;
 pub mod notes;
 pub mod occurrence;
+pub mod parameter_reference;
 pub mod patterns;
 pub mod sampling;
 mod schema;
+pub mod script_bindings;
 pub mod script_parameters;
 pub mod scripts;
 pub mod timeline;
 pub mod transport;
 pub mod tuning;
 pub mod values;
+
+pub mod placement_source;

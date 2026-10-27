@@ -21,15 +21,12 @@
 //! admission pairs the two, so a mismatch is a compiler defect, and the audio thread is
 //! the one place that cannot report it.
 
-use crate::plan::{BufferRegion, InputBinding, NodeStep, SampleSlot};
+use crate::plan::{BufferRegion, InputBinding, NodeStep};
 use crate::quantities::{
     Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Frequency, GainFactor,
-    KeyIdentity, NormalizedLevel, NoteVelocity, ParameterValue, Resonance, Seconds, SegmentFrames,
+    NormalizedLevel, NoteVelocity, ParameterValue, Resonance, Seconds, SegmentFrames,
 };
-use crate::sample::{
-    KeyRange, LoopRegion, PlayMode, PlaybackRegion, PreparedSample, SUSTAIN_FADE_FRAMES,
-    VelocityRange,
-};
+use crate::sample::{PlayMode, PreparedSample, SUSTAIN_FADE_FRAMES};
 use crate::time::{PlanPosition, QuantumOffset};
 
 /// How many inputs one kernel may be handed.
@@ -177,6 +174,17 @@ pub const SOFT_CLIP: Kernel = Kernel(soft_clip);
 pub const HARD_CLAMP: Kernel = Kernel(hard_clamp);
 /// V1's distortion insert, soft-clip mode (`SOUND-INV-033`).
 pub const DISTORTION: Kernel = Kernel(distortion);
+/// Fixed V1 HardClipDistortion kernel.
+pub const HARD_CLIP_DISTORTION: Kernel = Kernel(hard_clip_distortion);
+/// Fixed V1 TubeDistortion kernel.
+pub const TUBE_DISTORTION: Kernel = Kernel(tube_distortion);
+/// Fixed V1 FoldbackDistortion kernel.
+pub const FOLDBACK_DISTORTION: Kernel = Kernel(foldback_distortion);
+/// Fixed V1 BitcrushDistortion kernel.
+pub const BITCRUSH_DISTORTION: Kernel = Kernel(bitcrush_distortion);
+/// Fixed V1 VariableDistortion kernel.
+pub const VARIABLE_CLIP_DISTORTION: Kernel = Kernel(variable_clip_distortion);
+
 /// V1's delay insert, mono mode (`SOUND-INV-033`).
 pub const DELAY: Kernel = Kernel(delay);
 /// A declared latency, and the compiler's compensation step (`SOUND-INV-035`).
@@ -307,31 +315,11 @@ pub enum PreparedNode {
         /// The stream's rate, as the frame conversion multiplies by it.
         rate: f64,
     },
-    /// A one-zone sampler's zone, resolved against the plan (ADR-0026).
-    ///
-    /// The sample is a **slot** into the plan's table, not the frames: the record stays
-    /// `Copy` and the frames are held once per plan. The root's frequency is resolved at
-    /// admission through the scope's tuning and written here, so the kernel divides by a
-    /// number and never converts a key.
+    /// A sampler's common controls and plan-owned ordered map.
     Sampler {
-        /// Which prepared sample of the plan the zone plays.
-        sample: SampleSlot,
-        /// The keys that select the zone; a note outside it plays nothing.
-        keys: KeyRange,
-        /// The velocities that select the zone.
-        velocities: VelocityRange,
-        /// The key the sample plays at its recorded rate.
-        root: KeyIdentity,
-        /// That key's frequency under the scope's tuning.
-        root_frequency: Frequency,
-        /// `2^(fine_cents / 1200)`, V1's fine-tune factor.
-        fine_factor: f64,
-        /// The frames the zone plays.
-        region: PlaybackRegion,
-        /// The frames it repeats in `Loop` mode, if any.
-        loop_region: Option<LoopRegion>,
-        /// The zone's own level.
-        gain: GainFactor,
+        pitch_tracking: crate::sample::PitchTracking,
+        /// The map shared by this node's voice instances.
+        map: crate::sample::prepared::SamplerMapSlot,
         /// The authored level, the base its quantum-rate slot starts from.
         level: Amplitude,
         /// The authored velocity sensitivity, the base its slot starts from.
@@ -399,6 +387,65 @@ pub enum PreparedNode {
     /// V1's distortion in its soft-clip mode: the three authored levels and the rate its
     /// tone corner is derived at (`SOUND-INV-033`).
     Distortion {
+        /// The authored drive, the base its slot starts from.
+        drive: NormalizedLevel,
+        /// The authored tone.
+        tone: NormalizedLevel,
+        /// The authored mix.
+        mix: NormalizedLevel,
+        /// The stream's rate, for the tone filter's coefficient.
+        rate: f32,
+    },
+    /// Prepared fixed V1 HardClipDistortion law.
+    HardClipDistortion {
+        /// The authored drive, the base its slot starts from.
+        drive: NormalizedLevel,
+        /// The authored tone.
+        tone: NormalizedLevel,
+        /// The authored mix.
+        mix: NormalizedLevel,
+        /// The stream's rate, for the tone filter's coefficient.
+        rate: f32,
+    },
+    /// Prepared fixed V1 TubeDistortion law.
+    TubeDistortion {
+        /// The authored drive, the base its slot starts from.
+        drive: NormalizedLevel,
+        /// The authored tone.
+        tone: NormalizedLevel,
+        /// The authored mix.
+        mix: NormalizedLevel,
+        /// The stream's rate, for the tone filter's coefficient.
+        rate: f32,
+    },
+    /// Prepared fixed V1 FoldbackDistortion law.
+    FoldbackDistortion {
+        /// The authored drive, the base its slot starts from.
+        drive: NormalizedLevel,
+        /// The authored tone.
+        tone: NormalizedLevel,
+        /// The authored mix.
+        mix: NormalizedLevel,
+        /// The stream's rate, for the tone filter's coefficient.
+        rate: f32,
+    },
+    /// Prepared fixed V1 BitcrushDistortion law.
+    BitcrushDistortion {
+        /// The authored drive, the base its slot starts from.
+        drive: NormalizedLevel,
+        /// The authored tone.
+        tone: NormalizedLevel,
+        /// The authored mix.
+        mix: NormalizedLevel,
+        /// The stream's rate, for the tone filter's coefficient.
+        rate: f32,
+        /// Authored fractional bit depth; immutable for this plan.
+        bit_depth: crate::quantities::BitDepth,
+        /// Prepared quantization coefficient, computed once off the render thread.
+        levels: f32,
+    },
+    /// Prepared fixed V1 VariableDistortion law.
+    VariableDistortion {
         /// The authored drive, the base its slot starts from.
         drive: NormalizedLevel,
         /// The authored tone.
@@ -593,8 +640,12 @@ pub enum NodeState {
     /// A sampler's playback, held between quanta (ADR-0026 clause 9).
     ///
     /// One record per voice instance, sized at preparation and reset by the on edge: what
-    /// V1 allocated as a player per note is a position and a rate here.
+    /// V1 allocated as a player per note retains effective pitch, position and rate here.
     Sampler {
+        /// The fixed map/zone address; production construction selects zone zero.
+        cursor: crate::sample::prepared::SamplerCursor,
+        /// The last effective pitch applied through the composed sample control.
+        pitch: Frequency,
         /// Where in the sample the next frame is read, in frames; fractional.
         position: f64,
         /// Frames advanced per output frame: the resolved frequency over the root's, times
@@ -777,7 +828,12 @@ impl NodeState {
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::Mix => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
-            PreparedNode::Distortion { tone, rate, .. } => Self::Distortion {
+            PreparedNode::Distortion { tone, rate, .. }
+            | PreparedNode::HardClipDistortion { tone, rate, .. }
+            | PreparedNode::TubeDistortion { tone, rate, .. }
+            | PreparedNode::FoldbackDistortion { tone, rate, .. }
+            | PreparedNode::BitcrushDistortion { tone, rate, .. }
+            | PreparedNode::VariableDistortion { tone, rate, .. } => Self::Distortion {
                 filters: [0.0; 2],
                 tone: tone.as_f32(),
                 coef: distortion_tone_coefficient(tone.as_f32(), *rate),
@@ -801,7 +857,9 @@ impl NodeState {
             PreparedNode::PostFaderSend { muted, .. } => Self::PostFaderSend { muted: *muted },
             PreparedNode::Controller { .. } | PreparedNode::NoteSource => Self::Stateless,
             PreparedNode::Lfo { .. } => Self::Lfo { phase: 0.0 },
-            PreparedNode::Sampler { .. } => Self::Sampler {
+            PreparedNode::Sampler { map, .. } => Self::Sampler {
+                cursor: crate::sample::prepared::SamplerCursor::initial(*map),
+                pitch: Frequency::ZERO,
                 position: 0.0,
                 rate: 0.0,
                 velocity: NoteVelocity::FULL,
@@ -883,7 +941,13 @@ impl NodeState {
                 }),
                 _ => None,
             },
-            Self::Sampler { velocity, held, .. } => match control {
+            Self::Sampler {
+                pitch,
+                velocity,
+                held,
+                ..
+            } => match control {
+                SAMPLER_PITCH => Some(ParameterValue::from_frequency(*pitch)),
                 SAMPLER_TRIGGER => Some(if *held {
                     ParameterValue::ONE
                 } else {
@@ -1029,6 +1093,21 @@ pub(crate) fn authored_value(
             _ => None,
         },
         PreparedNode::Distortion {
+            drive, tone, mix, ..
+        }
+        | PreparedNode::HardClipDistortion {
+            drive, tone, mix, ..
+        }
+        | PreparedNode::TubeDistortion {
+            drive, tone, mix, ..
+        }
+        | PreparedNode::FoldbackDistortion {
+            drive, tone, mix, ..
+        }
+        | PreparedNode::BitcrushDistortion {
+            drive, tone, mix, ..
+        }
+        | PreparedNode::VariableDistortion {
             drive, tone, mix, ..
         } => match control {
             DISTORTION_DRIVE => Some(ParameterValue::from_level(*drive)),
@@ -1285,9 +1364,11 @@ pub struct NodeIo<'a> {
     /// and handed back to the same step every quantum. Empty for every kind that declares
     /// none, which is every kind but the delay today.
     pub history: &'a mut [f32],
-    /// The plan's prepared samples, indexed by a prepared record's [`SampleSlot`]
+    /// The plan's prepared samples, indexed by a prepared record's [`crate::plan::SampleSlot`]
     /// (ADR-0026). Read through one index; the frames sit behind an `Arc` the plan holds.
     pub samples: &'a [PreparedSample],
+    /// The owner-qualified map bank; missing resources preserve state and silence output.
+    pub sampler_maps: crate::sample::prepared::SamplerMapResources<'a>,
     /// Prepared numeric script bindings and parameter layers.
     pub scripts: crate::script::ScriptResources<'a>,
 }
@@ -1321,25 +1402,54 @@ pub fn ramp_of(ramps: &[f32], index: usize) -> &[f32] {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct TimedControl {
-    /// Where inside the quantum it happens.
     pub offset: QuantumOffset,
-    /// Which of the node's controls it moves.
-    pub control: ControlIndex,
-    /// The value it moves it to.
-    pub value: ParameterValue,
+    pub action: NodeControlAction,
 }
 
+/// A scalar parameter or an owner-checked sampler context, never a float ordinal.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub enum NodeControlAction {
+    Scalar(ScalarControl),
+    Sampler(crate::sample::prepared::SamplerContext),
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct ScalarControl {
+    pub control: ControlIndex,
+    pub value: ParameterValue,
+}
 impl TimedControl {
-    /// The value the scratch is filled with at preparation.
-    ///
-    /// Never read: a node's slice is bounded by the index table, and the fill exists so
-    /// the buffer can be allocated to its full length once. That is what makes growth
-    /// *impossible* in the loop rather than merely unlikely.
-    pub(crate) const FILL: Self = Self {
-        offset: QuantumOffset::ZERO,
-        control: ControlIndex::new(u8::MAX),
-        value: ParameterValue::ZERO,
-    };
+    pub const fn parameter(
+        offset: QuantumOffset,
+        control: ControlIndex,
+        value: ParameterValue,
+    ) -> Self {
+        Self {
+            offset,
+            action: NodeControlAction::Scalar(ScalarControl { control, value }),
+        }
+    }
+    pub(crate) const fn sampler(
+        offset: QuantumOffset,
+        context: crate::sample::prepared::SamplerContext,
+    ) -> Self {
+        Self {
+            offset,
+            action: NodeControlAction::Sampler(context),
+        }
+    }
+    pub const fn scalar(self) -> Option<ScalarControl> {
+        match self.action {
+            NodeControlAction::Scalar(value) => Some(value),
+            NodeControlAction::Sampler(_) => None,
+        }
+    }
+    pub(crate) const FILL: Self = Self::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::new(u8::MAX),
+        ParameterValue::ZERO,
+    );
 }
 
 /// Borrow the arena regions one step names.
@@ -1418,6 +1528,7 @@ pub fn bind<'a>(
     }
 
     Some(NodeIo {
+        sampler_maps: resources.sampler_maps,
         out: out?,
         channels: step.out_layout(),
         inputs,
@@ -1506,6 +1617,9 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, SINE_FREQUENCY) {
                 *frequency = control.value.into_frequency();
                 increment = f64::from(frequency.as_f32()) * seconds_per_frame;
@@ -1572,6 +1686,9 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, ControlIndex::RESET) {
                 running = 0.0;
             }
@@ -1715,6 +1832,9 @@ pub fn saw(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, SAW_FREQUENCY) {
                 *frequency = control.value.into_frequency();
                 increment = f64::from(frequency.as_f32()) * seconds_per_frame;
@@ -1938,6 +2058,9 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             match control.control {
                 ENVELOPE_GATE => run.gate(
                     control.value,
@@ -2159,6 +2282,9 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, ControlIndex::RESET)
                 && let NodeState::Filter {
                     cutoff: prepared_cutoff,
@@ -2317,6 +2443,9 @@ pub fn channel(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, CHANNEL_MUTE) {
                 held = control.value.as_f32() > 0.0;
             }
@@ -2388,6 +2517,9 @@ pub fn balance(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, BALANCE_MUTE) {
                 held = control.value.as_f32() > 0.0;
             }
@@ -2443,6 +2575,9 @@ pub fn send(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, SEND_MUTE) {
                 held = control.value.as_f32() > 0.0;
             }
@@ -2496,6 +2631,9 @@ pub fn post_fader_send(_prepared: &PreparedNode, state: &mut NodeState, io: &mut
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, POST_FADER_SEND_MUTE) {
                 held = control.value.as_f32() > 0.0;
             }
@@ -2692,6 +2830,9 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, ControlIndex::RESET) {
                 states = [0.0; 2];
             }
@@ -2708,6 +2849,201 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             let index = frame * channels + channel;
             let dry = stage_input(source, io.out, index);
             let shaped = rational_tanh(dry * gain);
+            let filtered = match states.get_mut(channel.min(1)) {
+                Some(filter) => {
+                    *filter = shaped * (1.0 - coefficient) + *filter * coefficient;
+                    *filter
+                }
+                None => shaped,
+            };
+            if let Some(sample) = io.out.get_mut(index) {
+                *sample = dry * (1.0 - mix) + filtered * mix;
+            }
+        }
+    }
+    *filters = states;
+    *tone = last_tone;
+    *coef = coefficient;
+}
+
+trait DistortionLaw {
+    fn shape(driven: f32, drive: f32, levels: f32) -> f32;
+}
+struct HardClipLaw;
+impl DistortionLaw for HardClipLaw {
+    fn shape(driven: f32, _: f32, _: f32) -> f32 {
+        let finite = if driven.is_finite() { driven } else { 0.0 };
+        finite.clamp(-1.0, 1.0)
+    }
+}
+struct TubeLaw;
+impl DistortionLaw for TubeLaw {
+    fn shape(driven: f32, _: f32, _: f32) -> f32 {
+        if driven >= 0.0 {
+            1.0 - (-driven).exp()
+        } else {
+            -1.0 + driven.exp()
+        }
+    }
+}
+struct FoldbackLaw;
+impl DistortionLaw for FoldbackLaw {
+    fn shape(driven: f32, _: f32, _: f32) -> f32 {
+        let mut value = if driven.is_finite() { driven } else { 0.0 };
+        for _ in 0..16 {
+            if value > 1.0 {
+                value = 1.0 - (value - 1.0);
+            } else if value < -1.0 {
+                value = -1.0 - (value + 1.0);
+            } else {
+                break;
+            }
+        }
+        value.clamp(-1.0, 1.0)
+    }
+}
+struct BitcrushLaw;
+impl DistortionLaw for BitcrushLaw {
+    fn shape(driven: f32, _: f32, levels: f32) -> f32 {
+        ((driven * levels).round() / levels).clamp(-1.0, 1.0)
+    }
+}
+struct VariableClipLaw;
+impl DistortionLaw for VariableClipLaw {
+    fn shape(driven: f32, drive: f32, _: f32) -> f32 {
+        let k = 1.0 + drive * 19.0;
+        (k * driven).atan() / k.atan().max(0.001)
+    }
+}
+
+/// Fixed V1 HardClipDistortion; no runtime algorithm selector.
+pub fn hard_clip_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if !matches!(prepared, PreparedNode::HardClipDistortion { .. }) {
+        return;
+    }
+    distortion_law::<HardClipLaw>(prepared, state, io);
+}
+
+/// Fixed V1 TubeDistortion; no runtime algorithm selector.
+pub fn tube_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if !matches!(prepared, PreparedNode::TubeDistortion { .. }) {
+        return;
+    }
+    distortion_law::<TubeLaw>(prepared, state, io);
+}
+
+/// Fixed V1 FoldbackDistortion; no runtime algorithm selector.
+pub fn foldback_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if !matches!(prepared, PreparedNode::FoldbackDistortion { .. }) {
+        return;
+    }
+    distortion_law::<FoldbackLaw>(prepared, state, io);
+}
+
+/// Fixed V1 BitcrushDistortion; no runtime algorithm selector.
+pub fn bitcrush_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if !matches!(prepared, PreparedNode::BitcrushDistortion { .. }) {
+        return;
+    }
+    distortion_law::<BitcrushLaw>(prepared, state, io);
+}
+
+/// Fixed V1 VariableDistortion; no runtime algorithm selector.
+pub fn variable_clip_distortion(
+    prepared: &PreparedNode,
+    state: &mut NodeState,
+    io: &mut NodeIo<'_>,
+) {
+    if !matches!(prepared, PreparedNode::VariableDistortion { .. }) {
+        return;
+    }
+    distortion_law::<VariableClipLaw>(prepared, state, io);
+}
+
+fn distortion_law<L: DistortionLaw>(
+    prepared: &PreparedNode,
+    state: &mut NodeState,
+    io: &mut NodeIo<'_>,
+) {
+    let (authored_drive, authored_tone, authored_mix, rate, levels) = match prepared {
+        PreparedNode::HardClipDistortion {
+            drive,
+            tone,
+            mix,
+            rate,
+        }
+        | PreparedNode::TubeDistortion {
+            drive,
+            tone,
+            mix,
+            rate,
+        }
+        | PreparedNode::FoldbackDistortion {
+            drive,
+            tone,
+            mix,
+            rate,
+        }
+        | PreparedNode::VariableDistortion {
+            drive,
+            tone,
+            mix,
+            rate,
+        } => (drive, tone, mix, rate, 0.0),
+        PreparedNode::BitcrushDistortion {
+            drive,
+            tone,
+            mix,
+            rate,
+            levels,
+            ..
+        } => (drive, tone, mix, rate, *levels),
+        _ => return,
+    };
+    let NodeState::Distortion {
+        filters,
+        tone,
+        coef,
+    } = state
+    else {
+        return;
+    };
+    let (drives, tones, mixes) = (
+        ramp_of(io.ramps, 0),
+        ramp_of(io.ramps, 1),
+        ramp_of(io.ramps, 2),
+    );
+    let channels = io.channels.channels().max(1);
+    let frames = io.out.len() / channels;
+    let source = io.inputs[0];
+    let mut states = *filters;
+    let (mut last_tone, mut coefficient) = (*tone, *coef);
+    let mut due = 0_usize;
+    for frame in 0..frames {
+        while let Some(control) = io.controls.get(due) {
+            if control.offset.as_usize() != frame {
+                break;
+            }
+            due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
+            if matches!(control.control, ControlIndex::RESET) {
+                states = [0.0; 2];
+            }
+        }
+        let drive = control_at(drives, frame, authored_drive.as_f32());
+        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
+        let mix = control_at(mixes, frame, authored_mix.as_f32());
+        if wanted_tone != last_tone {
+            last_tone = wanted_tone;
+            coefficient = distortion_tone_coefficient(wanted_tone, *rate);
+        }
+        let gain = 1.0 + drive * drive * DRIVE_SCALE;
+        for channel in 0..channels {
+            let index = frame * channels + channel;
+            let dry = stage_input(source, io.out, index);
+            let shaped = L::shape(dry * gain, drive, levels);
             let filtered = match states.get_mut(channel.min(1)) {
                 Some(filter) => {
                     *filter = shaped * (1.0 - coefficient) + *filter * coefficient;
@@ -2813,6 +3149,9 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, ControlIndex::RESET) {
                 left_line.fill(0.0);
                 right_line.fill(0.0);
@@ -2931,6 +3270,9 @@ impl Fade {
                 break;
             }
             *due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             match control.control {
                 ControlIndex::FADE_OUT => {
                     let frames = control.value.as_frames();
@@ -2971,6 +3313,9 @@ pub fn velocity_scaler(_prepared: &PreparedNode, state: &mut NodeState, io: &mut
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, VELOCITY_SCALER_VELOCITY) {
                 held = NoteVelocity::saturating(control.value.as_f32());
             }
@@ -3028,6 +3373,9 @@ pub fn latency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if matches!(control.control, ControlIndex::RESET) {
                 *valid = 0;
                 position = 0;
@@ -3137,23 +3485,25 @@ pub fn copy(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
 /// mode and is ignored in `OneShot`. `Loop` repeats the loop region while the read
 /// continues, fade included, as V1's player keeps looping through its release. A reset
 /// (ADR-0058) silences it. A sample the slot does not resolve renders silence: the audio
-/// thread has no honest substitute for the frames a plan was admitted with.
+/// thread has no honest substitute for the frames a plan was admitted with. Missing or
+/// foreign map/PCM resources return before controls or player state advance.
+/// Loop advance keeps the first subtraction's rounding; larger jumps use a remainder
+/// rather than repeated subtraction, which need not progress at finite pitch extremes.
 pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    use crate::sample::prepared::SamplerContextKind;
     let PreparedNode::Sampler {
-        sample,
-        root_frequency,
-        fine_factor,
-        region,
-        loop_region,
-        gain,
+        map,
         start_offset,
         play_mode,
+        pitch_tracking,
         ..
     } = prepared
     else {
         return;
     };
     let NodeState::Sampler {
+        cursor,
+        pitch,
         position,
         rate,
         velocity,
@@ -3164,46 +3514,77 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     else {
         return;
     };
-    let level = ramp_of(io.ramps, 0);
-    let sensitivity = ramp_of(io.ramps, 1);
-    let Some(audio) = io.samples.get(sample.index()) else {
+    let Some(mut source) = sampler_source(*map, *cursor, io.sampler_maps, io.samples) else {
         io.out.fill(0.0);
         return;
     };
-    let width = audio.channels.channels();
-    let frames = &audio.frames;
-    let start = region.start().as_index();
-    let end = region.end().as_index();
-    let (loop_start, loop_end) = match loop_region {
-        Some(region) => (region.start().as_index(), region.end().as_index()),
-        None => (start, end),
-    };
-    let looping = matches!(play_mode, PlayMode::Loop) && loop_region.is_some();
-    let root = f64::from(root_frequency.as_f32());
+    let level = ramp_of(io.ramps, 0);
+    let sensitivity = ramp_of(io.ramps, 1);
     let fade_total = SUSTAIN_FADE_FRAMES as f32;
-    let gain = gain.as_f32();
     let offset = start_offset.as_f32();
-
     let mut run = SamplerRun {
+        cursor: *cursor,
+        pitch: *pitch,
         position: *position,
-        rate: *rate,
+        rate: sampler_rate(
+            *pitch,
+            source.zone.root_frequency(),
+            source.zone.fine_factor(),
+            *pitch_tracking,
+        ),
         velocity: *velocity,
         playback: *playback,
         fade_remaining: *fade_remaining,
         held: *held,
     };
     let mut due = 0_usize;
-    for (frame, sample_out) in io.out.iter_mut().enumerate() {
-        while let Some(control) = io.controls.get(due) {
-            if control.offset.as_usize() != frame {
+    'frames: for frame in 0..io.out.len() {
+        while let Some(timed) = io.controls.get(due) {
+            if timed.offset.as_usize() != frame {
                 break;
             }
             due += 1;
+            let control = match timed.action {
+                NodeControlAction::Scalar(value) => value,
+                NodeControlAction::Sampler(context) => {
+                    if context.map() != *map {
+                        if let Some(rest) = io.out.get_mut(frame..) {
+                            rest.fill(0.0);
+                        }
+                        break 'frames;
+                    }
+                    match context.kind() {
+                        SamplerContextKind::Selected(cursor) => {
+                            let Some(selected) =
+                                sampler_source(*map, cursor, io.sampler_maps, io.samples)
+                            else {
+                                if let Some(rest) = io.out.get_mut(frame..) {
+                                    rest.fill(0.0);
+                                }
+                                break 'frames;
+                            };
+                            source = selected;
+                            run.cursor = cursor;
+                            run.rate = sampler_rate(
+                                run.pitch,
+                                source.zone.root_frequency(),
+                                source.zone.fine_factor(),
+                                *pitch_tracking,
+                            );
+                        }
+                        SamplerContextKind::Miss | SamplerContextKind::Cut => {
+                            run = SamplerRun::stopped(run.cursor)
+                        }
+                    }
+                    continue;
+                }
+            };
             match control.control {
                 SAMPLER_TRIGGER => {
                     let raised = control.value.as_f32() > 0.0;
                     if raised && !run.held {
-                        // V1 seeks into the crop only above a threshold, and so does this.
+                        let start = source.zone.region().start().as_index();
+                        let end = source.zone.region().end().as_index();
                         let span = (end - start) as f64;
                         run.position = if offset > 0.001 {
                             start as f64 + span * f64::from(offset)
@@ -3224,30 +3605,31 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                     run.held = raised;
                 }
                 SAMPLER_PITCH => {
-                    let hz = f64::from(control.value.as_f32());
-                    run.rate = if root > 0.0 {
-                        hz / root * fine_factor
-                    } else {
-                        0.0
-                    };
+                    run.pitch = control.value.into_frequency();
+                    run.rate = sampler_rate(
+                        run.pitch,
+                        source.zone.root_frequency(),
+                        source.zone.fine_factor(),
+                        *pitch_tracking,
+                    );
                 }
-                SAMPLER_VELOCITY => {
-                    run.velocity = NoteVelocity::saturating(control.value.as_f32());
-                }
-                ControlIndex::RESET => {
-                    run = SamplerRun {
-                        position: 0.0,
-                        rate: 0.0,
-                        velocity: NoteVelocity::FULL,
-                        playback: Playback::Idle,
-                        fade_remaining: 0,
-                        held: false,
-                    };
-                }
+                SAMPLER_VELOCITY => run.velocity = NoteVelocity::saturating(control.value.as_f32()),
+                ControlIndex::RESET => run = SamplerRun::stopped(run.cursor),
                 _ => {}
             }
         }
-
+        let width = source.audio.channels.channels();
+        let frames = &source.audio.frames;
+        let region = source.zone.region();
+        let start = region.start().as_index();
+        let end = region.end().as_index();
+        let loop_region = source.zone.loop_region();
+        let (loop_start, loop_end) = match loop_region {
+            Some(region) => (region.start().as_index(), region.end().as_index()),
+            None => (start, end),
+        };
+        let looping = matches!(play_mode, PlayMode::Loop) && loop_region.is_some();
+        let gain = source.zone.gain().as_f32();
         let value = if run.playback == Playback::Idle {
             0.0
         } else {
@@ -3283,14 +3665,24 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             let scale = (1.0 - s) + s * run.velocity.as_f32();
             read * gain * l * scale * fade
         };
-        *sample_out = value;
+        if let Some(sample_out) = io.out.get_mut(frame) {
+            *sample_out = value;
+        }
 
         if run.playback != Playback::Idle {
             run.position += run.rate;
             if looping {
                 let span = (loop_end - loop_start) as f64;
-                while run.position >= loop_end as f64 {
+                if run.position >= loop_end as f64 {
                     run.position -= span;
+                    if run.position >= loop_end as f64 {
+                        run.position =
+                            loop_start as f64 + (run.position - loop_start as f64) % span;
+                        // Adding the start can round a remainder up to the exclusive end.
+                        if run.position >= loop_end as f64 {
+                            run.position = loop_start as f64;
+                        }
+                    }
                 }
             } else if run.position >= end as f64 {
                 run.playback = Playback::Idle;
@@ -3305,6 +3697,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     }
 
     (
+        *cursor,
+        *pitch,
         *position,
         *rate,
         *velocity,
@@ -3312,6 +3706,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         *fade_remaining,
         *held,
     ) = (
+        run.cursor,
+        run.pitch,
         run.position,
         run.rate,
         run.velocity,
@@ -3323,12 +3719,61 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
 
 /// A sampler's state for the duration of one quantum, written back at its end.
 struct SamplerRun {
+    cursor: crate::sample::prepared::SamplerCursor,
+    pitch: Frequency,
     position: f64,
     rate: f64,
     velocity: NoteVelocity,
     playback: Playback,
     fade_remaining: u32,
     held: bool,
+}
+
+impl SamplerRun {
+    fn stopped(cursor: crate::sample::prepared::SamplerCursor) -> Self {
+        Self {
+            cursor,
+            pitch: Frequency::ZERO,
+            position: 0.0,
+            rate: 0.0,
+            velocity: NoteVelocity::FULL,
+            playback: Playback::Idle,
+            fade_remaining: 0,
+            held: false,
+        }
+    }
+}
+struct SamplerSource<'a> {
+    zone: &'a crate::sample::prepared::PreparedSamplerZone,
+    audio: &'a PreparedSample,
+}
+fn sampler_source<'a>(
+    map: crate::sample::prepared::SamplerMapSlot,
+    cursor: crate::sample::prepared::SamplerCursor,
+    resources: crate::sample::prepared::SamplerMapResources<'a>,
+    samples: &'a [PreparedSample],
+) -> Option<SamplerSource<'a>> {
+    let zone = resources.resolve_zone(map, cursor)?;
+    let audio = samples.get(zone.sample().index())?;
+    Some(SamplerSource { zone, audio })
+}
+
+/// Resolve a zone's playback cache from the effective pitch without reversing old rounding.
+fn sampler_rate(
+    pitch: Frequency,
+    root: Frequency,
+    fine_factor: f64,
+    tracking: crate::sample::PitchTracking,
+) -> f64 {
+    if tracking == crate::sample::PitchTracking::Fixed {
+        return fine_factor;
+    }
+    let root = f64::from(root.as_f32());
+    if root > 0.0 {
+        f64::from(pitch.as_f32()) / root * fine_factor
+    } else {
+        0.0
+    }
 }
 
 /// Emit the centrally resolved source value. No controller or note composition in kernels.
@@ -3348,6 +3793,8 @@ pub const CONTROL_SOURCE: Kernel = Kernel(control_source);
 #[derive(Debug, Default)]
 pub struct NodeResources<'a> {
     pub samples: &'a [PreparedSample],
+    /// The owner-qualified map bank; missing resources preserve state and silence output.
+    pub sampler_maps: crate::sample::prepared::SamplerMapResources<'a>,
     pub scripts: crate::script::ScriptResources<'a>,
     /// The step's slice of the renderer's history slab, empty for a kind that keeps none.
     pub history: &'a mut [f32],
@@ -3385,6 +3832,9 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 break;
             }
             due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
             if control.control == ControlIndex::RESET {
                 *envelope = 0.0;
                 *filtered = 0.0;

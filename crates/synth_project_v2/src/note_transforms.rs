@@ -28,6 +28,7 @@ use crate::{
         EmissionOrdinal, EmissionRole, EmissionStep, LocalNoteTick, NoteHost, NoteOrigin,
         OccurrenceError, PlacementPass, TransportPass,
     },
+    placement_source::{NoteStreamBoundary, NoteStreamRejection},
     sampling::UnitValue,
     timeline::Placement,
 };
@@ -65,6 +66,7 @@ pub struct NoteTransformLimits {
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct PreparedNoteTransforms {
+    stream_rejections: Vec<NoteStreamRejection>,
     sources: PreparedNoteSources,
     notes: Vec<NoteSourceRecord>,
     work: NoteTransformWork,
@@ -255,6 +257,7 @@ pub(crate) struct ScriptedPreparationParts {
     pub probability_rejections: NoteMaterialCount,
     pub script_rejections: NoteMaterialCount,
     pub diagnostics: Vec<NoteScriptDiagnostic>,
+    pub stream_rejections: Vec<NoteStreamRejection>,
 }
 impl PreparedScriptedNoteTransforms {
     pub(crate) fn into_preparation_parts(self) -> ScriptedPreparationParts {
@@ -263,6 +266,7 @@ impl PreparedScriptedNoteTransforms {
             probability_rejections,
         } = self.material;
         ScriptedPreparationParts {
+            stream_rejections: material.stream_rejections,
             sources: material.sources,
             notes: material.notes,
             work: material.work,
@@ -292,6 +296,11 @@ impl PreparedScriptedNoteTransforms {
     }
 }
 
+pub(crate) struct CheckedImportedNoteSources {
+    pub diagnostics: Vec<NoteScriptDiagnostic>,
+    pub inactive_scripts: Vec<crate::note_script::InactiveNoteScript>,
+}
+
 struct ScriptCache<'a> {
     programs: BTreeMap<NodeId, PreparedScript<'a>>,
     work: NoteTransformWork,
@@ -307,8 +316,20 @@ struct ProgramCapabilities<'a> {
 type ControlGraph<'a> = BTreeMap<NodeId, ControlSource<'a>>;
 type ControlCache<'a> = BTreeMap<GraphId, ControlGraph<'a>>;
 
+#[derive(Clone, Copy)]
+pub(crate) struct NoteTransformRequest {
+    pub(crate) placement: PlacementId,
+    pub(crate) placement_pass: PlacementPass,
+    pub(crate) transport_pass: TransportPass,
+    pub(crate) window: GeneratorWindow,
+    pub(crate) limits: NoteTransformLimits,
+    pub(crate) clock_capacity: NoteClockSegmentCount,
+    pub(crate) stream_domain: Option<GeneratorWindow>,
+}
+
 #[derive(Default)]
 struct Preparation<'a> {
+    stream_domain: Option<GeneratorWindow>,
     random: Option<NoteRandomContext>,
     sources: Option<PreparedNoteSources>,
     controls: Option<&'a ControlCache<'a>>,
@@ -374,6 +395,8 @@ pub enum SeededNoteTransformError {
 }
 
 pub(crate) struct Ledger<'a> {
+    stream_domain: Option<GeneratorWindow>,
+    stream_rejections: Vec<NoteStreamRejection>,
     limits: NoteTransformLimits,
     work: NoteTransformWork,
     random: Option<NoteRandomContext>,
@@ -383,6 +406,37 @@ pub(crate) struct Ledger<'a> {
     arpeggiation: Option<ArpeggiationContext<'a>>,
 }
 impl Ledger<'_> {
+    fn filter_stream(
+        &mut self,
+        notes: &mut Vec<NoteSourceRecord>,
+        boundary: NoteStreamBoundary,
+    ) -> Result<(), NoteTransformError> {
+        let node = match boundary {
+            NoteStreamBoundary::BeforeStage(node) => Some(node),
+            NoteStreamBoundary::Input | NoteStreamBoundary::Output => None,
+        };
+        let Some(domain) = self.stream_domain else {
+            return Ok(());
+        };
+        self.charge_work(NoteTransformWork::new(notes.len()), node)?;
+        for note in notes.extract_if(.., |note| {
+            note.onset() < domain.start() || note.onset() >= domain.end()
+        }) {
+            self.charge(node)?;
+            let count =
+                self.stream_rejections
+                    .len()
+                    .checked_add(1)
+                    .ok_or(NoteTransformError::Work {
+                        node,
+                        capacity: self.limits.work,
+                    })?;
+            self.material(count, node)?;
+            self.stream_rejections
+                .push(NoteStreamRejection::new(note, boundary));
+        }
+        Ok(())
+    }
     fn reject(&mut self, count: usize, node: Option<NodeId>) -> Result<(), NoteTransformError> {
         let total = self.probability_rejections.get().checked_add(count).ok_or(
             NoteTransformError::Work {
@@ -469,13 +523,37 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedScriptedNoteTransforms, ScriptedNoteTransformError> {
+        self.prepare_scripted_note_transforms_with_request(NoteTransformRequest {
+            placement,
+            placement_pass,
+            transport_pass,
+            window,
+            limits,
+            clock_capacity,
+            stream_domain: None,
+        })
+    }
+    pub(crate) fn prepare_scripted_note_transforms_with_request(
+        &self,
+        request: NoteTransformRequest,
+    ) -> Result<PreparedScriptedNoteTransforms, ScriptedNoteTransformError> {
+        let NoteTransformRequest {
+            placement,
+            placement_pass,
+            transport_pass,
+            window,
+            limits,
+            clock_capacity,
+            stream_domain,
+        } = request;
         let seed = self
             .data()
             .seed
             .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
-        let scripts = self.prepare_script_cache(controls.keys().copied(), limits)?;
+        let scripts =
+            self.prepare_script_cache(controls.keys().copied(), limits.graph, limits.work)?;
         let binding = self.placement_clock_binding(placement, placement_pass)?;
         let clock = if tempo_required {
             Some(self.prepare_placement_note_clock(placement, placement_pass, clock_capacity)?)
@@ -489,6 +567,7 @@ impl ProjectDocument {
                 transport_pass,
                 limits,
                 Preparation {
+                    stream_domain,
                     random: Some(NoteRandomContext::new(seed)),
                     sources: Some(sources),
                     controls: Some(&controls),
@@ -530,10 +609,67 @@ impl ProjectDocument {
         })
     }
 
+    pub(crate) fn check_imported_note_graph_sources(
+        &self,
+        graphs: impl Iterator<Item = GraphId>,
+        graph_limits: NoteGridAnalysisLimits,
+        source_work: NoteTransformWork,
+    ) -> Result<CheckedImportedNoteSources, ScriptedNoteTransformError> {
+        let graphs: Vec<_> = graphs.collect();
+        let mut inactive_scripts = Vec::new();
+        for graph in &graphs {
+            let analysis = self
+                .analyze_note_graph(*graph, graph_limits)
+                .map_err(NoteTransformError::from)?;
+            let data = self
+                .data()
+                .note_graphs
+                .iter()
+                .find(|g| g.id == *graph)
+                .ok_or(NoteTransformError::Analysis(
+                    NoteGridAnalysisError::NotNoteGraph(*graph),
+                ))?;
+            for node in &data.nodes {
+                if analysis.active_nodes().contains(&node.id) && node.config.value_output() {
+                    let _checked = ControlSource::prepare(*graph, node.id, &node.config)?;
+                }
+                if matches!(node.config, NoteGridConfig::Script { .. })
+                    && !analysis.stream_spine().contains(&node.id)
+                {
+                    inactive_scripts.push(crate::note_script::InactiveNoteScript {
+                        graph: *graph,
+                        node: node.id,
+                    });
+                }
+            }
+        }
+        let cache = self.prepare_script_cache(graphs.into_iter(), graph_limits, source_work)?;
+        let diagnostics = cache
+            .programs
+            .iter()
+            .flat_map(|(node, script)| {
+                script
+                    .diagnostics
+                    .iter()
+                    .cloned()
+                    .map(|diagnostic| NoteScriptDiagnostic {
+                        graph: script.graph,
+                        node: *node,
+                        diagnostic,
+                    })
+            })
+            .collect();
+        Ok(CheckedImportedNoteSources {
+            diagnostics,
+            inactive_scripts,
+        })
+    }
+
     fn prepare_script_cache(
         &self,
         graphs: impl Iterator<Item = GraphId>,
-        limits: NoteTransformLimits,
+        graph_limits: NoteGridAnalysisLimits,
+        source_work: NoteTransformWork,
     ) -> Result<ScriptCache<'_>, ScriptedNoteTransformError> {
         let mut cache = ScriptCache {
             programs: BTreeMap::new(),
@@ -541,7 +677,7 @@ impl ProjectDocument {
         };
         for graph in graphs {
             let analysis = self
-                .analyze_note_graph(graph, limits.graph)
+                .analyze_note_graph(graph, graph_limits)
                 .map_err(NoteTransformError::from)?;
             let data = self
                 .data()
@@ -562,10 +698,10 @@ impl ProjectDocument {
                     .get()
                     .checked_add(source.len())
                     .and_then(|n| n.checked_add(1))
-                    .filter(|n| *n <= limits.work.get())
+                    .filter(|n| *n <= source_work.get())
                     .ok_or(NoteTransformError::Work {
                         node: Some(*node),
-                        capacity: limits.work,
+                        capacity: source_work,
                     })?;
                 cache.work = NoteTransformWork::new(required);
                 let mut controls = [None; 4];
@@ -664,6 +800,7 @@ impl ProjectDocument {
             transport_pass,
             limits,
             Preparation {
+                stream_domain: None,
                 random: Some(NoteRandomContext::new(seed)),
                 sources: Some(sources),
                 controls: Some(&controls),
@@ -729,6 +866,7 @@ impl ProjectDocument {
                 transport_pass,
                 limits,
                 Preparation {
+                    stream_domain: None,
                     random: Some(NoteRandomContext::new(seed)),
                     ..Preparation::default()
                 },
@@ -785,6 +923,7 @@ impl ProjectDocument {
                 transport_pass,
                 limits,
                 Preparation {
+                    stream_domain: None,
                     random: Some(NoteRandomContext::new(seed)),
                     sources: Some(sources),
                     controls: Some(&controls),
@@ -823,6 +962,7 @@ impl ProjectDocument {
                 transport_pass,
                 limits,
                 Preparation {
+                    stream_domain: None,
                     random: Some(NoteRandomContext::new(seed)),
                     sources: Some(sources),
                     controls: Some(&controls),
@@ -1049,6 +1189,8 @@ impl ProjectDocument {
             }
         }
         let mut ledger = Ledger {
+            stream_domain: input.stream_domain,
+            stream_rejections: Vec::new(),
             limits,
             work: input
                 .scripts
@@ -1086,6 +1228,7 @@ impl ProjectDocument {
                 None if program.is_some_and(|p| !p.requires_seeded) => Vec::new(),
                 None => return Err(NoteTransformError::SourcePartition { note: id }.into()),
             };
+            ledger.filter_stream(&mut notes, NoteStreamBoundary::Input)?;
             if let Some(random) = ledger.random {
                 ledger.charge(None)?;
                 if let Some(probability) = source.expression().and_then(|e| e.probability)
@@ -1127,6 +1270,7 @@ impl ProjectDocument {
         };
         Ok((
             PreparedNoteTransforms {
+                stream_rejections: ledger.stream_rejections,
                 sources,
                 notes,
                 work: ledger.work,
@@ -1192,7 +1336,11 @@ impl ProjectDocument {
                 {
                     None
                 }
-                NoteGridConfig::Chord { intervals, .. } => Some((intervals.len(), 8)),
+                NoteGridConfig::Chord {
+                    intervals,
+                    selection,
+                    ..
+                } => Some((selection.active_intervals(intervals).len(), 8)),
                 NoteGridConfig::Ratchet { count, .. } => Some((
                     usize::try_from(count.get())
                         .map_err(|_| NoteTransformError::Arithmetic { node: *node })?,
@@ -1228,6 +1376,7 @@ impl ProjectDocument {
         ledger: &mut Ledger<'_>,
         raw_onsets: &[LocalNoteTick],
     ) -> Result<Vec<NoteSourceRecord>, ExecutionError> {
+        ledger.filter_stream(&mut notes, NoteStreamBoundary::Input)?;
         if let Some((node, config)) = program.generator {
             if !notes.is_empty() {
                 return Err(NoteTransformError::Arithmetic { node }.into());
@@ -1236,6 +1385,7 @@ impl ProjectDocument {
         }
         for (node, config) in &program.stages {
             let node = *node;
+            ledger.filter_stream(&mut notes, NoteStreamBoundary::BeforeStage(node))?;
             if let NoteGridConfig::Arpeggiator(arp) = config {
                 let arpeggiation = ledger
                     .arpeggiation
@@ -1385,11 +1535,14 @@ impl ProjectDocument {
                     }
                     NoteGridConfig::Chord {
                         intervals,
+                        selection,
                         strum,
                         direction,
                     } => {
                         let mut tones = Vec::new();
-                        for (ordinal, interval) in intervals.iter().enumerate() {
+                        for (ordinal, interval) in
+                            selection.active_intervals(intervals).iter().enumerate()
+                        {
                             let midi =
                                 i16::from(source.pitch().as_u8()) + i16::from(interval.get());
                             let pitch = checked_pitch(midi).ok_or(NoteTransformError::Pitch {
@@ -1426,13 +1579,14 @@ impl ProjectDocument {
                         delay,
                         repeats,
                         feedback,
+                        ..
                     } => {
                         ledger.emit(&mut out, source.clone(), Some(node))?;
-                        if delay.get() == 0 {
+                        let Some(delay) = delay.effective_spacing() else {
                             continue;
-                        }
+                        };
                         let mut factor = 1.0;
-                        for ordinal in 1..=repeats.get() {
+                        for ordinal in 1..=repeats.effective().get() {
                             factor *= feedback.as_normalized().as_f32();
                             let offset = delay
                                 .get()
@@ -1495,6 +1649,7 @@ impl ProjectDocument {
             out.sort_by_key(NoteSourceRecord::onset);
             notes = out;
         }
+        ledger.filter_stream(&mut notes, NoteStreamBoundary::Output)?;
         Ok(notes)
     }
 

@@ -1,0 +1,12 @@
+--- a/crates/synth_project_v2/src/editor.rs
++++ b/crates/synth_project_v2/src/editor.rs
+@@ -222,6 +222,6 @@
+ impl GraphLayout {
+     /// An import fills exactly this graph surface, including when it has no nodes.
+     pub(crate) fn targets_graph(&self, graph: GraphId) -> bool {
+-        self.graph == graph
+-    }
+-}
++        self.scope.graph() == Some(graph)
++    }
++}

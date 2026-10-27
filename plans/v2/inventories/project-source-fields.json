@@ -1,0 +1,2220 @@
+{
+  "format_version": 1,
+  "source_surface": "generated_schema_only",
+  "proof": "component_addresses_and_explicit_routes_only",
+  "excluded_owners": [
+    "STATE-0026",
+    "STATE-0044"
+  ],
+  "limits": [
+    "No V1 converter, value/default/enum/range reconstruction, root publication or runtime fidelity is established.",
+    "Every source path is explicit; references to graph/module registers inherit their current gaps and accepted capability dispositions.",
+    "Omission authorities are limited to the accepted project-source context; this register does not remove standalone-patch or user-library content.",
+    "Typed witnesses are components, not published ProjectDocument roots; constructors, identity joins and owner/port resolution remain obligations.",
+    "Witnesses explicitly project selected fields from real typed serialization. Unprojected constructors/subcomponents/alpha are not asserted covered; source fields and target projections are checked separately.",
+    "Named gaps are not an exhaustive count of value-domain/conversion failures: an addressed path can still have unqualified ranges, units, enum variants, absence, source validity or default reconstruction.",
+    "Leaf paths do not enumerate ordered-container relations. Source-to-root conversion and executable fidelity need their separate conformance evidence. Cross-graph editor group import is qualified by the Phase 10A editor-group controls; this address register alone does not establish it."
+  ],
+  "fields": {
+    ".active_instrument_id": {
+      "owner": "STATE-0004",
+      "status": "gap",
+      "code": "focus_sentinel_and_fallback",
+      "reason": "V1 saves 0 for no focus, but 0 is also a real instrument identity; load resolves a matching ID, else falls back to the first instrument. Native EditorMetadata.focused_instrument is optional. Absence cannot be recovered unambiguously; a deliberate ambiguity/fallback conversion disposition remains unqualified."
+    },
+    ".author": {
+      "owner": "STATE-0003",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.metadata.null",
+          "pointer": "/author"
+        }
+      ],
+      "constraint": "Preserve explicit author absence. Structured credit is independent of the free-form song_author; default/presence reconstruction is not proved."
+    },
+    ".author.email": {
+      "owner": "STATE-0003",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.author",
+          "pointer": "/email"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".author.license": {
+      "owner": "STATE-0003",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.author",
+          "pointer": "/license"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".author.name": {
+      "owner": "STATE-0003",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.author",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".author.website": {
+      "owner": "STATE-0003",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.author",
+          "pointer": "/website"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".file_type": {
+      "owner": "STATE-0001",
+      "status": "gap",
+      "code": "native_envelope_10d",
+      "reason": "The plain canonical document has no file envelope. Native version/type and old-version rejection/conversion belong to 10D; no existing version is silently reinterpreted."
+    },
+    ".global.glide_time": {
+      "owner": "STATE-0009",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.defaults",
+          "pointer": "/default_glide"
+        }
+      ],
+      "constraint": "Global authored glide is seconds; preserve separately from optional per-instance override and per-note milliseconds. No preview-only reinterpretation."
+    },
+    ".global.master_effects[].description": {
+      "owner": "STATE-0028",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "master.node",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.master_effects[].id": {
+      "owner": "STATE-0011",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "master.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Allocate/remap the contextual legacy module ID after capability selection. No type prefix, instance ordinal, display label or list position becomes a native identity; unsupported whole capabilities still refuse. Separately preserve the ordered source effects array through MasterBus.effect_order, remapping every member to its node identity; array position is semantic order, not identity. This scalar address does not qualify ordered-container reconstruction, and graph declaration order is not a substitute."
+    },
+    ".global.master_effects[].position.x": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "master.layout_node",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.master_effects[].position.y": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "master.layout_node",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.master_effects[].scripts{key}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".global.master_effects[].scripts{}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".global.master_effects[].type": {
+      "owner": "STATE-0011",
+      "status": "module_variant_route",
+      "reference": "module-parameter-fields.json",
+      "constraint": "Select the accepted retained/observation/deferred disposition by source discriminator before allocation or conversion. Native external variant structure is not a raw scalar field or proof of descriptor/value fidelity."
+    },
+    ".global.master_volume": {
+      "owner": "STATE-0007",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "master.bus",
+          "pointer": "/volume"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.octave_offset": {
+      "owner": "STATE-0008",
+      "status": "omission",
+      "authority": "ADR-0013",
+      "reason": "Accepted project/session split. Report omission; do not encode monitoring solo as authored mute or the removed keyboard octave as per-instance preview intent."
+    },
+    ".global.return_bus_effects[].effects[].description": {
+      "owner": "STATE-0028",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.node",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.return_bus_effects[].effects[].id": {
+      "owner": "STATE-0010",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Allocate/remap the contextual legacy module ID after capability selection. No type prefix, instance ordinal, display label or list position becomes a native identity; unsupported whole capabilities still refuse. Separately preserve the ordered source effects array through ReturnBus.effect_order, remapping every member to its node identity; array position is semantic order, not identity. This scalar address does not qualify ordered-container reconstruction, and graph declaration order is not a substitute."
+    },
+    ".global.return_bus_effects[].effects[].position.x": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.layout_node",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.return_bus_effects[].effects[].position.y": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.layout_node",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".global.return_bus_effects[].effects[].scripts{key}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".global.return_bus_effects[].effects[].scripts{}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".global.return_bus_effects[].effects[].type": {
+      "owner": "STATE-0010",
+      "status": "module_variant_route",
+      "reference": "module-parameter-fields.json",
+      "constraint": "Select the accepted retained/observation/deferred disposition by source discriminator before allocation or conversion. Native external variant structure is not a raw scalar field or proof of descriptor/value fidelity."
+    },
+    ".global.return_bus_effects[].id": {
+      "owner": "STATE-0010",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Join the effect-chain carrier with the song return bus by source bus identity. It is the same bus, not another owner or a graph/list ordinal."
+    },
+    ".instruments[].allocation_mode": {
+      "owner": "STATE-0017",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/allocation_mode"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].category": {
+      "owner": "STATE-0014",
+      "status": "gap",
+      "code": "instrument_category_code",
+      "reason": "Source stores an enum code as raw u8; native uses a closed category enum. Code mapping and unknown-code/fallback/retention policy must be explicit, not an ordinal cast."
+    },
+    ".instruments[].channel": {
+      "owner": "STATE-0015",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/midi_channel/channel"
+        },
+        {
+          "case": "instrument.performance.omni",
+          "pointer": "/midi_channel/omni"
+        }
+      ],
+      "constraint": "This instrument field is documented 0=omni and one-based 1..16, unlike Mod Grid raw zero-based selection. Typed projections witness both native channel and omni shapes. The 0-to-omni and 1..16 value translation remains unqualified."
+    },
+    ".instruments[].color": {
+      "owner": "STATE-0013",
+      "status": "gap",
+      "code": "hex_color_intent",
+      "reason": "Native nullable RGBA can represent absence and valid decoded color, not every saved Some hex String/spelling. Parsing, invalid-Some refusal/representation and normalization/alpha law remain unqualified."
+    },
+    ".instruments[].description": {
+      "owner": "STATE-0013",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.header",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].id": {
+      "owner": "STATE-0012",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].key_range[0]": {
+      "owner": "STATE-0016",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/key_range/low"
+        }
+      ],
+      "constraint": "Fixed low/high tuple role, not entity position. Check source key-domain/range/order before publication; no silent clamp or swap."
+    },
+    ".instruments[].key_range[1]": {
+      "owner": "STATE-0016",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/key_range/high"
+        }
+      ],
+      "constraint": "Fixed low/high tuple role, not entity position. Check source key-domain/range/order before publication; no silent clamp or swap."
+    },
+    ".instruments[].max_voices": {
+      "owner": "STATE-0017",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/max_voices"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].muted": {
+      "owner": "STATE-0019",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.channel_mix",
+          "pointer": "/mute"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].name": {
+      "owner": "STATE-0013",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.header",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].oversampling": {
+      "owner": "STATE-0018",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/oversampling"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].pan": {
+      "owner": "STATE-0020",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.channel_mix",
+          "pointer": "/pan"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.author": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/author"
+        }
+      ],
+      "constraint": "Preserve explicit author absence. Structured credit is independent of the free-form song_author; default/presence reconstruction is not proved."
+    },
+    ".instruments[].patch.author.email": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.author",
+          "pointer": "/email"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.author.license": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.author",
+          "pointer": "/license"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.author.name": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.author",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.author.website": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.author",
+          "pointer": "/website"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.color": {
+      "owner": "STATE-0024",
+      "status": "gap",
+      "code": "hex_color_intent",
+      "reason": "Native optional RGBA represents absence/valid color, but saved Some text needs parsing and explicit invalid/spelling/alpha policy. No silent fallback or deletion."
+    },
+    ".instruments[].patch.connections[].from[0]": {
+      "owner": "STATE-0030",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.edge",
+          "pointer": "/from/node"
+        }
+      ],
+      "constraint": "Resolve contextual source module identity using the same graph partition/remapping as declarations. Missing/foreign endpoints refuse atomically."
+    },
+    ".instruments[].patch.connections[].from[1]": {
+      "owner": "STATE-0030",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.edge",
+          "pointer": "/from/port"
+        }
+      ],
+      "constraint": "Semantic source port string needs descriptor/role-qualified resolution and validation; no positional or equal-name substitute is approved."
+    },
+    ".instruments[].patch.connections[].to[0]": {
+      "owner": "STATE-0030",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.edge",
+          "pointer": "/to/node"
+        }
+      ],
+      "constraint": "Resolve contextual source module identity using the same graph partition/remapping as declarations. Missing/foreign endpoints refuse atomically."
+    },
+    ".instruments[].patch.connections[].to[1]": {
+      "owner": "STATE-0030",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.edge",
+          "pointer": "/to/port"
+        }
+      ],
+      "constraint": "Semantic source port string needs descriptor/role-qualified resolution and validation; no positional or equal-name substitute is approved."
+    },
+    ".instruments[].patch.description": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.groups[].collapsed": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/collapsed"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].color": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence. The component pointer witnesses native absence; non-null RGBA conversion is checked by the importer tests.",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/color"
+        }
+      ]
+    },
+    ".instruments[].patch.groups[].exposed_inputs[].label": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.inputs",
+          "pointer": "/label"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].exposed_inputs[].module_id": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.inputs",
+          "pointer": "/node"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].exposed_inputs[].port": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.inputs",
+          "pointer": "/port"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence. Endpoint names must exist uniquely with the requested descriptor direction. Amplifier/StereoOutput output left/right normalizes to out_l/out_r, intentionally repairing old V1 group exposures; original spelling stays in source receipts. Effects with no ports cannot expose endpoints."
+    },
+    ".instruments[].patch.groups[].exposed_outputs[].label": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.outputs",
+          "pointer": "/label"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].exposed_outputs[].module_id": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.outputs",
+          "pointer": "/node"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].exposed_outputs[].port": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.outputs",
+          "pointer": "/port"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence. Endpoint names must exist uniquely with the requested descriptor direction. Amplifier/StereoOutput output left/right normalizes to out_l/out_r, intentionally repairing old V1 group exposures; original spelling stays in source receipts. Effects with no ports cannot expose endpoints."
+    },
+    ".instruments[].patch.groups[].id": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].members[]": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/members/*"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].name": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].position.x": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.groups[].position.y": {
+      "owner": "STATE-0031",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "group.header",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "Instrument-scoped GraphLayout retains members from both owned voice and channel graphs. Source group IDs remap freshly; members and exposed ports resolve only through captured instrument-local bindings. Invalid colors/references refuse; source text remains in import receipts. See phase-10a-work.md#current-saved-editor-group-import for conversion evidence."
+    },
+    ".instruments[].patch.modules[].description": {
+      "owner": "STATE-0028",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.node",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.modules[].id": {
+      "owner": "STATE-0025",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.node",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Allocate/remap the contextual legacy module ID after capability selection. No type prefix, instance ordinal, display label or list position becomes a native identity; unsupported whole capabilities still refuse."
+    },
+    ".instruments[].patch.modules[].position.x": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.layout_node",
+          "pointer": "/position/x"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. GraphLayout owns exactly one graph. V1 patch modules split between patch and channel graphs: positions/ports require deliberate partition and a group spanning both graphs has no qualified native grouping or refusal/conversion law. This address does not resolve that cross-graph case."
+    },
+    ".instruments[].patch.modules[].position.y": {
+      "owner": "STATE-0027",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.layout_node",
+          "pointer": "/position/y"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. GraphLayout owns exactly one graph. V1 patch modules split between patch and channel graphs: positions/ports require deliberate partition and a group spanning both graphs has no qualified native grouping or refusal/conversion law. This address does not resolve that cross-graph case."
+    },
+    ".instruments[].patch.modules[].scripts{key}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".instruments[].patch.modules[].scripts{}": {
+      "owner": "STATE-0029",
+      "status": "gap",
+      "code": "script_slot_dispatch",
+      "reason": "Source map keys encode hosted script slots. Kind/domain/slot resolution, source/history/value/binding construction and unsupported-key policy remain required; neither key nor source is a generic new identity."
+    },
+    ".instruments[].patch.modules[].type": {
+      "owner": "STATE-0025",
+      "status": "module_variant_route",
+      "reference": "module-parameter-fields.json",
+      "constraint": "Select the accepted retained/observation/deferred disposition by source discriminator before allocation or conversion. Native external variant structure is not a raw scalar field or proof of descriptor/value fidelity."
+    },
+    ".instruments[].patch.name": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.notes": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/notes"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.settings.bpm": {
+      "owner": "STATE-0034",
+      "status": "omission",
+      "authority": "STATE-0034",
+      "reason": "Accepted project-path duplicate/constant disposition in the ownership ledger. This does not remove authored standalone-patch settings."
+    },
+    ".instruments[].patch.settings.canvas_size": {
+      "owner": "STATE-0032",
+      "status": "omission",
+      "authority": "ADR-0018",
+      "reason": "Approved 0B-19 derived canvas-size hint removal. Report omission; preserve positions and do not reinterpret the size as a viewport."
+    },
+    ".instruments[].patch.settings.canvas_size.height": {
+      "owner": "STATE-0032",
+      "status": "omission",
+      "authority": "ADR-0018",
+      "reason": "Approved 0B-19 derived canvas-size hint removal. Report omission; preserve positions and do not reinterpret the size as a viewport."
+    },
+    ".instruments[].patch.settings.canvas_size.width": {
+      "owner": "STATE-0032",
+      "status": "omission",
+      "authority": "ADR-0018",
+      "reason": "Approved 0B-19 derived canvas-size hint removal. Report omission; preserve positions and do not reinterpret the size as a viewport."
+    },
+    ".instruments[].patch.settings.effect_chain_order[]": {
+      "owner": "STATE-0033",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.channel_order",
+          "pointer": "/insert_order/*"
+        }
+      ],
+      "constraint": "Map every legacy module reference to a stable node in the owned channel graph. Preserve explicit order; never substitute graph declaration order."
+    },
+    ".instruments[].patch.settings.glide_time": {
+      "owner": "STATE-0035",
+      "status": "omission",
+      "authority": "STATE-0035",
+      "reason": "Accepted project-path duplicate/constant disposition in the ownership ledger. This does not remove authored standalone-patch settings."
+    },
+    ".instruments[].patch.settings.master_volume": {
+      "owner": "STATE-0035",
+      "status": "omission",
+      "authority": "STATE-0035",
+      "reason": "Accepted project-path duplicate/constant disposition in the ownership ledger. This does not remove authored standalone-patch settings."
+    },
+    ".instruments[].patch.settings.octave_offset": {
+      "owner": "STATE-0062",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/preview_octave"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.tags[]": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/tags/*"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].patch.version": {
+      "owner": "STATE-0024",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "patch.metadata.null",
+          "pointer": "/version"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".instruments[].sidechain_source_id": {
+      "owner": "STATE-0023",
+      "status": "gap",
+      "code": "sidechain_source_tap",
+      "reason": "Resolve source instrument to its stable channel and qualify the actual V1 tap/timing. Native AudioTap ownership/position fields are not a resolver or evidence of the selected signal point."
+    },
+    ".instruments[].solo": {
+      "owner": "STATE-0061",
+      "status": "omission",
+      "authority": "ADR-0013",
+      "reason": "Accepted project/session split. Report omission; do not encode monitoring solo as authored mute or the removed keyboard octave as per-instance preview intent."
+    },
+    ".instruments[].stealing_strategy": {
+      "owner": "STATE-0017",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/stealing_strategy"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].transpose": {
+      "owner": "STATE-0021",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/transpose"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].unison_detune": {
+      "owner": "STATE-0021",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/unison_detune"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].unison_spread": {
+      "owner": "STATE-0021",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/unison_spread"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].velocity_amp_sensitivity": {
+      "owner": "STATE-0022",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/velocity_amp_sensitivity"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].velocity_filter_sensitivity": {
+      "owner": "STATE-0022",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.performance",
+          "pointer": "/velocity_filter_sensitivity"
+        }
+      ],
+      "constraint": "Typed performance field address only. Range/enum translation and legacy saturation versus native validation are not qualified by field presence."
+    },
+    ".instruments[].volume": {
+      "owner": "STATE-0020",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "instrument.channel_mix",
+          "pointer": "/volume"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].gain": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/gain"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].length_override": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/length_override"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].loop_mode": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/loop_mode"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].pattern_id": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/pattern"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].start": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/start"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].track_id": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/track"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.arrangement[].transpose": {
+      "owner": "STATE-0041",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.placement",
+          "pointer": "/transpose"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.author": {
+      "owner": "STATE-0036",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.metadata.null",
+          "pointer": "/song_author"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.default_tempo": {
+      "owner": "STATE-0037",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.defaults",
+          "pointer": "/default_tempo"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.default_time_signature.denominator": {
+      "owner": "STATE-0037",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.defaults",
+          "pointer": "/default_meter/denominator"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.default_time_signature.numerator": {
+      "owner": "STATE-0037",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.defaults",
+          "pointer": "/default_meter/numerator"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.description": {
+      "owner": "STATE-0036",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.metadata.null",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.name": {
+      "owner": "STATE-0036",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "project.metadata.null",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.next_mod_graph_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.next_note_graph_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.next_pattern_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.next_return_bus_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.next_section_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.next_track_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.patterns[].automation[].points[].curve": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch. Points inherit the target decision: relative lanes may use ClipPoint/ClipTick; extracting fixed targets into AutomationPoint/SongTick is not silently equivalent. Curve vocabulary and Exponential(-128) also need a value-domain law."
+    },
+    ".song.patterns[].automation[].points[].curve.Exponential": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch. Points inherit the target decision: relative lanes may use ClipPoint/ClipTick; extracting fixed targets into AutomationPoint/SongTick is not silently equivalent. Curve vocabulary and Exponential(-128) also need a value-domain law."
+    },
+    ".song.patterns[].automation[].points[].tick": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch. Points inherit the target decision: relative lanes may use ClipPoint/ClipTick; extracting fixed targets into AutomationPoint/SongTick is not silently equivalent. Curve vocabulary and Exponential(-128) also need a value-domain law."
+    },
+    ".song.patterns[].automation[].points[].value": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch. Points inherit the target decision: relative lanes may use ClipPoint/ClipTick; extracting fixed targets into AutomationPoint/SongTick is not silently equivalent. Curve vocabulary and Exponential(-128) also need a value-domain law."
+    },
+    ".song.patterns[].automation[].target.Global": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Instrument.instrument": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Instrument.param": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Module.instance": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Module.instrument": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Module.module_type": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Module.param_id": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Track.param": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].automation[].target.Track.track": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "pattern_automation_owner_dispatch",
+      "reason": "The shared source path requires owner-dependent dispatch. Track { track: None } is placement-relative and has native ThisTrackPerformanceMix/ThisTrackPitch candidates, consistent with STATE-0040; it is not a fixed-object gap. Track(Some), Instrument, Global and Module targets still need explicit binding/repeating-time law before publication. This register does not yet qualify that union dispatch."
+    },
+    ".song.patterns[].description": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.header",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Pattern field address only; source-local identities and graph references require remapping. Positive native repeat length versus source values needs explicit boundary policy."
+    },
+    ".song.patterns[].id": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Pattern field address only; source-local identities and graph references require remapping. Positive native repeat length versus source values needs explicit boundary policy."
+    },
+    ".song.patterns[].length": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.header",
+          "pointer": "/length"
+        }
+      ],
+      "constraint": "Pattern field address only; source-local identities and graph references require remapping. Positive native repeat length versus source values needs explicit boundary policy."
+    },
+    ".song.patterns[].name": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.header",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Pattern field address only; source-local identities and graph references require remapping. Positive native repeat length versus source values needs explicit boundary policy."
+    },
+    ".song.patterns[].next_note_id": {
+      "owner": "STATE-0046",
+      "status": "gap",
+      "code": "legacy_allocation_floor",
+      "reason": "ADR-0014 replaces scoped cursors with one namespace-qualified AllocationState. Actual conversion must capture/remap the old identity domains and construct a valid monotone floor; seven raw cursors are not interchangeable scalar copies."
+    },
+    ".song.patterns[].note_graph": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "pattern.header",
+          "pointer": "/note_graph"
+        }
+      ],
+      "constraint": "Pattern field address only; source-local identities and graph references require remapping. Positive native repeat length versus source values needs explicit boundary policy."
+    },
+    ".song.patterns[].notes[].duration": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/duration"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/expression"
+        }
+      ],
+      "constraint": "This scalar source alternative is absence; child components have separate witnesses. No default or runtime normalization is proved."
+    },
+    ".song.patterns[].notes[].expression.accent": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.expression.null",
+          "pointer": "/accent"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.gate": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.expression.null",
+          "pointer": "/gate"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.ghost": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.expression.null",
+          "pointer": "/ghost"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.probability": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.expression.null",
+          "pointer": "/probability"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.vibrato": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.expression.null",
+          "pointer": "/vibrato"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.vibrato.delay": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.vibrato",
+          "pointer": "/delay"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.vibrato.depth": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.vibrato",
+          "pointer": "/depth"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.vibrato.rate": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.vibrato",
+          "pointer": "/rate"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].expression.vibrato.shape": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.vibrato",
+          "pointer": "/shape"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].glide": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/glide"
+        }
+      ],
+      "constraint": "This scalar source alternative is absence; child components have separate witnesses. No default or runtime normalization is proved."
+    },
+    ".song.patterns[].notes[].glide.from.Pitch": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.glide.pitch",
+          "pointer": "/from/pitch"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].glide.from.Semitones": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.glide.semitones",
+          "pointer": "/from/semitones"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].glide.interp": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.glide.semitones",
+          "pointer": "/interpolation"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].glide.time": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.glide.semitones",
+          "pointer": "/time"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].id": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].lane": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "editor.note_lane",
+          "pointer": "/lane"
+        }
+      ],
+      "constraint": "Preserve editor lane zero as an assigned lane, not absence. The entry note reference is constructed from the remapped note identity."
+    },
+    ".song.patterns[].notes[].legato": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/legato"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].note_graph": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/note_graph"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/ornament"
+        }
+      ],
+      "constraint": "This scalar source alternative is absence; child components have separate witnesses. No default or runtime normalization is proved."
+    },
+    ".song.patterns[].notes[].ornament.count": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/count"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.dynamics": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/dynamics"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.grace_gate": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/grace_gate"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.pitch_offset": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/pitch_offset"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.placement": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/placement"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.spacing": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/spacing"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].ornament.spacing_curve": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.ornament",
+          "pointer": "/spacing_curve"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].pitch": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/pitch"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].start": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/start"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].notes[].track": {
+      "owner": "STATE-0040",
+      "status": "gap",
+      "code": "per_note_track_disposition",
+      "reason": "Approved master-plan Phase 10A removal of vestigial per-note track ownership applies: actual V1 playback uses the placement track, as verified in phase-10a-legacy-timeline-source.md. Native notes remain instrument-neutral. Report the source raw track as omitted; do not turn it into editor lane or event-source identity. Full source conversion/report coverage remains 10D work under ADR-0102."
+    },
+    ".song.patterns[].notes[].velocity": {
+      "owner": "STATE-0040",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "note.header.null",
+          "pointer": "/velocity"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.patterns[].processors[].Arpeggiator.continuous_phase": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.continuous_phase",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.custom[]": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.custom[]",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.gate": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.gate",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.latch": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.latch",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.legato": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.legato",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.mode": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.mode",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.octaves": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.octaves",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.rate": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.rate.MilliHz": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.MilliHz",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.rate.Ticks": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.rate.Ticks",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.swing": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.swing",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Arpeggiator.velocity": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Arpeggiator.velocity",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Chord.count": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Chord.count",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Chord.direction": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Chord.direction",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Chord.intervals[]": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Chord.intervals[]",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Chord.strum": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Chord.strum",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Humanize.gate": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Humanize.gate",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Humanize.seed": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Humanize.seed",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].Humanize.velocity": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.Humanize.velocity",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].ScaleQuantize.mask": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.mask",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.patterns[].processors[].ScaleQuantize.root": {
+      "owner": "STATE-0040",
+      "status": "graph_field_route",
+      "reference": ".song.note_graphs[].nodes{}.Processor.ScaleQuantize.root",
+      "constraint": "Same saved NoteProcessor source shape, dispatched through the bounded Note/Mod field register. Inherit its address/gap status. Actual stored rack order, duplicate/shadowing behavior, fresh graph identities and saved-input fidelity are not qualified here."
+    },
+    ".song.return_busses[].color.b": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.metadata",
+          "pointer": "/color/2"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.return_busses[].color.g": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.metadata",
+          "pointer": "/color/1"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.return_busses[].color.r": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.metadata",
+          "pointer": "/color/0"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.return_busses[].description": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.metadata",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.return_busses[].id": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.return_busses[].mute": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.mix",
+          "pointer": "/mute"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.return_busses[].name": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.metadata",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.return_busses[].pan": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.mix",
+          "pointer": "/pan"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.return_busses[].sends[].enabled": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.send",
+          "pointer": "/enabled"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.return_busses[].sends[].level": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.send",
+          "pointer": "/level"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.return_busses[].sends[].target": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.send",
+          "pointer": "/target"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.return_busses[].solo": {
+      "owner": "STATE-0064",
+      "status": "omission",
+      "authority": "ADR-0013",
+      "reason": "Accepted project/session split. Report omission; do not encode monitoring solo as authored mute or the removed keyboard octave as per-instance preview intent."
+    },
+    ".song.return_busses[].volume": {
+      "owner": "STATE-0043",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "return.mix",
+          "pointer": "/volume"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.row_resolution.rows": {
+      "owner": "STATE-0037",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "editor.row_grid",
+          "pointer": "/rows"
+        }
+      ],
+      "constraint": "Editor grid, not source pattern duration. Check native positivity/capacity and exact resolution law before publication."
+    },
+    ".song.row_resolution.ticks_per_row": {
+      "owner": "STATE-0037",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "editor.row_grid",
+          "pointer": "/ticks_per_row"
+        }
+      ],
+      "constraint": "Editor grid, not source pattern duration. Check native positivity/capacity and exact resolution law before publication."
+    },
+    ".song.sections[].color.blue": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/color/2"
+        }
+      ],
+      "constraint": "Fixed RGB channel role. Preserve section multiplicity/order intent and qualify the additional native alpha value."
+    },
+    ".song.sections[].color.green": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/color/1"
+        }
+      ],
+      "constraint": "Fixed RGB channel role. Preserve section multiplicity/order intent and qualify the additional native alpha value."
+    },
+    ".song.sections[].color.red": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/color/0"
+        }
+      ],
+      "constraint": "Fixed RGB channel role. Preserve section multiplicity/order intent and qualify the additional native alpha value."
+    },
+    ".song.sections[].id": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.sections[].kind": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/kind"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.sections[].length": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/length"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.sections[].name": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.sections[].start": {
+      "owner": "STATE-0042",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.section",
+          "pointer": "/start"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tempo_changes[].bpm": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.tempo_change",
+          "pointer": "/bpm"
+        }
+      ],
+      "constraint": "Field position only. Native LinearPeriod and source ramp interpolation/fidelity must be reconciled explicitly; no implicit shape rename."
+    },
+    ".song.tempo_changes[].ramp": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.tempo_change",
+          "pointer": "/shape"
+        }
+      ],
+      "constraint": "Field position only. Native LinearPeriod and source ramp interpolation/fidelity must be reconciled explicitly; no implicit shape rename."
+    },
+    ".song.tempo_changes[].tick": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.tempo_change",
+          "pointer": "/at"
+        }
+      ],
+      "constraint": "Field position only. Native LinearPeriod and source ramp interpolation/fidelity must be reconciled explicitly; no implicit shape rename."
+    },
+    ".song.time_signature_changes[].signature.denominator": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.meter_change",
+          "pointer": "/meter/denominator"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.time_signature_changes[].signature.numerator": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.meter_change",
+          "pointer": "/meter/numerator"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.time_signature_changes[].tick": {
+      "owner": "STATE-0038",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.meter_change",
+          "pointer": "/at"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].color.b": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.metadata",
+          "pointer": "/color/2"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.tracks[].color.g": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.metadata",
+          "pointer": "/color/1"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.tracks[].color.r": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.metadata",
+          "pointer": "/color/0"
+        }
+      ],
+      "constraint": "Fixed RGB channel role only; native alpha is additional construction intent, not a source field."
+    },
+    ".song.tracks[].description": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.metadata",
+          "pointer": "/description"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].id": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.header",
+          "pointer": "/id"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].instrument": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.header",
+          "pointer": "/instrument"
+        }
+      ],
+      "constraint": "V1 always stores an InstrumentId, defaulting to 0; 0 may name a real instrument and is not an absence sentinel. Resolve a present source ID into native Some(mapped InstrumentId); native None is an additional editing capability, not source absence. Missing/default-0 dangling references need an explicit conversion diagnostic before publication, never a dummy, silent None or first-instance fallback. Value/default/dangling-input conformance remains unqualified."
+    },
+    ".song.tracks[].mode": {
+      "owner": "STATE-0039",
+      "status": "gap",
+      "code": "constant_track_mode",
+      "reason": "STATE-0039 explicitly represents the only valid V1 TrackMode, Polyphonic, through native Track::Instrument event-bearing structure. This does not set instance voice-allocation policy. No varying track-mode value is lost; the V1 spelling is reported by the development adapter. Source default/constant/report qualification remains conversion work, not missing native storage."
+    },
+    ".song.tracks[].mute": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.mix",
+          "pointer": "/mute"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].name": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.metadata",
+          "pointer": "/name"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].pan": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.mix",
+          "pointer": "/pan"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.tracks[].sends[].enabled": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.send",
+          "pointer": "/enabled"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.tracks[].sends[].level": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.send",
+          "pointer": "/level"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.tracks[].sends[].pre_fader": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.send",
+          "pointer": "/pre_fader"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.tracks[].sends[].target": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.send",
+          "pointer": "/target"
+        }
+      ],
+      "constraint": "Keep every authored send and its stable bus target. Source duplicates/role validity and shared-instance rendering need their own qualified law; do not merge or silently drop."
+    },
+    ".song.tracks[].solo": {
+      "owner": "STATE-0063",
+      "status": "omission",
+      "authority": "ADR-0013",
+      "reason": "Accepted project/session split. Report omission; do not encode monitoring solo as authored mute or the removed keyboard octave as per-instance preview intent."
+    },
+    ".song.tracks[].volume": {
+      "owner": "STATE-0039",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "track.mix",
+          "pointer": "/volume"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.transport_loop": {
+      "owner": "STATE-0045",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.optional_loop",
+          "pointer": "/loop_region"
+        }
+      ],
+      "constraint": "Explicit absent loop, not the runtime loop cursor. Loop endpoints and disabled-region ordering require qualified conversion."
+    },
+    ".song.transport_loop.enabled": {
+      "owner": "STATE-0045",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.loop",
+          "pointer": "/enabled"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.transport_loop.end": {
+      "owner": "STATE-0045",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.loop",
+          "pointer": "/end"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".song.transport_loop.start": {
+      "owner": "STATE-0045",
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "transport.loop",
+          "pointer": "/start"
+        }
+      ],
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations."
+    },
+    ".version": {
+      "owner": "STATE-0002",
+      "status": "gap",
+      "code": "native_envelope_10d",
+      "reason": "The plain canonical document has no file envelope. Native version/type and old-version rejection/conversion belong to 10D; no existing version is silently reinterpreted."
+    }
+  }
+}

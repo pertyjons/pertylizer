@@ -139,6 +139,53 @@ fn compile_with_issuer(
     policy: ArenaPolicy,
     issue: impl FnOnce() -> Option<crate::plan::PlanId>,
 ) -> CompileOutcome {
+    compile_with_sampler_bank(ir, config, policy, issue, &mut NativeSamplerBankReservation)
+}
+
+// Private cold-path strategy: failure controls share production admission and lowering.
+trait SamplerBankReservation {
+    fn reserve(
+        &mut self,
+        maps: &mut Vec<crate::sample::prepared::PreparedSamplerMap>,
+        count: usize,
+    ) -> Result<(), std::collections::TryReserveError>;
+}
+struct NativeSamplerBankReservation;
+impl SamplerBankReservation for NativeSamplerBankReservation {
+    fn reserve(
+        &mut self,
+        maps: &mut Vec<crate::sample::prepared::PreparedSamplerMap>,
+        count: usize,
+    ) -> Result<(), std::collections::TryReserveError> {
+        maps.try_reserve_exact(count)
+    }
+}
+
+fn compile_with_sampler_bank(
+    ir: &GraphIr,
+    config: &RenderConfig,
+    policy: ArenaPolicy,
+    issue: impl FnOnce() -> Option<crate::plan::PlanId>,
+    reservation: &mut impl SamplerBankReservation,
+) -> CompileOutcome {
+    compile_with_preparation(
+        ir,
+        config,
+        policy,
+        issue,
+        reservation,
+        &mut crate::sample::preparation::NativeSamplerPreparation,
+    )
+}
+
+fn compile_with_preparation(
+    ir: &GraphIr,
+    config: &RenderConfig,
+    policy: ArenaPolicy,
+    issue: impl FnOnce() -> Option<crate::plan::PlanId>,
+    reservation: &mut impl SamplerBankReservation,
+    sampler_preparation: &mut dyn crate::sample::preparation::SamplerPreparation,
+) -> CompileOutcome {
     let profile = config.host_profile();
     let mut warnings = Vec::new();
     for program in ir.scripts() {
@@ -160,6 +207,7 @@ fn compile_with_issuer(
         inserted_records_upper_bound(ir, profile),
         ir.tuning_bytes()
             .saturating_add(ir.sample_bytes())
+            .saturating_add(ir.sampler_map_bytes().get())
             .saturating_add(ir.script_bytes()),
         None,
         0,
@@ -182,6 +230,31 @@ fn compile_with_issuer(
         }
     };
 
+    let forbidden = ir
+        .modulations()
+        .iter()
+        .map(|edge| edge.target())
+        .chain(
+            ir.declarations()
+                .runtime_parameters
+                .iter()
+                .flat_map(|program| program.entries().iter())
+                .map(|entry| (entry.node(), entry.parameter())),
+        )
+        .find(|(node, parameter)| {
+            *parameter == crate::ir::parameters::SAMPLER_TRIGGER
+                && ir.sampler_requires_context(*node)
+        });
+    if let Some((node, _)) = forbidden {
+        return CompileOutcome {
+            report: preflight,
+            warnings,
+            plan: Err(CompileError::SamplerSelection {
+                node,
+                message: "FirstMatch trigger cannot be modulated or driven by an authored parameter source",
+            }),
+        };
+    }
     let paths = match crate::latency::analyze(
         ir,
         validated.order(),
@@ -213,6 +286,7 @@ fn compile_with_issuer(
         inserted_records_upper_bound(ir, profile).saturating_add(inserted),
         ir.tuning_bytes()
             .saturating_add(ir.sample_bytes())
+            .saturating_add(ir.sampler_map_bytes().get())
             .saturating_add(ir.script_bytes()),
         Some(&paths),
         paths.compensation_history().get(),
@@ -231,6 +305,39 @@ fn compile_with_issuer(
         };
     }
 
+    let mut sampler_maps = Vec::new();
+    let sampler_count = ir
+        .nodes()
+        .iter()
+        .filter(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
+        .count();
+    if let Some(node) = ir
+        .nodes()
+        .iter()
+        .find(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
+    {
+        let failure = if reservation
+            .reserve(&mut sampler_maps, sampler_count)
+            .is_err()
+        {
+            Some("map-bank allocation failed")
+        } else if sampler_maps.capacity() != sampler_count {
+            Some("map-bank reservation exceeds preflight layout")
+        } else {
+            None
+        };
+        if let Some(message) = failure {
+            warnings.extend_from_slice(validated.warnings());
+            return CompileOutcome {
+                report: preflight,
+                warnings,
+                plan: Err(CompileError::SamplerSelection {
+                    node: node.id(),
+                    message,
+                }),
+            };
+        }
+    }
     let Some(plan_id) = issue() else {
         warnings.extend_from_slice(validated.warnings());
         return CompileOutcome {
@@ -249,7 +356,11 @@ fn compile_with_issuer(
         &mut warnings,
         policy,
         &paths,
-        plan_id,
+        PlanPreparation {
+            id: plan_id,
+            sampler_maps,
+            sampler_preparation,
+        },
     );
     let report = build_report(
         ir,
@@ -258,6 +369,7 @@ fn compile_with_issuer(
         lowered.inserted as u64,
         ir.tuning_bytes()
             .saturating_add(ir.sample_bytes())
+            .saturating_add(ir.sampler_map_bytes().get())
             .saturating_add(ir.script_bytes()),
         Some(&paths),
         lowered.compensation_history,
@@ -1012,6 +1124,7 @@ fn build_rows(
         IrObject::Plan,
     ));
 
+    rows.extend(sampler_selection::rows(ir, profile));
     rows.push(ResourceRow::new(
         ResourceField::PreparedImmutableBytes,
         ResourceAmount::Bytes(prepared_bytes),
@@ -1514,6 +1627,7 @@ struct Lowered {
     note_magnitudes: Vec<NoteMagnitudeTarget>,
     prepared_tunings: Vec<crate::tuning::PreparedTuning>,
     prepared_samples: Vec<crate::sample::PreparedSample>,
+    prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
     /// The first step of each `N`-instance group, and the voice-sum groups among them
     /// (ADR-0058).
     instance_groups: Vec<NodeSlot>,
@@ -1581,6 +1695,7 @@ impl Lowered {
             self.note_magnitudes,
             self.prepared_tunings,
             self.prepared_samples,
+            self.prepared_sampler_maps,
             capabilities.channel_layout(),
             capabilities.sample_rate(),
             capabilities.maximum_block_size(),
@@ -1714,6 +1829,12 @@ const fn instance_role(in_voice: bool, instance: usize) -> NodeRole {
     }
 }
 
+struct PlanPreparation<'a> {
+    id: crate::plan::PlanId,
+    sampler_maps: Vec<crate::sample::prepared::PreparedSamplerMap>,
+    sampler_preparation: &'a mut dyn crate::sample::preparation::SamplerPreparation,
+}
+
 fn lower(
     ir: &GraphIr,
     profile: &HostProfile,
@@ -1721,8 +1842,13 @@ fn lower(
     warnings: &mut Vec<CompileWarning>,
     policy: ArenaPolicy,
     paths: &crate::latency::PathLatencies,
-    plan_id: crate::plan::PlanId,
+    preparation: PlanPreparation<'_>,
 ) -> Lowered {
+    let PlanPreparation {
+        id: plan_id,
+        sampler_maps: mut prepared_sampler_maps,
+        sampler_preparation,
+    } = preparation;
     let rate = profile.capabilities().sample_rate();
     let mut state = Lowering {
         ops: Vec::new(),
@@ -1794,6 +1920,9 @@ fn lower(
     // beside the buffer slots rather than derived from them: they are two numberings, and
     // the output node has one of them and not the other.
     let mut node_slots: HashMap<NodeId, NodeSlot> = HashMap::with_capacity(ir.nodes().len());
+    // Prepared records are shared across voice instances; state indices cannot address them.
+    let mut prepared_slots: HashMap<NodeId, crate::plan::PreparedSlot> =
+        HashMap::with_capacity(ir.nodes().len());
 
     let kinds: HashMap<NodeId, IrNodeKind> = ir
         .nodes()
@@ -1858,11 +1987,6 @@ fn lower(
             Some(crate::plan::SampleSlot::new(plan_id, index))
         })
         .collect();
-    let context = node::PrepareContext {
-        rate,
-        ir,
-        samples: &sample_slots,
-    };
 
     // `SOUND-INV-027`: the modulation sources are lowered first, in the validated order
     // among themselves, so their steps form the pre-pass the renderer runs ahead of the
@@ -1906,7 +2030,16 @@ fn lower(
         let in_voice = scopes.get(id) == Some(&crate::ir::ExecutionScope::Voice);
         let instances = if in_voice { voices } else { 1 };
 
-        let mut prepared = match node::prepare(*id, kind, &context) {
+        let mut context = node::PrepareContext {
+            rate,
+            ir,
+            samples: &sample_slots,
+            plan: plan_id,
+            tuning: scopes.get(id).and_then(|scope| ir.tuning_of(*scope)),
+            sampler_maps: &mut prepared_sampler_maps,
+            sampler_preparation,
+        };
+        let prepared = match node::prepare(*id, kind, &mut context) {
             Ok(prepared) => prepared,
             Err(error) => {
                 // The schedule is still built, with silence where the node would have
@@ -1916,22 +2049,9 @@ fn lower(
                 PreparedNode::Silence
             }
         };
-        // ADR-0026 clause 6: the zone's root is a key, and its frequency is the scope's
-        // tuning's answer — resolved here, where the scope is known, and never in the
-        // kernel. A scope with no tuning leaves it at zero, which renders silence; a note
-        // reaching the sampler's pitch destination is refused by `bind_note_magnitudes`
-        // for the want of that tuning, so the zero is never what a played note gets.
-        if let PreparedNode::Sampler {
-            root,
-            root_frequency,
-            ..
-        } = &mut prepared
-            && let Some(tuning) = scopes.get(id).and_then(|scope| ir.tuning_of(*scope))
-        {
-            *root_frequency = tuning.frequency_of(*root);
-        }
         // One prepared record, whatever the instance count: shared, never cloned.
         let prepared_slot = state.prepare(prepared);
+        prepared_slots.insert(*id, prepared_slot);
         // The declaration's timing at this rate, kept per node for the diagnostics reader
         // (`SOUND-INV-033`); the walk is in ascending identity, so the table is too.
         state.node_timings.push((*id, node::timing_of(kind, rate)));
@@ -2242,6 +2362,21 @@ fn lower(
             }
             for instance in 0..instances {
                 parameter_targets.push(ParameterTarget {
+                    sampler_map: match prepared {
+                        crate::node::kernels::PreparedNode::Sampler { map, .. }
+                            if spec.control == crate::node::kernels::SAMPLER_TRIGGER =>
+                        {
+                            Some(map)
+                        }
+                        _ => None,
+                    },
+                    write_policy: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
+                        && ir.sampler_requires_context(*id)
+                    {
+                        crate::plan::ParameterWritePolicy::NoteContext
+                    } else {
+                        crate::plan::ParameterWritePolicy::Scalar
+                    },
                     controller: spec.controller,
                     node: NodeSlot::new(node_slot.index().saturating_add(instance)),
                     control: spec.control,
@@ -2402,6 +2537,7 @@ fn lower(
         ir,
         plan_id,
         &node_slots,
+        &prepared_slots,
         &parameter_targets,
         &note_addresses,
         &mut note_targets,
@@ -2586,6 +2722,13 @@ fn lower(
         note_magnitudes,
         prepared_tunings,
         prepared_samples,
+        // A refused lowering may hold fewer maps than its reserved capacity. Nothing
+        // can render that table; drop it cold instead of allocating to shrink it.
+        prepared_sampler_maps: if fault.is_some() {
+            Box::default()
+        } else {
+            prepared_sampler_maps.into_boxed_slice()
+        },
         prepass,
     }
 }
@@ -2616,6 +2759,7 @@ fn bind_note_magnitudes(
     ir: &GraphIr,
     plan_id: crate::plan::PlanId,
     node_slots: &HashMap<NodeId, NodeSlot>,
+    prepared_slots: &HashMap<NodeId, crate::plan::PreparedSlot>,
     parameter_targets: &[ParameterTarget],
     note_addresses: &[NoteAddress],
     note_targets: &mut [NoteTarget],
@@ -2730,8 +2874,13 @@ fn bind_note_magnitudes(
                 let Some(parameter) = slot_of.get(&(*slot, spec.control)).copied() else {
                     return Err(CompileError::DestinationWithoutSlot { node: node.id() });
                 };
+                let prepared = prepared_slots
+                    .get(&node.id())
+                    .copied()
+                    .ok_or(CompileError::MagnitudeWithoutPreparedRecord { node: node.id() })?;
                 note_magnitudes.push(NoteMagnitudeTarget {
                     node: *slot,
+                    prepared: crate::plan::NotePreparedBinding::new(plan_id, *slot, prepared),
                     control: spec.control,
                     parameter,
                     magnitude,
@@ -2824,3 +2973,14 @@ fn lower_output(
     };
     state.ops.push(PlanOp::Output { source: out });
 }
+
+#[cfg(test)]
+mod sampler_map_tests;
+
+mod sampler_selection;
+
+#[cfg(test)]
+mod sampler_bank_tests;
+
+#[cfg(test)]
+mod sampler_preparation_tests;

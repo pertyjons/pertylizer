@@ -56,15 +56,47 @@ impl PreparedRenderer {
         self.observe_rehearsal_seeds();
     }
 
-    /// Recheck a scoped event against this renderer's bound mixed partition.
-    /// An ordinary renderer has no such authority. The address table lookup and
-    /// checked group bounds prevent a valid span from spilling into the next group.
+    /// Recheck either an admitted mixed span or a zero-only exclusive gate span.
+    /// Logical preparation markers never execute. Both scopes are checked against
+    /// this renderer and the actual first physical instance and group bounds.
     fn scoped_target(
         &self,
         restore: crate::render::ScopedParameterRestore,
     ) -> Option<ResolvedTarget> {
-        let partition = self.mixed_partition.as_ref()?;
+        if restore.crossing_note().is_some() {
+            return None;
+        }
         let slot = restore.slot();
+        if restore.is_exclusive_gate() {
+            if self.mixed_partition.is_some() || slot.plan() != self.plan.id() {
+                return None;
+            }
+            let target = self.plan.parameter_targets().get(slot.index())?;
+            if !matches!(target.rate, ControlRate::Sample)
+                || self
+                    .instance_of(target.node.index())
+                    .is_some_and(|i| i != 0)
+            {
+                return None;
+            }
+            let first = usize::try_from(restore.instances().first()).ok()?;
+            let rows = usize::try_from(restore.instances().count()).ok()?;
+            if rows == 0
+                || first.checked_add(rows)? > usize::try_from(target.instances.get()).ok()?
+            {
+                return None;
+            }
+            let absolute = slot.index().checked_add(first)?;
+            let end = absolute.checked_add(rows)?;
+            if end > self.plan.parameter_targets().len() || end > self.parameter_slots.len() {
+                return None;
+            }
+            return Some(ResolvedTarget {
+                slot: absolute,
+                rows,
+            });
+        }
+        let partition = self.mixed_partition.as_ref()?;
         if partition.plan_id() != self.plan.id() || slot.plan() != self.plan.id() {
             return None;
         }
@@ -273,6 +305,44 @@ impl PreparedRenderer {
                 &mut activation.ended,
             );
             self.queue_ended_notes(&activation.ended, ended);
+            self.queue_sampler_cuts(producer);
+        }
+    }
+
+    fn queue_sampler_cuts(&mut self, producer: crate::identity::ProducerId) {
+        if self.plan.compiled_note_producer() != Some(producer) {
+            return;
+        }
+        let Some(span) = self.live_notes.producer_range(producer) else {
+            return;
+        };
+        for row in 0..self.plan.parameter_targets().len() {
+            let Some(context) = self.plan.sampler_cut_for_row(row) else {
+                continue;
+            };
+            let Some(target) = self.plan.parameter_targets().get(row) else {
+                continue;
+            };
+            let Some(instance) = self
+                .instance_of(target.node.index())
+                .and_then(|index| u32::try_from(index).ok())
+            else {
+                continue;
+            };
+            if !span.indices().contains(&instance) {
+                continue;
+            }
+            let (Some(action), Some(slot)) = (
+                self.adoption_gates.get_mut(self.adoption_gate_len),
+                self.adoption_gate_slots.get_mut(self.adoption_gate_len),
+            ) else {
+                break;
+            };
+            *action = TimedControl::sampler(QuantumOffset::ZERO, context);
+            *slot = row;
+            self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
         }
     }
 
@@ -295,14 +365,11 @@ impl PreparedRenderer {
             let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
                 break;
             };
-            *slot = TimedControl {
-                // The boundary itself. A gate lowered here is lowered at the first
-                // sample the new mapping governs, which is what "at the boundary" means
-                // for a sample-positioned effect.
-                offset: crate::time::QuantumOffset::ZERO,
-                control: target.control,
-                value: crate::quantities::ParameterValue::ZERO,
-            };
+            *slot = TimedControl::parameter(
+                crate::time::QuantumOffset::ZERO,
+                target.control,
+                crate::quantities::ParameterValue::ZERO,
+            );
             let Some(row) = self.voice_row(target.parameter.index(), note.index) else {
                 continue;
             };
@@ -330,11 +397,11 @@ impl PreparedRenderer {
                 let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
                     break;
                 };
-                *slot = TimedControl {
-                    offset: crate::time::QuantumOffset::ZERO,
-                    control: magnitude.control,
-                    value: crate::quantities::ParameterValue::ZERO,
-                };
+                *slot = TimedControl::parameter(
+                    crate::time::QuantumOffset::ZERO,
+                    magnitude.control,
+                    crate::quantities::ParameterValue::ZERO,
+                );
                 let Some(row) = self.voice_row(magnitude.parameter.index(), note.index) else {
                     continue;
                 };
@@ -466,6 +533,12 @@ impl PreparedRenderer {
                 })?;
             }
         }
+        needed = needed
+            .checked_add(self.control_fill.len())
+            .ok_or(Refused::GateStorage {
+                needed: usize::MAX,
+                available: self.adoption_gates.len(),
+            })?;
         let available = self
             .adoption_gates
             .len()
@@ -478,6 +551,7 @@ impl PreparedRenderer {
             ended_notes,
         );
         self.queue_ended_notes(ended_notes, released);
+        self.queue_sampler_cuts(producer);
         Ok(released)
     }
 
@@ -596,6 +670,32 @@ impl PreparedRenderer {
             if foreign {
                 pending.foreign_slot = pending.foreign_slot.saturating_add(1);
                 continue;
+            }
+
+            let write = match event.payload() {
+                EventPayload::SetParameter { slot, value } => {
+                    Some((slot, value != crate::quantities::ParameterValue::ZERO))
+                }
+                EventPayload::Controller(change) => Some((change.slot().parameter(), true)),
+                EventPayload::RestoreController(restore) => Some((restore.slot.parameter(), true)),
+                EventPayload::ScopedRestore(restore) => Some((
+                    restore.slot(),
+                    restore.controller().is_some()
+                        || restore.value() != crate::quantities::ParameterValue::ZERO,
+                )),
+                _ => None,
+            };
+            if let Some((slot, nonzero)) = write
+                && nonzero
+                && self
+                    .plan
+                    .parameter_targets()
+                    .get(slot.index())
+                    .is_some_and(|target| {
+                        target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                    })
+            {
+                return Err(RenderError::NoteContextWrite { slot });
             }
 
             // **The forward horizon is no longer evaluated here.** `HOST-INV-013` says it is
@@ -983,6 +1083,19 @@ impl PreparedRenderer {
                             #[cfg(feature = "mixed-transfer-rehearsal")]
                             self.rehearsal_usage.require_representable_add(*count, 1);
                             *count = count.saturating_add(1);
+                            if self
+                                .plan
+                                .parameter_targets()
+                                .get(row)
+                                .is_some_and(|target| {
+                                    target.write_policy
+                                        == crate::plan::ParameterWritePolicy::NoteContext
+                                })
+                            {
+                                #[cfg(feature = "mixed-transfer-rehearsal")]
+                                self.rehearsal_usage.require_representable_add(*count, 1);
+                                *count = count.saturating_add(1);
+                            }
                         }
                     }
                 }
@@ -1098,7 +1211,13 @@ impl PreparedRenderer {
             ) else {
                 break;
             };
-            self.push_timed_control(slot, gate.offset, gate.value);
+            if let Some(scalar) = gate.scalar() {
+                self.push_timed_control(slot, gate.offset, scalar.value);
+            } else if let kernels::NodeControlAction::Sampler(context) = gate.action
+                && let Some(node) = self.slot_node(slot)
+            {
+                self.push_sampler_control(node, gate.offset, context);
+            }
         }
         // Spent: they belong to the boundary quantum and to no other.
         self.adoption_gate_len = 0;
@@ -1173,10 +1292,63 @@ impl PreparedRenderer {
                     else {
                         break;
                     };
+                    if !self
+                        .plan
+                        .parameter_targets()
+                        .get(magnitude.parameter.index())
+                        .is_some_and(|target| {
+                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                        })
+                    {
+                        continue;
+                    }
+                    let Some(context) = self.plan.sampler_note_context(&magnitude, key, velocity)
+                    else {
+                        continue;
+                    };
+                    let matched = matches!(
+                        context.kind(),
+                        crate::sample::prepared::SamplerContextKind::Selected(_)
+                    );
+                    let Some(row) = self.voice_row(magnitude.parameter.index(), identity.index())
+                    else {
+                        continue;
+                    };
+                    let Some(node) = self.slot_node(row) else {
+                        continue;
+                    };
+                    self.push_sampler_control(node, event.position.quantum_offset(), context);
+                    if matched {
+                        self.push_timed_write(
+                            row,
+                            event.position.quantum_offset(),
+                            crate::quantities::ParameterValue::ONE,
+                            true,
+                        );
+                    } else {
+                        self.diagnostics.count_note_outside_zone();
+                    }
+                }
+                for position in 0..self.plan.note_magnitudes_of(slot).len() {
+                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(position).copied()
+                    else {
+                        break;
+                    };
                     if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_)) {
                         continue;
                     }
-                    let Some(value) = self.plan.magnitude_value(&magnitude, key, velocity) else {
+                    if self
+                        .plan
+                        .parameter_targets()
+                        .get(magnitude.parameter.index())
+                        .is_some_and(|target| {
+                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                        })
+                    {
+                        continue;
+                    }
+                    let selected = self.plan.magnitude_value(&magnitude, key, velocity);
+                    let Some(value) = selected else {
                         // ADR-0026 clause 2: a trigger the note's key or velocity does not
                         // select is written nothing and the note is counted as outside
                         // the zone; a pitch with no tuning cannot reach here, admission
@@ -1426,16 +1598,33 @@ impl PreparedRenderer {
         control: kernels::ControlIndex,
         value: crate::quantities::ParameterValue,
     ) {
+        self.push_node_action(node, TimedControl::parameter(offset, control, value));
+    }
+    fn push_sampler_control(
+        &mut self,
+        node: usize,
+        offset: QuantumOffset,
+        context: crate::sample::prepared::SamplerContext,
+    ) {
+        self.push_node_action(node, TimedControl::sampler(offset, context));
+    }
+    fn push_node_action(&mut self, node: usize, action: TimedControl) {
         #[cfg(feature = "mixed-transfer-rehearsal")]
         self.rehearsal_usage.require_control();
-        let (Some(base), Some(filled)) = (
+        let (Some(base), Some(end), Some(filled)) = (
             self.control_starts.get(node).copied(),
+            self.control_starts.get(node.saturating_add(1)).copied(),
             self.control_fill.get(node).copied(),
         ) else {
             #[cfg(feature = "mixed-transfer-rehearsal")]
             self.rehearsal_usage.reject_control();
             return;
         };
+        if filled >= end.saturating_sub(base) {
+            #[cfg(feature = "mixed-transfer-rehearsal")]
+            self.rehearsal_usage.reject_control();
+            return;
+        }
         let Some(slot) = self
             .timed_controls
             .get_mut(base.saturating_add(filled) as usize)
@@ -1444,11 +1633,7 @@ impl PreparedRenderer {
             self.rehearsal_usage.reject_control();
             return;
         };
-        *slot = TimedControl {
-            offset,
-            control,
-            value,
-        };
+        *slot = action;
         #[cfg(feature = "mixed-transfer-rehearsal")]
         self.rehearsal_usage.wrote_control();
         if let Some(fill) = self.control_fill.get_mut(node) {
@@ -1690,11 +1875,11 @@ impl PreparedRenderer {
                 {
                     let offset = event.position.quantum_offset();
                     if let Some(mark) = self.prepass_resets.get_mut(instance) {
-                        *mark = TimedControl {
+                        *mark = TimedControl::parameter(
                             offset,
-                            control: kernels::ControlIndex::RESET,
-                            value: crate::quantities::ParameterValue::ZERO,
-                        };
+                            kernels::ControlIndex::RESET,
+                            crate::quantities::ParameterValue::ZERO,
+                        );
                     }
                     if let Some(due) = self.prepass_reset_due.get_mut(instance) {
                         *due = true;
@@ -1757,14 +1942,19 @@ impl PreparedRenderer {
                         // Resolved before the arena is borrowed mutably: these are two
                         // disjoint fields of one renderer, and taking the slice first is
                         // what lets the borrow checker see that.
-                        let (Some(start), Some(end)) = (
+                        let (Some(start), Some(end), Some(filled)) = (
                             self.control_starts.get(node).copied(),
                             self.control_starts.get(node + 1).copied(),
+                            self.control_fill.get(node).copied(),
                         ) else {
                             continue;
                         };
+                        // The count pass reserves an upper bound: a sampler range miss,
+                        // for example, omits its trigger. Unwritten capacity can contain
+                        // controls from an earlier quantum and must never reach a kernel.
+                        let written_end = start.saturating_add(filled).min(end);
                         self.timed_controls
-                            .get(start as usize..end as usize)
+                            .get(start as usize..written_end as usize)
                             .unwrap_or(&[])
                     };
                     let Some(state) = self.node_states.get_mut(node) else {
@@ -1790,6 +1980,7 @@ impl PreparedRenderer {
                         kernels::NodeResources {
                             history: history.as_mut(),
                             samples: self.plan.prepared_samples(),
+                            sampler_maps: self.plan.sampler_map_resources(),
                             scripts: crate::script::ScriptResources {
                                 programs: self.plan.prepared_scripts(),
                                 parameters: &self.script_values,
