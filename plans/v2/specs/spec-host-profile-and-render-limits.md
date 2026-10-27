@@ -66,8 +66,9 @@ until it retires.
   [ADR-0022](../decisions/ADR-0022-hardware-time-mapping.md), deferred to the Phase 9 exit gate. This specification
   sizes the forward event horizon; it does not decide how a host timestamp maps into the epoch it is measured against.
 - **Job bounds.** Render tail, output size, pre-roll, and quality presets belong
-  to [ADR-0028](../decisions/ADR-0028-long-running-job-contract.md), deferred to
-  **Phase 10B** by `P04-R004`, which needs Phase 10A's canonical revision first.
+  to accepted [ADR-0028](../decisions/ADR-0028-long-running-job-contract.md) and
+  the [job contract](spec-long-running-jobs.md). Phase 10B owns its implementation;
+  `P04-R004` carried that prerequisite until canonical revisions existed.
   Phase 4 delivered pure lowering and one bounded in-process smoke render, which
   precede no job contract, and built no render-orchestration slice.
 - **What an observation tap is for** (ADR-0027), **what a send is** (ADR-0034),
@@ -891,8 +892,8 @@ refusal is a construction failure naming both fields, not a `CompileError`, and 
 
 **`LIMIT-0004`'s job-admission error is not this field's to deliver.** The ledger requires an out-of-range *job* to be
 refused with an error naming the requested rate and the profile range. That check runs where a job's requested rate is
-read, which is ADR-0028's job contract, `Deferred` to Phase 10B. Pure lowering and one bounded in-process smoke
-render create no shared job and may precede it, which is what Phase 4 built and all it built. This field is what the
+read, under JOB-INV-020 and accepted ADR-0028. Pure lowering and one bounded in-process smoke
+render created no shared job, which is what Phase 4 built and all it built. This field is what the
 later job check reads; it is not the check. The obligation is listed under
 [*Unresolved questions*](#unresolved-questions) so it is not lost.
 

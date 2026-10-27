@@ -1,0 +1,19 @@
+I found no blockers. I changed nothing and did the review myself, using only Read, Grep and Glob.
+
+## The CLI source claim is correct
+- **What the code does:** `run_render_command` hashes the input with `FileDigest::of(&command.input)` at `crates/pertylizer/src/render/command.rs:232`, which opens the path itself (`receipt.rs:128`). It then calls `load_project_file(&command.input)` at line 236. That function hands the path to `project_apply::load_file_into_engine` on a loader thread (`headless.rs:133-141`), which opens the file again. So hashing and loading are two separate opens.
+- **Stale code comment:** the comment at `command.rs:230-231` ("names the bytes that were actually read") claims more than this guarantees. The capabilities inventory says so correctly.
+- **The new wording is consistent in all three places:** the ADR-0028 caller table, JOB-INV-004 and the capabilities inventory.
+- **No new protocol or format meaning:** the v1 receipt's `input: FileDigest` field is documented as "The project that was rendered". Requiring the hash and the decode to use the same retained bytes makes that statement true without changing it. JOB-INV-013 keeps v1 unchanged, and no field or version is added. Decoding from bytes is stated as an obligation on the future adapter, not as an existing API.
+
+## Statuses, "Based on" lists and links are consistent
+- **ADR-0028:** marked Accepted in both the register and the ADR header. "Next free identifier" is ADR-0104. The JOB spec is Current, based on ADR-0028, and listed in the specs README. ADR-0103 is Accepted, has a register row, and appears in TAKE's and APP's "Based on" lists and accepted-decision tables. EVD-0028 is Complete and the next free EVD identifier is EVD-0029. NOW.md, the completion frame and the HOST spec all describe the accepted contract without claiming the implementation is qualified. Every new link resolves to an existing file.
+- **Recording test-list repair:** the design's test list and the TAKE witness list now say exactly what the final reread asked for. A first attempt after a moved placement or tempo edit is refused as a known-no-effect conflict against its armed base. Only an acknowledged successor may supply new mapping. That reread's non-blocking note about TAKE's witness list was also fixed.
+- **Retained reviews:** they appear to be unchanged originals. `EVD-0028-review.txt` still lists its three blocking defects and the stale design-doc claim. The rereview still says the Deferred/Draft statuses were "waiting for the acceptance edit". `phase-10b-checkpoint-review.txt:22` still contains the historical "R1". I can't prove byte-identity because these files are untracked, so there is no git history to diff against.
+
+## Wording issues (none blocking)
+1. **ADR-0028 Consequences still reads as current text.** At about lines 346-378 it is written in pre-acceptance tense: "constraint 3, which is what still refuses the work as a task selection", "Phase 4 cannot exit while this record remains deferred", and "The contract will be written…". This conflicts with the accepted decision's statement that the earlier constraints "no longer prohibit implementation". It doesn't block because Status and the accepted decision clearly take precedence. Labelling the section as historical would fix it.
+2. **One sentence in the APP spec is out of date.** `spec-application-operations.md:22` says "ADR-0028/P04-R004 gates those jobs", which is a hunk this change edited. NOW.md now records P04-R004's prerequisite as discharged, so "governed by accepted ADR-0028 and JOB" would be accurate.
+3. **The register's phase column doesn't match the ADR header.** The ADR-0028 register row now says `10B/10E`, while the ADR header says `0A/4/10B`. The other rows copy the header.
+
+I did not review the in-progress Rust, and nothing above qualifies it.

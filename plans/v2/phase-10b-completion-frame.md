@@ -36,11 +36,12 @@ Concrete dependency/protocol proposals must be made reviewable before requesting
 specific approval. Useful implementation continues on existing experimental and
 development seams while those choices are prepared.
 
-ADR-0028 is still Deferred. Its external-client evidence and output-publication
-race require explicit resolution before shared job/render/progress APIs begin.
-The recording custody/retry seam and unresolved job asymmetries require fresh
-independent design consultation before those seams are implemented. The reader
-must not author their constraints or delegate its review.
+[ADR-0028](decisions/ADR-0028-long-running-job-contract.md) is accepted with
+[EVD-0028](evidence/phase-10b/EVD-0028-external-mcp-client.md) and the current JOB
+contract. [ADR-0103](decisions/ADR-0103-recording-commit-custody-and-retries.md)
+selects the recording custody/retry contract. Their independent consultations
+and focused repairs permit dependent implementation; they do not qualify it.
+The readers authored no constraints and delegated no review.
 
 The coordinator's pure control-side revision tracking follows APP-INV-005. A
 compiler result is preparation, not audible acknowledgement. Only an actual

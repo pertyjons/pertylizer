@@ -1,7 +1,11 @@
 # Phase 10B recording transaction design
 
-Status: revised proposed design after independent consultation R1–R7; focused
-independent reread required before implementation. No capture adapter, custody
+Status: proposed design. The [checkpoint review](reviews/phase-10b-checkpoint-review.md)
+identified two recording defects, final armed-state recheck and first-attempt
+mapping/tempo validation; its focused reread confirmed those repairs before
+commit `1c885473`. [ADR-0103](decisions/ADR-0103-recording-commit-custody-and-retries.md) and its
+current TAKE/APP amendments now select the recording consumer contract.
+Custody/retry implementation and executable qualification remain outstanding. No capture adapter, custody
 transaction, recording retry service or Phase 10B exit is claimed here.
 
 ## Scope and current evidence
@@ -45,7 +49,7 @@ attempt cannot be replaced or recursively entered.
 Commit preparation refuses with `CaptureStillArmedOrActive` if this recorder
 owns **any** armed or active capture, including one unrelated to the candidate.
 It does not pause input consumption for an ongoing recording. Only sealed
-retained takes can commit. This deliberate initial scope restriction fixes R1;
+retained takes can commit. This deliberate initial scope restriction protects active capture;
 parallel capture while another take commits is not an accepted implementation.
 
 Preparation can fail and can be slow: projection is converted into owned typed
@@ -106,18 +110,26 @@ adapter tokens. Editing a reusable pattern intentionally affects all placements;
 creating an independent pattern/placement requires a distinct explicit intent.
 Loop/pass input needs its retained certified loop mapping, not linear inference.
 
-Every attempt, **including the first**, supplies a complete draft: target,
-expected base, selection, mode, quantization and explicit song-to-destination musical mapping.
-The first draft normally names the arm snapshot's expected revision. A caller
-may explicitly name a newer same-instance base, but only with the complete
-mapping/tempo validation below; the owner never automatically rebases it.
-The first target must match the arm context's stable destination identity.
+Every attempt supplies a complete draft: target, expected base, selection,
+mode, quantization and explicit song-to-destination musical mapping. The first
+attempt must exactly retain the armed target, expected base, selected source
+interval, destination mapping, mode and quantization. A different initial base is refused; even an
+unrelated canonical edit may conservatively conflict. Only an acknowledged
+known-no-effect result permits an explicit successor with a new same-instance
+base, target and destination mapping. The selected source interval, mode and
+quantization still equal the armed intent; an interrupted replace arm therefore
+requires explicit selection/preview of the full armed interval, including any
+unrecorded remainder, or refusal/disposal. No shorter replacement interval is
+inferred from its recorded prefix; changing those requires a separately
+explicit transformation/copy workflow, not an implicit retry. In particular an
+overdub arm cannot silently become replace.
+
 No attempt inherits a placement-derived mapping silently. Validate all mapping
-references/intervals against that supplied base. A moved/deleted placement
-invalidating the supplied mapping, wrong pattern ownership or missing mapping
-refuses. Explicitly supplied replacement mapping must itself validate; no moved
-placement offset is inferred from the old draft. A different target is permitted
-only after an acknowledged known-no-effect attempt in the same open instance.
+references/intervals against its supplied base. A moved/deleted placement that
+invalidates the supplied map refuses. Replacement mapping must itself validate;
+never infer a moved offset. Complete/incomplete recovery selection names the
+exact quality version observed by the caller; a newer fault before reservation
+refuses that selection and requires fresh inspection.
 
 For both first and later attempts, the original capture context, raw timestamps,
 certified tempo table and original projection errors remain immutable. No
@@ -246,14 +258,17 @@ bounded-count/byte accounting too. Unbounded `Arc` snapshot retention is not fre
 ## Bounded exactly-once recording retry protocol
 
 Ordinary APP operations retain their no-deduplication contract. The following
-recording-specific service is a proposed TAKE/APP consumer contract amendment,
-not an already accepted behavior of `ApplicationCore`. Before its implementation,
-land these acknowledgement/expiry rules in the appropriate normative contract
-and obtain the required independent semantic review; no persisted/wire format
+recording-specific service follows the accepted ADR-0103 TAKE/APP consumer
+contract. Ordinary `ApplicationCore` operations still have no deduplication;
+the recording consumer must implement these acknowledgement/expiry rules
+through that same atomic machinery and obtain its required boundary-code review; no persisted/wire format
 or shipping dependency edge is changed by this design document.
 
 At arm reserve one ledger row, non-reused checked capture generation and initial
-attempt capability. The caller receives both before it may commit. A fixed row
+attempt capability. The caller receives both before it may commit. Arm is not
+implicitly retryable. The authorized owner can enumerate every retained row and
+recover its immutable arm context, current status and actual attempt capability
+after a lost Arm response; repeated Arm is never inferred to be the same call. A fixed row
 contains custody, one live attempt input/result, an acknowledgement tombstone,
 current quality/version, source-quiescence state and pre-reserved response space.
 New arms refuse when full; existing rows retain their reserved attempt/result
@@ -339,7 +354,7 @@ attempt/result acknowledgement, explicit retry mapping and refusal of close
 until custody is resolved. It supplies a new exact software PCM mapping producer
 and charges each retained copy/pin; it does not claim those mechanisms exist.
 
-Focused reread must address R1–R7: can a permitted source step cross the final
+Consumer-contract review must address these falsifiers: can a permitted source step cross the final
 cut unnoticed; can a duplicated/lost call create another effect or acknowledge
 the wrong result; can close lose custody; can mapping infer a moved placement;
 can capacity accounting omit a retained copy? Any such counterexample blocks
@@ -362,10 +377,14 @@ No TAKE/APP requirement or hardware gate is weakened to satisfy a witness.
   canonical/ID/history publication and charged custody retained. Test healthy
   retry only for recoverable cases; permanent exhaustion remains a clear refusal.
 - Test overdub/half-open note replace, pre-selection onset tails and explicit
-  dependency handling. First and later attempts against a moved placement require
-  fresh validated mapping; neither can inherit the arm-time placement mapping.
-  Changed tempo requires explicit original-map acknowledgement and diagnostics.
-- Drop commit, acknowledgement and successor-install responses independently.
+  dependency handling. A first attempt after a moved placement or tempo edit
+  refuses with a known-no-effect conflict against its armed base. Only its
+  acknowledged successor may supply a fresh validated destination mapping;
+  no attempt infers a moved offset. A changed successor-base tempo requires
+  explicit original-map acknowledgement and diagnostics.
+- Drop Arm, commit, acknowledgement and successor-install responses independently.
+  Authorized enumeration must recover the admitted Arm and its exact capability
+  without another capture admission.
   Re-read exact result/status; duplicate old acknowledgements must never release
   a newer result. Concurrent duplicate requests execute once or report busy.
   Successful capture cannot be inserted again by a fresh attempt identity.

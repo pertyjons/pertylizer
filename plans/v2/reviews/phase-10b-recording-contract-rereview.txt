@@ -1,0 +1,48 @@
+I reviewed this myself, without delegation, and changed no files. Of the four earlier defects, three are fixed. **One blocking defect remains:** the evidence claim from defect 4 is still overstated. I also have one non-blocking note about a related ambiguity, plus a list of edits your acceptance step needs to include.
+
+## Earlier defects
+
+**1. What an attempt may change from the armed intent: fixed.**
+- The first attempt now must exactly match the armed target, base, source interval, mode and quantization (`spec-recording-takes-and-commit.md:413–419`; design `:110–119`; `ADR-0103:79–85`).
+- A different first base is refused. A new base, target or mapping is allowed only for a successor of an acknowledged known-no-effect result. Interval, mode and quantization stay fixed, so overdub cannot become replace.
+- This now agrees with TAKE-INV-001 (`:62`), TAKE-INV-005's "conflict retains the take; an explicit retry may select a new target/base" (`:357–358`) and "commit under the mode already selected when arming" (`:365`).
+
+**2. Lost Arm response: fixed.**
+- Authorized enumeration recovers every retained row, its arm context, its status and the actual current attempt capability, without admitting another capture. Arm is never treated as implicitly retryable (`:429–431`; design `:262–265`).
+- The witness list now includes a lost Arm response (`:479`; design `:377–379`). Close can therefore always reach the row and resolve it.
+
+**3. Proposed ADR behind Current specs: fixed for the interim state.**
+- Both new subsections open with "Proposed acceptance text for ADR-0103: this new subsection is not Current until that ADR is accepted" (TAKE `:374–375`, APP `:143–144`). That is consistent with `specs/README.md:32–35`.
+
+## Remaining blocking defect
+
+**4. The design doc says a review resolved R1–R7, but the cited record doesn't show that.**
+- `phase-10b-recording-design.md:3–4` says the checkpoint focused reread "resolved R1–R7".
+- R2–R7 are never defined anywhere under `plans/`; only R1 is named (design `:49`).
+- The cited record covers less than that:
+  - The initial review raised two recording blockers: B3, the armed/active recheck at reservation (which is R1), and B4, first-attempt mapping and tempo.
+  - The rereview confirms only those two fixes (`phase-10b-checkpoint-rereview.txt:11–12`).
+  - Neither report mentions R1–R7 or answers the design's own reread questions: lost or duplicate calls, close losing custody, capacity accounting.
+- The summary has the same problem. `phase-10b-checkpoint-review.md:15–16` says the rereview "explicitly confirmed … acknowledgement boundaries", but the rereview has no recording-acknowledgement finding.
+- The design also contradicts itself. Its status line says R1–R7 are resolved, but `:351` still says "Focused reread must address R1–R7" as a pending requirement.
+- **Minimal fix:** state only what the record shows. The checkpoint review read the design, its two recording blockers (armed recheck at reservation, first-attempt mapping/tempo) were fixed, and the fixes were confirmed. Then either define R1–R7 or drop the label, and update `:351`. Apply the same wording to `ADR-0103:35–37` and the "acknowledgement boundaries" phrase.
+
+## Non-blocking
+
+- **Partial replace versus a fixed interval.** TAKE-INV-005 (`:363–364`, from ADR-0024 `:344–346`) says that for a partial or interrupted take the user "must explicitly select its retained material and replacement interval".
+  - Now that interval and mode are fixed, a replace arm that gets interrupted can only replace across the whole armed interval. That deletes notes in the stretch that was never recorded. The only alternatives are disposal or the undefined "transformation/copy workflow".
+  - The rule can still be applied (the selection just restates the armed interval), and it is stricter rather than weaker. But the ADR records only the reuse restriction (`:84–85`), not this one. One sentence in the ADR, or in the recovery-selection text, would close it.
+- **First-attempt destination mapping.** The spec's first-attempt list (`:413–414`) leaves out destination mapping. `ADR-0103:81` ("only its acknowledged successor can select a new … mapping") and spec `:415–416` imply the first attempt must use the armed mapping. That can be resolved at implementation time, but saying it in the list would remove the ambiguity.
+
+## Edits the atomic acceptance must include
+
+Your list (ADR and index set to Accepted, Based-on rows, remove the proposed markers, link this review) leaves several "pending" statements that would go stale:
+- **ADR-0103:**
+  - The Evidence text at `:37–38` ("being repaired…").
+  - The Decision text at `:62–63` ("remain under review until…").
+  - The Review section at `:115–118`.
+- **`ADR.md:156`:** the description still says "independent review pending".
+- **Design doc:** the status at `:4–5` and the paragraph at `:254–259` ("proposed … not an already accepted behavior… land … and obtain … review").
+- **Both specs:** add ADR-0103 to TAKE's "Accepted decisions" table (`:44–54`) and APP's equivalent table as well as the Based-on rows. Otherwise the headers and tables won't match.
+
+I did not re-review anything outside these repairs.

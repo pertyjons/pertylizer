@@ -1,0 +1,50 @@
+I did the review myself, with no delegation and no file changes. I found **four defects under the stopping rule**: two in the contract itself and two in record consistency. The publication cut, the serial ownership and the core of the retry protocol hold up.
+
+## Blocking defects
+
+**1. The spec contradicts itself on what an attempt may change from the armed intent (mode, interval, quantization, base).**
+- TAKE-INV-001 (`spec-recording-takes-and-commit.md:62`) says arming fixes the overdub/replace mode and the quantization options. TAKE-INV-005 (`:365`) says complete takes "commit under the mode already selected when arming". It also says the take keeps its expected base, and that a new target/base comes from "an explicit retry" after a conflict (`:353–358`).
+- The amendment (`:407–411`) says every attempt, "including the first", supplies target, base, interval, mode and quantization. It only ties the **target** to the armed destination.
+- An implementer cannot tell whether a first attempt may differ from the armed mode, interval or base, or what happens if it does.
+- This matters most for mode. Under the amendment's text, a first attempt could switch an overdub arm to replace, which deletes notes. That weakens a prior replace requirement, which the scope says must not happen.
+- The design (`phase-10b-recording-design.md:111–113`) explicitly allows a newer base on the first attempt. Neither TAKE-INV-005 nor the amendment says this relaxes the "conflict → explicit retry" path.
+
+**2. A lost Arm response leaves a row nobody can resolve, so close refuses forever.**
+- The row, the capture generation and the initial attempt identity are all created by the owner during Arm (`:418–420`). The caller only learns them from the Arm response.
+- Close, new/open and shutdown refuse while any row is unresolved (`:454`). There is "no implicit eviction or timeout" (`:449`).
+- The amendment gives no caller-known Arm identity and no way to list rows and recover their attempt capabilities. Only successor installation is "queryable" (`:436`).
+- So a lost Arm response blocks close permanently. This breaks the ADR's own principle that a caller never needs a capability created only in a lost response (`ADR-0103:74–75`; design `:295–296`).
+- The witness list (`:467`) names lost commit, acknowledgement, successor and disposal responses, but not a lost Arm response.
+
+**3. Uncommitted state: a Proposed ADR backs normative text in Current specs.**
+- `specs/README.md:32` defines `Current` as "backed by accepted decisions". ADR-0103 is `Proposed` (header and `ADR.md:156`). It says the amendments "remain under review until this ADR is accepted" (`:61–62`) and that no implementation may start based solely on it (`:107–108`).
+- Yet both amendments sit unmarked inside Current specs, under "The following requirements are normative".
+- Neither spec's "Based on" row lists ADR-0103.
+- If acceptance happens in the same commit, this resolves once you update the ADR status, its Review section, the `ADR.md` row and both "Based on" rows. If the files are committed as they are now, it remains a contradiction.
+
+**4. The ADR claims a design reread happened, but the design document says it is still required.**
+- `ADR-0103:34–37` says a focused source/design reread took place before commit `1c885473` and found the choices internally consistent.
+- The design document committed at that baseline still says "focused independent reread required before implementation" (`phase-10b-recording-design.md:3–4`).
+- I found no record of that reread anywhere under `plans/` (searched `phase-10b-work.md` and the term "R1–R7"). Either the evidence claim is wrong, or the design document's status is stale and the reread's record needs to be cited.
+
+## Checked and found sound
+
+- **Pre/post quality cut:** fallible canonical work, result/history storage and resource checks all come before the source/quality reservation. Arm admission is rechecked at reservation. Source steps after the cut count as post-commit quality. Concurrent and hardware sources are explicitly excluded, and a one-time version read is ruled out. APP's "held canonical reservation" ordering matches TAKE.
+- **Serial/exclusive ownership:** one domain covers everything. Callbacks never wait on it, recursion refuses, and duplicates queue or report busy and then replay.
+- **Replay and acknowledgements:**
+  - Replay is resolved before current-base checks and returns the same immutable result, with current quality reported separately.
+  - Acknowledgements are exact, idempotent and re-readable, and stale ones cannot release a successor's result or a newer fault.
+  - Saturated quality versions require all sources to be quiescent.
+  - Only an acknowledged known-no-effect result permits a retry, and success is terminal. Even if two successor identities named the same predecessor, the terminal-success rule prevents a second insertion.
+- **Close and disposal:** disposal has a caller-known identity and re-readable status, and close requires quiescence plus a current quality acknowledgement. This matches TAKE-INV-006's rule against silently dropping data at shutdown.
+- **Budgets:** raw and completed copies are charged separately, pins are charged conservatively, Capture and Application both charge across handoff, there is no eviction, and permanent exhaustion promises no healthy retry. A full ledger still lets existing rows progress.
+- **No weakening of** atomic all-or-nothing publication, the rule that partial takes are never automatically committed as replace, or TAKE-INV-001's rule that late faults leave applied commits untouched. Audio replace stays a stated Phase 10B blocker. No persisted, wire or native-content change is introduced.
+
+## Non-blocking notes
+
+- `:439` "cannot affect a newer row" should probably read "newer attempt"; reused rows are covered separately at `:461`.
+- An explicit recovery selection is not tied to the quality version the user saw. A newer fault arriving before preparation is still caught at reservation only if "exact effective quality/version" is compared against a version the caller supplied. That is fillable at implementation time.
+- ADR-0103 does not itself record the restriction the design calls deliberate (`design:303–306`): success is terminal, so ADR-0024's "different quantization or target" reuse needs a copy operation. Multi-pass loop selections from one session would also be affected once loop projection is enabled.
+- Ordinary APP edits share the serial domain, so a slow edit can starve input consumption during an active capture. The existing bounded-ring interruption rules cover this; it is a degradation, not data loss.
+
+I did not check the baseline code claims at commit `1c885473`. The worktree's `application.rs`/`revision.rs` contain your in-progress split, and my tools can't read commit objects. The current `DocumentRevisionOwner::prepare`/`reserve` (`revision.rs:328–403`) matches the "immutable validated candidate" description.

@@ -1,0 +1,94 @@
+{
+  "artifact_manifest_sha256": "df0f529fcda9bda647b6abc2702f618913a8987aa5aa8bdd077b18f03432f358",
+  "artifact_sha256": {
+    "collection-manifest.json": "fbf563e83b7ba46fc4541f7453acbfb5d78facec05e06e5416eb145bdf75d533",
+    "disconnect/client.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disconnect/client.stdout.jsonl": "73b381bfd4874fd8cdb2d7598e589d65a3b93018dec1ffbce44893f2465da664",
+    "disconnect/manifest.json": "2c7e4019f6efe1f4472841f67fe30dde92def84ffb1847048cdf8b314d1f5779",
+    "disconnect/mcp.json": "a9c1c08ce0b7b066932490282f5955bc1e0ac1fba30dcc481e0e525f22099b0f",
+    "disconnect/outcome.json": "989e09766ef2c8cc7b35de7afbb74ee13923ef88953908a5820eb5a5deb255c3",
+    "disconnect/runner-events.jsonl": "5ab5e0bf163093bec6876829a8b759ce13bf91a4063732a8966934d40753f200",
+    "disconnect/server-events.jsonl": "7832ef0213705688861b7633e6848b49dd3e1b44a64b010c890f3735a493012d",
+    "disconnect/server.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disconnect/summary.json": "5f8388685e196e525818efcc14dfa6cb0ae9f1b7577cbb36e8c6ed007954e460",
+    "final-provenance.json": "eb85f42a65eac84a27951db3cbed4d30c1674ab6fb592dfd96d048ddfe43ff70",
+    "normal/client.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normal/client.stdout.jsonl": "4f171152d59bd7667dc8cc870d885f98c2522a7579d10fe9b93a1754213cd87c",
+    "normal/manifest.json": "e7a2aba7e999eed6296243bae3a29f62a3ac433d0da6ef6626ae4749155a3678",
+    "normal/mcp.json": "432507f498f2d333dca1a7eba32e3cbd624af92bd91e230cd80bd63318f7b666",
+    "normal/outcome.json": "0fac3e4cc70e7a62453db43ab84a14878fb3db53ce0ef0a28128728b0cd9f395",
+    "normal/runner-events.jsonl": "f101da43bb98e51a80bd82c73db02ecb49f423532d77afc67cb0c481c3a17afb",
+    "normal/server-events.jsonl": "951daa1e4ab7c089143536b6d24b97fe026aff8226a8adb778093dc01abf04a8",
+    "normal/server.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normal/summary.json": "d88c749c5811cd3be77649eb32d9942685211026060a6cf2dfafb329d6455da3",
+    "self-check.json": "1451c3820d913f7c22183cf9a1135268a0d5efd7d90c3bebaf1318d266df5c47",
+    "summary.json": "9692aac539c0ed57737f310a964dcf97028f8e264971a6991f06a5e97bcb6057"
+  },
+  "client_executable_sha256": "86dc1fcc69498159eaf15f446613e847010f9036bfbbdffd4c49350be8489ada",
+  "client_version": "2.1.311 (Claude Code)",
+  "collection_manifest_sha256": "fbf563e83b7ba46fc4541f7453acbfb5d78facec05e06e5416eb145bdf75d533",
+  "disconnect_after_start_ns": 3010442321,
+  "external_storage": "/home/per/.local/share/pertylizer-evidence/EVD-0028",
+  "normal_elapsed_ns": 125000094720,
+  "requested_model": "claude-opus-5-5",
+  "retained_archives": {
+    "preliminary-normal-first.tar.gz": {
+      "bytes": 19805,
+      "sha256": "f6dcf1f37dd22015c88b32668c85b8d2f0c7193ceaf5859a5d203fc0e440e364"
+    },
+    "run-01.tar.gz": {
+      "bytes": 108633,
+      "sha256": "b6efe865fc851bef3ee512baf487f044c321770bef552a402441b415b8b49c8a"
+    }
+  },
+  "server_signal_after_client_termination_ns": 4318300,
+  "source_revision": "1c885473d8909d209fd155dd85f4623ba601ec96",
+  "source_sha256": {
+    "plans/v2/evidence/phase-10b/mcp-client-probe/method.md": "0ca6073a2963956fcb4366eff900aa968c5064943f001dec5f7f0d2e44a79b41",
+    "plans/v2/evidence/phase-10b/mcp-client-probe/runner.py": "56b7b4333fdc52a9b0939c8b8a57abde4870e5a2d818e55d08b84b9f5b663e01",
+    "plans/v2/evidence/phase-10b/mcp-client-probe/server.py": "063165a26ced29a11c192ee9ae2fd3415a8f3f03941782a8daafa51c2df9039c"
+  },
+  "summary": {
+    "cases": [
+      {
+        "case": "disconnect",
+        "cleanup_ok": true,
+        "client_error_results": [
+          {
+            "content": "Connection closed",
+            "is_error": true,
+            "tool_use_id": "toolu_01TXSGuuRkPDoUwAQMkst9nX",
+            "type": "tool_result"
+          }
+        ],
+        "client_exit_code": 143,
+        "failures": [],
+        "observed_model": "claude-opus-5-5",
+        "qualified_observation": true,
+        "server_completions": 0,
+        "server_starts": 1
+      },
+      {
+        "case": "normal",
+        "cleanup_ok": true,
+        "client_error_results": [],
+        "client_exit_code": 0,
+        "failures": [],
+        "observed_model": "claude-opus-5-5",
+        "qualified_observation": true,
+        "server_completions": 1,
+        "server_starts": 1
+      }
+    ],
+    "completed": {
+      "monotonic_ns": 87120755706265,
+      "utc": "2026-10-27T20:02:07.656092+00:00"
+    },
+    "normal_skipped_because_control_failed": false,
+    "qualified_observation": true,
+    "same_requested_and_observed_model": true,
+    "scope": "one version/model/settings on this machine; no universal timeout/cancellation guarantee",
+    "source_and_client_unchanged": true
+  },
+  "summary_sha256": "9692aac539c0ed57737f310a964dcf97028f8e264971a6991f06a5e97bcb6057"
+}

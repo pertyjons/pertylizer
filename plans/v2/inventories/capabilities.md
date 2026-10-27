@@ -891,10 +891,10 @@ job input/result lifecycle and Phase 10D's I/O, rather than becoming V2 guarante
 
 **Conflicting prior evidence:** ADR-0028's workflow table says the CLI input cannot change because it loads a
 file. The separate digest/load reads above refute that claim under concurrent replacement; the nearby comment
-in `render/command.rs` overstates the guarantee for the same reason. ADR-0028 remains `Deferred`, and its
-Phase 10B owner must correct that pinning assertion before accepting the job contract or relying on it for a
-new consumer. This inventory records the contradiction rather than inheriting the assertion; it does not change
-the ADR's deferral or assert that V1 already captures immutable input bytes.
+in `render/command.rs` overstates the guarantee for the same reason. Accepted ADR-0028 now corrects
+that workflow-table assertion and requires immutable captures; the real CLI job adapter must hash and
+decode the same captured bytes before relying on that contract. This records the existing V1 limitation,
+not a claim that its current CLI already captures coherent immutable input bytes.
 
 The existing `the_wav_parses_and_matches_the_receipt` and `an_output_that_is_the_input_is_refused` tests in
 [render_command.rs](../../../crates/pertylizer/tests/render_command.rs) exercise the library command's receipt

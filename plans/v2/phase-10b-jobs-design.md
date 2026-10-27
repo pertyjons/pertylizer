@@ -1,8 +1,10 @@
 # Phase 10B revision-pinned jobs: decision proposal
 
-Status: proposal for ADR-0028 consultation. ADR-0028 remains Deferred. This
-artifact does not authorize a job implementation, a second progress/cancellation
-mechanism, frontend integration or shared render orchestration before acceptance.
+Status: historical working proposal used to accept
+[ADR-0028](decisions/ADR-0028-long-running-job-contract.md). The current
+[JOB specification](specs/spec-long-running-jobs.md) is authoritative, including
+explicit custody disposition and close. This note preserves the supporting
+caller audit and preliminary observations; it is not implementation qualification.
 
 ## Required acceptance evidence
 
@@ -18,8 +20,8 @@ never fabricate a canonical ProjectRevision.
 A preliminary observation exists for the installed Claude Code 2.1.311
 configuration described below. Its normal-before-control order disqualifies it
 as acceptance evidence; retention or another review cannot cure that order.
-The replacement [control-first method](evidence/phase-10b/mcp-client-probe/method.md)
-must be reviewed, committed and collected before evidence acceptance. The
+The replacement [control-first evidence](evidence/phase-10b/EVD-0028-external-mcp-client.md)
+now supplies a reviewed observation from committed source. The
 preliminary material describes only that named client, local stdio transport and
 those explicit settings. Other clients, transport-loss modes, timeout settings
 and longer calls remain unmeasured. The existing source alone cannot establish
@@ -266,12 +268,15 @@ same cold owner; terminal writes never replace an already terminal state.
 ## External Claude MCP workflow observation — 2026-10-27
 
 Status: unqualified preliminary observations, excluded from acceptance evidence
-because normal preceded the real control. ADR-0028 remains Deferred; no shared job/render/progress API was
-created or accepted by this experiment. The preliminary method and falsifiers
+because normal preceded the real control. ADR-0028 was Deferred during this
+preliminary experiment; it created or accepted no shared job/render/progress API. The preliminary method and falsifiers
 were written before collection in `/tmp/pertylizer-10b-mcp-client-probe/method.md`,
 but that does not repair its collection order. The repository
 [method v2](evidence/phase-10b/mcp-client-probe/method.md), `server.py` and
-`runner.py` supersede that harness; no v2 collection has run.
+`runner.py` supersede that harness. The separate
+[EVD-0028](evidence/phase-10b/EVD-0028-external-mcp-client.md) owns the completed
+control-first collection and independent evidence review; the preliminary table
+below cannot substitute for it.
 
 The installed client reported Claude Code `2.1.311` with selected model
 `claude-opus-5-5` and MCP protocol `2025-11-25`. Each invocation used its own

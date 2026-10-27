@@ -24,9 +24,10 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 [verified receipt](reviews/phase-10b-1-quality-results.json).
 Active goal: finish the entire phase under the
 [completion frame](phase-10b-completion-frame.md). Operations, compilation,
-recording and job-contract streams are in progress. ADR-0028 acceptance and
-specific approval for any new shipping dependency or wire edge remain required
-before their dependent integration begins.
+recording and job streams are in progress. [ADR-0028](decisions/ADR-0028-long-running-job-contract.md)
+is accepted under [EVD-0028](evidence/phase-10b/EVD-0028-external-mcp-client.md);
+the shared job implementation may begin. Specific approval remains required for
+any new shipping dependency or wire edge.
 
 ## Phase 10A — complete
 
@@ -54,7 +55,7 @@ discharged rather than carried.
 | ID | Residual | Pull-forward rule |
 |---|---|---|
 | P04-R001 | V1 applies one saved velocity twice, under two independent sensitivities; V2 applied it once as one scale on the envelope | **Closed** by `P06-S004` under [ADR-0059](decisions/ADR-0059-velocity-composition.md): a voice has two velocity destinations, each with its own sensitivity and V1's formula, the lowerer carries `vel_sens` and `velocity_amp_sensitivity` to them, and a placed note no longer names velocity as unrepresented. `LOWER-INV-003`'s general rule stands: nothing may issue a parity verdict over a **lowered** outcome that is not `Faithful`, and any remaining timing or lifetime marker still yields `UnsupportedScope`; S007's fully represented single-note control admits comparison |
-| P04-R004 | [ADR-0028](decisions/ADR-0028-long-running-job-contract.md) is `Deferred`: a *revisioned* job contract needs Phase 10A's canonical revision and Phase 10B's job capture | All three standing constraints hold until acceptance in Phase 10B. Constraint 3 refuses streaming, progress, cancellation, multi-project A/B and a shared render request/result as **task selections**, so that work does not proceed under another name |
+| P04-R004 | [ADR-0028](decisions/ADR-0028-long-running-job-contract.md) is Accepted with retained EVD-0028 and independent review | The contract prerequisite is discharged; Phase 10B still must implement and qualify the shared service before any job outcome or phase exit is claimed |
 
 ## Phase 5 — closed
 
@@ -253,8 +254,8 @@ representative production-live endurance and width selection remain open.
   expanding beyond that partition must resolve its hold/minter and shared-gate
   law before accepting the expansion.
 - Accepted 10A supplies the canonical revision and qualified native note model
-  for `P04-R004`/`P07-R001`; Phase 10B still owns ADR-0028 acceptance and the
-  revision-pinned job service. Product conversion is 10D work.
+  for `P04-R004`/`P07-R001`; accepted ADR-0028 supplies the job contract, and
+  Phase 10B still owns its revision-pinned service implementation/qualification. Product conversion is 10D work.
 - Phase 10E owns any successor client-delivery policy; accepted ADR-0039 omits
   the V1 hub and classifies LIMIT-0017 as removed under the approved API scope.
 - Accepted REV-P10A satisfies the canonical-model prerequisite; later phases

@@ -1,0 +1,254 @@
+[
+  {
+    "command": "git diff --check",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.02,
+    "log": "/tmp/pertylizer-10b-commit-final/01.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --lib io::atomic::tests::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 30.59,
+    "log": "/tmp/pertylizer-10b-commit-final/02.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --lib audio::export::tests::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 23.28,
+    "log": "/tmp/pertylizer-10b-commit-final/03.log"
+  },
+  {
+    "command": "python3 -B plans/v2/evidence/phase-10b/mcp-client-probe/runner.py --self-check",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.06,
+    "log": "/tmp/pertylizer-10b-commit-final/04.log"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --test operations --test operation_samples --test compilation_coordinator --test symbolic",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 27.47,
+    "log": "/tmp/pertylizer-10b-commit-final/05.log"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --lib authoring::operations::tests",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.13,
+    "log": "/tmp/pertylizer-10b-commit-final/06.log"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge owned_patch_cases::application --no-default-features",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 7.68,
+    "log": "/tmp/pertylizer-10b-commit-final/07.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --test native_project_parameters application_v2_coexistence",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 32.64,
+    "log": "/tmp/pertylizer-10b-commit-final/08.log"
+  },
+  {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 16.98,
+    "log": "/tmp/pertylizer-10b-commit-final/09.log"
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.28,
+    "log": "/tmp/pertylizer-10b-commit-final/10.log"
+  },
+  {
+    "command": "cargo fmt --check",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 5.4,
+    "log": "/tmp/pertylizer-10b-commit-final/11.log"
+  },
+  {
+    "command": "cargo build --workspace",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 26.8,
+    "log": "/tmp/pertylizer-10b-commit-final/12.log"
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 4.5,
+    "log": "/tmp/pertylizer-10b-commit-final/13.log"
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 5.71,
+    "log": "/tmp/pertylizer-10b-commit-final/14.log"
+  },
+  {
+    "command": "cargo test --workspace",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 127.82,
+    "log": "/tmp/pertylizer-10b-commit-final/15.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 8.2,
+    "log": "/tmp/pertylizer-10b-commit-final/16.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 10.96,
+    "log": "/tmp/pertylizer-10b-commit-final/17.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.13,
+    "log": "/tmp/pertylizer-10b-commit-final/18.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 25.7,
+    "log": "/tmp/pertylizer-10b-commit-final/19.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 8.43,
+    "log": "/tmp/pertylizer-10b-commit-final/20.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 1.13,
+    "log": "/tmp/pertylizer-10b-commit-final/21.log"
+  },
+  {
+    "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.21,
+    "log": "/tmp/pertylizer-10b-commit-final/22.log"
+  },
+  {
+    "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 0.2,
+    "log": "/tmp/pertylizer-10b-commit-final/23.log"
+  },
+  {
+    "command": "cargo doc --workspace --no-deps",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 64.96,
+    "log": "/tmp/pertylizer-10b-commit-final/24.log"
+  },
+  {
+    "command": "cargo check --workspace --all-targets --no-default-features",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 4.25,
+    "log": "/tmp/pertylizer-10b-commit-final/25.log"
+  },
+  {
+    "command": "cargo check --workspace --all-targets --all-features",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 5.36,
+    "log": "/tmp/pertylizer-10b-commit-final/26.log"
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 1.69,
+    "log": "/tmp/pertylizer-10b-commit-final/27.log"
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 1.62,
+    "log": "/tmp/pertylizer-10b-commit-final/28.log"
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 3.86,
+    "log": "/tmp/pertylizer-10b-commit-final/29.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 43.7,
+    "log": "/tmp/pertylizer-10b-commit-final/30.log"
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 18.11,
+    "log": "/tmp/pertylizer-10b-commit-final/31.log"
+  },
+  {
+    "command": "cargo +1.98.0 check --workspace",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 3.08,
+    "log": "/tmp/pertylizer-10b-commit-final/32.log"
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 3.14,
+    "log": "/tmp/pertylizer-10b-commit-final/33.log"
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 8.15,
+    "log": "/tmp/pertylizer-10b-commit-final/34.log"
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 8.31,
+    "log": "/tmp/pertylizer-10b-commit-final/35.log"
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+    "exit_code": 0,
+    "warnings": false,
+    "seconds": 8.49,
+    "log": "/tmp/pertylizer-10b-commit-final/36.log"
+  }
+]

@@ -1,0 +1,46 @@
+I've finished the reread and am writing up the result.
+
+## Reread result
+
+I reviewed this myself, without delegation, and changed no files. Defect 4 and the two clarified ambiguities are fixed. The first-attempt repair, though, left one contradiction in the design's list of required tests.
+
+### Defect 4 (evidence claim): fixed
+
+- **Design status** (`phase-10b-recording-design.md:3–8`): it now claims only what the record shows. The checkpoint review raised two recording defects, B3 (armed-state recheck) and B4 (first-attempt mapping/tempo). The reread confirmed both (`phase-10b-checkpoint-rereview.txt:11–12`).
+- **Checkpoint summary** (`phase-10b-checkpoint-review.md:11–18`):
+  - "seven blockers across …" matches B1–B7 in the initial report.
+  - The "acknowledgement boundaries" claim is gone. The summary now says the reread gives no separate conclusion on acknowledgement, close or capacity, which is true.
+- **ADR-0103 Evidence** (`:34–38`): same accurate scope, and it hands those boundaries to the contract review.
+- **R labels:** none remain in the design, ADR-0103 or either spec. `:51` now says "protects active capture". `:356` now lists the actual falsifiers.
+  - The only remaining recording-related "R1" is at `phase-10b-checkpoint-review.txt:22`. That is a retained historical report quoting the baseline design, so it should not be edited.
+
+### Ambiguity 1 (first attempt uses the armed destination mapping): fixed
+
+This is now explicit in design `:113–115`, TAKE `:413–414` and ADR `:80–81`.
+
+### Ambiguity 2 (interrupted replace covers the full armed interval): fixed
+
+- It is stated in design `:119–123`, TAKE `:419–421` and ADR `:86–89`.
+- It is consistent with TAKE-INV-005 `:362–364`, which requires explicit selection and never automatic replace.
+- It is also consistent with the recorder's frozen-frontier selection (`:797`) and with the rule that only onsets inside the selected capture interval become notes (`:736`). The unrecorded remainder is named explicitly, not inferred.
+
+## Remaining blocking defect
+
+**The design's test list contradicts the new first-attempt rule.** Design `:379–380` says:
+
+> "First and later attempts against a moved placement require fresh validated mapping; neither can inherit the arm-time placement mapping."
+
+But `:113–115` now requires the first attempt to keep the armed base and destination mapping exactly. A first attempt therefore can never supply a fresh mapping:
+- If the placement moved after arming, the first attempt's armed base is stale, so it is refused as a conflict with no effect.
+- Only the acknowledged retry can supply a fresh mapping.
+
+An implementer following `:379–380` would write a test the contract forbids.
+
+**Minimal fix:** say that a first attempt against a moved placement is refused as a known-no-effect conflict, and that only its acknowledged retry supplies a fresh, validated mapping. No attempt may infer the moved offset.
+
+## Non-blocking
+
+- **TAKE `:484`, "first/retry moved-placement and tempo changes":** this still reads as a valid test. For the first attempt, though, the only observable result is the conflict refusal, because the tempo comparison against the armed snapshot can't differ when the base is the armed one. Design `:133` ("both first and later attempts") is true but vacuous for the first attempt. Making the first-attempt case "conflict refusal, no effect" would match the fix above.
+- **ADR-0103 `:38–39`, "being repaired for its first-attempt/Arm-loss findings":** this names two of the contract review's four findings and doesn't mention the reread. It's interim wording that you're already replacing when ADR-0103 is accepted. When you do, cite both `phase-10b-recording-contract-review.txt` and its reread. The contract review's "Checked and found sound" section is where the acknowledgement, close and capacity boundaries were actually examined.
+
+I re-reviewed nothing outside these repairs.

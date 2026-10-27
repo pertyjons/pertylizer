@@ -1,0 +1,61 @@
+I reviewed the whole checkpoint myself without delegating: every diff above, all untracked sources, the tests and the planning, evidence and design documents. I also checked the cited types and existing behaviour against the source. I only had Read, Grep and Glob, so I ran no gate commands and changed no files. I have no gate results to add to the targeted export results recorded in the jobs design.
+
+Seven defects block acceptance. A few lesser ones follow.
+
+## Blocking: false claims, contradictions, contract holes
+
+**B1. The jobs design and method v2 disagree on what the `/tmp` MCP probe proves.**
+- `phase-10b-jobs-design.md:18-20, 242-247, 283-288` calls the `/tmp/pertylizer-10b-mcp-client-probe` run "measured named-client evidence, pending independent acceptance". It says the method was written before collection and that its artifacts can be kept as "durable phase-exit evidence".
+- `evidence/phase-10b/mcp-client-probe/method.md:44-46` says that same material, run normal-before-control, is "unqualified preliminary material, not accepted evidence" and must never be reused.
+- The jobs design never mentions the method v2 or its harness in the repository. Its hash table lists `/tmp/.../run.py`, not `runner.py`.
+
+The two documents can't both stand: the preliminary run can't be pending acceptance and permanently unqualified at once.
+
+**B2. The method v2 disconnect control will probably fail on behaviour this client already showed.**
+- `runner.py:108-109` fails the control if the client trace contains any `tool_result` (`if completions or results`), including an error result. `method.md:27` says the same.
+- `phase-10b-jobs-design.md:265` records that this client reported a tool error, `Connection closed`, when terminated.
+- If stream-json writes that error as a `tool_result` block before the client exits, the control fails on every run and the normal case is always skipped.
+- No self-check case covers an error `tool_result` in the disconnect trace.
+
+The falsifier needs to tell a successful result apart from a transport-error result.
+
+**B3. Recording: the "no commit alongside an armed or active capture" rule (R1) is checked only at preparation, not at the reservation point.**
+- `phase-10b-recording-design.md:45-49` refuses with `CaptureStillArmedOrActive` during preparation.
+- The final reservation (`:59-64`) rechecks revision, binding and quality, but not armed or active state.
+- `:36-38` lists arm, prepare and reserve as separate serial requests, so an Arm can land between prepare and reserve and bypass the restriction.
+
+The design must either recheck at reservation or make prepare→reserve→publish one uninterruptible serial step.
+
+**B4. Recording: the first commit attempt has no defined mapping or tempo validation.**
+- `CaptureTempoDiffersFromBase` and fresh-mapping validation against the supplied base (`:106-120`) are stated only for retries.
+- Ordinary edits remain possible while a capture is armed.
+- The design never says whether the first commit's expected base must equal the arm snapshot's revision.
+
+If it need not, a first commit can use a moved placement or changed tempo map unchecked, which is exactly the falsifier "can mapping infer a moved placement?". If it must, the design has to say so.
+
+**B5. Jobs: wrapping `RenderReceipt` v1 unchanged leaves fields with no truthful value.**
+- Decision 6 (`:100-105`) and `:230-231` say a render payload wraps RenderReceipt v1 without changing its meaning. J2 (`:333-334`) reserves a companion receipt for every WAV.
+- RenderReceipt v1 requires `input: FileDigest` ("the project that was rendered") and `command: Vec<String>` (the argv) (`render/receipt.rs:31,54`).
+- Canonical-snapshot, GUI and MCP jobs have neither an input file nor an argv.
+
+The receipt for non-CLI inputs is therefore left unspecified, and filling those fields would reinterpret v1.
+
+**B6. The typed-versus-encoded effect guard no longer protects edits that create entities.**
+- `operations.rs:526-543` now adds `state.created` to `affected` before checking `(Published, !affected.is_empty())`. Any edit that creates something passes, even when no typed change was detected.
+- The comment at `:530-532` ("never a false success or a silently dropped canonical change") is therefore no longer true for such edits.
+- Fork shows the risk. Its typed changes cover only the rebound tracks (`fork.rs:93-103`), while the rest of its effect comes from the copy service. Any change the copy makes to an existing entity would publish as Complete without appearing in `affected`.
+
+**B7. The export repair's cleanup claim is not what the code does.**
+- `phase-10b-jobs-design.md:187-194` says the repair "discards only its own temporary output". It lists "a leaked temporary output" as a falsifier.
+- The repair actually relies on `NamedTempFile`'s destructor (`io/atomic.rs:155-158`), which silently ignores a failed removal. Cancellation or a finalize failure then reports only "export cancelled" or the WAV error.
+- That repeats the baseline defect the document criticises (a discarded removal result). It also contradicts the same document's J3 (`:356`: "Destructors are not evidence of successful cleanup") and the CLAUDE.md rule against discarding I/O results.
+- No test can observe this failure.
+
+## Non-blocking
+
+- **Jobs wording.** `:214-216` allows "Cancelled with known cleanup status", while J3 (`:354-357`) says Cancelled means cleanup completed and a failed cleanup is Failed. J5 (`:375-376`) refuses to forget a record only for *unknown* cleanup. A Failed record with a known CleanupFailed that still holds a temporary file could then be forgotten, orphaning that file.
+- **`fork.rs:68-77` mixes units.** It passes a byte budget (`preparation_bytes`) as `CopyChoiceCount`, and sets `selected_entities` to the plan's own count, so neither copy limit actually bounds anything. This goes against the newtype/unit invariant.
+- **The coexistence witness doesn't evidence the Coexistence stream.** `application_v2_coexistence.rs:370-385` commits arbitrary candidate mutations directly through `DocumentRevisionOwner`, not through `ApplicationCore` or `ApplicationService`. It never exercises the application operation vocabulary. Nothing currently claims otherwise, but it must not be counted toward that stream's falsifier.
+- **`TransposeProposal::apply` skips compile scheduling.** `symbolic.rs:358-364` executes against `ApplicationCore` directly. Only `into_request` reaches the service path, which conflicts with the frame's requirement that every adapter use the same operation service.
+
+I found no defects in the compilation coordinator's state machine, the delete/`ReferenceInUse` mapping, the boundary-guard edits, the symbolic analysis logic or the self-consistency of the export finalize/replace ordering.

@@ -1,0 +1,40 @@
+**Verdict: no blockers.** I read the ADR-0028 proposal diff, all of the Draft `spec-long-running-jobs.md`, and the parts of `phase-10b-jobs-design.md` it relies on. All three earlier blocking defects and the must-fix stale claim are repaired. I found no new false claim, contradiction or contract gap an implementer couldn't fill.
+
+## The repaired findings
+
+1. **Cleanup now blocks release consistently in the ADR and the spec.**
+   - ADR item 7 and JOB-INV-016 now say the same thing: a failed or unknown cleanup blocks release until the worker is stopped and confirmed finished (fenced/joined). Then each remaining temporary file is either recorded as removed, or an authorized owner acknowledges its exact path, its KnownPresent/KnownAbsent/PresenceUnknown state and the actual failure, and explicitly transfers or abandons responsibility for it.
+   - Release also needs acknowledgement of the latest resolution ordinal, and an older acknowledgement cannot release newer facts.
+   - "Unresolved" now applies to cleanup as well as publication, so the earlier forever-blocking reading is gone.
+   - The terminal history is never rewritten: resolution facts are append-only, and historical Failed/Unknown stays visible (JOB-INV-016, Types and ownership, Failure and diagnostics).
+   - Publication uncertainty is acknowledged as history, and later inspection never turns it into success.
+
+2. **Normal close is defined (JOB-INV-018, ADR item 10, lifecycle table).**
+   - Close stops admission and dispatch, checks worker status without blocking, and joins only workers it has seen finish.
+   - It returns a structured NotReady with an inventory that can still be queried, and the registry stays usable.
+   - The owner then acknowledges or disposes of results, resolves custody under JOB-INV-016, forgets records and retries close.
+   - Ready requires every worker fenced or joined and every record and lease released.
+   - A worker stuck in a blocking OS call keeps close NotReady and is never detached.
+
+3. **Exceptional whole-process abandonment is separate.**
+   - It requires an exact, versioned inventory, and the stale-generation comparison and authorization happen atomically under the same lock-holding owner.
+   - The owner must explicitly acknowledge the data loss, including outputs that may already be published or may still be published.
+   - New temporary-path reservations and new ordinary actions are frozen.
+   - The record is kept until the process actually terminates.
+   - It is never an implicit Quit, never a detach, and never claims cleanup, stopped work or a graceful Ready.
+   - It is kept distinct from the fenced custody disposition in JOB-INV-016.
+
+4. **The reservation phrase is fixed.** JOB-INV-008 and ADR item 4 now say a reservation "does not prove any publication outcome, including absence of publication". That is consistent with JOB-INV-010 and the Terminology section.
+
+5. **There is one registry for the whole application.** JOB-INV-001 ("one registry owns all jobs and output leases for the whole application, across projects and adapters"), ADR item 1 and the Terminology section ("throughout the application") agree.
+
+6. **The design-doc stale claim is fixed.** `phase-10b-jobs-design.md:21-22` and `:274-277` now link the completed EVD-0028 instead of saying "no v2 collection has run".
+
+The Deferred/Draft statuses, the "pending acceptance" wording in the Last-reviewed field, and the task-table row "ready for independent evidence/contract review" are intentionally waiting for the acceptance edit, as you said. They are not defects.
+
+## Not blocking (wording only)
+
+- **Design doc vs abandonment:** `phase-10b-jobs-design.md:411-412` says knowing that removal failed does not "authorize orphaning that file". It means knowledge alone doesn't, which fits the explicit owner abandonment in JOB-INV-016, but it could be misread as forbidding abandonment. The ADR and spec govern.
+- **ADR summary of close:** JOB-INV-018 has close request cooperative cancellation; ADR item 10's summary leaves that out. The two don't contradict each other.
+- **Freeze list:** the abandonment freeze names new temporary-path reservations but not begin-publication. "Only already inventoried I/O can finish" and the inventory-generation check already rule out a new publication after authorization.
+- **Leftover multi-registry wording:** JOB-INV-001's "Independent registries must not bypass…" still mentions other registries after stating that there is exactly one. It's redundant, not contradictory.

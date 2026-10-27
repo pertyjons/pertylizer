@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 9/10B |
 | Created | 2026-09-11 |
-| Last reviewed | 2026-09-12 |
-| Based on | ADR-0024, ADR-0036, ADR-0023, ADR-0032, ADR-0038, ADR-0049, ADR-0054, ADR-0055, ADR-0066 |
+| Last reviewed | 2026-10-27 |
+| Based on | ADR-0024, ADR-0036, ADR-0023, ADR-0032, ADR-0038, ADR-0049, ADR-0054, ADR-0055, ADR-0066, ADR-0103 |
 | Invariant prefix | TAKE |
 | Supersedes | — |
 | Superseded by | — |
@@ -52,6 +52,7 @@ frontier; the take's seal watermark is the minimum across its sources.
 | [ADR-0054](../decisions/ADR-0054-staged-producer-capacity-calibration.md) | Separate production renderer-share calibration |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | Loop-bearing ordinary activation remains refused; ADR-0065 supplies a separate exclusive owner |
 | [ADR-0066](../decisions/ADR-0066-serial-loop-capture-segmentation.md) | Serial actual-journal capture, explicit loop mapping and bounded nominal carry |
+| [ADR-0103](../decisions/ADR-0103-recording-commit-custody-and-retries.md) | Serial recording publication cut, bounded exact-attempt replay, quality/custody acknowledgements and close resolution |
 
 ## Invariants
 
@@ -368,6 +369,122 @@ These are recording-specific requirements on Phase 10B. They do not declare
 ADR-0035 accepted or choose its general transaction implementation. A commit
 consumer cannot ship until canonical revisions, identities and undo storage
 can enforce them together.
+
+#### Recording Application commit consumer
+
+ADR-0103 selects the following in-memory consumer rules refining TAKE-INV-005.
+Implementation qualification is separate; the contract creates no persisted or
+frontend wire schema and no general APP retry semantics.
+
+One serial cold owner holds the recorder, Application Core, capture ledger,
+asset reservations and immutable arm snapshots. Arm, input consumption, prepare,
+reserve, publish, replay, acknowledgement, retry, disposal and close requests
+enter that same bounded serial domain. Callbacks never wait for it. Recursive
+entry refuses; a duplicate waits in a bounded cold queue or reports busy until
+its first admitted execution completes, then returns its retained result.
+
+Preparation and final reservation both refuse while **any** capture is armed or
+active. An Arm admitted between those steps therefore invalidates the proposed
+reservation. First prepare the entire validated canonical candidate, assets,
+allocation, encoded content, history, diagnostics and exact result storage.
+End the projection view's exclusive recorder borrow before that fallible work.
+Then consume records through the declared finite publication fence, apply sticky
+quality and recheck the actual instance/base, capture/session binding, absence
+of armed/active capture and exact effective quality/version. A known fault
+refuses automatic commit and preserves custody. Only an explicit recovery
+selection may offer retained incomplete material; it never silently selects replace.
+
+This final source/quality reservation is the recording linearization point.
+For the initial exact software source, delivery and reservation share one serial
+schedule. A subsequent source step is post-commit quality even if its nominal
+time lies in the old capture interval. All earlier fenced records must be
+consumed before reservation. A concurrent or hardware source needs atomic
+producer-fence/quality coordination or proven quiescence before using this cut.
+A one-time version read does not qualify it. After reservation, canonical
+publication only moves preallocated state; no validation, encoding, allocation,
+I/O or user callback remains. Compilation and notification happen afterward,
+with failures reported separately from the actual committed effect.
+
+Every attempt, including the first, supplies the full target, instance-qualified
+expected base, interval, mode, quantization and song-to-destination mapping.
+Validate that mapping and every reference against the supplied base; no automatic
+rebase, moved-placement offset or current GUI selection supplies missing intent.
+The first draft exactly matches the armed target, expected base, selected source
+interval, destination mapping, mode and quantization. A different first base refuses; a conflict must
+be acknowledged as known-no-effect before an explicit successor supplies a new
+same-instance base/target/destination mapping. Every successor still preserves
+the armed source interval, mode and quantization. Changing those requires a
+separately explicit transformation/copy workflow, not retry; overdub cannot
+silently become replace. An interrupted replace arm requires explicit recovery
+selection/preview of its full armed interval, including any unrecorded remainder,
+or refusal/disposal. Do not infer a shorter interval from the captured prefix.
+An explicit recovery selection names the quality version
+the caller observed; a newer fault before reservation refuses that selection. Original timestamps, certified
+tempo table and native signed projection errors remain immutable. Compare every
+attempt base's tempo/transport to the arm snapshot: a difference requires an
+explicit CaptureTempoDiffersFromBase diagnostic and acknowledgement of the
+original mapping before preparation proceeds. Destination offsets and declared
+quantization/correction remain separate from native timing error.
+
+Reserve a bounded ledger row, non-reused capture generation and initial attempt
+identity before arm. The caller knows that identity before making a lossy commit
+call. Arm itself is not implicitly retryable. Authorized enumeration recovers
+every retained row, its immutable arm context, status and actual current attempt
+capability after a lost Arm response, without admitting another capture.
+First admission binds its exact normalized draft and one APP OperationId;
+changed payload under the same attempt refuses. No partial publication is
+observable through status. Refusal, no-op and success occupy the reserved exact
+result cell. Replay resolves before current-base conflict checks and returns
+the identical historical result, OperationId, revisions, IDs and diagnostics,
+plus a separately current quality/version observation. Later faults never rewrite
+that historical result or disappear behind it.
+
+Result acknowledgement names the exact attempt and its stored result binding,
+including OperationId. Quality acknowledgement names its independently observed
+version. Both are idempotent and re-readable; stale acknowledgements cannot
+release a successor result or a newer fault. Saturated quality versions remain
+explicit and require all sources quiescent before acknowledgement/reclamation.
+Only an acknowledged known-no-effect result permits a checked successor attempt.
+The caller supplies its successor identity and exact predecessor/result binding
+before the retry call; installation is idempotent, queryable and never requires
+recovering a capability created only in a lost response. A successor restates
+all mapping/base intent. Only then may its acknowledged predecessor's full
+result expire, retaining the exact transition binding. Older queries report
+expired and cannot affect a newer attempt. Success is terminal for that capture:
+a fresh attempt cannot insert its payload again. Intentional reuse requires a
+separate copy operation, not retry.
+
+A full ledger refuses new arms but its reserved rows may still commit/replay.
+Charge raw reserved capacity, completed canonical payload/header, projections,
+receipts, descriptor metadata and pinned document/assets separately. Raw and
+completed copies both consume budget until released. Conservative per-pin charges
+remain until shared-allocation accounting is proved. Capture and Application
+budgets each charge their retained owners across handoff. Failed preparation or
+asset insertion retains charged custody; no implicit eviction or timeout applies.
+Permanent ID/revision/generation exhaustion promises no healthy same-instance
+retry. Only actually released capacity or a repaired base/target can make a
+recoverable attempt succeed.
+
+Supported close, new/open and owner shutdown refuse while any capture/receipt
+row is unresolved. Resolution requires an exact retained-result acknowledgement
+when present, explicit disposal of uncommitted data or acknowledgement of a
+terminal commit, source-generation quiescence and current quality acknowledgement.
+Disposal itself has caller-known identity and idempotent re-readable status.
+A lost disposal response cannot make close guess whether custody survived.
+Only resolved rows release their reservations cold. Expired generation-qualified
+capabilities never identify a reused row. Process crash recovery and cross-instance
+transfer are not claims of this in-memory service.
+
+Required witnesses before enabling this consumer: a late fault immediately
+before/after reservation; interleaved Arm; stale/foreign/deleted targets and failed
+last item; full ledger with existing-row progress; independent raw/completed/pin
+budget exhaustion; lost Arm with enumeration, commit, acknowledgement, successor
+and disposal responses;
+stale acknowledgements; first-attempt conflict after moved-placement/tempo edits and explicit successor
+mapping/tempo validation; close with
+every unresolved state; no post-reservation fallible canonical work; and note/audio
+replace/overdub through ordinary history and optimistic concurrency. Unsupported
+audio replace remains a Phase 10B blocker, not satisfied by an overdub-only refusal.
 
 ### TAKE-INV-006 — Capacity, finalization and audio assets
 

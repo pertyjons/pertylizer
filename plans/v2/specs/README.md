@@ -68,6 +68,7 @@ when its display title changes.
 | [Project state boundaries](spec-project-state-boundaries.md) | `STATE` | Current | Canonical authored/editor ownership, track/source/channel bindings and separate runtime/service state |
 | [Application operations](spec-application-operations.md) | `APP` | Current | Atomic mutation, instance-qualified revisions, operation results and save/open boundaries |
 | [Project format envelope](spec-project-format-envelope.md) | `FORMAT` | Current | All-project ZIP compression, strict version dispatch, canonical assets and conversion/open policy |
+| [Long-running jobs](spec-long-running-jobs.md) | `JOB` | Current | Immutable canonical/legacy job capture, shared lifecycle/progress, cancellation, publication, custody resolution and retained results under ADR-0028 |
 
 Add a row when creating a specification and check that its prefix is unique
 before allocating invariants.

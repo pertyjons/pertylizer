@@ -1,0 +1,37 @@
+No blocking defects remain. All seven earlier blockers are fixed, and so are the cleanup-retention, copy-limit and symbolic-apply findings. I reviewed only the repaired boundaries, did it myself without delegating, and changed nothing. I only had Read, Grep and Glob, so I ran no gate or test commands.
+
+## Earlier findings: all resolved
+
+- **B1 (what the `/tmp` MCP probe proves):** Resolved. The jobs design now calls the `/tmp` material "unqualified preliminary observations" that "cannot become durable phase-exit evidence" (`phase-10b-jobs-design.md:18-22, 260-266, 302-307`). That matches `method.md:50-52`. Method v2, `server.py` and `runner.py` are named as superseding it, and the jobs design states that no v2 collection has run. The hash table lists `run.py` only as a preliminary artifact.
+- **B2 (disconnect control vs. error results):** Resolved.
+  - `runner.py:108-111` now fails the disconnect control only when the server completed, or when a `tool_result` lacks an explicit `is_error: true` or doesn't belong to the actual client invocation.
+  - The self-check now includes three cases: an accepted matching error, a rejected successful result, and a rejected foreign error. It also rejects an error result in a normal run.
+  - The preliminary trace really does contain `"type":"tool_result","content":"Connection closed","is_error":true`, so the control no longer fails on behaviour this client already showed.
+  - `method.md:42-46` agrees and still requires a separate observation before runner cleanup. The run order is control first, and the normal case is skipped if the control fails (`runner.py:445-448`).
+- **B3 (armed/active check at reservation):** Resolved. The final reservation now rechecks that no capture is armed or active (`phase-10b-recording-design.md:61-68`). It names the case where an Arm lands between preparation and reservation, and that case has a witness (`:354-355`).
+- **B4 (first-attempt mapping and tempo):** Resolved. Every attempt, including the first, must supply the complete mapping and is validated against the base it supplies. There is no automatic rebase, and the tempo comparison with `CaptureTempoDiffersFromBase` applies to "both first and later attempts" (`:109-129`). The witness at `:365-367` covers both.
+- **B5 (RenderReceipt v1 fields):** Resolved. Only an actual legacy CLI file run carries an unchanged RenderReceipt v1. Native, GUI and MCP renders return an in-memory typed result with no made-up input file or argv, and no serialized companion receipt. Decision 6, J2 and the publication section (`:104-118, 244-247, 355-356`) all say the same.
+- **B6 (effect guard with created entities):**
+  - **Resolved:** `audit::detect` is now independent of the declared intent:
+    - The identities added must exactly equal the declared `created` list, with no duplicates.
+    - Every entity in the before ∪ after census that changed must be in `touched`.
+    - A remainder comparison catches root and collection-order changes.
+  - **Census coverage:** I checked the field coverage against the struct definitions. Each stripped record (instrument, patch, channel, master and return bus, tracks, patterns, clips, sample maps) has every field compared directly or through its graph record. The effect-order fields are covered by the graph capture's `processing_order` (`document.rs:675-687`).
+  - **Fork:** a fork that changes an existing entity, or a field outside the census, now refuses with InternalFailure.
+  - **Copy limits:** Fork passes real limits of the right kind: entity and choice counts, document bytes, preparation bytes and asset bytes (`fork.rs:67-75`).
+- **B7 (export cleanup):** Resolved.
+  - `write_with_cleanup` explicitly calls `NamedTempFile::close` on payload, flush, sync and replace failures.
+  - If removal fails, it returns `AtomicWriteError::Cleanup`, carrying the primary diagnostic, the temporary path and the I/O error.
+  - Export maps that to `ExportError::Io`, so a cleanup failure is never reported as clean cancellation.
+  - The injected-failure test leaves the partial temporary file in place, then checks the diagnostic, the surviving path and that the destination is unchanged for cancellation, a real finalize error and a replace error.
+  - The other `write_with` callers' error types all implement `Display`. `disable_cleanup` is available in the locked tempfile version (3.27.0).
+- **Cleanup-retention wording:** Resolved. Discarding leads to Cancelled only after cleanup succeeds; otherwise the job ends Failed and keeps custody of the temporary file. J5 refuses to forget a record whose cleanup failed or is unknown (`:228-230, 375-379, 397-401`).
+- **ApplicationService coverage:**
+  - `TransposeProposal::apply` now goes through `ApplicationService::execute`, which schedules compilation (`symbolic.rs:357-364`).
+  - The supported coexistence edit uses `ApplicationService::execute` and checks the queued revision and the scheduling result.
+  - Only the refusal fixtures commit directly through `DocumentRevisionOwner`. They are explicitly labelled as using values outside the vocabulary, and nothing claims they exercise the operation service.
+
+## Non-blocking
+
+- **Test record:** The jobs design records a nine-test `audio::export::tests::` run. That count matches the source, but the record doesn't include the new `io::atomic::tests::export_payload_and_replacement_failures_report_failed_cleanup_and_surviving_temp`. I can't tell from here whether the run happened after the `atomic.rs` repair. The document already says the gates are pending, so this is a reminder rather than a false claim.
+- **Table wording:** The "Bounded conclusion" column of the preliminary-observation table (`:281-284`) still reads as conclusions. The section status above it qualifies them, so this is only wording.

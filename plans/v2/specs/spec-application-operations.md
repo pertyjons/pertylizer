@@ -6,7 +6,7 @@
 | Phase | 0B/10A/10B/10C/10E |
 | Created | 2026-10-21 |
 | Last reviewed | 2026-10-27 |
-| Based on | ADR-0035, ADR-0013, ADR-0014 |
+| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0103 |
 | Invariant prefix | APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -17,8 +17,9 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 
 ## Non-goals
 
-No concrete per-tool wire schema, retry deduplication, history-storage algorithm or shared streaming-job
-implementation. ADR-0028/P04-R004 gates those jobs.
+No concrete per-tool wire schema, general retry deduplication, history-storage algorithm or shared streaming-job
+implementation. Recording-specific retry custody is defined in TAKE, not inferred for ordinary operations.
+Shared jobs are governed by accepted ADR-0028 and the current JOB specification.
 
 ## Terminology and accepted decisions
 
@@ -27,7 +28,9 @@ snapshot in that lifetime. OperationId identifies one admitted operation indepen
 sequence numbers.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
-contract. Acceptance of a specification is not implementation qualification.
+contract. [ADR-0103](../decisions/ADR-0103-recording-commit-custody-and-retries.md)
+selects the recording-specific prepared-publication consumer below. Acceptance
+of a specification is not implementation qualification.
 
 ## Invariants
 
@@ -137,6 +140,28 @@ without writing back a second document revision. Source text may remain valid
 editing-only content when syntax, resource limits or bindings prevent compilation.
 External adapters observe one revision stream.
 
+## Recording-specific prepared publication
+
+The [TAKE commit consumer](spec-recording-takes-and-commit.md#recording-application-commit-consumer)
+uses these same ordinary candidate, result, revision and history rules. It adds
+recording-specific custody and replay; ordinary APP requests remain non-idempotent.
+Preparation admits one OperationId and stages all canonical effects without
+publication. A prepared capability is non-cloneable and bound to its actual owner
+and exact expected base. Final reservation rechecks both and holds exclusive
+publication authority; dropping it publishes nothing. Stale/foreign preparation
+cannot allocate committed IDs, append history or overwrite a later revision.
+A refused/no-op prepared outcome remains an actual None result.
+
+All fallible canonical work, complete result/history storage and resource checks
+precede the recording source/quality reservation. The held canonical reservation
+then publishes solely by infallible ownership movement. Runtime scheduling and
+notification follow that publication and retain their separately fallible
+outcomes. The recording owner stores the historical result before responding;
+losing a response cannot cause another ordinary execution. TAKE owns bounded
+attempt/result/quality acknowledgements and lifetime-close refusal, including
+the rule that only acknowledged known-no-effect results permit a fresh attempt.
+No runtime SampleTime, epoch or retry ledger enters native project content.
+
 ## Failure and diagnostics
 
 StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ReferenceInUse, ResourceLimit,
@@ -175,5 +200,5 @@ Bounded operation record retention must precede any future retry deduplication p
 
 10B defines concrete operations and any optional bulk interleaving contract before use; 10C chooses history
 representation; 10E defines exact protocol schemas and obtains approval for existing protocol breaks. These
-are consumer tasks, not holes in the initial result/revision contract. No shared streaming-job surface
-proceeds before ADR-0028 acceptance.
+are consumer tasks, not holes in the initial result/revision contract. Shared streaming-job consumers
+follow accepted ADR-0028 and JOB; their implementation qualification remains separate.

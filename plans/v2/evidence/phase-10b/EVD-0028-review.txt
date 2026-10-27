@@ -1,0 +1,52 @@
+## Verdict
+
+- **EVD-0028 evidence:** no blocking defects. The retained artifacts support the bounded Supported conclusion, and nothing beyond it.
+- **ADR-0028 proposal with the Draft JOB spec:** cannot be accepted yet. There are two blocking defects and one false statement that has to be fixed in the acceptance edit.
+
+I read the run directly and computed no hashes; I relied on your verification for those.
+
+## Evidence: what the artifacts show
+
+**Source and client freeze.**
+- The same revision `1c885473`, the same three source hashes and the same client hash `86dc1fcc…` appear in all four places: `collection-manifest.json`, both case manifests and `final-provenance.json`. The last also records `unchanged: true`.
+- The worktree changes recorded at start and end are all outside `mcp-client-probe/`.
+- The 22 entries in `artifact-sha256.json` match `EVD-0028-results.json` one for one, and the recorded summary and collection-manifest digests agree with their entries.
+
+**Order.** The 19 synthetic controls passed. The disconnect control ran before the normal call (`order: [disconnect, normal]`), and the runner logged no control signal during the normal run.
+
+**Disconnect control.**
+- One `call_started` (request 2, tag `disconnect`).
+- The runner sent SIGTERM to the client alone (`process.send_signal`), 3.010442321 s after the start event.
+- The server logged signal 2 (SIGINT) 4.3183 ms later and is absent at the next 51 ms snapshot. That is before `cleanup_begin`, and the runner never signalled the server.
+- The client's `tool_result` reads `Connection closed`, carries `is_error: true` and matches `toolu_01TXSG…`. Exit code 143, no completion.
+- The SIGINT came from the client, not the runner: the runner sent SIGTERM, and the normal case shows the same client-sent SIGINT at shutdown, after its response. So this shows termination spreading to the child process, not MCP cancellation. The record's limits already say this.
+
+**Normal call.**
+- One start (request 2). Completion `elapsed_ns` = 125000094720, followed by `response_sent`.
+- The client's `tool_result` payload has `waited_ns` equal to the server's elapsed time and no error. The final `result` is `success`, exit code 0.
+- The client's `tool_progress` heartbeats are the client's own (the server sent no progress).
+
+**Isolation and model.** Both init records expose only `mcp__wait_probe__wait_125_seconds` and `slash_commands: []`. Both report `claude-opus-5-5`, and the model appears in the assistant messages and `modelUsage`.
+
+## Blocking defects in the job contract
+
+1. **ADR and spec disagree on when a failed or unknown cleanup can be released.**
+   - ADR item 7 says such a cleanup blocks release *until* "explicit resolution and its acknowledgement".
+   - JOB-INV-016 says "Nonterminal, failed/unknown cleanup and unresolved publication refuse release". Only publication is qualified by "unresolved"; cleanup is unconditional. Resolution may only "record remaining observations".
+   - Nothing says whether a resolution that records a temporary file which still cannot be removed lets the record be forgotten.
+   - Under the spec's literal reading, a permanently failing cleanup holds its retention slot and its directory lease forever. Under the global-lease fallback, that one record blocks every output job. An implementer cannot pick a reading without contradicting one of the two texts.
+
+2. **No defined way for the application to exit with retained records** (JOB-INV-018 with JOB-INV-015/016).
+   - "Graceful destruction refuses while records/custody remain", and only "crash/abort" is said to lose the registry.
+   - Records routinely remain at quit under UntilForgotten: a Succeeded result an MCP client never collected, a CleanupFailed temporary file, or a worker stuck in a blocking OS call that cannot be joined.
+   - The contract therefore leaves two options: block quit indefinitely, or exit and lose results and temporary-file custody. Losing them on a normal quit is not covered by the crash/abort clause and conflicts with the no-silent-loss rule.
+
+3. **JOB-INV-008 says the opposite of what it means.** "Reservation alone proves no output was written" claims a reservation proves nothing was written. That contradicts JOB-INV-010 (a reserved step with no observed outcome is PublicationOutcomeUnknown) and ADR item 4 ("the reservation is not successful publication"). It is false as written in normative text.
+
+## Must fix in the acceptance edit
+
+- **Stale claim in the design doc.** `plans/v2/phase-10b-jobs-design.md:274` says "no v2 collection has run". The ADR's revised *Evidence* section cites this document, and the claim is now false.
+
+## Not blocking
+
+- `JOB-INV-001`'s "this host's admitted/retained registries" (plural), combined with leases scoped "in this registry", could be read as allowing several live registries per application. Those could then overwrite each other's unconsumed outputs. ADR item 1's "one bounded runtime registry" settles it; I'm noting the wording only.
