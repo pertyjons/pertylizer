@@ -1,0 +1,1 @@
+No concrete defects found in the proposed scan repair. The value accessor preserves the existing arithmetic and ordering, while the frozen original authority provides a direct behavioral comparison. This consultation is a same-family waiver.

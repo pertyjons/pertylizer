@@ -212,14 +212,18 @@ pub enum AdmissionError {
 /// No event before `e_i` falls in that window either — if one did, the window aligned to
 /// *it* would hold `share + 1` events and would have been found first — so the count is
 /// taken from `e_i` forward.
-fn first_window_over(sorted: &[u64], share: EventCount) -> Option<(u64, usize)> {
+fn first_window_over<T: Copy>(
+    sorted: &[T],
+    share: EventCount,
+    frame: impl Fn(T) -> u64 + Copy,
+) -> Option<(u64, usize)> {
     let quantum = u64::from(QUANTUM_FRAMES);
     let mut end = 0_usize;
-    for (start, first) in sorted.iter().copied().enumerate() {
+    for (start, first) in sorted.iter().copied().map(frame).enumerate() {
         if end < start {
             end = start;
         }
-        while end < sorted.len() && sorted[end].saturating_sub(first) < quantum {
+        while end < sorted.len() && frame(sorted[end]).saturating_sub(first) < quantum {
             end += 1;
         }
         let count = end - start;
@@ -233,6 +237,7 @@ fn first_window_over(sorted: &[u64], share: EventCount) -> Option<(u64, usize)> 
             .and_then(|share| start.checked_add(share))
             .and_then(|index| sorted.get(index))
             .copied()
+            .map(frame)
         else {
             // `count > share` means the index exists; a platform that cannot name it is
             // reported at the event-aligned start rather than answered with a guess.
@@ -241,7 +246,7 @@ fn first_window_over(sorted: &[u64], share: EventCount) -> Option<(u64, usize)> 
         let window_start = decisive.saturating_sub(quantum - 1);
         let mut held = 0_usize;
         for position in &sorted[start..] {
-            if position.saturating_sub(window_start) >= quantum {
+            if frame(*position).saturating_sub(window_start) >= quantum {
                 break;
             }
             held += 1;
@@ -256,8 +261,7 @@ fn first_window_over(sorted: &[u64], share: EventCount) -> Option<(u64, usize)> 
 /// `positions` must be sorted; a compiled schedule already is, and sorting here would hide
 /// a caller that lost that ordering.
 pub fn admit_linear(positions: &[PlanPosition], share: EventCount) -> Result<(), AdmissionError> {
-    let frames: Vec<u64> = positions.iter().map(|position| position.as_u64()).collect();
-    check_window(&frames, share)
+    check_window(positions, share, PlanPosition::as_u64)
 }
 
 /// Admit a looping compiled stream against its share.
@@ -304,7 +308,8 @@ pub fn admit_loop(
     }
     extended.sort_unstable();
 
-    let Some((window_start, count)) = first_window_over(&extended, share) else {
+    let Some((window_start, count)) = first_window_over(&extended, share, std::convert::identity)
+    else {
         return Ok(());
     };
     // **The phase, and deliberately not the position.** The extension shares the plan's
@@ -366,8 +371,12 @@ pub fn admit_loop_polyphony(
     })
 }
 
-fn check_window(frames: &[u64], share: EventCount) -> Result<(), AdmissionError> {
-    let Some((window_start, count)) = first_window_over(frames, share) else {
+fn check_window<T: Copy>(
+    frames: &[T],
+    share: EventCount,
+    frame: impl Fn(T) -> u64 + Copy,
+) -> Result<(), AdmissionError> {
+    let Some((window_start, count)) = first_window_over(frames, share, frame) else {
         return Ok(());
     };
     Err(AdmissionError::WindowOverShare {

@@ -500,7 +500,8 @@ fn rebase(error: SchedulePrepareError, sources: &[usize]) -> SchedulePrepareErro
         | SchedulePrepareError::CompiledRangeMismatch { .. }
         | SchedulePrepareError::CandidateOutstanding { .. }
         | SchedulePrepareError::SchedulerExists
-        | SchedulePrepareError::IdentityStorage(_) => error,
+        | SchedulePrepareError::IdentityStorage(_)
+        | SchedulePrepareError::Storage(_) => error,
     }
 }
 

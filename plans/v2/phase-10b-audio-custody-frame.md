@@ -1663,3 +1663,75 @@ atomicity and run the core/evidence gate with a bounded code/evidence review.
 A false bound, changed behavior or contract hole blocks acceptance; optional
 detail does not. Lifecycle books, exact admission's remaining owners and the
 full native grant remain required; no phase exit is supplied.
+
+## Shared compiled lifecycle storage
+
+The exact admission chain invokes the same commit walk as keyed stamping. Bound
+that common cold authority before composing the remaining exact-source owners;
+do not introduce a second lifecycle or substitute a keyed stream for exact input.
+Replace both stamping passes' growing books, deferred releases, stamped output,
+steal-sort scratch, share-check positions and outstanding identities with exact
+fallible arrays. Existing non-stamping OpenNotes callers retain their behavior.
+Use one generic insertion policy inside the existing open/record bodies: ordinary
+callers grow as before, stamping uses checked fixed insertion. The policy must
+not change pairing, victim selection, purge, tail commitment or address matching.
+
+For N input events, the validation book needs at most N entries and N stolen
+records; a refused first-pass onset is still recorded as before. The commit book
+needs min(N, admitted producer capacity) entries and at most N stolen records.
+Deferred releases need at most N records, output at most 3N events (one onset
+can expand to fade/reset/start), and outstanding identities at most the commit
+book's entry bound. With no stealing policy the stolen/sort/share arrays are
+empty. With stealing, reserve 3N events of stable-sort scratch and 3N positions.
+Preflight checked counts, actual Layouts and byte sums and reserve all commit
+arrays before its first mint. Reject granted-capacity mismatches before filling;
+checked insertion must never grow. Allocation, layout and capacity errors remain
+typed and separate from semantic scheduling refusals, with no invented event index.
+
+Release the validation book before constructing commit storage; no payload has
+Drop behavior beyond its backing arrays. A readonly ScheduleStorageQuote counts
+validation and commit peaks separately and their maximum for stamp_all. It also
+publishes commit-only and retained output/outstanding backing bounds, using a
+dedicated finite ScheduleEventCount and PreparedBytes. Borrowed input, plan and
+minter owners, identity copies, caller placement vectors and other exact-source
+owners are separate charges. This is not the full native grant or a CPU bound.
+
+Replace the allocating stable sort only when a steal occurred, using preallocated
+bottom-up stable merge scratch. Equal-time stamped order, including reset before
+its onset, must match the old stable sort exactly. Keep the same share check,
+release/drop counters, complete TimedEvent payloads, first semantic error and
+resulting minter state with successful storage. Continue releasing deferred
+identities at the same points. The public in-place stamp_into retains its existing
+semantic-error mutation contract; control/activation callers still use their
+commit-or-discard copy. New allocation/layout/grant refusal occurs before minting.
+
+Falsifiers are an allocating quote, an unlisted common-walk heap owner, accepted
+over-grant or growing fill, actual peak/retention above its bound, changed event
+or equal-time order, changed semantic error/counter/minter state, changed legacy
+book behavior, or leaked failed reservation. Freeze parent f91982b5's commit,
+validation pass and used book methods with only import/caller/type/visibility
+adapters and explicit unused-method selection. Compare keyed and exact cases,
+steal/retrigger/fade/tail/drop/error cases and generated families against it;
+exercise actual stable sorting on repeated equal keys and adversarial lengths.
+Fault every reservation and inspect cleanup/minter preservation with the existing
+safe library allocation-event guard. Independently measure public stamp_into
+peak and retained bytes with the existing integration counter, charging inherited
+owners separately. No allocator implementation, unsafe code, dependency, persisted
+or wire contract changes. Run the core/evidence gate and a bounded final code/
+evidence review. A false bound, behavioral difference or contract hole blocks;
+optional detail does not. Remaining exact-admission/source owners, the full
+native grant and every other Phase 10 obligation remain required; no phase exit.
+
+The public byte witness exposed admit_linear's hidden frame-vector copy on the
+steal path. Remove that owner by parameterizing the existing window scan over a
+borrowed Copy slice and a pure value-to-frame accessor. Linear admission reads
+PlanPosition directly; looping keeps its existing u64 extension and uses the
+identity accessor. There is still one window scan and one error constructor.
+Preserve the exact arithmetic, decisive-event/window-start selection, saturation,
+share comparison and error fields. Freeze the parent linear wrapper, check and
+window scan independently alongside the lifecycle oracle, and route the frozen
+commit to that original authority. Compare allocation-free direct admission with
+all original verdict/error fields over empty/equal/dense/quantum-boundary/extreme
+and generated sorted positions. Loop extension/sorting/storage are unchanged and
+remain outside this component. This repairs the measured missing-owner falsifier
+without adding an unbounded owner or silently weakening the quote.

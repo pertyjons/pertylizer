@@ -1,0 +1,5 @@
+No concrete blocking defects found in the proposed bounds, release timing, or semantic contract.
+
+The current `open.entries()` allocates an intermediate vector. The frame’s prohibition on unlisted common-walk owners covers it, so implementation must eliminate or explicitly charge that allocation.
+
+This consultation is a same-family waiver, not a qualifying independent different-family review.
