@@ -945,3 +945,79 @@ match their quote; pattern measurements may be below their conservative
 unused-seed quote. Existing real compiler/source/audio
 conformance remains required. A false bound, behavior change or contract hole
 blocks acceptance; optional implementation detail does not.
+
+## Authored source-body storage construction and falsifiers
+
+The full compiler grant still lacks source-body and execution coverage. Cover
+all heap backings created by prepare_note_sources/prepare_selected_sources:
+raw records, selected ornament expansion, stable tie ordering and the original
+logical occurrence paths retained in those records. This does not cover the
+caller's selection set, graph/control caches, generators/VM execution, later
+transforms, snapshot/assets, lowering, projected notes or native preparation.
+
+Count from the actual placed pattern and selected seed set without allocation,
+occurrence construction or ornament execution. Keep the existing check order:
+selected notes' effective hit counts (zero/one mean one), the 64-hit preparation
+ceiling, checked expanded sum, then raw-plus-expanded source capacity. Unselected
+notes still retain raw records, and their unused ornament metadata is not
+validated or expanded. Count one path step for each selected non-main ornament
+hit; raw notes, plain expansion and the main ornament hit have empty paths.
+Validate all Layout products/sums only after those existing source checks.
+Expose computed source-body peak/retained bytes and actual retained capacities;
+these are heap-payload bounds, not a runtime grant or RSS certificate.
+
+A validated ProjectDocument already sorts pattern.notes by stable ID and checks
+note_order as a full permutation. Borrow that pool with binary search rather
+than building a tree lookup. Preserve raw authored note_order. Reserve raw and
+final expanded record arrays exactly before filling. Build selected expansion
+in a third bounded array of (insertion ordinal, NoteSourceRecord), sort it
+unstably by (signed onset, insertion ordinal), then drain/move records into the
+already reserved final array. This preserves the old stable onset order,
+including ties across notes and ornament hits, without a hidden stable-sort
+allocation. The ordinal is temporary ordering data, never logical identity.
+Use one stack-resident onset array bounded by the existing 64-hit policy;
+retain the exact rational rounding, monotonic endpoints and all source timing,
+velocity, grace, pending-intent and overflow/refusal behavior.
+
+The source records' glide/expression payloads are finite inline authored values.
+Their only nested heap owner here is LogicalNoteOccurrence.path. Make emission
+append fallibly reserve exactly its resulting path length before copying fields
+or steps, checking granted capacity and every insertion. Preserve main-ornament
+normalization and every namespace/owner/node/kind/ordinal/stage/path check.
+Revalidate an existing occurrence against borrowed prefix slices rather than
+cloning/rebuilding a prefix path: the emission validator must use that explicit
+prefix for every path-dependent decision, while all other source coordinates
+remain unchanged. Validation then allocates nothing for arbitrary incoming
+paths. General successful append owns one exact output path; other callers'
+Clone allocations remain separate. Add explicit occurrence/source storage
+layout, allocation and grant/capacity errors. Resource refusal may precede
+arithmetic during source construction; structural/source-capacity checks keep
+their old precedence when reservation succeeds. No persisted occurrence meaning,
+shipping edge or unsafe code changes are needed.
+
+The complete source-body peak is raw array plus final expanded array plus the
+ranked builder array plus one EmissionStep allocation per selected non-main hit.
+All three arrays coexist before the builder is dropped; moving paths during
+drain creates no second path allocation. Retained storage excludes the builder
+and includes both output arrays and all actual nested path capacities. Inline
+headers, the fixed stack array and caller-created clones are separately owned.
+Count/check every allocation before filling, never truncate or grow a backing,
+and release failed construction completely without mutating the input.
+
+Falsifiers are quotation/occurrence-validation allocation; an unlisted nested
+owner; a requested/granted capacity above the quoted count accepted for filling;
+insertion growth; a changed raw/expanded record, stable tie order or occurrence;
+new validation of unused ornament metadata; a grace path with more than one
+allocated step or a main hit with a new step; or construction/retention above
+its quote. Freeze the original source preparation, onset arithmetic and
+occurrence validation/append as test-only oracles. Compare full records and
+errors across all spacing/dynamics/placement modes, hit counts 0/1/2/64/65,
+zero spacing, MIDI edges, missing/pending duration and nonempty glide/expression,
+hidden notes, selected/unused seeds, source passes and tied onsets. Verify
+borrowed-prefix equivalence for valid, stale and noncanonical occurrence paths,
+including main ornaments, note-before-pattern staging and removed/changed nodes.
+Measure exact successful source totals/peak/retention, complete error cleanup,
+cap/ceiling refusal before allocation, overflow and injected reserve/grant
+failures through the real helpers. Existing real compiler/render conformance
+remains required. A false bound, behavior change or contract hole blocks
+acceptance; optional implementation detail does not.

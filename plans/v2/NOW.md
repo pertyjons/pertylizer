@@ -94,6 +94,12 @@ now quotes and reserves every graph/pattern-analysis backing, with frozen-oracle
 and allocation witnesses. Its complete gate and independent reads pass. Source
 expansion and the complete compiler/native grant remain
 required. The
+[authored source-body storage](reviews/phase-10b-note-source-storage.md) now
+quotes raw/selected ornament records and their nested paths, with stable tie
+ordering and allocation-free prefix validation. Its complete gate passes under
+the recorded fresh-reader waiver after Claude authentication failed. Caller
+selection sets, graph/control caches, VM/execution and the remaining full
+compiler/native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

@@ -111,6 +111,47 @@ impl LogicalNoteOccurrence {
     pub fn path(&self) -> &[EmissionStep] {
         &self.path
     }
+    pub(crate) fn path_capacity(&self) -> usize {
+        self.path.capacity()
+    }
+    fn copy_with_step(&self, step: Option<EmissionStep>) -> Result<Self, OccurrenceError> {
+        self.copy_with_allocator(step, |path, count| path.try_reserve_exact(count))
+    }
+    fn copy_with_allocator(
+        &self,
+        step: Option<EmissionStep>,
+        allocate: impl FnOnce(
+            &mut Vec<EmissionStep>,
+            usize,
+        ) -> Result<(), std::collections::TryReserveError>,
+    ) -> Result<Self, OccurrenceError> {
+        let count = self
+            .path
+            .len()
+            .checked_add(usize::from(step.is_some()))
+            .ok_or(OccurrenceError::StorageLayout)?;
+        let _layout = path_layout(count)?;
+        let mut path = Vec::new();
+        allocate(&mut path, count).map_err(|_| OccurrenceError::StorageAllocation)?;
+        if !path.is_empty() || path.capacity() != count {
+            return Err(OccurrenceError::StorageCapacity);
+        }
+        for item in self.path.iter().copied().chain(step) {
+            if path.len() == path.capacity() {
+                return Err(OccurrenceError::StorageCapacity);
+            }
+            path.push(item);
+        }
+        Ok(Self {
+            namespace: self.namespace,
+            placement: self.placement,
+            pattern: self.pattern,
+            placement_pass: self.placement_pass,
+            transport_pass: self.transport_pass,
+            origin: self.origin,
+            path,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -135,6 +176,12 @@ pub enum OccurrenceError {
     Ordinal,
     #[error("emission step violates note-before-pattern source staging")]
     Stage,
+    #[error("occurrence path storage layout overflows")]
+    StorageLayout,
+    #[error("occurrence path allocation refused")]
+    StorageAllocation,
+    #[error("occurrence path storage grant/capacity violated")]
+    StorageCapacity,
 }
 enum EmissionAction {
     Preserve,
@@ -205,12 +252,13 @@ impl ProjectDocument {
         step: EmissionStep,
     ) -> Result<LogicalNoteOccurrence, OccurrenceError> {
         self.check_occurrence(source)?;
-        if matches!(self.check_emission(source, step)?, EmissionAction::Preserve) {
-            return Ok(source.clone());
+        if matches!(
+            self.check_emission(source, &source.path, step)?,
+            EmissionAction::Preserve
+        ) {
+            return source.copy_with_step(None);
         }
-        let mut result = source.clone();
-        result.path.push(step);
-        Ok(result)
+        source.copy_with_step(Some(step))
     }
     fn occurrence_pattern(
         &self,
@@ -278,28 +326,27 @@ impl ProjectDocument {
         }
         // Recheck the full prefix against this snapshot: old metadata cannot
         // smuggle a removed node or changed operation into a new compilation.
-        let mut prefix = source.clone();
-        prefix.path.clear();
-        for step in &source.path {
+        for (end, step) in source.path.iter().enumerate() {
+            // enumerate proves end < path.len(); this is the original prefix.
             if matches!(
-                self.check_emission(&prefix, *step)?,
+                self.check_emission(source, &source.path[..end], *step)?,
                 EmissionAction::Preserve
             ) {
                 return Err(OccurrenceError::NonCanonicalPath);
             }
-            prefix.path.push(*step);
         }
         Ok(())
     }
     fn check_emission(
         &self,
         source: &LogicalNoteOccurrence,
+        prefix: &[EmissionStep],
         step: EmissionStep,
     ) -> Result<EmissionAction, OccurrenceError> {
         let pattern = self.occurrence_pattern(source.placement)?;
         match step {
             EmissionStep::Ornament { hit, .. } => {
-                if !source.path.is_empty() {
+                if !prefix.is_empty() {
                     return Err(OccurrenceError::Stage);
                 }
                 let NoteOrigin::Authored(id) = source.origin else {
@@ -341,7 +388,7 @@ impl ProjectDocument {
                     if owner != Some(note) {
                         return Err(OccurrenceError::Host);
                     }
-                    if source.path.iter().any(|step| {
+                    if prefix.iter().any(|step| {
                         matches!(
                             step,
                             EmissionStep::Node {
@@ -671,3 +718,14 @@ mod random_profile_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "occurrence_original.rs"]
+pub(crate) mod original;
+
+fn path_layout(count: usize) -> Result<std::alloc::Layout, OccurrenceError> {
+    std::alloc::Layout::array::<EmissionStep>(count).map_err(|_| OccurrenceError::StorageLayout)
+}
+#[cfg(test)]
+#[path = "occurrence_storage_tests.rs"]
+mod storage_tests;

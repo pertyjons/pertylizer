@@ -7,6 +7,9 @@
 
 #[cfg(test)]
 extern crate self as synth_project_v2;
+#[cfg(test)]
+#[path = "../tests/support/note_rack_fixture.rs"]
+mod canonical_test_fixture;
 
 pub mod assets;
 pub mod authoring;

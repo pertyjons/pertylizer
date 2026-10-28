@@ -1,7 +1,6 @@
 //! Private counter controls exercise the real facade, without public fault APIs.
-#[path = "../../tests/support/note_rack_fixture.rs"]
-mod canonical_fixture;
 use super::*;
+use crate::canonical_test_fixture as canonical_fixture;
 use crate::{
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
     sampling::UnitValue,

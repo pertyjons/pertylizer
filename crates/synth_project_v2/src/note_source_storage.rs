@@ -1,0 +1,187 @@
+//! Complete authored source-body backings; not a compiler/runtime entitlement.
+use super::*;
+use std::alloc::Layout;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[must_use]
+pub struct NoteSourceStorageBytes(u64);
+impl NoteSourceStorageBytes {
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+    fn add(self, other: Self) -> Result<Self, NoteSourceError> {
+        self.0
+            .checked_add(other.0)
+            .map(Self)
+            .ok_or(NoteSourceError::StorageLayout)
+    }
+}
+fn bytes<T>(count: usize) -> Result<NoteSourceStorageBytes, NoteSourceError> {
+    let layout = Layout::array::<T>(count).map_err(|_| NoteSourceError::StorageLayout)?;
+    u64::try_from(layout.size())
+        .map(NoteSourceStorageBytes)
+        .map_err(|_| NoteSourceError::StorageLayout)
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct NoteSourceStorageQuote {
+    raw: NoteSourceCount,
+    expanded: NoteSourceCount,
+    peak: NoteSourceStorageBytes,
+    retained: NoteSourceStorageBytes,
+}
+impl NoteSourceStorageQuote {
+    pub const fn raw_records(self) -> NoteSourceCount {
+        self.raw
+    }
+    pub const fn expanded_records(self) -> NoteSourceCount {
+        self.expanded
+    }
+    pub const fn peak_backing_bytes(self) -> NoteSourceStorageBytes {
+        self.peak
+    }
+    pub const fn retained_backing_bytes(self) -> NoteSourceStorageBytes {
+        self.retained
+    }
+    pub(super) fn for_pattern(
+        pattern: &crate::patterns::Pattern,
+        capacity: NoteSourceCount,
+        seeded: Option<&BTreeSet<NoteId>>,
+    ) -> Result<Self, NoteSourceError> {
+        let mut expanded = 0_usize;
+        let mut paths = 0_usize;
+        for note in &pattern.notes {
+            if seeded.is_some_and(|selected| !selected.contains(&note.id)) {
+                continue;
+            }
+            let hits = note
+                .ornament
+                .as_ref()
+                .map_or(1, |o| o.count.as_u32().max(1));
+            if hits > MAX_SOURCE_ORNAMENT_HITS.as_u32() {
+                return Err(NoteSourceError::OrnamentCapacity {
+                    note: note.id,
+                    requested: OrnamentHitCount::new(hits),
+                    maximum: MAX_SOURCE_ORNAMENT_HITS,
+                });
+            }
+            expanded = expanded
+                .checked_add(usize::try_from(hits).map_err(|_| NoteSourceError::CountOverflow)?)
+                .ok_or(NoteSourceError::CountOverflow)?;
+            paths = paths
+                .checked_add(usize::try_from(hits - 1).map_err(|_| NoteSourceError::CountOverflow)?)
+                .ok_or(NoteSourceError::CountOverflow)?;
+        }
+        let raw = pattern.notes.len();
+        let required = NoteSourceCount::new(
+            raw.checked_add(expanded)
+                .ok_or(NoteSourceError::CountOverflow)?,
+        );
+        if required > capacity {
+            return Err(NoteSourceError::Capacity { required, capacity });
+        }
+        Self::layout(raw, expanded, paths)
+    }
+    fn layout(raw: usize, expanded: usize, paths: usize) -> Result<Self, NoteSourceError> {
+        let retained = bytes::<NoteSourceRecord>(raw)?
+            .add(bytes::<NoteSourceRecord>(expanded)?)?
+            .add(bytes::<EmissionStep>(paths)?)?;
+        Ok(Self {
+            raw: NoteSourceCount::new(raw),
+            expanded: NoteSourceCount::new(expanded),
+            peak: retained.add(bytes::<RankedSource>(expanded)?)?,
+            retained,
+        })
+    }
+}
+pub(super) struct RankedSource {
+    pub(super) ordinal: usize,
+    pub(super) record: NoteSourceRecord,
+}
+pub(super) fn ranked(
+    out: &mut Vec<RankedSource>,
+    record: NoteSourceRecord,
+) -> Result<(), NoteSourceError> {
+    push(
+        out,
+        RankedSource {
+            ordinal: out.len(),
+            record,
+        },
+        "ranked sources",
+    )
+}
+pub(super) fn reserve<T>(count: usize, name: &'static str) -> Result<Vec<T>, NoteSourceError> {
+    reserve_with(count, name, |buffer, count| buffer.try_reserve_exact(count))
+}
+fn reserve_with<T>(
+    count: usize,
+    name: &'static str,
+    allocate: impl FnOnce(&mut Vec<T>, usize) -> Result<(), std::collections::TryReserveError>,
+) -> Result<Vec<T>, NoteSourceError> {
+    let _layout = bytes::<T>(count)?;
+    let mut buffer = Vec::new();
+    allocate(&mut buffer, count).map_err(|_| NoteSourceError::StorageAllocation(name))?;
+    if !buffer.is_empty() || buffer.capacity() != count {
+        return Err(NoteSourceError::StorageCapacity(name));
+    }
+    Ok(buffer)
+}
+pub(super) fn push<T>(
+    buffer: &mut Vec<T>,
+    value: T,
+    name: &'static str,
+) -> Result<(), NoteSourceError> {
+    if buffer.len() == buffer.capacity() {
+        return Err(NoteSourceError::StorageCapacity(name));
+    }
+    buffer.push(value);
+    Ok(())
+}
+impl PreparedNoteSources {
+    /// Actual retained capacities, including each nested occurrence path.
+    pub fn backing_bytes(&self) -> Result<NoteSourceStorageBytes, NoteSourceError> {
+        let mut total =
+            bytes::<NoteSourceRecord>(self.raw.capacity())?
+                .add(bytes::<NoteSourceRecord>(self.ornamented.capacity())?)?;
+        for record in self.raw.iter().chain(&self.ornamented) {
+            total = total.add(bytes::<EmissionStep>(record.occurrence.path_capacity())?)?;
+        }
+        Ok(total)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn source_storage_real_helpers_reject_layout_allocator_and_grant_failures_without_growth() {
+        assert_eq!(
+            NoteSourceStorageQuote::layout(usize::MAX, 0, 0),
+            Err(NoteSourceError::StorageLayout)
+        );
+        assert_eq!(
+            NoteSourceStorageQuote::layout(0, 0, usize::MAX),
+            Err(NoteSourceError::StorageLayout)
+        );
+        let failure = Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err();
+        assert_eq!(
+            reserve_with::<u64>(2, "injected", |_, _| Err(failure)),
+            Err(NoteSourceError::StorageAllocation("injected"))
+        );
+        assert_eq!(
+            reserve_with::<u64>(2, "injected", |buffer, count| buffer
+                .try_reserve_exact(count + 1)),
+            Err(NoteSourceError::StorageCapacity("injected"))
+        );
+        let mut buffer = reserve::<u64>(1, "exact").unwrap();
+        let counted = allocation_counter::measure(|| {
+            push(&mut buffer, 7, "exact").unwrap();
+            assert_eq!(
+                push(&mut buffer, 8, "exact"),
+                Err(NoteSourceError::StorageCapacity("exact"))
+            );
+        });
+        assert_eq!(counted.count_total, 0);
+        assert_eq!(buffer, [7]);
+    }
+}

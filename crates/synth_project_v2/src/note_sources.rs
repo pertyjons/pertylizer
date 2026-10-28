@@ -1,7 +1,11 @@
 //! Off-thread authored source preparation, before graph execution or window selection.
 //! Hidden notes and negative lead-ins remain available to note-scope processing.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+#[path = "note_source_storage.rs"]
+mod storage;
+pub use storage::{NoteSourceStorageBytes, NoteSourceStorageQuote};
+use storage::{RankedSource, push, ranked, reserve};
 
 use synth_core::MidiNote;
 use thiserror::Error;
@@ -142,6 +146,12 @@ pub enum NoteSourceError {
     Placement,
     #[error("source record count overflows the preparation domain")]
     CountOverflow,
+    #[error("source-body storage layout overflows")]
+    StorageLayout,
+    #[error("source-body allocation refused for {0}")]
+    StorageAllocation(&'static str),
+    #[error("source-body storage grant/capacity violated for {0}")]
+    StorageCapacity(&'static str),
     #[error("source preparation requires {required:?} records, capacity is {capacity:?}")]
     Capacity {
         required: NoteSourceCount,
@@ -166,6 +176,37 @@ pub enum NoteSourceError {
 }
 
 impl ProjectDocument {
+    pub fn note_source_storage_quote(
+        &self,
+        placement: PlacementId,
+        capacity: NoteSourceCount,
+    ) -> Result<NoteSourceStorageQuote, NoteSourceError> {
+        self.selected_source_storage_quote(placement, capacity, None)
+    }
+    pub(crate) fn selected_source_storage_quote(
+        &self,
+        placement: PlacementId,
+        capacity: NoteSourceCount,
+        seeded: Option<&BTreeSet<NoteId>>,
+    ) -> Result<NoteSourceStorageQuote, NoteSourceError> {
+        NoteSourceStorageQuote::for_pattern(self.source_pattern(placement)?, capacity, seeded)
+    }
+    fn source_pattern(
+        &self,
+        placement: PlacementId,
+    ) -> Result<&crate::patterns::Pattern, NoteSourceError> {
+        let Some(Placement::Pattern(placed)) =
+            self.data().placements.iter().find(|p| p.id() == placement)
+        else {
+            return Err(NoteSourceError::Placement);
+        };
+        self.data()
+            .patterns
+            .iter()
+            .find(|p| p.id == placed.pattern)
+            .ok_or(NoteSourceError::Placement)
+    }
+
     /// Prepare all authored sources for a placed pattern/pass. Capacity counts
     /// raw plus expanded records. Failure returns no partial output and never
     /// mutates the immutable document. No placement transform/window is applied.
@@ -187,72 +228,44 @@ impl ProjectDocument {
         capacity: NoteSourceCount,
         seeded: Option<&BTreeSet<NoteId>>,
     ) -> Result<PreparedNoteSources, NoteSourceError> {
-        let Some(Placement::Pattern(placed)) =
-            self.data().placements.iter().find(|p| p.id() == placement)
-        else {
-            return Err(NoteSourceError::Placement);
-        };
-        let pattern = self
-            .data()
-            .patterns
-            .iter()
-            .find(|p| p.id == placed.pattern)
-            .ok_or(NoteSourceError::Placement)?;
-        let mut expanded = 0_usize;
-        for note in &pattern.notes {
-            if seeded.is_some_and(|selected| !selected.contains(&note.id)) {
-                continue;
-            }
-            let hits = note
-                .ornament
-                .as_ref()
-                .map_or(1, |o| o.count.as_u32().max(1));
-            if hits > MAX_SOURCE_ORNAMENT_HITS.as_u32() {
-                return Err(NoteSourceError::OrnamentCapacity {
-                    note: note.id,
-                    requested: OrnamentHitCount::new(hits),
-                    maximum: MAX_SOURCE_ORNAMENT_HITS,
-                });
-            }
-            expanded = expanded
-                .checked_add(usize::try_from(hits).map_err(|_| NoteSourceError::CountOverflow)?)
-                .ok_or(NoteSourceError::CountOverflow)?;
-        }
-        let required = NoteSourceCount::new(
-            pattern
-                .notes
-                .len()
-                .checked_add(expanded)
-                .ok_or(NoteSourceError::CountOverflow)?,
-        );
-        if required > capacity {
-            return Err(NoteSourceError::Capacity { required, capacity });
-        }
-        let by_id: BTreeMap<_, _> = pattern.notes.iter().map(|note| (note.id, note)).collect();
-        let mut raw = Vec::with_capacity(pattern.notes.len());
-        let mut ornamented = Vec::with_capacity(expanded);
+        let pattern = self.source_pattern(placement)?;
+        let quote = NoteSourceStorageQuote::for_pattern(pattern, capacity, seeded)?;
+        let mut raw = reserve(quote.raw_records().get(), "raw sources")?;
+        let mut ornamented = reserve(quote.expanded_records().get(), "expanded sources")?;
+        let mut builder = reserve(quote.expanded_records().get(), "ranked sources")?;
         for id in &pattern.note_order {
-            let note = by_id
-                .get(id)
+            // Validated roots sort this pool by identity; note_order separately
+            // supplies authored order. No lookup table or identity is rebuilt.
+            let index = pattern
+                .notes
+                .binary_search_by_key(id, |note| note.id)
+                .map_err(|_| NoteSourceError::Arithmetic { note: *id })?;
+            let note = pattern
+                .notes
+                .get(index)
                 .ok_or(NoteSourceError::Arithmetic { note: *id })?;
             let occurrence = self
                 .note_occurrence(placement, *id, placement_pass, transport_pass)
                 .map_err(|cause| NoteSourceError::Occurrence { note: *id, cause })?;
             let source = NoteSourceRecord::from_note(note, occurrence);
             if seeded.is_some_and(|selected| !selected.contains(id)) {
-                raw.push(source);
+                push(&mut raw, source, "raw sources")?;
                 continue;
             }
             if let Some(ornament) = &note.ornament
                 && ornament.count.as_u32() > 1
             {
-                expand_ornament(self, &source, *id, ornament, &mut ornamented)?;
+                expand_ornament(self, &source, *id, ornament, &mut builder)?;
             } else {
-                ornamented.push(source.clone());
+                ranked(&mut builder, source.clone())?;
             }
-            raw.push(source);
+            push(&mut raw, source, "raw sources")?;
         }
-        ornamented.sort_by_key(NoteSourceRecord::onset);
+        builder.sort_unstable_by_key(|item| (item.record.onset(), item.ordinal));
+        for item in builder.drain(..) {
+            push(&mut ornamented, item.record, "expanded sources")?;
+        }
+        drop(builder);
         Ok(PreparedNoteSources { raw, ornamented })
     }
 }
@@ -262,7 +275,7 @@ fn expand_ornament(
     source: &NoteSourceRecord,
     note: NoteId,
     ornament: &Ornament,
-    out: &mut Vec<NoteSourceRecord>,
+    out: &mut Vec<RankedSource>,
 ) -> Result<(), NoteSourceError> {
     let arithmetic = || NoteSourceError::Arithmetic { note };
     let count = ornament.count.as_u32();
@@ -277,7 +290,7 @@ fn expand_ornament(
         } else {
             0
         };
-    for (index, offset) in onsets.iter().copied().enumerate() {
+    for (index, offset) in onsets.as_slice().iter().copied().enumerate() {
         let ordinal = u32::try_from(index).map_err(|_| arithmetic())?;
         let main = match ornament.placement {
             OrnamentPlacement::LeadIn => ordinal + 1 == count,
@@ -298,7 +311,10 @@ fn expand_ornament(
         if !main {
             hit.pitch =
                 grace_pitch(source.pitch, ornament).ok_or(NoteSourceError::GracePitch { note })?;
-            let gap = onsets.get(index + 1).map_or(spacing, |next| next - offset);
+            let gap = onsets
+                .as_slice()
+                .get(index + 1)
+                .map_or(spacing, |next| next - offset);
             hit.duration = Some(TickSpan::new(
                 gated_gap(gap, ornament.grace_gate)
                     .ok_or_else(arithmetic)?
@@ -308,20 +324,38 @@ fn expand_ornament(
             hit.glide = None;
             hit.expression = None;
         }
-        out.push(hit);
+        ranked(out, hit)?;
     }
     Ok(())
 }
 
+// The policy is 64, representable on every supported target.
+const ONSET_CAPACITY: usize = MAX_SOURCE_ORNAMENT_HITS.as_u32() as usize;
+struct OrnamentOnsets {
+    values: [u64; ONSET_CAPACITY],
+    len: usize,
+}
+impl OrnamentOnsets {
+    fn as_slice(&self) -> &[u64] {
+        &self.values[..self.len]
+    }
+}
 /// Exact rational rounding followed by strict monotonic endpoint-preserving
 /// spacing. Products fit u128: span <= u64::MAX and count <= 64.
 fn ornament_onsets(
     curve: OrnamentSpacing,
     count: u32,
     span: u64,
-) -> Result<Vec<u64>, NoteSourceError> {
+) -> Result<OrnamentOnsets, NoteSourceError> {
+    let len = usize::try_from(count).map_err(|_| NoteSourceError::CountOverflow)?;
+    if !(2..=ONSET_CAPACITY).contains(&len) || span < u64::from(count - 1) {
+        return Err(NoteSourceError::CountOverflow);
+    }
     let d = u128::from(count - 1);
-    let mut out = Vec::new();
+    let mut out = OrnamentOnsets {
+        values: [0; ONSET_CAPACITY],
+        len,
+    };
     let mut previous = None;
     for k in 0..count {
         let k128 = u128::from(k);
@@ -336,7 +370,10 @@ fn ornament_onsets(
         let lower = previous.map_or(0, |p| p + 1);
         let upper = span - u64::from(count - 1 - k);
         let onset = rounded.clamp(lower, upper);
-        out.push(onset);
+        let index = usize::try_from(k).map_err(|_| NoteSourceError::CountOverflow)?;
+        *out.values
+            .get_mut(index)
+            .ok_or(NoteSourceError::CountOverflow)? = onset;
         previous = Some(onset);
     }
     Ok(out)
@@ -384,3 +421,11 @@ fn grace_pitch(source: MidiNote, ornament: &Ornament) -> Option<MidiNote> {
     let midi = u8::try_from(midi).ok()?;
     (midi <= 127).then(|| MidiNote::new(midi))
 }
+
+#[cfg(test)]
+#[path = "note_sources_original.rs"]
+mod original;
+
+#[cfg(test)]
+#[path = "note_source_tests.rs"]
+mod tests;
