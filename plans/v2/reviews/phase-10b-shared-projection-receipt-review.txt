@@ -1,0 +1,34 @@
+I found no false claims or lost remaining scope. Two receipt claims have no supporting record in the files you named, and a third can't be checked from them.
+
+**Defects**
+
+1. **The fast documentation gate is claimed but never recorded, and it covers too little.** `phase-10b-shared-projection.md:31-32` says the spec path fix "receives the fast documentation gate separately". Neither the receipt JSON nor `/tmp/phase10-shared-projection-gate-final` holds a result for that gate. The core gate's `check_v2_docs.py --evidence` ran at 00:58. The receipt implies that was before these doc edits:
+   - the corrected spec line, `spec-recording-takes-and-commit.md:747`;
+   - the new `NOW.md` text at lines 47-49;
+   - the new receipt `.md` and `.json` files, which add links the checker validates.
+
+   The claim names only the spec fix. The fast gate needs to pass on the final doc state and be recorded before the receipt can say it did.
+
+2. **The receipt JSON is an edited copy of the gate output, not the original.** Compared with `/tmp/.../results.json`:
+   - **Matches:** the 19 commands, exit codes, timings, log paths, start/finish times and gate-start source hashes are identical.
+   - **Rewritten:** `scope` was changed from "…no PCM producer or phase exit" to "Core Rust gate for … no PCM producer or phase acceptance".
+   - **Added afterwards:** `log_sha256`, `test_summaries`, `base_commit`, `deleted_source_paths`, `reviews` and `source_hashes_verified_after_run: true`.
+
+   The md (lines 28-29) says the receipt records "unchanged gate-start Rust hashes". The only evidence that they were unchanged is that added boolean, and no file in the gate directory backs it. At least one of two things is needed: label the file as an annotated copy of the gate output, or keep the after-run hash check output somewhere.
+
+**Can't be checked from the named files**
+
+- `phase-10b-shared-projection.md:23-25` and the `reviews[].exit_code` fields say the readers used Read/Grep/Glob only, ran with an empty MCP config, delegated nothing, changed no files and exited zero. Neither report records how it was run or how it exited. The rereview says only that it ran no build or test commands.
+- I had no shell, so I couldn't recompute the `log_sha256` values or the current source hashes. One spot check holds: the `03.log` hash is the SHA-256 of an empty file, which fits a passing `cargo fmt --check`. I also couldn't diff `NOW.md` against HEAD. So whether text was removed from it is unchecked; I could only confirm what it says now.
+
+**Checked and accurate**
+
+- **19 commands:** they match the core gate in `CLAUDE.md` one-to-one and in order. All exit codes are 0 and no log contains a `warning:` or `error` line.
+- **Test results:** every `test_summaries` entry matches its log line for line, including all 179 `cargo test --workspace` results.
+- **Base commit:** `a5fdc4cc` is the current HEAD.
+- **Review history:** the md and JSON summaries of the first review (layout limit plus two error-reporting regressions) and of the rereview (all three repaired, no blocker left, optional tests not claimed) match both reports. The rereview's cited lines match the current source (`projection.rs:70-76`, `table.rs:140-162`, `notes/projection.rs:441-473`).
+- **Spec fix:** line 747 now names `src/recording/projection/table.rs`.
+- **Remaining scope:**
+  - The receipt keeps PCM source production, mapped insertion, the producer frame's open work, all eight 10B exits and all 10C–10E work open.
+  - The receipt doesn't list audio replace, concrete jobs, coexistence/conformance or rendered compile/activation by name. They are still covered: the producer frame (lines 255-258) and the completion frame it links keep them open.
+  - `NOW.md` still says no phase exit and keeps 10C–10E open. It also says, correctly, that the shared projection supplies no PCM source provenance.

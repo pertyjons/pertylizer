@@ -7,7 +7,6 @@
 //! A later concurrent worker/commit consumer needs its own custody and quality protocol.
 
 mod loops;
-mod table;
 pub use loops::{ProjectedLoopNote, ProjectedLoopTake};
 #[cfg(test)]
 mod tests;
@@ -19,27 +18,13 @@ use super::{
 };
 use crate::host::ConnectionGeneration;
 use crate::quantities::{KeyIdentity, NoteVelocity, PreparedBytes, ProjectionTickCount};
+use crate::recording::projection::{
+    AllocationBudget, FrameProjectionError, ProjectionTable, TickProjection,
+};
 use crate::recording::{CaptureBuffer, CaptureError, CaptureOutcome, TakeReservation};
 use crate::tempo::{MusicalTick, TempoError};
-use crate::time::{FrameDelta, PlanPosition, SampleTime, TimeError};
-use table::ProjectionTable;
+use crate::time::{PlanPosition, SampleTime, TimeError};
 use thiserror::Error;
-
-/// A nearest musical tick and its signed forward-frame error, before grid snapping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct TickProjection {
-    tick: MusicalTick,
-    error: FrameDelta,
-}
-impl TickProjection {
-    pub const fn tick(self) -> MusicalTick {
-        self.tick
-    }
-    pub const fn error(self) -> FrameDelta {
-        self.error
-    }
-}
 
 /// The closure's provenance, without carrying an engine timestamp into musical data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,7 +122,15 @@ impl ProjectedTake<'_> {
         if session != self.raw.session() || stamp.epoch() != self.raw.window().epoch() {
             return Err(ProjectionError::ForeignContext);
         }
-        self.table.lookup_time(self.raw.context(), stamp.nominal())
+        self.table
+            .lookup_time(
+                self.raw
+                    .context()
+                    .anchor()
+                    .ok_or(ProjectionError::LoopMapping)?,
+                stamp.nominal(),
+            )
+            .map_err(ProjectionError::from)
     }
 }
 
@@ -186,16 +179,20 @@ impl SimulatedNoteRecorder {
             .limits
             .capture()
             .ok_or(CaptureError::MissingConfiguration)?;
+        let interval = raw
+            .context()
+            .interval()
+            .ok_or(ProjectionError::LoopMapping)?;
         let ticks = ProjectionTable::count(
-            raw.context()
-                .interval()
-                .ok_or(ProjectionError::LoopMapping)?,
+            interval.start(),
+            interval.end(),
             capture.max_projection_ticks(),
         )?;
         let bytes = projection_bytes(self.bytes_reserved(), ticks, count)?;
         super::check_bytes(bytes.get(), self.limits)?;
         let table = ProjectionTable::prepare(
-            raw.context(),
+            raw.context().tempo().ok_or(ProjectionError::LoopMapping)?,
+            interval.start(),
             ticks,
             AllocationBudget {
                 occupied: projection_bytes(self.bytes_reserved(), 0, count)?,
@@ -216,38 +213,6 @@ impl SimulatedNoteRecorder {
             notes: notes.into_boxed_slice(),
             bytes,
         })
-    }
-}
-
-/// Both allocations check requested and granted capacity against the same aggregate law.
-#[derive(Clone, Copy)]
-struct AllocationBudget {
-    occupied: PreparedBytes,
-    limit: PreparedBytes,
-}
-impl AllocationBudget {
-    fn check<T>(self, capacity: usize) -> Result<(), ProjectionError> {
-        let required = PreparedBytes::measured(super::add_bytes(
-            self.occupied.get(),
-            super::array_bytes::<T>(capacity)?,
-        )?);
-        if required > self.limit {
-            return Err(CaptureError::ByteBudget {
-                required,
-                available: self.limit,
-            }
-            .into());
-        }
-        Ok(())
-    }
-    fn reserve<T>(self, count: usize) -> Result<Vec<T>, ProjectionError> {
-        self.check::<T>(count)?;
-        let mut values = Vec::new();
-        values
-            .try_reserve_exact(count)
-            .map_err(|_| CaptureError::Allocation)?;
-        self.check::<T>(values.capacity())?;
-        Ok(values)
     }
 }
 
@@ -348,25 +313,30 @@ fn project_note(
         _ => return Err(ProjectionError::MissingRelease { occurrence }),
     };
     let onset = table
-        .lookup_time(raw.context(), record.stamp.nominal)
+        .lookup_time(
+            raw.context().anchor().ok_or(ProjectionError::LoopMapping)?,
+            record.stamp.nominal,
+        )
         .map_err(|_| ProjectionError::NoteTiming {
             occurrence,
             time: record.stamp.nominal,
         })?;
-    let release =
-        table
-            .lookup_time(raw.context(), end)
-            .map_err(|_| ProjectionError::NoteTiming {
-                occurrence,
-                time: end,
-            })?;
+    let release = table
+        .lookup_time(
+            raw.context().anchor().ok_or(ProjectionError::LoopMapping)?,
+            end,
+        )
+        .map_err(|_| ProjectionError::NoteTiming {
+            occurrence,
+            time: end,
+        })?;
     let duration = release
-        .tick
+        .tick()
         .as_u64()
-        .checked_sub(onset.tick.as_u64())
+        .checked_sub(onset.tick().as_u64())
         .filter(|duration| *duration > 0)
         .ok_or(ProjectionError::InvalidLifetime { occurrence })?;
-    let start = snap(onset.tick, raw.context().quantization())
+    let start = snap(onset.tick(), raw.context().quantization())
         .ok_or(ProjectionError::UnrepresentableNote { occurrence })?;
     let end = start
         .as_u64()
@@ -465,4 +435,39 @@ pub enum ProjectionError {
         occurrence: PerformedOccurrenceId,
         time: SampleTime,
     },
+}
+
+// Preserve the note consumer's contextual error vocabulary at the shared boundary.
+impl From<FrameProjectionError> for ProjectionError {
+    fn from(error: FrameProjectionError) -> Self {
+        match error {
+            FrameProjectionError::Storage(CaptureError::LayoutOverflow) => {
+                Self::Capture(NoteCaptureError::Storage(CaptureError::LayoutOverflow))
+            }
+            FrameProjectionError::Storage(error) => Self::Storage(error),
+            FrameProjectionError::Time(error) => Self::Time(error),
+            FrameProjectionError::IntervalOverflow => Self::IntervalOverflow,
+            FrameProjectionError::TickBudget {
+                required,
+                available,
+            } => Self::TickBudget {
+                required,
+                available,
+            },
+            FrameProjectionError::Conversion { tick, error } => Self::Conversion { tick, error },
+            FrameProjectionError::Decreasing {
+                previous_tick,
+                previous,
+                tick,
+                position,
+            } => Self::Decreasing {
+                previous_tick,
+                previous,
+                tick,
+                position,
+            },
+            FrameProjectionError::OutsideMapping { time } => Self::OutsideMapping { time },
+            FrameProjectionError::OutsideTable { position } => Self::OutsideTable { position },
+        }
+    }
 }

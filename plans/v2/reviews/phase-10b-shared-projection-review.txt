@@ -1,0 +1,31 @@
+I found two semantic defects and one taxonomy inconsistency. The tie/plateau law, the signed anchor round-trip check, and the decreasing/conversion refusals all carried over unchanged.
+
+**1. The shared byte-layout law is weaker than the one it replaced.** `crates/synth_engine_v2/src/recording/projection.rs:70-75`
+
+The new `array_bytes` drops the `<= isize::MAX` filter that the existing law in `recording/notes.rs:805-811` applies. It is used by both `ProjectionTable::count` (`projection/table.rs:28`) and `AllocationBudget::check`.
+- **What changed:** a table whose `count * size_of::<PlanPosition>()` lies in `(isize::MAX, usize::MAX]` used to be refused with `LayoutOverflow`. The shared `count()` now accepts it, and so does `check()` whenever the budget limit allows it.
+- **Note paths:** both note paths still refuse, because `projection_bytes` and `loops::bytes` still call the stricter `notes::array_bytes` first. The error, though, now comes from the caller's code rather than from `count()`.
+- **Future PCM consumers:** a consumer that relies only on the shared `count()`/`AllocationBudget` gets no Rust layout-limit refusal. The failure then arrives from `try_reserve_exact` as `CaptureError::Allocation` instead of `LayoutOverflow`.
+- **Two laws now:** the crate has two different `array_bytes` laws. That contradicts "complete byte accounting" and the plan's requirement to change no law (`phase-10b-pcm-producer-frame.md:179-182`).
+- **No test catches it:** the boundary test (`tests.rs` around 597) only uses `usize::MAX`, which overflows `checked_mul` either way.
+
+**2. The same failure now has two error shapes, depending on which code path raised it.** `recording/notes/projection.rs:386-399`
+
+`ProjectionError` keeps its own `Storage`, `Time`, `IntervalOverflow` and `OutsideMapping` variants, and adds `Mapping(FrameProjectionError)`, which contains the same four kinds:
+- **Outside mapping:** `ProjectedTake::project_stamp` and `ProjectionTable::lookup_time` now return `Mapping(OutsideMapping)`. `loops::position` (`loops.rs:115`) still returns top-level `ProjectionError::OutsideMapping` for the same "time outside retained mapping" condition.
+- **Interval overflow:** `count()` returns `Mapping(IntervalOverflow)`, while `loops.rs:229` returns top-level `IntervalOverflow`.
+- **Time errors:** a `TimeError` from `loops::position` arrives as `ProjectionError::Time`. One from `table.lookup` (`difference`) or `lookup_time` (`checked_add`) arrives as `Mapping(Time)`.
+- **Byte budget:** a refusal when reserving table or note capacity used to be `ProjectionError::Storage(ByteBudget)`. It is now `Mapping(Storage(ByteBudget))`. Meanwhile `MissingConfiguration` stays at `ProjectionError::Storage`, and `check_bytes` failures stay at `Capture(Storage(..))`.
+
+Callers that match one shape silently miss the other. The tests were edited to the new shapes rather than showing the variants are unambiguous. The break itself is approved, but the result is a contract hole: a caller can't tell which variant a given failure will use.
+
+**3. Layout-overflow errors in the table and allocation checks are reclassified.** `projection/table.rs:28`, `projection.rs:66-75`
+
+Before, `count()`'s layout check and `AllocationBudget::check`'s `add_bytes`/`array_bytes` failures came out as `ProjectionError::Capture(NoteCaptureError::Storage(LayoutOverflow))`. They now come out as `ProjectionError::Mapping(FrameProjectionError::Storage(LayoutOverflow))`. That makes the error behaviour non-equivalent, on top of the inconsistency in finding 2.
+
+**Verified equivalent (no defect):**
+- **Nearest/tie/plateau lookup:** `lookup` is unchanged token for token, including the earliest-tick `partition_point` that resolves both tie laws.
+- **Signed anchor round-trip:** the `anchor.time_of(position) != Some(time)` check is preserved in `lookup_time`.
+- **Exhaustive pass:** `enumerate` is unchanged, as are its refusal and plateau tests.
+- **Missing-anchor handling in `project_note`:** a missing anchor now returns `LoopMapping` instead of being folded into `NoteTiming`. This can't be reached, because `project_notes` already refuses a missing anchor at `notes/projection.rs:173`.
+- **Check order:** the `LoopMapping` checks still run in the same order (interval before the byte check, tempo after it) in both `project_notes` and `project_loop_notes`.

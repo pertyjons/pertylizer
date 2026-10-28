@@ -15,6 +15,9 @@
 #[cfg(feature = "simulated-ingress")]
 pub mod notes;
 
+#[cfg(feature = "simulated-ingress")]
+pub mod projection;
+
 mod hot;
 mod types;
 pub use types::*;

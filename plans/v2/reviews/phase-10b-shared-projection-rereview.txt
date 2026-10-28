@@ -1,0 +1,26 @@
+I reread the refactor. All three findings from the first review are fixed, and I found no new semantic drift or boundary hole in the code. There is one stale spec reference and two test gaps, none of which blocks acceptance. I didn't run any build or test commands.
+
+## Prior findings
+
+**1. Layout law: resolved.** `recording/projection.rs:70-76` again filters out byte totals above `isize::MAX`, the same rule as `notes.rs:805-811`. The new test (`recording/projection/table.rs:140-162`) uses `count = isize::MAX / size_of::<PlanPosition>() + 1`. That size doesn't overflow `checked_mul`, so the test only passes if the filter itself refuses it. It covers both `count()` and `check()`, with the budget set to `u64::MAX`.
+
+**2. Two error shapes for one failure: resolved.** The wrapping `Mapping(..)` variant is gone. The new conversion (`notes/projection.rs:441-473`) covers every case and turns each shared error into the matching top-level note error. The loop path (`loops.rs:115`, `:229`) and the shared table now give the same shape for out-of-mapping times, interval overflow, time errors and byte-budget refusals.
+
+**3. Layout-overflow errors reclassified: resolved.** Each new error matches what the original code gave:
+- **Layout overflow** from the table count or the allocation checks becomes `Capture(NoteCaptureError::Storage(LayoutOverflow))` again. Before the refactor, every layout overflow went through the note crate's own byte helpers, so this one special case is the complete set.
+- **Byte budget and allocation failures** still come out as `Storage(..)`.
+- **Time errors** still come out as `Time(..)`.
+
+## Also checked and unchanged
+- **Missing mapping data:** the missing-tempo, missing-interval and missing-anchor checks moved from inside the table to the callers. They still produce `LoopMapping` at the same points, including in `project_stamp`.
+- **Evaluation order:** the missing-tempo check now runs before the second byte calculation; before, it ran after. That second calculation can't fail, because the same total with the table included already passed earlier (`:191` and `loops.rs:233`).
+- **Projection logic:** the table lookup, the exhaustive pass and the `anchor.time_of` round-trip check are the same code as before.
+- **Public path:** `TickProjection` moved from `recording::notes::projection` to `recording::projection`. This is an approved API break, and nothing else in the repository used the old path.
+
+## Remaining defects (none blocking)
+
+1. **Stale reference in the spec.** `plans/v2/specs/spec-recording-takes-and-commit.md:747` says "Tests in `projection/table.rs` inject an interior inversion…". The line before it names `src/recording/notes/projection/tests.rs`, so it reads as `notes/projection/table.rs`, which this change deletes. Those tests now live in `src/recording/projection/table.rs`.
+
+2. **The error conversion isn't tested through the note entry points.** The tests for `count()` and `check()` (`notes/projection/tests.rs:448-455`, `:594-599`) only look at the shared error shapes. No test calls `project_notes` or `project_loop_notes` to confirm that a shared layout overflow comes out as `Capture(Storage(LayoutOverflow))` rather than `Storage(LayoutOverflow)`. Wrongly reordering the conversion's match arms would therefore pass the whole test suite. That case can be reached cheaply: a projection whose tick count is `isize::MAX / 8 + 1`, with a tick limit of `u64::MAX`, fails in `count()` before anything is allocated.
+
+3. **The new boundary test checks only the refusal side.** It doesn't confirm that `count - 1` is accepted. A stricter filter than intended, such as one well below `isize::MAX`, would still pass. Adding that accept-side check to `count()` and `check()` costs nothing, since neither allocates.

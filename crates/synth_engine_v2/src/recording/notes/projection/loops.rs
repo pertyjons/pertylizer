@@ -138,15 +138,15 @@ fn segment(
     let onset = table.lookup(position(pass, begin)?)?;
     let release = table.lookup(position(pass, end)?)?;
     let duration = release
-        .tick
+        .tick()
         .as_u64()
-        .checked_sub(onset.tick.as_u64())
+        .checked_sub(onset.tick().as_u64())
         .filter(|n| *n > 0)
         .ok_or(ProjectionError::InvalidLifetime { occurrence })?;
     let start = if attack {
-        snap(onset.tick, raw.context().quantization())
+        snap(onset.tick(), raw.context().quantization())
     } else {
-        Some(onset.tick)
+        Some(onset.tick())
     }
     .ok_or(ProjectionError::UnrepresentableNote { occurrence })?;
     let end = start
@@ -210,10 +210,13 @@ impl SimulatedNoteRecorder {
             .limits
             .capture()
             .ok_or(CaptureError::MissingConfiguration)?;
+        let interval = raw
+            .context()
+            .interval()
+            .ok_or(ProjectionError::LoopMapping)?;
         let ticks = ProjectionTable::count(
-            raw.context()
-                .interval()
-                .ok_or(ProjectionError::LoopMapping)?,
+            interval.start(),
+            interval.end(),
             capture.max_projection_ticks(),
         )?;
         let mut count = 0_usize;
@@ -230,7 +233,8 @@ impl SimulatedNoteRecorder {
         let total = bytes(self.bytes_reserved(), ticks, count)?;
         super::super::check_bytes(total.get(), self.limits)?;
         let table = ProjectionTable::prepare(
-            raw.context(),
+            raw.context().tempo().ok_or(ProjectionError::LoopMapping)?,
+            interval.start(),
             ticks,
             AllocationBudget {
                 occupied: bytes(self.bytes_reserved(), 0, count)?,

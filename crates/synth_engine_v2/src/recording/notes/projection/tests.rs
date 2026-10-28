@@ -6,7 +6,7 @@ use crate::quantities::{
 };
 use crate::recording::notes::*;
 use crate::tempo::{Bpm, TempoChange, TempoMap};
-use crate::time::{FrameCount, StreamAnchor, StreamEpoch, issue_epoch};
+use crate::time::{FrameCount, FrameDelta, StreamAnchor, StreamEpoch, issue_epoch};
 
 fn limits(bytes: u64, ticks: u64) -> RecordingLimits {
     RecordingLimits::new(
@@ -125,12 +125,14 @@ fn real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame() {
             .unwrap();
             let context = NoteArmContext::prepare(input).unwrap();
             let count = ProjectionTable::count(
-                context.interval().unwrap(),
+                context.interval().unwrap().start(),
+                context.interval().unwrap().end(),
                 ProjectionTickCount::limit(98).unwrap(),
             )
             .unwrap();
             let table = ProjectionTable::prepare(
-                &context,
+                context.tempo().unwrap(),
+                context.interval().unwrap().start(),
                 count,
                 AllocationBudget {
                     occupied: PreparedBytes::NONE,
@@ -149,7 +151,9 @@ fn real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame() {
                     .iter()
                     .min_by_key(|(tick, at)| (at.as_u64().abs_diff(frame), tick.as_u64()))
                     .unwrap();
-                let actual = table.lookup_time(&context, SampleTime::new(frame)).unwrap();
+                let actual = table
+                    .lookup_time(context.anchor().unwrap(), SampleTime::new(frame))
+                    .unwrap();
                 assert_eq!(actual.tick(), expected.0);
                 assert_eq!(
                     actual.error(),
@@ -442,8 +446,12 @@ fn lookup_refuses_foreign_session_epoch_and_outside_mapping_and_keeps_retained_c
 fn checked_tick_and_aggregate_byte_admission_preserve_capture_on_failure() {
     let interval = MusicalInterval::new(MusicalTick::ZERO, MusicalTick::new(u64::MAX)).unwrap();
     assert!(matches!(
-        ProjectionTable::count(interval, ProjectionTickCount::limit(u64::MAX).unwrap()),
-        Err(ProjectionError::IntervalOverflow)
+        ProjectionTable::count(
+            interval.start(),
+            interval.end(),
+            ProjectionTickCount::limit(u64::MAX).unwrap()
+        ),
+        Err(FrameProjectionError::IntervalOverflow)
     ));
     let (mut recorder, source, ticket) = setup();
     let _on = event(&mut recorder, source, 50, [0x90, 60, 100]);
@@ -585,7 +593,9 @@ fn table_and_note_capacity_checks_refuse_overgrant_and_layout_overflow() {
         assert!(budget.check::<T>(2).is_ok());
         assert!(matches!(
             budget.check::<T>(3),
-            Err(ProjectionError::Storage(CaptureError::ByteBudget { .. }))
+            Err(FrameProjectionError::Storage(
+                CaptureError::ByteBudget { .. }
+            ))
         ));
         assert!(budget.reserve::<T>(3).is_err());
         assert!(budget.check::<T>(usize::MAX).is_err());

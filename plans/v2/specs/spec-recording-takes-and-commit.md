@@ -744,7 +744,7 @@ an undetected interior inversion, use of a foreign mapping, a partial successful
 result, lost controller material, changed raw timing or an allocation outside the
 aggregate budget. `src/recording/notes/projection/tests.rs` compares real step
 and period-ramp maps against every frame in each finite test interval, including
-tempo boundaries and dense tick plateaus. Tests in `projection/table.rs` inject
+tempo boundaries and dense tick plateaus. Tests in `src/recording/projection/table.rs` inject
 an interior inversion and conversion failure and isolate both tie rules.
 Other checks cover FIFO same-key duration under delivery partitions and changed
 audition times, retained-map replacement, foreign session/epoch, finite range,

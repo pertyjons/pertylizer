@@ -44,6 +44,9 @@ obligation. No whole-phase exit is claimed.
 The next PCM producer follows the
 [consulted boundary frame](phase-10b-pcm-producer-frame.md); its implementation,
 callback witnesses and mapped Application consumer remain outstanding.
+Its prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
+now uses one table for linear and loop note consumers, with the core Rust gate
+and independent repair review complete. This supplies no PCM source provenance.
 
 ## Phase 10A — complete
 
