@@ -1133,3 +1133,53 @@ and cleanup, including the simultaneous partition/host-vector lifetime. Existing
 checked allocator/layout/grant helper tests and compiler/render conformance
 remain required. A false bound, behavior change or contract hole blocks
 acceptance; optional implementation detail does not.
+
+## Transform material construction and falsifiers
+
+Bound the complete transform/merge output arrays, nested occurrence copies and
+stream-rejection retention. Replace each output builder with a fixed fallible
+array of (insertion ordinal, record); sort in place by (onset, ordinal), then
+move records into one exact final array. This preserves stable onset ties without
+stable-sort heap scratch. Keep the original per-stage/filter/merge work charges,
+probability decisions, source partition, fan-out and arithmetic diagnostics when
+reservations succeed. New resource refusals are explicit. Builders and final
+arrays use the existing material cap M; stream rejections reserve M slots when
+a stream window exists and otherwise zero. Checked emissions never grow a
+backing, and filtering moves original occurrence paths into rejection records.
+
+Quote this execution storage from existing limits without allocating or running
+a graph. A record can traverse at most one note graph and one pattern graph,
+each with at most G nodes; an ornament contributes at most one initial path
+step. Thus P=2*G+1 bounds each path. At the largest overlap there are a retained
+seeded builder, a stage input, a stage builder and its final array (the Arpeggiator
+borrows its input during finalization). Count two M-sized ranked arrays, two
+M-sized record arrays, M rejection records, and (5*M+2)*P EmissionStep slots.
+The two extra paths conservatively cover current source/output temporaries.
+Each ordinary branch appends directly into one exact path and copies only inline
+payloads; Delay's unchanged first emission uses the fallible exact source copy.
+No intermediate full-path clone may survive. Input source/partition backings
+are separately quoted; counting their host array again is conservative.
+
+Chord fan-out is already capped at eight, so use an eight-entry stack tone array,
+with ordinal tie-breaking when sorting pitches. Arpeggiator held input is already
+capped at sixteen: reserve exactly sixteen borrowed references fallibly, retain
+its existing full scan/overflow diagnosis, and sort this tiny view stably without
+heap scratch. Include that sixteen-reference backing in the quote. Preserve all
+Arpeggiator modes, physical/integer timing, latch, custom selection and velocity
+laws. Its ClockSamples map, prepared clocks, Script compilation/VM caches and
+compiler diagnostics remain explicitly separate owners. The quote supplies no
+full native admission or phase exit.
+
+Falsifiers are quotation allocation, a path exceeding P, a growing or over-granted
+array, a second path copy during branching/finalization/rejection transfer, any
+changed complete record/tie order/work/error/rejection, or listed live storage
+above the quote. Freeze original execution, Euclidean generation, branch and
+Arpeggiator code from 986c83a8, adapting only the test harness and original ledger
+seam. Compare complete results and errors for deterministic, seeded, generated,
+Script and Arpeggiator paths, shared note/pattern graphs, tied onsets, all bounded
+fan-outs and exact/short work/material caps. Measure real builder/final overlap,
+path allocation and cleanup, empty and rejected streams, and real execution
+peaks after separating retained input/source/control/analysis/clock/VM owners.
+Exercise layout, allocator, grant and insertion failures through real helpers.
+Existing compiler/render/recording conformance remains required. A false bound,
+behavior change or contract hole blocks acceptance; optional detail does not.

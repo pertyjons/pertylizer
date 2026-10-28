@@ -14,6 +14,13 @@ mod partition;
 pub use partition::NotePartitionStorageBytes;
 use partition::SourcePartition;
 
+#[path = "note_material_storage.rs"]
+mod material_storage;
+pub(crate) use material_storage::{MaterialBuffer, sort_held};
+pub use material_storage::{
+    NoteMaterialPathSteps, NoteMaterialStorageBytes, NoteMaterialStorageQuote,
+};
+
 use synth_core::MidiNote;
 use thiserror::Error;
 
@@ -425,6 +432,10 @@ pub(crate) struct Ledger<'a> {
     arpeggiation: Option<ArpeggiationContext<'a>>,
 }
 impl Ledger<'_> {
+    pub(crate) const fn material_capacity(&self) -> NoteMaterialCount {
+        self.limits.material
+    }
+
     fn filter_stream(
         &mut self,
         notes: &mut Vec<NoteSourceRecord>,
@@ -451,8 +462,11 @@ impl Ledger<'_> {
                         capacity: self.limits.work,
                     })?;
             self.material(count, node)?;
-            self.stream_rejections
-                .push(NoteStreamRejection::new(note, boundary));
+            push_metadata(
+                &mut self.stream_rejections,
+                NoteStreamRejection::new(note, boundary),
+                "stream rejections",
+            )?;
         }
         Ok(())
     }
@@ -498,7 +512,7 @@ impl Ledger<'_> {
     }
     pub(crate) fn emit(
         &mut self,
-        out: &mut Vec<NoteSourceRecord>,
+        out: &mut MaterialBuffer,
         note: NoteSourceRecord,
         node: Option<NodeId>,
     ) -> Result<(), NoteTransformError> {
@@ -524,8 +538,14 @@ impl Ledger<'_> {
             })?;
         self.material(count, node)?;
         self.charge(node)?;
-        out.push(note);
-        Ok(())
+        if note.occurrence().path().len()
+            > NoteMaterialPathSteps::for_graph(self.limits.graph)?.get()
+        {
+            return Err(NoteTransformError::StorageCapacity(
+                "material occurrence path",
+            ));
+        }
+        out.push(note)
     }
 }
 
@@ -1224,9 +1244,17 @@ impl ProjectDocument {
                 scripts: input.scripts,
             },
         )?;
+        let _material_quote = NoteMaterialStorageQuote::for_limits(limits)?;
         let mut ledger = Ledger {
             stream_domain: input.stream_domain,
-            stream_rejections: Vec::new(),
+            stream_rejections: reserve_metadata(
+                if input.stream_domain.is_some() {
+                    limits.material.get()
+                } else {
+                    0
+                },
+                "stream rejections",
+            )?,
             limits,
             work: input
                 .scripts
@@ -1239,7 +1267,7 @@ impl ProjectDocument {
         };
         ledger.material(sources.ornamented().len(), None)?;
         let mut by_note = SourcePartition::prepare(&sources, &mut ledger)?;
-        let mut seeded = Vec::new();
+        let mut seeded = MaterialBuffer::prepare(limits.material)?;
         for source in sources.raw().iter().filter(|_| requires_seeded) {
             let NoteOrigin::Authored(id) = source.occurrence().origin() else {
                 return Err(NoteTransformError::Placement.into());
@@ -1282,7 +1310,7 @@ impl ProjectDocument {
                 ledger.emit(&mut seeded, note, None)?;
             }
         }
-        seeded.sort_by_key(NoteSourceRecord::onset);
+        let seeded = seeded.finish()?;
         let notes = if let Some(graph) = pattern.note_graph {
             let program = programs
                 .get(&graph)
@@ -1468,7 +1496,7 @@ impl ProjectDocument {
                 .render(arp, &notes, context.window, ledger)?;
                 continue;
             }
-            let mut out = Vec::new();
+            let mut out = MaterialBuffer::prepare(ledger.limits.material)?;
             for source in notes {
                 ledger.charge(Some(node))?;
                 match config {
@@ -1600,25 +1628,33 @@ impl ProjectDocument {
                         strum,
                         direction,
                     } => {
-                        let mut tones = Vec::new();
-                        for (ordinal, interval) in
-                            selection.active_intervals(intervals).iter().enumerate()
-                        {
+                        let mut tones = [(0_usize, MidiNote::new(0)); 8];
+                        let active = selection.active_intervals(intervals);
+                        for (ordinal, interval) in active.iter().enumerate() {
                             let midi =
                                 i16::from(source.pitch().as_u8()) + i16::from(interval.get());
                             let pitch = checked_pitch(midi).ok_or(NoteTransformError::Pitch {
                                 node,
                                 origin: source.occurrence().origin(),
                             })?;
-                            tones.push((ordinal, pitch));
+                            let slot = tones
+                                .get_mut(ordinal)
+                                .ok_or(NoteTransformError::StorageCapacity("chord tones"))?;
+                            *slot = (ordinal, pitch);
                         }
+                        let tones = tones
+                            .get_mut(..active.len())
+                            .ok_or(NoteTransformError::StorageCapacity("chord tones"))?;
                         if strum.as_u64() > 0 {
-                            tones.sort_by(|a, b| match direction {
-                                StrumDirection::Up => a.1.cmp(&b.1),
-                                StrumDirection::Down => b.1.cmp(&a.1),
+                            tones.sort_unstable_by(|a, b| {
+                                (match direction {
+                                    StrumDirection::Up => a.1.cmp(&b.1),
+                                    StrumDirection::Down => b.1.cmp(&a.1),
+                                })
+                                .then(a.0.cmp(&b.0))
                             });
                         }
-                        for (rank, (ordinal, pitch)) in tones.into_iter().enumerate() {
+                        for (rank, &(ordinal, pitch)) in tones.iter().enumerate() {
                             let ordinal = u32::try_from(ordinal)
                                 .map_err(|_| NoteTransformError::Arithmetic { node })?;
                             let offset = u64::try_from(rank)
@@ -1642,7 +1678,13 @@ impl ProjectDocument {
                         feedback,
                         ..
                     } => {
-                        ledger.emit(&mut out, source.clone(), Some(node))?;
+                        ledger.emit(
+                            &mut out,
+                            source
+                                .try_copy()
+                                .map_err(|cause| NoteTransformError::Occurrence { node, cause })?,
+                            Some(node),
+                        )?;
                         let Some(delay) = delay.effective_spacing() else {
                             continue;
                         };
@@ -1707,8 +1749,7 @@ impl ProjectDocument {
                     _ => return Err(NoteTransformError::Arithmetic { node }.into()),
                 }
             }
-            out.sort_by_key(NoteSourceRecord::onset);
-            notes = out;
+            notes = out.finish()?;
         }
         ledger.filter_stream(&mut notes, NoteStreamBoundary::Output)?;
         Ok(notes)
@@ -1737,12 +1778,12 @@ impl ProjectDocument {
             .ok_or(NoteTransformError::Arithmetic { node })?;
         let steps = u64::from(steps.get());
         let pulses = u64::from(pulses.get()).min(steps);
-        let mut notes = Vec::new();
+        let mut notes = MaterialBuffer::prepare(ledger.limits.material)?;
         if steps == 0 || pulses == 0 || step_length.as_u64() == 0 {
-            return Ok(notes);
+            return notes.finish();
         }
         let Some(mut tick) = context.window.first_boundary(*step_length) else {
-            return Ok(notes);
+            return notes.finish();
         };
         while tick < context.window.end() {
             ledger.charge(Some(node))?;
@@ -1773,7 +1814,7 @@ impl ProjectDocument {
             };
             tick = LocalNoteTick::new(next);
         }
-        Ok(notes)
+        notes.finish()
     }
 
     fn branch(
@@ -1784,10 +1825,10 @@ impl ProjectDocument {
         role: EmissionRole,
         offset: u64,
     ) -> Result<NoteSourceRecord, NoteTransformError> {
-        let mut note = source.clone();
-        note.occurrence = self
+        let occurrence = self
             .append_note_emission(source.occurrence(), EmissionStep::Node { host, node, role })
             .map_err(|cause| NoteTransformError::Occurrence { node, cause })?;
+        let mut note = source.copy_with_occurrence(occurrence);
         note.onset = LocalNoteTick::new(
             source
                 .onset()
@@ -1925,3 +1966,14 @@ mod partition_original;
 #[cfg(test)]
 #[path = "note_partition_tests.rs"]
 mod partition_tests;
+
+#[cfg(test)]
+#[path = "note_material_original.rs"]
+mod material_original;
+#[cfg(test)]
+#[path = "note_material_tests.rs"]
+mod material_tests;
+
+pub(crate) fn reserve_held<'a>() -> Result<Vec<&'a NoteSourceRecord>, NoteTransformError> {
+    reserve_metadata(16, "arpeggiator held view")
+}

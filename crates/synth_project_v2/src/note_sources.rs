@@ -58,8 +58,11 @@ pub struct NoteSourceRecord {
 }
 impl NoteSourceRecord {
     pub(crate) fn try_copy(&self) -> Result<Self, OccurrenceError> {
-        Ok(Self {
-            occurrence: self.occurrence.try_copy()?,
+        Ok(self.copy_with_occurrence(self.occurrence.try_copy()?))
+    }
+    pub(crate) fn copy_with_occurrence(&self, occurrence: LogicalNoteOccurrence) -> Self {
+        Self {
+            occurrence,
             onset: self.onset,
             duration: self.duration,
             pitch: self.pitch,
@@ -68,7 +71,7 @@ impl NoteSourceRecord {
             glide: self.glide.clone(),
             expression: self.expression.clone(),
             note_graph: self.note_graph,
-        })
+        }
     }
     pub(crate) fn set_legato(&mut self, legato: bool) {
         self.legato = legato;

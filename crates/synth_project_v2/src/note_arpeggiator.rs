@@ -16,7 +16,9 @@ use crate::{
     },
     note_random::{ArpRandomKey, NoteRandomContext},
     note_sources::{NoteSourceRecord, gated_gap},
-    note_transforms::{ExecutionError, Ledger, NoteMaterialCount, NoteTransformError},
+    note_transforms::{
+        ExecutionError, Ledger, MaterialBuffer, NoteMaterialCount, NoteTransformError, sort_held,
+    },
     notes::{NoteVelocity, TickSpan},
     occurrence::{EmissionOrdinal, EmissionRole, EmissionStep, LocalNoteTick, NoteHost},
     sampling::UnitValue,
@@ -86,8 +88,8 @@ impl ArpProcessor<'_> {
         window: GeneratorWindow,
         ledger: &mut Ledger<'_>,
     ) -> Result<Vec<NoteSourceRecord>, ExecutionError> {
-        let mut out = Vec::new();
-        let mut held = Vec::with_capacity(16);
+        let mut out = MaterialBuffer::prepare(ledger.material_capacity())?;
+        let mut held = crate::note_transforms::reserve_held()?;
         let mut clock_queries = ClockSamples::default();
         let mut tick = window.start().get();
         while tick < window.end().get() {
@@ -149,7 +151,7 @@ impl ArpProcessor<'_> {
             }
             tick = tick.checked_add(1).ok_or_else(|| self.arithmetic())?;
         }
-        Ok(out)
+        Ok(out.finish()?)
     }
 
     fn held_at<'a>(
@@ -365,7 +367,7 @@ impl ArpProcessor<'_> {
         arp: &Arpeggiator,
         held: &mut [&NoteSourceRecord],
         selection: StepSelection,
-        out: &mut Vec<NoteSourceRecord>,
+        out: &mut MaterialBuffer,
         ledger: &mut Ledger<'_>,
     ) -> Result<(), ExecutionError> {
         let StepSelection {
@@ -375,10 +377,8 @@ impl ArpProcessor<'_> {
             step,
         } = selection;
         match arp.mode {
-            ArpMode::Up | ArpMode::UpDown => held.sort_by_key(|n| n.pitch().as_u8()),
-            ArpMode::Down | ArpMode::DownUp => {
-                held.sort_by_key(|n| std::cmp::Reverse(n.pitch().as_u8()))
-            }
+            ArpMode::Up | ArpMode::UpDown => sort_held(held, false),
+            ArpMode::Down | ArpMode::DownUp => sort_held(held, true),
             _ => {}
         }
         let count = u32::try_from(held.len()).map_err(|_| self.arithmetic())?;
@@ -488,7 +488,7 @@ impl ArpProcessor<'_> {
         arp: &Arpeggiator,
         source: &NoteSourceRecord,
         voice: Voice,
-        out: &mut Vec<NoteSourceRecord>,
+        out: &mut MaterialBuffer,
         ledger: &mut Ledger<'_>,
     ) -> Result<(), ExecutionError> {
         let Voice {
