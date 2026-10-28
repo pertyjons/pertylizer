@@ -8,7 +8,7 @@ use thiserror::Error;
 use crate::{
     document::ProjectDocument,
     identity::NodeId,
-    note_clock::{ClockSamples, ProjectClockPoint},
+    note_clock::{ClockSamples, NoteClockObservationStorageQuote, ProjectClockPoint},
     note_generation::GeneratorWindow,
     note_grid::{ArpMilliHertz, ArpMode, ArpRate, ArpVelocity, Arpeggiator},
     note_placement_clock::{
@@ -90,7 +90,15 @@ impl ArpProcessor<'_> {
     ) -> Result<Vec<NoteSourceRecord>, ExecutionError> {
         let mut out = MaterialBuffer::prepare(ledger.material_capacity())?;
         let mut held = crate::note_transforms::reserve_held()?;
-        let mut clock_queries = ClockSamples::default();
+        let work = if matches!(arp.rate, ArpRate::MilliHertz(_)) {
+            ledger.work_capacity()
+        } else {
+            crate::note_transforms::NoteTransformWork::new(0)
+        };
+        let quote = NoteClockObservationStorageQuote::for_work(work)
+            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
+        let mut clock_queries = ClockSamples::prepare(quote)
+            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
         let mut tick = window.start().get();
         while tick < window.end().get() {
             ledger.charge(Some(self.node))?;
@@ -243,7 +251,10 @@ impl ArpProcessor<'_> {
             .project_clock()
             .seconds_at(point)
             .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
-        if !queries.record(point, value) {
+        if !queries
+            .record(point, value)
+            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?
+        {
             return Err(self.error(ArpeggiatorError::Precision));
         }
         Ok(value.as_f64())

@@ -7,8 +7,8 @@ use crate::{
     document::ProjectDocument,
     identity::PlacementId,
     note_clock::{
-        NoteClockError, NoteClockSegmentCount, PreparedProjectNoteClock, ProjectClockPoint,
-        ProjectClockSeconds, SignedSongTick,
+        NoteClockError, NoteClockSegmentCount, NoteClockStorageQuote, PreparedProjectNoteClock,
+        ProjectClockPoint, ProjectClockSeconds, SignedSongTick,
     },
     occurrence::{LocalNoteTick, PlacementPass},
     timeline::{LoopMode, Placement},
@@ -170,6 +170,17 @@ impl ProjectDocument {
             origin: SignedSongTick::new(i128::from(origin)),
             local_end: LocalNoteTick::new(i128::from(local_end)),
         })
+    }
+
+    pub fn placement_note_clock_storage_quote(
+        &self,
+        placement: PlacementId,
+        pass: PlacementPass,
+        capacity: NoteClockSegmentCount,
+    ) -> Result<NoteClockStorageQuote, PlacementNoteClockError> {
+        let binding = self.placement_clock_binding(placement, pass)?;
+        let _origin_point = binding.at_tick(LocalNoteTick::new(0))?;
+        Ok(self.project_note_clock_storage_quote(capacity)?)
     }
 
     pub fn prepare_placement_note_clock(

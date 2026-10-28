@@ -10,7 +10,7 @@ use thiserror::Error;
 use crate::{
     document::ProjectDocument,
     identity::NodeId,
-    note_clock::{ClockSamples, ProjectClockPoint},
+    note_clock::{ProjectClockPoint, original::ClockSamples},
     note_generation::GeneratorWindow,
     note_grid::{ArpMilliHertz, ArpMode, ArpRate, ArpVelocity, Arpeggiator},
     note_placement_clock::{

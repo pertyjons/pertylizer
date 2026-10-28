@@ -432,6 +432,9 @@ pub(crate) struct Ledger<'a> {
     arpeggiation: Option<ArpeggiationContext<'a>>,
 }
 impl Ledger<'_> {
+    pub(crate) const fn work_capacity(&self) -> NoteTransformWork {
+        self.limits.work
+    }
     pub(crate) const fn material_capacity(&self) -> NoteMaterialCount {
         self.limits.material
     }

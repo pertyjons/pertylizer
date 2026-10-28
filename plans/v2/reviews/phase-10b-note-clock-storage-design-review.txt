@@ -1,0 +1,3 @@
+No blocking defects or unresolved asymmetries found in the scoped storage and query design.
+
+This was a fresh same-family review under the stated waiver, not a different-family independent review.

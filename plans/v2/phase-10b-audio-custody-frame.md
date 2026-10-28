@@ -1183,3 +1183,55 @@ peaks after separating retained input/source/control/analysis/clock/VM owners.
 Exercise layout, allocator, grant and insertion failures through real helpers.
 Existing compiler/render/recording conformance remains required. A false bound,
 behavior change or contract hole blocks acceptance; optional detail does not.
+
+## Note clock storage construction and falsifiers
+
+Bound both prepared project/placement clocks and the physical Arpeggiator's
+observed-point table. Retain the original tempo-point and segment arrays,
+arithmetic expression order and complete tempo snapshot. Compute an allocation-
+free quote from the actual transport: one baseline segment iff the first change
+is absent or not at zero, plus every authored change. Check the existing segment
+cap before allocating or validating distant coordinates, as before. Count exact
+TempoPoint and Segment Layouts for construction overlap and only segments for
+retention. Reserve both arrays fallibly and check every grant and insertion.
+The placement quote must perform its original binding and exact-origin guards
+first; invalid/unoccupied passes must allocate nothing. Preserve all original
+segment payloads, half-tick conversion, negative-time baseline, ramp interpolation,
+point/time/collapse diagnostics and caller-owned snapshot isolation.
+
+The observed table becomes one sorted fixed fallible array of (ProjectClockPoint,
+ProjectClockSeconds). Preserve duplicate equality and both immediate-neighbor
+strict-order checks, including nonadjacent lookahead queries and failed-insert
+nonmutation. A rejected precision relation remains the original boolean refusal;
+storage layout/allocation/capacity failures become distinct clock errors and
+propagate through the existing placement/Arpeggiator error wrappers.
+
+Let W be the existing transform work cap. Each physical_step invocation follows
+one charged outer tick and requests at most one origin and three bracket points;
+each additional gate-lookahead bracket follows another charge and requests three
+points. Binary search itself queries only pulse arithmetic, not the clock.
+Thus at most 4*W calls, and no more distinct retained points, can occur during
+one render. Quote and reserve exactly 4*W entries for physical rate only, using
+checked multiplication/Layout; integer-rate renders use an empty zero-capacity
+table. No new work charge, missed observation, eviction or approximation may be
+introduced. Each table dies at its own Arpeggiator render boundary; the quote is
+for one table, not all concurrent external callers. Prepared clocks have their
+own exact quotes; source/material/VM/compiler owners remain separately counted.
+No full native grant or phase exit is supplied.
+
+Falsifiers are an allocating quote; accepted over-grant, array growth or an
+unlisted heap owner; changed complete segments, samples, tempo/interval bits,
+ordering/duplicate/refusal behavior or error precedence with successful
+reservations; more distinct queries than the bound; a hidden observation drop;
+or measured listed construction/retention above the quote. Freeze original clock
+construction and BTree observation behavior from 3a311dea. Adapt the previously
+frozen material Arpeggiator's import to that independent original table so its
+oracle does not inherit this change. Compare tempo-change positions/shapes,
+empty/zero/nonzero-first maps, exact/short caps, coordinate extremes, occupied/
+unoccupied placement passes, shuffled observation orders and neighboring
+precision failures. Measure exact array construction and retained capacity,
+zero-allocation caps/bindings/quotes, lookup/duplicate/insertion without growth,
+cleanup and real physical-query counts vs W. Inject layout/allocator/grant/capacity
+failures through real helpers. Existing physical/integer Arpeggiator, compiler,
+render and recording conformance remains required. A false bound, behavior change
+or contract hole blocks acceptance; optional implementation detail does not.
