@@ -1,5 +1,6 @@
 //! Actual saved channel/master chains using the existing qualified Core effect laws.
 use super::*;
+use std::collections::{BTreeMap, BTreeSet};
 use synth_engine_v2::{
     dynamics::{CompressorDetector, CompressorSettings},
     ir::GraphIrBuilder,
@@ -215,14 +216,14 @@ impl PreparedChain {
         mut builder: GraphIrBuilder,
         mut previous: CoreNode,
         next: &mut u32,
-        authored: &mut BTreeMap<NodeId, CoreNode>,
+        authored: &mut NativeBindings<NodeId, CoreNode>,
     ) -> Result<(GraphIrBuilder, CoreNode)> {
         for effect in &self.effects {
             let id = CoreNode::new(*next);
             *next = next
                 .checked_add(1)
                 .ok_or(Fault::Overflow("effect node address"))?;
-            if authored.insert(effect.source, id).is_some() {
+            if authored.insert(effect.source, id)?.is_some() {
                 return Err(unsupported(effect.source, "duplicate executable identity"));
             }
             builder = builder

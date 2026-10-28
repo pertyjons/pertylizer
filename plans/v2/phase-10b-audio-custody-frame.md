@@ -572,3 +572,41 @@ compiler allocation, native preparation, rendering or source evidence. The
 actual compiler/counting path, native host and all existing M1–M5 obligations
 remain required. A false claim or unfillable custody/resource contract blocks
 acceptance; optional implementation detail does not.
+
+## Compiler binding-table construction and falsifiers
+
+The next bounded compiler component replaces retained authored/derived identity
+maps and the simple-kind, active-node and modulation-matrix scratch trees with
+sorted fixed-capacity tables of Copy entries. It changes no canonical persisted
+collection. Compute the retained binding-table backing layout from the actual
+selected instrument and master graph before allocation; include inactive
+selected nodes in its authored upper bound. Use the same static performance-stage
+sequence for the derived count and actual emission under both output policies.
+Binding validation must allocate nothing; do not retain a temporary placement
+vector just to repeat immutable lookups later.
+
+Use checked Layout::array arithmetic and fallible exact reservation. Refuse an
+unexpected granted capacity before filling, rather than retaining unquoted
+storage. Insertion/replacement after preparation must allocate nothing and must
+refuse a new key beyond the fixed entry limit. Sorted storage preserves stable
+key lookup and iteration independently of source order. Inline table headers
+belong in the eventual containing-program header quote, separately from this
+backing-storage quote.
+
+Falsifiers are: any allocation during successful binding quotation; a retained
+backing capacity larger than the quote; growth during insertion or replacement;
+accepting a new key beyond capacity; losing key order or changing key identity;
+a different derived count from actual emission; or changing the rendered graph,
+effects, modulation or source binding under either output policy. Actual compiler
+and renderer conformance tests must still pass. An invalid binding or source
+capacity must refuse without allocating a temporary binding collection.
+
+This component cannot establish the full NativeProgram quote. Its simple-kind,
+active/audible-node and modulation-matrix scratch tables are bounded but excluded
+from the retained binding quote. Those tables, sorted node/route vectors, retained
+dispositions and dormant-effect vectors, source timing-site and effect-order
+scratch trees, IR construction, scripts/assets, source contexts, projection/exact-note
+storage, native plans and preparation owners still require counting and capacity
+coverage. This list is not exhaustive. It supplies neither a runtime storage
+grant nor PCM provenance. All M1–M5 and phase completion requirements remain open.
+A false accounting or behavioral claim blocks acceptance; optional detail does not.

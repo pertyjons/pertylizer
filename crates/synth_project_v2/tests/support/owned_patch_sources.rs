@@ -1,5 +1,6 @@
 //! Full captured source bodies become projected exact notes for the real owned graph.
 use super::*;
+use std::collections::BTreeSet;
 use synth_engine_v2::{
     quantities::{KeyIdentity, NoteVelocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
@@ -199,7 +200,8 @@ pub(super) fn compile(
     let mut work = 0_usize;
     let mut material = 0_usize;
     let mut raw = 0_usize;
-    for (request, placed) in requests.iter().zip(&binding.placements) {
+    for request in requests {
+        let placed = source_placement(snapshot, request)?;
         let source = snapshot
             .prepare_placement_source(*request, limits.source, limits.clock)
             .map_err(|source| Fault::Source {

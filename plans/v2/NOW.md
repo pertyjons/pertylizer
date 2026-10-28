@@ -64,6 +64,9 @@ lease-backed material preparation and mixed-kind registry remain open. The
 [typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
 complete gate under the recorded fresh-reader waiver; it does not establish
 the NativeProgram compiler's heap quote. The
+[compiler binding tables](reviews/phase-10b-compiler-bindings.md) now have a
+verified preconstruction backing-storage quote; the full compiler
+quote and native integration remain required. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

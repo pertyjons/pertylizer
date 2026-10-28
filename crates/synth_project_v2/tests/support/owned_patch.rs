@@ -1,7 +1,6 @@
 //! Actual captured owned-graph development compiler; unsupported fields refuse atomically.
 //! It is not a shipping consumer or a whole-performance fidelity certificate.
 use super::sampler_core_bridge::{self, SamplerResourceBank};
-use std::collections::{BTreeMap, BTreeSet};
 use synth_engine_v2::{
     compile::{RenderConfig, compile as compile_core},
     controller::BipolarLevel,
@@ -42,6 +41,10 @@ use synth_project_v2::{
     tuning::TuningSelection,
 };
 use thiserror::Error;
+#[path = "owned_patch_bindings.rs"]
+mod bindings;
+use bindings::NativeSet;
+pub use bindings::{BindingEntries, NativeBindings};
 #[path = "owned_patch_effects.rs"]
 mod effects;
 #[path = "owned_patch_modulation.rs"]
@@ -80,6 +83,24 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error("native binding table layout overflow")]
+    BindingLayout,
+    #[error("{name} binding table allocation refused: {source}")]
+    BindingAllocation {
+        name: &'static str,
+        source: std::collections::TryReserveError,
+    },
+    #[error("{name} binding table requested {requested:?} entries but got {granted:?}")]
+    BindingGranted {
+        name: &'static str,
+        requested: BindingEntries,
+        granted: BindingEntries,
+    },
+    #[error("{name} binding table exceeds {limit:?}")]
+    BindingCapacity {
+        name: &'static str,
+        limit: BindingEntries,
+    },
     #[error("{owner:?}.{field} is not qualified by this development compiler")]
     Unsupported {
         owner: EntityIdentity,
@@ -212,6 +233,93 @@ pub enum Disposition {
     },
     V1InertPlacementGain(synth_project_v2::identity::PlacementId),
 }
+/// Readonly retained binding-table layout for the selected actual instrument.
+/// This is neither the complete NativeProgram quote nor a storage reservation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct BindingTableQuote {
+    authored: BindingEntries,
+    derived: BindingEntries,
+}
+impl BindingTableQuote {
+    fn for_binding(
+        snapshot: &ProjectSnapshot,
+        binding: &Binding<'_>,
+        limits: &NativeLimits,
+        policy: MixPolicy,
+    ) -> Result<Self> {
+        let _validated_edges = effects::source_budget(snapshot, binding.instance, limits)?;
+        let authored = binding
+            .instance
+            .patch
+            .graph
+            .nodes
+            .len()
+            .checked_add(binding.instance.channel.inserts.nodes.len())
+            .and_then(|n| n.checked_add(snapshot.document().data().master.effects.nodes.len()))
+            .ok_or(Fault::BindingLayout)?;
+        let quote = Self {
+            authored: BindingEntries::new(authored),
+            derived: BindingEntries::new(performance_stages(policy).len()),
+        };
+        let _validated_bytes = quote.heap_bytes()?;
+        Ok(quote)
+    }
+    pub const fn authored_entries(self) -> BindingEntries {
+        self.authored
+    }
+    pub const fn derived_entries(self) -> BindingEntries {
+        self.derived
+    }
+    pub fn heap_bytes(self) -> Result<synth_project_v2::authoring::recording::RuntimeBytes> {
+        let authored = NativeBindings::<NodeId, CoreNode>::required_heap(self.authored)?.as_u64();
+        let derived =
+            NativeBindings::<DerivedNodeIdentity, CoreNode>::required_heap(self.derived)?.as_u64();
+        Ok(synth_project_v2::authoring::recording::RuntimeBytes::new(
+            authored.checked_add(derived).ok_or(Fault::BindingLayout)?,
+        ))
+    }
+}
+#[derive(Debug, Clone, Copy)]
+enum PerformanceStage {
+    PatchTrim,
+    Velocity,
+    TrackMix,
+    InstanceTrim,
+    ChannelMix,
+    ChannelLimiter,
+    MasterFader,
+    MasterLimiter,
+    Output,
+}
+fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
+    use PerformanceStage::{
+        ChannelLimiter, ChannelMix, InstanceTrim, MasterFader, MasterLimiter, Output, PatchTrim,
+        TrackMix, Velocity,
+    };
+    match policy {
+        MixPolicy::FloatHeadroom => &[
+            PatchTrim,
+            Velocity,
+            TrackMix,
+            InstanceTrim,
+            ChannelMix,
+            MasterFader,
+            Output,
+        ],
+        MixPolicy::V1Saturation => &[
+            PatchTrim,
+            Velocity,
+            TrackMix,
+            InstanceTrim,
+            ChannelMix,
+            ChannelLimiter,
+            MasterFader,
+            MasterLimiter,
+            Output,
+        ],
+    }
+}
 #[derive(Debug)]
 pub struct NativeProgram {
     snapshot: ProjectSnapshot,
@@ -220,14 +328,34 @@ pub struct NativeProgram {
     target: NoteSlot,
     notes: AdmittedProjectedNotes<NativeIntent>,
     contexts: Vec<PlacementSourceContext>,
-    authored: BTreeMap<NodeId, CoreNode>,
-    derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
+    authored: NativeBindings<NodeId, CoreNode>,
+    derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
     lowered_nodes: Vec<IrNode>,
     lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
     modulations: Vec<LoweredModulation>,
     dispositions: Vec<Disposition>,
 }
 impl NativeProgram {
+    pub fn binding_table_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        policy: MixPolicy,
+    ) -> Result<BindingTableQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        BindingTableQuote::for_binding(snapshot, &binding, &limits, policy)
+    }
+    pub fn binding_heap_bytes(
+        &self,
+    ) -> Result<synth_project_v2::authoring::recording::RuntimeBytes> {
+        Ok(synth_project_v2::authoring::recording::RuntimeBytes::new(
+            self.authored
+                .heap_bytes()?
+                .as_u64()
+                .checked_add(self.derived.heap_bytes()?.as_u64())
+                .ok_or(Fault::BindingLayout)?,
+        ))
+    }
     pub const fn snapshot(&self) -> &ProjectSnapshot {
         &self.snapshot
     }
@@ -247,10 +375,10 @@ impl NativeProgram {
     pub fn contexts(&self) -> &[PlacementSourceContext] {
         &self.contexts
     }
-    pub const fn authored(&self) -> &BTreeMap<NodeId, CoreNode> {
+    pub const fn authored(&self) -> &NativeBindings<NodeId, CoreNode> {
         &self.authored
     }
-    pub const fn derived(&self) -> &BTreeMap<DerivedNodeIdentity, CoreNode> {
+    pub const fn derived(&self) -> &NativeBindings<DerivedNodeIdentity, CoreNode> {
         &self.derived
     }
     pub fn dispositions(&self) -> &[Disposition] {
@@ -336,7 +464,21 @@ struct Binding<'a> {
     instance: &'a InstrumentInstance,
     track: &'a InstrumentTrack,
     shared_tracks: bool,
-    placements: Vec<&'a PatternPlacement>,
+}
+fn source_placement<'a>(
+    snapshot: &'a ProjectSnapshot,
+    request: &PlacementSourceRequest,
+) -> Result<&'a PatternPlacement> {
+    snapshot
+        .document()
+        .data()
+        .placements
+        .iter()
+        .find_map(|placement| match placement {
+            Placement::Pattern(placed) if placed.id == request.placement() => Some(placed),
+            _ => None,
+        })
+        .ok_or_else(|| unsupported(request.placement(), "pattern placement"))
 }
 fn binding<'a>(
     snapshot: &'a ProjectSnapshot,
@@ -354,7 +496,6 @@ fn binding<'a>(
         namespace: data.allocation.namespace(),
         field: "empty note source request",
     })?;
-    let mut placements = Vec::new();
     let mut instance = None;
     for request in requests {
         if request.stop() != first.stop() {
@@ -363,14 +504,7 @@ fn binding<'a>(
                 "program stop disagreement",
             ));
         }
-        let placed = data
-            .placements
-            .iter()
-            .find_map(|placement| match placement {
-                Placement::Pattern(placed) if placed.id == request.placement() => Some(placed),
-                _ => None,
-            })
-            .ok_or_else(|| unsupported(request.placement(), "pattern placement"))?;
+        let placed = source_placement(snapshot, request)?;
         let track = data
             .tracks
             .iter()
@@ -406,7 +540,6 @@ fn binding<'a>(
         if !pattern.automation.is_empty() {
             return Err(unsupported(pattern.id, "clip automation"));
         }
-        placements.push(placed);
     }
     let id = instance.ok_or(Fault::Project {
         namespace: data.allocation.namespace(),
@@ -449,7 +582,6 @@ fn binding<'a>(
         instance,
         track,
         shared_tracks: track_count > 1,
-        placements,
     })
 }
 fn validate_settings(
@@ -595,7 +727,7 @@ fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposit
         }),
     ))
 }
-fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<BTreeSet<NodeId>> {
+fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<NativeSet<NodeId>> {
     let limit = limits.graph_nodes;
     let count = NodeCount::measured(
         u32::try_from(graph.nodes.len()).map_err(|_| Fault::Overflow("source graph nodes"))?,
@@ -623,13 +755,14 @@ fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<BTreeS
         return Err(unsupported(graph.id, "output port"));
     }
     // Note routing is an undirected voice-island property, including side branches.
-    let mut active = BTreeSet::from([output.node]);
+    let mut active = NativeSet::prepare(BindingEntries::new(graph.nodes.len()), "active nodes")?;
+    active.insert(output.node)?;
     loop {
         let before = active.len();
         for edge in &graph.edges {
             if active.contains(&edge.from.node) || active.contains(&edge.to.node) {
-                active.insert(edge.from.node);
-                active.insert(edge.to.node);
+                active.insert(edge.from.node)?;
+                active.insert(edge.to.node)?;
             }
         }
         if active.len() == before {
@@ -641,7 +774,7 @@ fn active_nodes(graph: &GraphDefinition, limits: &NativeLimits) -> Result<BTreeS
 fn selector_preflight(
     snapshot: &ProjectSnapshot,
     graph: &GraphDefinition,
-    active: &BTreeSet<NodeId>,
+    active: &NativeSet<NodeId>,
     host: HostProfile,
 ) -> Result<()> {
     let mut zones = 0_u32;
@@ -767,8 +900,8 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
 struct GraphProduct {
     plan: CompiledPlan,
     target: NoteSlot,
-    authored: BTreeMap<NodeId, CoreNode>,
-    derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
+    authored: NativeBindings<NodeId, CoreNode>,
+    derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
     lowered_nodes: Vec<IrNode>,
     lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
     modulations: Vec<LoweredModulation>,
@@ -785,6 +918,7 @@ fn lower_graph(
     let data = snapshot.document().data();
     let instance = binding.instance;
     let graph = &instance.patch.graph;
+    let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -808,14 +942,17 @@ fn lower_graph(
         .filter(|node| active.contains(&node.id))
         .collect();
     nodes.sort_by_key(|node| node.id);
-    let mut simple = BTreeMap::new();
+    let mut simple =
+        NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
     let mut gate = None;
     for node in &nodes {
         let kind = simple_kind(node)?;
         if matches!(kind, Some(IrNodeKind::Envelope { .. })) && gate.replace(node.id).is_some() {
             return Err(unsupported(graph.id, "multiple playable targets"));
         }
-        simple.insert(node.id, kind);
+        if simple.insert(node.id, kind)?.is_some() {
+            return Err(unsupported(node.id, "duplicate executable identity"));
+        }
     }
     let gate = gate.ok_or_else(|| unsupported(graph.id, "missing authored playable target"))?;
     selector_preflight(snapshot, graph, &active, host)?;
@@ -831,7 +968,7 @@ fn lower_graph(
     let prepared_tuning = checked(sampler_core_bridge::prepare_tuning(tuning))?;
     let ns = namespace(snapshot);
     let mut builder = GraphIr::builder();
-    let mut authored = BTreeMap::new();
+    let mut authored = NativeBindings::prepare(binding_quote.authored, "authored node bindings")?;
     let mut next = 1_u32;
     let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
@@ -866,7 +1003,9 @@ fn lower_graph(
         };
         let logical = checked(LogicalNodeIdentity::new(ns, node.id.as_u64()))?;
         builder = builder.logical_node(id, logical, kind, ExecutionScope::Voice);
-        authored.insert(node.id, id);
+        if authored.insert(node.id, id)?.is_some() {
+            return Err(unsupported(node.id, "duplicate executable identity"));
+        }
     }
     for sample in bank.samples() {
         builder = builder.sample(sample.clone());
@@ -950,7 +1089,7 @@ fn lower_graph(
     }
     let mut previous = core(endpoint.node)?;
     let gate_address = core(gate)?;
-    let mut derived = BTreeMap::new();
+    let mut derived = NativeBindings::prepare(binding_quote.derived, "derived node bindings")?;
     let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
     let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
     let track_owner = checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
@@ -959,101 +1098,97 @@ fn lower_graph(
         instance.channel.id.as_u64(),
     ))?;
     let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
-    let mut stages = vec![
-        (
-            DerivedNodeRole::PatchOutputTrim { owner: patch_owner },
-            IrNodeKind::Trim {
-                level: amplitude(instance.patch.output_trim.as_gain().as_f32())?,
-            },
-            ExecutionScope::Voice,
-        ),
-        (
-            DerivedNodeRole::InstrumentVelocity {
-                owner: instance_owner,
-            },
-            IrNodeKind::StereoVelocityScaler {
-                sensitivity: unit(
-                    instance
-                        .performance
-                        .velocity_amp_sensitivity
-                        .as_normalized()
-                        .as_f32(),
-                )?,
-            },
-            ExecutionScope::Voice,
-        ),
-        (
-            if binding.shared_tracks {
-                DerivedNodeRole::SharedInstanceTrackMix {
+    for stage in performance_stages(policy) {
+        let (role, kind, scope) = match stage {
+            PerformanceStage::PatchTrim => (
+                DerivedNodeRole::PatchOutputTrim { owner: patch_owner },
+                IrNodeKind::Trim {
+                    level: amplitude(instance.patch.output_trim.as_gain().as_f32())?,
+                },
+                ExecutionScope::Voice,
+            ),
+            PerformanceStage::Velocity => (
+                DerivedNodeRole::InstrumentVelocity {
                     owner: instance_owner,
-                }
-            } else {
-                DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
-            },
-            IrNodeKind::Balance {
-                level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
-                pan: pan(binding.track.mix.pan.as_f32())?,
-                muted: binding.track.mix.mute,
-            },
-            ExecutionScope::Voice,
-        ),
-        (
-            DerivedNodeRole::InstanceTrim {
-                owner: instance_owner,
-            },
-            IrNodeKind::Trim {
-                level: amplitude(instance.trim.as_gain().as_f32())?,
-            },
-            ExecutionScope::InstrumentInstance,
-        ),
-        (
-            DerivedNodeRole::ChannelMix {
-                owner: channel_owner,
-            },
-            IrNodeKind::Channel {
-                fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
-                pan: pan(instance.channel.mix.pan.as_f32())?,
-                muted: instance.channel.mix.mute,
-            },
-            ExecutionScope::Channel(ChannelTag::new(0)),
-        ),
-    ];
-    if policy == MixPolicy::V1Saturation {
-        stages.push((
-            DerivedNodeRole::ChannelLimiter {
-                owner: channel_owner,
-            },
-            IrNodeKind::SoftClip,
-            ExecutionScope::Channel(ChannelTag::new(0)),
-        ));
-    }
-    stages.push((
-        DerivedNodeRole::MasterFader {
-            owner: master_owner,
-        },
-        IrNodeKind::Trim { level: master_gain },
-        ExecutionScope::Global,
-    ));
-    if policy == MixPolicy::V1Saturation {
-        stages.push((
-            DerivedNodeRole::MasterLimiter {
-                owner: master_owner,
-            },
-            IrNodeKind::HardClamp,
-            ExecutionScope::Global,
-        ));
-    }
-    stages.push((
-        DerivedNodeRole::GraphOutput {
-            owner: checked(LogicalGraphIdentity::new(
-                ns,
-                data.master.effects.id.as_u64(),
-            ))?,
-        },
-        IrNodeKind::Output,
-        ExecutionScope::Global,
-    ));
-    for (role, kind, scope) in stages {
+                },
+                IrNodeKind::StereoVelocityScaler {
+                    sensitivity: unit(
+                        instance
+                            .performance
+                            .velocity_amp_sensitivity
+                            .as_normalized()
+                            .as_f32(),
+                    )?,
+                },
+                ExecutionScope::Voice,
+            ),
+            PerformanceStage::TrackMix => (
+                if binding.shared_tracks {
+                    DerivedNodeRole::SharedInstanceTrackMix {
+                        owner: instance_owner,
+                    }
+                } else {
+                    DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
+                },
+                IrNodeKind::Balance {
+                    level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
+                    pan: pan(binding.track.mix.pan.as_f32())?,
+                    muted: binding.track.mix.mute,
+                },
+                ExecutionScope::Voice,
+            ),
+            PerformanceStage::InstanceTrim => (
+                DerivedNodeRole::InstanceTrim {
+                    owner: instance_owner,
+                },
+                IrNodeKind::Trim {
+                    level: amplitude(instance.trim.as_gain().as_f32())?,
+                },
+                ExecutionScope::InstrumentInstance,
+            ),
+            PerformanceStage::ChannelMix => (
+                DerivedNodeRole::ChannelMix {
+                    owner: channel_owner,
+                },
+                IrNodeKind::Channel {
+                    fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
+                    pan: pan(instance.channel.mix.pan.as_f32())?,
+                    muted: instance.channel.mix.mute,
+                },
+                ExecutionScope::Channel(ChannelTag::new(0)),
+            ),
+            PerformanceStage::ChannelLimiter => (
+                DerivedNodeRole::ChannelLimiter {
+                    owner: channel_owner,
+                },
+                IrNodeKind::SoftClip,
+                ExecutionScope::Channel(ChannelTag::new(0)),
+            ),
+            PerformanceStage::MasterFader => (
+                DerivedNodeRole::MasterFader {
+                    owner: master_owner,
+                },
+                IrNodeKind::Trim { level: master_gain },
+                ExecutionScope::Global,
+            ),
+            PerformanceStage::MasterLimiter => (
+                DerivedNodeRole::MasterLimiter {
+                    owner: master_owner,
+                },
+                IrNodeKind::HardClamp,
+                ExecutionScope::Global,
+            ),
+            PerformanceStage::Output => (
+                DerivedNodeRole::GraphOutput {
+                    owner: checked(LogicalGraphIdentity::new(
+                        ns,
+                        data.master.effects.id.as_u64(),
+                    ))?,
+                },
+                IrNodeKind::Output,
+                ExecutionScope::Global,
+            ),
+        };
         if matches!(role, DerivedNodeRole::ChannelMix { .. }) {
             (builder, previous) =
                 channel_effects.emit(builder, previous, &mut next, &mut authored)?;
@@ -1072,7 +1207,9 @@ fn lower_graph(
             (id, PortId::FIRST),
             SignalDomain::Audio,
         );
-        derived.insert(identity, id);
+        if derived.insert(identity, id)?.is_some() {
+            return Err(unsupported(instance.id, "duplicate derived identity"));
+        }
         previous = id;
     }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
@@ -1093,7 +1230,13 @@ fn lower_graph(
         .zip(ir.modulations())
         .map(|(route, ir)| LoweredModulation::new(route.identity, *ir))
         .collect();
-    let matrices: BTreeSet<_> = routes.iter().map(|r| r.matrix).collect();
+    let mut matrices = NativeSet::prepare(
+        BindingEntries::new(graph.nodes.len()),
+        "modulation matrices",
+    )?;
+    for route in &routes {
+        matrices.insert(route.matrix)?;
+    }
     let target = plan
         .resolve_note(gate_address)
         .ok_or_else(|| unsupported(gate, "compiled note address"))?;

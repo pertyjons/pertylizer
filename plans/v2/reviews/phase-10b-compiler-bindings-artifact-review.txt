@@ -1,0 +1,26 @@
+I found one low-severity defect, in the review attribution. Everything else you asked me to verify holds.
+
+**Defect: the recorded transcript only backs up the first Claude read.**
+- **What the documents say:** `plans/v2/reviews/phase-10b-compiler-bindings.md:54-56` says "the local Claude transcript records claude-opus-5-5" and concludes "This is a different-family review". The receipt names one transcript, `2a5d1764-8196-43e7-ac44-1ed8e110ed21.jsonl` (`phase-10b-compiler-bindings-quality-results.json:774`).
+- **What the transcript contains:** I read that file but ran nothing. Its model field is `claude-opus-5-5`, and it contains the first report's mistaken "same model family as the author" sentence. It does not contain the focused read's text ("Correcting the prior report…").
+- **Why it matters:** That transcript belongs to the first read only. The focused read ran with fresh context, so it would have its own session transcript, and none is recorded. Its model identity rests on its own statement ("This reread runs as `claude-opus-5-5`"). Its author attribution also rests on the author's word ("I'm relying on your statement").
+- **What would close it:** add the second transcript's ID to `review_identity`, or say in the review document that the transcript covers the first read and the focused read identified itself. The different-family conclusion is very likely right. The gap is in how it is evidenced, and it does not overturn acceptance.
+
+**What checked out:**
+- **Conclusions stay partial everywhere.**
+  - The review document's status is "verified partial compiler component", and it says the work is not a full NativeProgram quote, native backend, PCM authority or phase exit.
+  - The final frame section, `phase-10b-audio-custody-frame.md:604-612`, keeps the scratch tables out of the retained quote. It names the excluded storage, says the list is not exhaustive, and keeps M1–M5 open.
+  - `NOW.md:67-69` scopes the verified quote to the binding tables and says the full compiler quote and native integration are still required.
+  - The receipt's scope fields say the same.
+- **The 32 commands are exactly the complete repository gate.** That is the 19 core-gate commands plus the 13 extra configuration, mixed-app and MSRV commands, in CLAUDE.md order, all with exit code 0.
+- **The eight repair checks cover the repaired file.** `owned_patch_binding_cases.rs` is pulled in through `owned_patch_cases.rs:4` into `sampler_runtime_bridge.rs:307-310`, which has no feature gate. The eight checks are every gate command that compiles the `synth_project_v2` test targets:
+  - formatting;
+  - workspace Clippy, and Clippy with `mixed-source-rehearsal`;
+  - the workspace tests and the explicit `sampler_runtime_bridge` run (100 passed, matching the review);
+  - the no-default-features and all-features checks;
+  - the Rust 1.98 `--all-targets` check.
+
+  The other commands either build no test targets or don't include this file.
+- **The source hashes are consistent.** Only the binding-cases hash differs between the full run's starting hashes and the final ones. The repair run starts on the final hashes, which matches "one test file", "seven final Rust hashes" and "six … unchanged".
+- **The rest of the attribution is accurate.** The review document says the first report wrongly claimed the same model family, and the preserved raw file shows exactly that error. The focused read corrects it. The author is named as OpenAI Codex GPT-6 and no waiver is claimed, consistent with `review_identity`. The review's summary of the three findings and their repairs matches both reports.
+- **The final documentation gate** shows exit code 0 for both commands. Following your instruction, I did not judge its timing metadata.

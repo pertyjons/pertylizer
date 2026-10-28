@@ -1,6 +1,8 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
 #[path = "owned_patch_application.rs"]
 mod application;
+#[path = "owned_patch_binding_cases.rs"]
+mod binding_storage;
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
 use serde_json::json;
@@ -223,7 +225,16 @@ fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest> {
         .collect()
 }
 fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::NativeProgram {
-    owned_patch::compile(snapshot, &requests(snapshot), profile(), limits(), policy).unwrap()
+    let requests = requests(snapshot);
+    let quote =
+        owned_patch::NativeProgram::binding_table_quote(snapshot, &requests, limits(), policy)
+            .unwrap();
+    let program = owned_patch::compile(snapshot, &requests, profile(), limits(), policy).unwrap();
+    assert_eq!(
+        quote.heap_bytes().unwrap(),
+        program.binding_heap_bytes().unwrap()
+    );
+    program
 }
 fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
     let (mut control, mut renderer) = StreamControl::open(

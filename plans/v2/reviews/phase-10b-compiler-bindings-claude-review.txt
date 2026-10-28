@@ -1,0 +1,36 @@
+I found no blocking behavioural or accounting defect in the code. The plan section does need one repair, and there are two minor test-coverage gaps. As you asked, I ran no tests, used no MCP, delegated nothing and changed nothing. This review is from the same model family as the author, so it does not count as the independent review on its own.
+
+## Defects
+
+**1. The plan's list of remaining work is incomplete (medium; fix the wording before acceptance)**
+`plans/v2/phase-10b-audio-custody-frame.md:604-607` lists what this component does *not* cover: source timing-site trees, effect-order trees, IR construction, scripts/assets, contexts, projection/exact-note storage, native plans and preparation owners. Two things are missing:
+- **`dispositions`.** The plan names it as a required part of the full quote at `phase-10b-audio-custody-frame.md:356`. It is still an unquoted `Vec` kept in `NativeProgram`, and it is fed by the `PreparedChain` dormant vectors at `owned_patch_effects.rs:187-188`.
+- **This component's own scratch storage.** The new tables are sized from `graph.nodes.len()` and none of them is quoted:
+  - `simple` at `owned_patch.rs:945`
+  - `active` at `owned_patch.rs:758`
+  - the `audible` copy at `owned_patch_modulation.rs:66`
+  - `matrices` at `owned_patch.rs:1233`
+  - the `nodes` and `routes` vectors at `owned_patch.rs:939` and `owned_patch_modulation.rs:67`
+
+The list does name other scratch trees as still needing "counting and retained-capacity coverage". Leaving these out therefore implies this component covers them, but the quote only covers the two kept tables, authored and derived. Either list them or say the list is not exhaustive. If the list is read as exhaustive, this is a false accounting claim under your stopping rule.
+
+**2. One test doesn't exercise the case its name describes (low)**
+In `owned_patch_binding_cases.rs:64-86`, "source capacity" is tested with `graph_nodes = 1`, which is the graph-node budget in `source_budget`. The source-request capacity (`limits.passes` → `Fault::Passes`, `owned_patch.rs:489`) is never tested. That path clearly allocates nothing, so the plan's falsifier at `phase-10b-audio-custody-frame.md:601-602` still holds. Only the test is missing.
+
+**3. Another test claims more than it checks (low)**
+`inactive_authored_nodes_are_quoted_without_changing_rendered_bindings` (`owned_patch_binding_cases.rs:39-61`) only checks the counts and that the byte totals match. It neither renders nor compares the authored bindings with the unmodified fixture, so the "without changing rendered bindings" part is untested.
+
+## Checked and found correct
+- **Exact reservation.** `try_reserve_exact` plus the exact-capacity check in `from_reserved` refuses an over-sized grant before any fill. Inserts and replacements never grow the table, and inserting a new key past the limit is refused. Zero-sized types and limit 0 are handled correctly.
+- **Allocation-free quote.** `binding()` no longer keeps a placement `Vec`. `for_binding` calls only `source_budget`, the static `performance_stages`, and `Layout::array` arithmetic. None of the error paths it can return allocate; `Fault::Detail` is not reachable from it.
+- **Quote matches the stored tables:**
+  - Authored: the bound is patch nodes + channel insert nodes + master effect nodes. The only authored inserts are active patch nodes and the two `PreparedChain::emit` chains, so the bound holds.
+  - Derived: the count and the actual emission both iterate the same `performance_stages(policy)` slice. A duplicate is now refused rather than overwritten.
+  - Capacity equals the quote, and `compile()` asserts this for every conformance case.
+- **Same behaviour as before for valid projects:**
+  - The stage order for both policies matches the old `vec!`/`push` sequence, including the channel/master effect emission points.
+  - Sorted iteration matches the old `BTreeMap`/`BTreeSet` order.
+  - `sources::compile` re-looks up each placement in request order, so it gets the same placements in the same order as the old `zip`.
+  - The capacities of `active` and `matrices` hold for validated graphs.
+- **Consumers.** `Index<&K>`, `iter`, `keys`, `contains_key`, `len`, `PartialEq` and `IntoIterator for &` cover every use in the `cases`, `effect_cases`, `modulation_cases`, `native_dsp`, `distortion_cases` and `mixed` test files. The removed `BTreeMap`/`BTreeSet` re-export is now imported directly where it is still needed (`owned_patch_effects.rs:3`, `owned_patch_sources.rs:3`).
+- **Error order change.** `source_budget` now runs before `validate_settings` and `master_gain` in `lower_graph`. A project that is both over budget and has unsupported settings now reports the budget error first. It is still refused as a whole, and no existing test depends on the old order.

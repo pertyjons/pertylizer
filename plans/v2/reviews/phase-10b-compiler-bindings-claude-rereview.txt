@@ -1,0 +1,26 @@
+I found no defects in the repairs. All three findings from the prior report are fixed.
+
+**1. The scope of what is left out is now explicit.** The final section of `plans/v2/phase-10b-audio-custody-frame.md` now names everything the prior report said was missing:
+- the simple-kind, active/audible-node and modulation-matrix scratch tables, which it says are bounded but kept out of the retained quote;
+- the sorted node and route vectors;
+- the retained dispositions and the dormant-effect vectors.
+
+It also says "This list is not exhaustive", so the list can no longer be read as a complete accounting claim. `plans/v2/reviews/phase-10b-compiler-bindings.md:21-22,35-38` says the same thing, and `NOW.md` only claims a backing-storage quote that is still under verification. I found no contradictions between these three documents.
+
+**2. The source-request capacity test is fixed.** `owned_patch_binding_cases.rs:77-88` now sets `passes = 0` and checks for `Fault::Passes`. That check runs first in `binding()`, at `owned_patch.rs:489`, before the empty-request and graph-budget checks, so the test reaches the path it is named for. It sits inside the allocation-counted closure together with the empty-request and graph-node cases.
+
+**3. The inactive-node test now checks what its name says.** `owned_patch_binding_cases.rs:60-63` now checks that, compared with the unmodified fixture:
+- the authored bindings are equal;
+- the derived bindings are equal;
+- the rendered output is equal;
+- the quote is exactly one authored entry larger.
+
+The added node is a clone of `nodes[0]` (the sampler) with a new ID and no edges, so `active_nodes` cannot reach it.
+
+**Not defects, but worth knowing:**
+- The empty-request and `graph_nodes = 1` cases only check `is_err()`, not which fault is returned. The plan's falsifier only requires an allocation-free refusal, so this is acceptable.
+- I can't confirm without running it that capture accepts a patch-graph node that has no editor layout entry. The test would fail loudly if capture rejected it, so it can't pass by mistake.
+
+**Correcting the prior report's claim about model families:** The earlier report said the author and the reviewer were the same model family, and so did not count as independent. That was an assumption, not something it checked. You say the author is OpenAI Codex GPT-6. This reread runs as `claude-opus-5-5` with fresh context. Nothing in the files I read records who wrote the change, so I'm relying on your statement for that. If it's correct, the author and reader are different families, and this reread meets both independence properties for the focused scope.
+
+As asked, I made no changes, ran no tests, used no MCP and delegated nothing.

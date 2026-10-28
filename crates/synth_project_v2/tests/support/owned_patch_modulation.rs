@@ -58,12 +58,12 @@ fn native_key(owner: NodeId, value: &impl serde::Serialize) -> Result<String> {
 }
 pub(super) fn routes(
     graph: &GraphDefinition,
-    active: &mut BTreeSet<NodeId>,
+    active: &mut NativeSet<NodeId>,
     ns: CoreNamespace,
     limits: &NativeLimits,
     extra_edges: EdgeCount,
 ) -> Result<Vec<Route>> {
-    let audible = active.clone();
+    let audible = active.try_copy()?;
     let mut routes = Vec::new();
     for matrix in &graph.nodes {
         let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
@@ -146,7 +146,7 @@ pub(super) fn routes(
                     slot.amount.as_bipolar().as_f32() * scale,
                 ))?,
             });
-            active.insert(source.id);
+            active.insert(source.id)?;
         }
     }
     routes.sort_by_key(|route| route.identity);
