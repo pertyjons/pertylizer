@@ -1735,3 +1735,72 @@ all original verdict/error fields over empty/equal/dense/quantum-boundary/extrem
 and generated sorted positions. Loop extension/sorting/storage are unchanged and
 remain outside this component. This repairs the measured missing-owner falsifier
 without adding an unbounded owner or silently weakening the quote.
+
+## Exact reference and projected-note admission storage
+
+Complete the remaining note-admission chain above the bounded shared lifecycle.
+Exact compiled admission replaces its reference-lifetime HashMap with an exact
+fallible sorted reference/lifetime array of at most E input events. Lookup order
+is private: issuer/reference values remain labels and never affect event order
+or seeds. Preserve incremental order/plan/note-context/reference/address/release
+validation and first semantic error before the same density and commit walks.
+Positions, relative-time walk records and retained event copies also use exact
+fallible arrays. Keep fresh table-ID issuance before walk allocation, as before;
+a later refusal never rolls back an issued ID. No input is replayed for semantic
+validation, and no second lifecycle is introduced.
+
+Projected note construction replaces its borrowed-key BTreeMap with a fixed
+sorted borrowed-key/input array. It calls logical_key once, then target once,
+per accepted input in original input order, stopping at the same first error.
+Never clone a key or payload. Equal-key lookup retains the original first input
+in the duplicate diagnostic. Key-comparison count/traversal is an implementation
+detail, not an identity or callback-order contract. Keys must retain lawful
+stable ordering; targets must not derive identity from comparison traversal.
+Use exact fallible targets/references arrays for D dispositions and edges/events/
+origin arrays for E=2P emitting endpoints. Keep rate/event/work checks, edge sort
+(position, release-first kind, musical tick, input tie order), work totals,
+reference ordinals and source-origin associations unchanged. Preserve the issuer
+creation point after edge/reference reservation; later failure consumes its ID.
+
+The ordinary admission failure now carries its existing cause and event-origin
+vector inline, removing the infallible error Box. Native Rust APIs are unstable;
+no persisted/wire or separately supported external contract is changed. The
+cause and original origins remain available on failure without another heap
+owner. Resource failure stays distinct and typed through the existing shared
+ScheduleStorageError and the exact stream/build errors.
+
+Readonly quotes use actual Layouts, checked counts/bytes and PreparedBytes.
+ExactAdmissionStorageQuote counts positions/lifetimes/walk/retained events plus
+the existing identity-table and shared commit bounds. ProjectedNoteStorageQuote
+counts targets, borrowed keys (including unsized-key fat references), edges,
+references, temporary events, origins and that complete exact-admission bound.
+Publish construction and retained additional-backing bounds; failed admission
+retains only its existing origin backing. Conservative sums may include arrays
+from different phases and must be described as bounds, not measured maxima.
+Capacity-only quotation assumes every disposition emits. Quotation reads only
+shape and plan metadata and invokes no intent callback, comparator, mint or
+issuer. Actual retained accessors reconcile vector capacities without cloning.
+
+Reserve through the existing checked fallible schedule helper and add a checked
+fixed insertion for sorted tables. Refuse layout/over-grant/full/index faults;
+no successful fill can grow. Borrowed plan/input, inherited projection/map/payload
+backings, opaque callback/comparator/destructor behavior, caller placement,
+subsequent stream clones and native graph/preparation owners remain separate
+charges. The normal native callbacks must be audited when composing its full
+grant. No CPU/latency or complete NativeProgram entitlement is claimed here.
+
+Falsifiers are an allocating/side-effectful quote, an unlisted admission heap
+owner, accepted over-grant/full insertion, actual new peak/retention above its
+quote, changed semantic first error/work/target-call/reference/edge/origin law,
+cloned input or leaked failed constructor. Freeze parent 932c049e's exact and
+projected admission bodies with declared import/type/caller/visibility adapters;
+retain original maps and the old error Box in the oracle. Compare complete
+records with only freshly issued global labels normalized, boundary/refusal and
+generated families, sized/unsized keys, callback counts/order and non-Clone moves.
+Inject every reservation through the actual shared helper; verify cleanup with
+the safe library event guard. Independently measure public constructors with the
+existing integration byte counter and separately account inherited owners and
+failure deallocation. Run core/evidence gates and a bounded code/evidence review.
+A false bound, behavioral difference or contract hole blocks; optional detail
+does not. Native inventory/grant, PCM qualification and all remaining Phase 10
+obligations remain required; no phase exit is supplied.

@@ -72,9 +72,6 @@
 //! use the separate exclusive loop owner for wrapping. Pass-varying authored content remains
 //! outside this fixed admitted list.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
-
 use thiserror::Error;
 
 use super::{CompiledEventScheduler, NoteAddress, SchedulePrepareError, StampPayload, StampSource};
@@ -85,6 +82,11 @@ use crate::time::{PlanPosition, SampleTime, StreamEpoch};
 
 #[path = "exact/notes.rs"]
 pub mod notes;
+
+#[path = "exact/storage.rs"]
+mod storage;
+use crate::schedule::{ScheduleEventCount, ScheduleStorageError, storage as arrays};
+pub use storage::ExactAdmissionStorageQuote;
 
 /// Which issuer an exact reference came from.
 ///
@@ -381,6 +383,8 @@ impl ExactPlanEvent {
 /// Why an exact compiled stream was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ExactCompiledStreamError {
+    #[error(transparent)]
+    Storage(#[from] ScheduleStorageError),
     #[error("exact compiled event {event_index} writes note-context trigger {slot:?}")]
     NoteContextWrite {
         event_index: usize,
@@ -543,8 +547,11 @@ impl AdmittedExactCompiledStream {
         let expected = plan.id();
         let issued_by = issuer.id();
         let mut previous: Option<PlanPosition> = None;
-        let mut positions = Vec::with_capacity(events.len());
-        let mut lifetimes: HashMap<ExactNoteReference, Lifetime> = HashMap::new();
+        let _quote =
+            ExactAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events.len()))?;
+        let mut positions = arrays::reserve(events.len(), "exact positions")?;
+        let mut lifetimes: Vec<storage::LifetimeEntry> =
+            arrays::reserve(events.len(), "exact lifetimes")?;
 
         for (event_index, event) in events.iter().copied().enumerate() {
             if let Some(previous) = previous
@@ -599,26 +606,41 @@ impl AdmittedExactCompiledStream {
                     });
                 }
                 if matches!(event.payload(), ExactCompiledPayload::NoteOn { .. }) {
-                    match lifetimes.entry(note) {
-                        Entry::Occupied(first) => {
+                    match lifetimes
+                        .binary_search_by(|entry| storage::reference_cmp(entry.reference, note))
+                    {
+                        Ok(position) => {
+                            let first = lifetimes
+                                .get(position)
+                                .ok_or(ScheduleStorageError::Capacity("exact lifetime lookup"))?;
                             return Err(ExactCompiledStreamError::DuplicateNoteOn {
                                 event_index,
-                                note_on_index: first.get().note_on_index,
+                                note_on_index: first.lifetime.note_on_index,
                             });
                         }
-                        Entry::Vacant(vacant) => {
-                            vacant.insert(Lifetime {
-                                note_on_index: event_index,
-                                slot,
-                                key,
-                                released: None,
-                            });
-                        }
+                        Err(position) => storage::insert(
+                            &mut lifetimes,
+                            position,
+                            storage::LifetimeEntry {
+                                reference: note,
+                                lifetime: Lifetime {
+                                    note_on_index: event_index,
+                                    slot,
+                                    key,
+                                    released: None,
+                                },
+                            },
+                            "exact lifetimes",
+                        )?,
                     }
                 } else {
-                    let Some(lifetime) = lifetimes.get_mut(&note) else {
-                        return Err(ExactCompiledStreamError::UnknownReference { event_index });
-                    };
+                    let position = lifetimes
+                        .binary_search_by(|entry| storage::reference_cmp(entry.reference, note))
+                        .map_err(|_| ExactCompiledStreamError::UnknownReference { event_index })?;
+                    let lifetime = &mut lifetimes
+                        .get_mut(position)
+                        .ok_or(ScheduleStorageError::Capacity("exact lifetime lookup"))?
+                        .lifetime;
                     if lifetime.slot != slot || lifetime.key != key {
                         return Err(ExactCompiledStreamError::AddressMismatch {
                             event_index,
@@ -643,7 +665,7 @@ impl AdmittedExactCompiledStream {
                     }
                 }
             }
-            positions.push(event.position());
+            arrays::push(&mut positions, event.position(), "exact positions")?;
         }
 
         admit_linear(&positions, plan.compiled_event_share())?;
@@ -655,19 +677,33 @@ impl AdmittedExactCompiledStream {
             crate::identity::IdentityTable::from_admitted_ranges(plan.note_producer_ranges())
                 .map_err(ExactCompiledStreamError::Partition)?;
         let origin = events.first().map_or(PlanPosition::ZERO, |e| e.position());
-        let walk: Vec<AtPlanTime> = events
-            .iter()
-            .copied()
-            .map(|event| AtPlanTime { event, origin })
-            .collect();
+        let mut walk = arrays::reserve(events.len(), "exact relative walk")?;
+        for event in events.iter().copied() {
+            arrays::push(
+                &mut walk,
+                AtPlanTime { event, origin },
+                "exact relative walk",
+            )?;
+        }
         super::commit(&mut partition, plan, StreamEpoch::from_raw(0), &walk)
             .map_err(ExactCompiledStreamError::Lifecycle)?;
 
+        let mut retained = arrays::reserve(events.len(), "exact retained events")?;
+        for event in events.iter().copied() {
+            arrays::push(&mut retained, event, "exact retained events")?;
+        }
         Ok(Self {
             plan: expected,
             issuer: issued_by,
-            events: events.to_vec(),
+            events: retained,
         })
+    }
+
+    /// Actual retained event-array capacity, excluding the inline owner.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
+        arrays::bytes::<ExactPlanEvent>(self.events.capacity())
     }
 
     /// Keep only the admitted prefix before an exclusive loop end.
@@ -770,3 +806,10 @@ impl AdmittedExactCompiledStream {
         ))
     }
 }
+
+#[cfg(test)]
+#[path = "exact/storage_original.rs"]
+mod storage_original;
+#[cfg(test)]
+#[path = "exact/storage_tests.rs"]
+mod storage_tests;

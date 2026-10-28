@@ -1,7 +1,5 @@
+use super::storage_fixture as fixture;
 use super::*;
-use crate as engine;
-#[path = "../../tests/support/schedule_storage_fixture.rs"]
-mod fixture;
 use crate::{
     identity::IdentityTable,
     ir::StealingPolicy,

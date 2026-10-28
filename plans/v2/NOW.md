@@ -134,9 +134,13 @@ through schedule/activation/mixed callers; its core gate and fresh-reader waiver
 pass. The [shared compiled lifecycle](reviews/phase-10b-schedule-storage.md) now
 bounds both stamping passes, stable ordering, deferred releases and outstanding
 identities; its core gate and fresh-reader waiver pass. The shared linear window
-scan borrows positions without an intermediate frame vector. Remaining exact
-admission/source owners, NativeProgram compiler/preparation inventory and the
-native grant still need coverage. The
+scan borrows positions without an intermediate frame vector. The
+[exact/projected note admission](reviews/phase-10b-exact-storage.md) now bounds its
+reference/borrowed-key tables and record arrays, composes identity/lifecycle
+backing quotes and retains error origins without an error Box; its core gate and
+fresh-reader waiver pass. Caller source/placement/later-clone owners, remaining
+NativeProgram compiler/preparation inventory and the native grant still need
+coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

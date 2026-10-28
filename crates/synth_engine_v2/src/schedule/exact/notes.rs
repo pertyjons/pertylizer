@@ -1,8 +1,6 @@
 //! Whole-batch projected note edges, on the ordinary exact compiled lifecycle.
 //! This note-only builder does not qualify native source context or voice intent.
 
-use std::collections::BTreeMap;
-
 use thiserror::Error;
 
 use super::{
@@ -48,9 +46,16 @@ impl ExactNoteTarget {
     }
 }
 
+#[path = "notes_storage.rs"]
+mod storage;
+use crate::schedule::{ScheduleStorageError, storage as arrays};
+pub use storage::ProjectedNoteStorageQuote;
+
 /// Read the identity from the source itself, never from a second copied header.
 /// Keys must be stable, with lawful full-identity ordering during preparation.
 /// Methods run off-thread; target() is snapshotted once per input.
+/// Ordering traversal/count is private. Targets must not derive identity from it.
+/// Callback/comparator allocation and side effects are the caller's responsibility.
 pub trait ProjectedNoteIntent {
     type LogicalKey: Ord + ?Sized;
     fn logical_key(&self) -> &Self::LogicalKey;
@@ -105,6 +110,18 @@ impl<T> AdmittedProjectedNotes<T> {
     pub const fn stream(&self) -> &AdmittedExactCompiledStream {
         &self.stream
     }
+    /// New retained arrays only; projection/map/payload owners remain inherited.
+    pub fn additional_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
+        arrays::add(
+            arrays::add(
+                arrays::bytes::<Option<ExactNoteReference>>(self.references.capacity())?,
+                arrays::bytes::<ProjectionInputIndex>(self.event_inputs.capacity())?,
+            )?,
+            self.stream.retained_backing_bytes()?,
+        )
+    }
     pub const fn work(&self) -> ProjectionWork {
         self.work
     }
@@ -128,6 +145,8 @@ impl ExactNoteAdmissionFailure {
 
 #[derive(Debug, Error)]
 pub enum ExactNoteBuildError {
+    #[error(transparent)]
+    Storage(#[from] ScheduleStorageError),
     #[error("projection rate {projected:?} differs from plan rate {planned:?}")]
     SampleRate {
         projected: SampleRate,
@@ -158,7 +177,7 @@ pub enum ExactNoteBuildError {
     #[error("exact note reference allocation failed: {0}")]
     Reference(#[from] ExactReferenceError),
     #[error(transparent)]
-    Admission(#[from] Box<ExactNoteAdmissionFailure>),
+    Admission(#[from] ExactNoteAdmissionFailure),
     #[error("inconsistent prepared note input {input:?}")]
     InconsistentInput { input: ProjectionInputIndex },
 }
@@ -222,17 +241,31 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
         .ok_or(ExactNoteBuildError::Work {
             capacity: limits.work,
         })?;
-    let mut targets = Vec::with_capacity(dispositions.len());
+    let _quote = ProjectedNoteStorageQuote::for_projection(plan, &projection)?;
+    let mut targets = arrays::reserve(dispositions.len(), "projected targets")?;
     {
-        let mut keys = BTreeMap::new();
+        let mut keys: Vec<(&T::LogicalKey, ProjectionInputIndex)> =
+            arrays::reserve(dispositions.len(), "projected logical keys")?;
         for (index, disposition) in dispositions.iter().enumerate() {
             let input = ProjectionInputIndex::new(index);
             let source = intent(disposition);
-            if let Some(first) = keys.insert(source.logical_key(), input) {
-                return Err(ExactNoteBuildError::Duplicate {
-                    first,
-                    duplicate: input,
-                });
+            let key = source.logical_key();
+            match keys.binary_search_by(|(stored, _)| (*stored).cmp(key)) {
+                Ok(position) => {
+                    let (_, first) = keys
+                        .get(position)
+                        .ok_or(ScheduleStorageError::Capacity("projected key lookup"))?;
+                    return Err(ExactNoteBuildError::Duplicate {
+                        first: *first,
+                        duplicate: input,
+                    });
+                }
+                Err(position) => super::storage::insert(
+                    &mut keys,
+                    position,
+                    (key, input),
+                    "projected logical keys",
+                )?,
             }
             let target = source.target();
             if let Some(target) = target {
@@ -246,37 +279,49 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
             } else if matches!(disposition, IntervalProjectionDisposition::Interval(_)) {
                 return Err(ExactNoteBuildError::MissingTarget { input });
             }
-            targets.push(target);
+            arrays::push(&mut targets, target, "projected targets")?;
         }
     }
-    let mut edges = Vec::with_capacity(count);
-    let mut references = Vec::with_capacity(dispositions.len());
+    let mut edges = arrays::reserve(count, "projected edges")?;
+    let mut references = arrays::reserve(dispositions.len(), "projected references")?;
     let mut issuer = ExactNoteIssuer::new()?;
     for (index, disposition) in dispositions.iter().enumerate() {
         if let IntervalProjectionDisposition::Interval(note) = disposition {
             let input = ProjectionInputIndex::new(index);
-            references.push(Some(issuer.issue()?));
-            edges.push(Edge {
-                position: note.start(),
-                tick: note.musical_interval().start(),
-                kind: EdgeKind::Start,
-                input,
-            });
-            edges.push(Edge {
-                position: note.end(),
-                tick: note.musical_interval().end(),
-                kind: EdgeKind::Release,
-                input,
-            });
+            arrays::push(
+                &mut references,
+                Some(issuer.issue()?),
+                "projected references",
+            )?;
+            arrays::push(
+                &mut edges,
+                Edge {
+                    position: note.start(),
+                    tick: note.musical_interval().start(),
+                    kind: EdgeKind::Start,
+                    input,
+                },
+                "projected edges",
+            )?;
+            arrays::push(
+                &mut edges,
+                Edge {
+                    position: note.end(),
+                    tick: note.musical_interval().end(),
+                    kind: EdgeKind::Release,
+                    input,
+                },
+                "projected edges",
+            )?;
         } else {
-            references.push(None);
+            arrays::push(&mut references, None, "projected references")?;
         }
     }
     // The input position makes this a total key; stability of the sort is not
     // an implicit policy. References never participate in ordering or seeds.
     edges.sort_unstable_by_key(|edge| (edge.position, edge.kind, edge.tick, edge.input.get()));
-    let mut events = Vec::with_capacity(count);
-    let mut event_inputs = Vec::with_capacity(count);
+    let mut events = arrays::reserve(count, "projected events")?;
+    let mut event_inputs = arrays::reserve(count, "projected origins")?;
     for edge in edges {
         let missing = || ExactNoteBuildError::InconsistentInput { input: edge.input };
         let target = targets
@@ -302,16 +347,20 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
                 note,
             },
         };
-        events.push(ExactPlanEvent::new(edge.position, payload));
-        event_inputs.push(edge.input);
+        arrays::push(
+            &mut events,
+            ExactPlanEvent::new(edge.position, payload),
+            "projected events",
+        )?;
+        arrays::push(&mut event_inputs, edge.input, "projected origins")?;
     }
     let stream = match AdmittedExactCompiledStream::admit(plan, &issuer, &events) {
         Ok(stream) => stream,
         Err(cause) => {
-            return Err(Box::new(ExactNoteAdmissionFailure {
+            return Err(ExactNoteAdmissionFailure {
                 cause,
                 event_inputs,
-            })
+            }
             .into());
         }
     };
@@ -323,3 +372,10 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
         work,
     })
 }
+
+#[cfg(test)]
+#[path = "notes_original.rs"]
+mod original;
+#[cfg(test)]
+#[path = "notes_storage_tests.rs"]
+mod storage_tests;

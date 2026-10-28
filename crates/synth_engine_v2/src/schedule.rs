@@ -1862,3 +1862,9 @@ mod storage_original;
 #[cfg(test)]
 #[path = "schedule/storage_tests.rs"]
 mod storage_tests;
+
+#[cfg(test)]
+use crate as engine;
+#[cfg(test)]
+#[path = "../tests/support/schedule_storage_fixture.rs"]
+mod storage_fixture;
