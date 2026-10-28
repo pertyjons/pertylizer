@@ -1,0 +1,3 @@
+No concrete defects found in the scoped changes. The frozen constructors match the parent implementation apart from the stated adapters, and the changes preserve validation order, ID issuance, cleanup, and hot-path behavior.
+
+This review is the requested same-family waiver, not a qualifying independent review.

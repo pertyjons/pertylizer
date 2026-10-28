@@ -124,7 +124,10 @@ nested program/diagnostic retention and moves diagnostic output without message
 copies; its core gate and fresh-reader waiver pass. The
 [tempo/projection constructors](reviews/phase-10b-tempo-projection.md) now bound
 their own map and sparse observation/disposition arrays with preserved timing
-and first-error behavior; their core gate and fresh-reader waiver pass. Exact
+and first-error behavior; their core gate and fresh-reader waiver pass. Fresh
+[identity-table/live-registry construction](reviews/phase-10b-identity-storage.md)
+now bounds both slot/span arrays with preserved validation and ID issuance;
+its core gate and fresh-reader waiver pass. Working copies, minter splits, exact
 admission, inherited source owners, remaining NativeProgram compiler/preparation
 inventory and the native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

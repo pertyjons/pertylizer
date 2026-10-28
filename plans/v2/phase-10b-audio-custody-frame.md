@@ -1560,3 +1560,54 @@ through the actual helpers and exercise failed payload cleanup. Run the evidence
 and core Rust gates with one bounded independent code/evidence review. A false
 bound, changed behavior or contract hole blocks acceptance; optional detail does
 not. No full compiler/native grant or phase exit is supplied.
+
+## Identity-table and live-registry construction storage
+
+Exact admission constructs a fresh identity partition before the shared lifecycle
+walk; native preparation also constructs its matching live registry. Replace
+these constructors' growing producer-span and infallible slot allocations with
+exact fallible arrays. This covers fresh IdentityTable/LiveNotes construction,
+not working copies, minter splits, lifecycle books or exact-event admission's
+other owners. Those remain required parts of the full native grant.
+
+Preserve both constructors' original validation, including their different
+producer-count checks, error order, saturating extent calculation and initial
+state. IdentityTable still issues its process-unique table ID after the original
+semantic checks and before converting/reserving storage; resource failure never
+rolls that ID counter back. LiveNotes borrows the supplied table ID and issues
+none. No identity width, generation, range meaning, mint/release/resolve rule,
+serialized contract, dependency or unsafe code changes.
+
+An allocation-free readonly IdentityConstructionStorageQuote counts actual Slot,
+Option<LiveNote> and Range Layouts from the borrowed producer ranges. Slot and
+producer counts use private-field domain counts. Quotation does not validate
+constructor semantics or mint an ID; checked count/layout/byte overflow is a
+storage refusal. Publish distinct table and registry backing bounds in
+PreparedBytes. The old semantic checks stay in the constructors before the new
+reservation path, so invalid count/index/range input retains its first error.
+
+Use the same fallible producer-span helper for both fresh constructors. Preserve
+its exact declaration order and start/len arithmetic. Reserve exact requested
+arrays, inspect granted capacity before filling and use checked insertions. A
+failed slot reservation releases the earlier range allocation; a failed live
+range reservation releases its earlier slot allocation. No partial table or
+registry, zero substitution or vector growth may escape a successful Result.
+New typed storage errors remain distinct from semantic identity exhaustion.
+Actual retained backing accessors reconcile both allocations without cloning.
+
+Falsifiers are allocating quotation, any unlisted fresh-construction heap owner,
+accepted over-grant/full insertion, actual peak/retained bytes above its quote,
+changed initial slots/ranges/counters or semantic error order, reused issued ID,
+or a leaked failed constructor. Freeze both constructors and producer-span
+construction from 9280d809 with only caller/type/import/visibility adapters.
+Compare zero/empty, multiple/zero-width/reordered producers, extent/capacity
+boundaries and generated range families, including the original live/table
+validation asymmetry. Existing mint/release/resolve/retirement tests remain
+required; no constructor storage rewrite may change the hot algorithms.
+Independently measure public construction/retention with the existing integration
+allocation counter. Private real allocator/layout/grant/fill faults and constructor
+reservation budgets use the existing safe library allocation-event guard; prove
+both allocations are destroyed on refusal without adding unsafe code. Run the
+core/evidence gates and one bounded independent code/evidence read. A false bound,
+changed behavior or contract hole blocks acceptance; optional detail does not.
+No full exact-admission/native grant or phase exit is supplied.

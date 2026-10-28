@@ -9,6 +9,7 @@ use super::{
     CompiledRangeMinter, INDEX_SPACE, IdentityError, IdentityTable, LiveNotes, LiveRangeMinter,
     NoteIdentity, PRODUCER_SPACE, ProducerId, Range, RangeMinter, Slot, TableId, issue_table_id,
 };
+use super::{IdentityStorageError, storage};
 use crate::quantities::HeldNoteCount;
 
 /// The disjoint index spans a producer list implies, in declaration order.
@@ -16,17 +17,21 @@ use crate::quantities::HeldNoteCount;
 /// Shared by both identity halves rather than written twice. They must agree exactly —
 /// [`IdentityTable`] mints inside a producer's span and [`LiveNotes`] clears inside the same
 /// one — and two loops computing one partition is how they come to disagree.
-fn producer_spans(producer_ranges: &[HeldNoteCount]) -> Vec<Range> {
-    let mut ranges = Vec::with_capacity(producer_ranges.len());
+fn producer_spans(producer_ranges: &[HeldNoteCount]) -> Result<Vec<Range>, IdentityStorageError> {
+    let mut ranges = storage::reserve(producer_ranges.len(), "producer spans")?;
     let mut start = 0_u32;
     for range in producer_ranges {
-        ranges.push(Range {
-            start,
-            len: range.get(),
-        });
+        storage::push(
+            &mut ranges,
+            Range {
+                start,
+                len: range.get(),
+            },
+            "producer spans",
+        )?;
         start = start.saturating_add(range.get());
     }
-    ranges
+    Ok(ranges)
 }
 
 impl IdentityTable {
@@ -153,11 +158,19 @@ impl IdentityTable {
         // and fail every mint, which is worse than a construction that says it cannot.
         let total =
             usize::try_from(needed).map_err(|_| IdentityError::ExtentUnallocatable { needed })?;
-        let ranges = producer_spans(producer_ranges);
+        let ranges = producer_spans(producer_ranges)?;
+        let mut slots = storage::reserve(total, "identity slots")?;
+        for _ in 0..total {
+            storage::push(
+                &mut slots,
+                Slot::Free { next_generation: 0 },
+                "identity slots",
+            )?;
+        }
 
         Ok(Self {
             id,
-            slots: vec![Slot::Free { next_generation: 0 }; total],
+            slots,
             ranges,
             generation_ceiling,
             retired: 0,
@@ -166,6 +179,15 @@ impl IdentityTable {
         })
     }
 
+    /// Actual retained backing capacities of both arrays, excluding the inline owner.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        storage::add(
+            storage::bytes::<Slot>(self.slots.capacity())?,
+            storage::bytes::<Range>(self.ranges.capacity())?,
+        )
+    }
     /// This table's identity.
     pub const fn id(&self) -> TableId {
         self.id
@@ -390,13 +412,23 @@ impl LiveNotes {
         }
         let total =
             usize::try_from(needed).map_err(|_| IdentityError::ExtentUnallocatable { needed })?;
-        Ok(Self {
-            id,
-            slots: vec![None; total],
-            ranges: producer_spans(producer_ranges),
-        })
+        let mut slots = storage::reserve(total, "live slots")?;
+        for _ in 0..total {
+            storage::push(&mut slots, None, "live slots")?;
+        }
+        let ranges = producer_spans(producer_ranges)?;
+        Ok(Self { id, slots, ranges })
     }
 
+    /// Actual retained backing capacities of both arrays, excluding the inline owner.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        storage::add(
+            storage::bytes::<Option<super::LiveNote>>(self.slots.capacity())?,
+            storage::bytes::<Range>(self.ranges.capacity())?,
+        )
+    }
     /// How many bytes its storage occupies, for the resource report.
     ///
     /// Both allocations, not only the slots: the registry keeps its own copy of the producer

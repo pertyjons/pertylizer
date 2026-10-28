@@ -30,6 +30,12 @@
 //! named exhaustion. A width chosen too small costs a reported exhaustion, never a wrongly
 //! released note.
 
+#[path = "identity/storage.rs"]
+mod storage;
+pub use storage::{
+    IdentityConstructionStorageQuote, IdentityProducerCount, IdentitySlotCount,
+    IdentityStorageError,
+};
 use thiserror::Error;
 
 use crate::quantities::HeldNoteCount;
@@ -195,6 +201,8 @@ pub enum OrphanCause {
 /// Why the table could not be built, or could not mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IdentityError {
+    #[error(transparent)]
+    Storage(#[from] IdentityStorageError),
     /// The table identity space is spent.
     #[error("the identity-table space is exhausted")]
     TableSpaceExhausted,
@@ -479,3 +487,10 @@ mod hot;
 #[cfg(test)]
 #[path = "tests/identity.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "identity/storage_original.rs"]
+mod storage_original;
+#[cfg(test)]
+#[path = "identity/storage_tests.rs"]
+mod storage_tests;
