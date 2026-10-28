@@ -1,0 +1,770 @@
+{
+  "source_hashes_at_start": {
+    "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+    "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+    "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+    "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+    "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+  },
+  "scope": "Bounded native compiler timing-site global/local scratch sets; not a complete compiler grant or phase exit",
+  "started": "2026-10-28T15:10:20.244100+00:00",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 16.872,
+      "log": "/tmp/phase10-timing-site-gate-final/01.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+      "test_results": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.246,
+      "log": "/tmp/phase10-timing-site-gate-final/02.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "c62a8f50e6c3cd4fdb92a612523b19c068d076b9407070aeea72aa320ddde86f",
+      "test_results": []
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.861,
+      "log": "/tmp/phase10-timing-site-gate-final/03.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test_results": []
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 0.256,
+      "log": "/tmp/phase10-timing-site-gate-final/04.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "c84ee144cf086166f813f73cb1d5963454a50c86dc3bc56224c35167d304039a",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 1.901,
+      "log": "/tmp/phase10-timing-site-gate-final/05.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "ede80a509a674b71eeaf07d11496370a9f9878fc28dd049812045b43d69bdd8e",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.399,
+      "log": "/tmp/phase10-timing-site-gate-final/06.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "2d9dfb9d56ffc93d0ef2a0db0569a11426a3ec6922488a0836936ad37a31e972",
+      "test_results": []
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 268.298,
+      "log": "/tmp/phase10-timing-site-gate-final/07.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "0e5b0f120439880d018f6936e66e6fe93a14e1702e01bf41131aac4763569c77",
+      "test_results": [
+        "test result: ok. 995 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 1.19s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s",
+        "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 259 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 1127 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+        "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.60s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s",
+        "test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "test result: ok. 367 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s",
+        "test result: ok. 164 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 98 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s",
+        "test result: ok. 331 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.38s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.36s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 152 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 283 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 58.15,
+      "log": "/tmp/phase10-timing-site-gate-final/08.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "77472ae955053b04193e23930ff76a3e24051dc504d3b14dffe0b49c4c755f8e",
+      "test_results": [
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.01s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 27.2,
+      "log": "/tmp/phase10-timing-site-gate-final/09.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "4d1c73634220612bbe7ac5d84a2a9c83aac9806b2801ed4f19cac39cbce8a0e6",
+      "test_results": [
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 13.406,
+      "log": "/tmp/phase10-timing-site-gate-final/10.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "1749f066518886e385ed36dc6288f529ce19cd289b7cd5e3312aad338a997499",
+      "test_results": [
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 34.743,
+      "log": "/tmp/phase10-timing-site-gate-final/11.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "fc9ffccdc66ad15275ad7075484f0e590f14e8363c77743506df12b6dd36a542",
+      "test_results": [
+        "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.53s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 43.064,
+      "log": "/tmp/phase10-timing-site-gate-final/12.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "07de80fba39f247d29a876d7c1cefefed31ff65147188af7a4ffdafa1da0cff3",
+      "test_results": [
+        "test result: ok. 1272 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 8.13s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.31,
+      "log": "/tmp/phase10-timing-site-gate-final/13.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "f481005d9dbbbdf03f37351aee78f9e0b93b6284ebb30a842bd4d22c5a717c27",
+      "test_results": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 22.292,
+      "log": "/tmp/phase10-timing-site-gate-final/14.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "c0f5a418848705a0d8a469378335d81f9fb57f2732bce06c68837419a2c65cb5",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 1.796,
+      "log": "/tmp/phase10-timing-site-gate-final/15.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "c9fef53982b21196dea30d1cdb35085458651b8ad10f947df18a1580d0e81173",
+      "test_results": []
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_code": 0,
+      "seconds": 66.358,
+      "log": "/tmp/phase10-timing-site-gate-final/16.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "6bddc8aa4da5d3ead5462cc903d096b4c5fe40a95e2fff91a73aa627c77dcca8",
+      "test_results": [
+        "test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.42s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_code": 0,
+      "seconds": 5.316,
+      "log": "/tmp/phase10-timing-site-gate-final/17.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "8127c6a9afb6c579a8ffd2cbcfc9a7ce742997de64f488867e2e7d8a201a39a6",
+      "test_results": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 44.671,
+      "log": "/tmp/phase10-timing-site-gate-final/18.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "ed7facc14ddd29c8e3a05c4fc26d162605f86e024e59918b81c2cbd20f003e3f",
+      "test_results": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 23.58,
+      "log": "/tmp/phase10-timing-site-gate-final/19.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "be2caf0cd8e719e70641e060543c5d3b11167d38f28f54a812b60e75f8caf32f",
+      "test_results": []
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 19.393,
+      "log": "/tmp/phase10-timing-site-gate-final/20.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "3584de1b7908e57466bd106676ae12c6daf10f89ce9335139c15186791faa6f8",
+      "test_results": []
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 28.507,
+      "log": "/tmp/phase10-timing-site-gate-final/21.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "37620cb4db19e0c85aa9b08825d2030edb9cd03ec78138eadfbac9bd7d46f6f9",
+      "test_results": []
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 22.636,
+      "log": "/tmp/phase10-timing-site-gate-final/22.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "d65f39661465ae6729fa3ae96cdfcddae7495338a0c1c1e908cc73d47c017539",
+      "test_results": []
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 11.542,
+      "log": "/tmp/phase10-timing-site-gate-final/23.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "9cf07e2f33130100e18fb99ed6aa17c47764e5ad43adeb306da4d59de0e68bf7",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 26.733,
+      "log": "/tmp/phase10-timing-site-gate-final/24.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "e6d420c176092afb050c755e6e2b6668cb3c8c4b768b6f20977a1efc0873cd09",
+      "test_results": []
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 70.393,
+      "log": "/tmp/phase10-timing-site-gate-final/25.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "c8b147b312eb893feee9936821342d61b63b121ab54fc9746860cfa9f9a3e7cc",
+      "test_results": [
+        "test result: ok. 402 passed; 0 failed; 3 ignored; 0 measured; 540 filtered out; finished in 27.53s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 33.801,
+      "log": "/tmp/phase10-timing-site-gate-final/26.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "35f8f5591bcc098c785bf4e0eecfba734aee4230245959807a74fde8aa4dcbbf",
+      "test_results": [
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1143 filtered out; finished in 0.01s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 33.165,
+      "log": "/tmp/phase10-timing-site-gate-final/27.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "7427ac79cc1e546afba63e302312ca3b2f8e69b95c349953ceb1d3d7a8c82f18",
+      "test_results": []
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 20.577,
+      "log": "/tmp/phase10-timing-site-gate-final/28.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "314a758c4af94d6b983da236e5d832bcb80edd872d933f8a3ef27932a42f3650",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 0.091,
+      "log": "/tmp/phase10-timing-site-gate-final/29.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "ee1d3fffa2022e962e63e0dbe4d35c9c198450a20c29fc09030f635dbb38bfcd",
+      "test_results": []
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 0.07,
+      "log": "/tmp/phase10-timing-site-gate-final/30.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "ee1d3fffa2022e962e63e0dbe4d35c9c198450a20c29fc09030f635dbb38bfcd",
+      "test_results": []
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 0.127,
+      "log": "/tmp/phase10-timing-site-gate-final/31.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "a5f4c585ee974ca44916ac30a98bbc189e067a7e0a6bc6d2e8d6bc525be724af",
+      "test_results": []
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 0.097,
+      "log": "/tmp/phase10-timing-site-gate-final/32.log",
+      "source_hashes_after": {
+        "crates/synth_project_v2/tests/support/owned_patch.rs": "31455bc5c82e43353270bcab755c242264dd7b6284a737edd6be76ed72a1d797",
+        "crates/synth_project_v2/tests/support/owned_patch_note_corpus.rs": "f955ec74da666e417dfc3ec5cf5888bbc96111c7fedbe1a30f112e7c563d73a4",
+        "crates/synth_project_v2/tests/support/owned_patch_sources.rs": "1014305d62a67fe4522cdb5de9d227645f5b326d5ce480c331934f165de9c7c5",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_cases.rs": "a448482c7409346f44b0b997d28606f3c6c04da30756c61c7d17cbbeabfe96c9",
+        "crates/synth_project_v2/tests/support/owned_patch_timing_sites.rs": "f7156a22c7009ef979685dd4fb7b775b0577ea47f5bc26aa533ee77daec618b9"
+      },
+      "log_sha256": "59639588a6f1826f129cbcd121edc07279dab94786f5fa5bde6b3439b2e845cc",
+      "test_results": []
+    }
+  ],
+  "finished": "2026-10-28T15:25:23.115366+00:00",
+  "qualification": "Two native development compiler timing-site scratch backings only; not full compiler/runtime storage admission, native source qualification or phase acceptance.",
+  "author": "OpenAI Codex GPT-6 family",
+  "source_scope": "Five listed Rust source paths at each command boundary and at receipt generation; no whole-tree source claim.",
+  "reviews": [
+    {
+      "role": "design",
+      "retained_output": "plans/v2/reviews/phase-10b-compiler-timing-sites-design-review.txt",
+      "output_sha256": "25ffab85e8db682324e86bc2714c0d732117fb098970adce2414d8a46b659a36",
+      "original_output_sha256": "25ffab85e8db682324e86bc2714c0d732117fb098970adce2414d8a46b659a36",
+      "normalization": "rstrip each line and one final newline; bytes may remain unchanged",
+      "local_model_log": "/home/per/.claude/projects/-home-per-github-pertylizer/59ddee9d-b416-4fb0-951b-e5b5b6ebc0c1.jsonl",
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "exit_code": 0,
+      "status_provenance": "Author-transcribed terminal exit status from execution tool; not independently measured by this generator",
+      "restrictions": "Read,Grep,Glob only; slash commands disabled; strict empty MCP; no tests, edits or delegation"
+    },
+    {
+      "role": "code",
+      "retained_output": "plans/v2/reviews/phase-10b-compiler-timing-sites-code-review.txt",
+      "output_sha256": "28a17c213f48ba3968264f7806bf343bc70d1afad271d70598181665be8be5cd",
+      "original_output_sha256": "28a17c213f48ba3968264f7806bf343bc70d1afad271d70598181665be8be5cd",
+      "normalization": "rstrip each line and one final newline; bytes may remain unchanged",
+      "local_model_log": "/home/per/.claude/projects/-home-per-github-pertylizer/64d6f0ed-057d-4e6a-9082-2613364f7d98.jsonl",
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "exit_code": 0,
+      "status_provenance": "Author-transcribed terminal exit status from execution tool; not independently measured by this generator",
+      "restrictions": "Read,Grep,Glob only; slash commands disabled; strict empty MCP; no tests, edits or delegation"
+    },
+    {
+      "role": "focused",
+      "retained_output": "plans/v2/reviews/phase-10b-compiler-timing-sites-focused-review.txt",
+      "output_sha256": "1852c626244b2ccdaafcfbb9a770cf65114b6a808adbc01937f8f2177267e2ec",
+      "original_output_sha256": "03c1ff22a7ed2a9084d2e3e8d2d9ebfe4d3add9abb4414d29b6b4437518ae85d",
+      "normalization": "rstrip each line and one final newline; bytes may remain unchanged",
+      "local_model_log": "/home/per/.claude/projects/-home-per-github-pertylizer/42a57b16-aaad-4593-8fe8-910cf8587b1b.jsonl",
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "exit_code": 0,
+      "status_provenance": "Author-transcribed terminal exit status from execution tool; not independently measured by this generator",
+      "restrictions": "Read,Grep,Glob only; slash commands disabled; strict empty MCP; no tests, edits or delegation"
+    }
+  ],
+  "preliminary_run": {
+    "path": "/tmp/phase10-timing-site-gate/results.json",
+    "status": "Author interrupted workspace-test compilation after six successful commands to repair independent review findings; not acceptance evidence."
+  },
+  "targeted_results": "   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)\n    Finished `test` profile [optimized + debuginfo] target(s) in 5.60s\n     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-aaf0d70910e407aa)\n\nrunning 8 tests\ntest owned_patch::timing_sites::tests::combined_set_backings_match_actual_allocations_and_reject_layout_overflow ... ok\ntest owned_patch_cases::note_corpus::timing_storage::shared_graph_requests_deduplicate_sites_and_preserve_order_under_source_reordering ... ok\ntest owned_patch_cases::note_corpus::timing_storage::per_note_generator_keeps_its_timing_sites_without_expanding_the_unused_raw_seed ... ok\ntest owned_patch_cases::note_corpus::timing_storage::quote_uses_source_graph_capacity_and_counts_inactive_sites_without_emitting_them ... ok\ntest owned_patch_cases::note_corpus::timing_storage::oversized_quote_walks_stop_at_both_caps_even_when_all_nodes_are_timing_sites ... ok\ntest owned_patch_cases::note_corpus::timing_storage::unused_oversized_note_graphs_stay_unused_and_active_over_cap_sources_keep_refusing ... ok\ntest owned_patch_cases::note_corpus::disconnected_note_timing_is_not_reported_as_an_active_native_site ... ok\ntest owned_patch_cases::note_corpus::pattern_generator_bypasses_unseeded_note_timing_and_its_analysis_budget ... ok\n\ntest result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 94 filtered out; finished in 1.40s\n\n",
+  "final_document_gate": "phase-10b-compiler-timing-sites-document-gate.json",
+  "sampler_runtime_bridge_runs": [
+    {
+      "package": "synth_project_v2",
+      "target": "sampler_runtime_bridge",
+      "command_index": 7,
+      "running_header": "     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-e8c1c546c8cbc9aa)",
+      "declared_tests": "running 102 tests",
+      "summary": "test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.36s"
+    },
+    {
+      "package": "synth_project_v2",
+      "target": "sampler_runtime_bridge",
+      "command_index": 16,
+      "running_header": "     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)",
+      "declared_tests": "running 106 tests",
+      "summary": "test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.42s"
+    }
+  ]
+}

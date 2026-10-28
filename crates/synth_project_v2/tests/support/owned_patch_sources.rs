@@ -1,6 +1,6 @@
 //! Full captured source bodies become projected exact notes for the real owned graph.
+use super::timing_sites::{NativeTimingSite, is_timing_site};
 use super::*;
-use std::collections::BTreeSet;
 use synth_engine_v2::{
     quantities::{KeyIdentity, NoteVelocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
@@ -143,15 +143,15 @@ fn note_timing_sites(
     snapshot: &ProjectSnapshot,
     placed: &PatternPlacement,
     limits: &NativeLimits,
-) -> Result<BTreeSet<(NoteId, GraphId, NodeId)>> {
-    use synth_project_v2::note_grid::NoteGridConfig;
+) -> Result<NativeSet<NativeTimingSite>> {
+    let entries = TimingSiteStorageQuote::placement_entries(snapshot, placed, limits)?;
+    let mut sites = NativeSet::prepare(entries, "placement timing sites")?;
     let data = snapshot.document().data();
     let pattern = checked(
         snapshot
             .document()
             .analyze_pattern_note_graph(placed.pattern, limits.source.graph),
     )?;
-    let mut sites = BTreeSet::new();
     for source in pattern.seeded_sources() {
         let Some(graph_id) = source.note_graph else {
             continue;
@@ -172,11 +172,8 @@ fn note_timing_sites(
                 .iter()
                 .find(|n| n.id == *node)
                 .ok_or_else(|| unsupported(*node, "note graph node"))?;
-            if matches!(
-                config.config,
-                NoteGridConfig::Delay { .. } | NoteGridConfig::Ratchet { .. }
-            ) {
-                sites.extend([(source.note, graph_id, *node)]);
+            if is_timing_site(&config.config) {
+                sites.insert((source.note, graph_id, *node))?;
             }
         }
     }
@@ -192,10 +189,12 @@ pub(super) fn compile(
     ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
     let binding = binding(snapshot, requests, &limits)?;
+    let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
     let mut graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?;
     let map = tempo(snapshot, host, limits.clock)?;
     let mut contexts = Vec::new();
-    let mut native_timing_sites = BTreeSet::new();
+    let mut native_timing_sites =
+        NativeSet::prepare(timing_quote.global_entries(), "global timing sites")?;
     let mut inputs = Vec::new();
     let mut work = 0_usize;
     let mut material = 0_usize;
@@ -208,7 +207,13 @@ pub(super) fn compile(
                 placement: request.placement(),
                 source,
             })?;
-        native_timing_sites.extend(note_timing_sites(snapshot, placed, &limits)?);
+        let local_sites = note_timing_sites(snapshot, placed, &limits)?;
+        for site in local_sites.iter() {
+            native_timing_sites.insert(*site)?;
+        }
+        // A single local set is live during each merge. Destroy it before the
+        // next request, as the quote uses the largest local backing, not a sum.
+        drop(local_sites);
         let clock = checked(
             snapshot
                 .document()
@@ -290,7 +295,8 @@ pub(super) fn compile(
         .push(Disposition::NativeConfiguredNoteResources);
     graph.dispositions.extend(
         native_timing_sites
-            .into_iter()
+            .iter()
+            .copied()
             .map(|(note, graph, node)| Disposition::NativeNoteScopeTiming { note, graph, node }),
     );
     Ok(NativeProgram {

@@ -1,0 +1,47 @@
+I found one remaining defect, and it is likely to fail the gate that's running now. Findings 1, 2 and 3 are all resolved correctly. I made no edits and ran nothing, so the formatting point below is my reading of rustfmt's behaviour, not a run result.
+
+## Remaining defect
+
+**`owned_patch_timing_cases.rs:261-263` is not formatted the way rustfmt would format it, so `cargo fmt --check` will probably fail.**
+
+```rust
+    assert_eq!(snapshot.document().analyze_pattern_note_graph(
+        snapshot.document().data().patterns[0].id, cap.source.graph,
+    ).unwrap().seeded_sources().len(), notes.len());
+```
+
+- The rest of this file is in rustfmt style, for example the call at `:227-229` and the `let quote =` lines at `:104-106` and `:264-265`. These three lines look hand-written.
+- Nothing in them stops rustfmt from reformatting them. There is no `rustfmt.toml`, no `rustfmt::skip`, and no unbreakable over-long token.
+- rustfmt would rewrite them as a vertical method chain inside `assert_eq!(...)`, so `--check` would report a diff.
+
+The review record says "All eight selected tests pass". That is about the tests, not about formatting, so this doesn't make it false. The gate result will still need to reflect this.
+
+## Dispositions confirmed
+
+- **Finding 1 (clipped walks):** fixed. The test at `:210-239` uses a per-note graph with four Delay nodes and a pattern with 8 notes, in both active and unused mode. It checks exact global and local counts for (2 notes, 1 node) → 2, (3, 1) → 3 and (2, 3) → 6:
+  - Without `take(sources)`, the (3, 1) case would give 8, not 3.
+  - Without `take(nodes)`, the (2, 1) case would give 8, not 2.
+  - Each cap therefore has its own falsifier, with timing nodes beyond the cutoff.
+- **Why clipping the walk is safe:** every path through source preparation refuses a pattern whose total note count is over the source cap:
+  - `prepare_generation_inputs` checks `pattern.notes.len()` at `note_transforms.rs:1005`.
+  - `prepare_selected_sources` checks raw plus expanded notes at `note_sources.rs:221-229`.
+  - Per-note graphs that need seeded input are analysed under the graph cap (`note_transforms.rs:1028`).
+  - So any request that reaches `note_timing_sites` has all its notes, and all their graph nodes, within the caps.
+- **Finding 2 (per-note generator):** fixed. In the test at `:242-272`, Euclidean feeds Delay inside the per-note graph, and the pattern graph is empty, so it needs seeded input. The test asserts:
+  - the note graph's own seed input is `Unused`;
+  - `seeded_sources().len() == notes.len()`;
+  - the quote equals emitted sites, both `notes.len()`, under both mix policies.
+
+  Setting `sources = notes.len()` is a real check that the unused raw seed is not expanded. If those notes were selected, `prepare_selected_sources` would need 16 entries against a cap of 8, and `compile(...).unwrap()` would panic. The test doesn't say this in a comment, but it is valid.
+- **Finding 3:** fixed. `TimingSiteStorageQuote` stores and returns `BindingEntries` directly. `placement_entries` returns `BindingEntries`, which goes straight into `NativeSet::prepare` (`owned_patch_sources.rs:147-148`), and the extra conversions are gone.
+- **Integration:**
+  - `compile` validates placements through `binding()` before the quote, then prepares the global set.
+  - For each request, it prepares the source, then builds a local set sized from the same `placement_entries`.
+  - Each local set is dropped before the next request, which matches the "global plus largest local" byte quote.
+  - The quote and the emission code share `is_timing_site`.
+- **Documents:**
+  - The review record's count of six new tests (five integration, one unit) plus two existing tests makes eight, and it repeats that number consistently.
+  - Its statements about the cap, unused seeds and the per-note generator match the code and the frame at `phase-10b-audio-custody-frame.md:804-853`.
+  - Its pending status for the gate and the focused read is stated correctly.
+
+A non-blocking note: `:182` still asserts `local_peak_entries() <= sources`, which compares a site count with a note capacity and passes trivially. The test at `:210` now covers what it was meant to check, so this isn't a defect.

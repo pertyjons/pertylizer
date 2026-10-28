@@ -84,6 +84,11 @@ the NativeProgram compiler's heap quote. The
 [compiler binding tables](reviews/phase-10b-compiler-bindings.md) now have a
 verified preconstruction backing-storage quote; the full compiler
 quote and native integration remain required. The
+[compiler timing-site sets](reviews/phase-10b-compiler-timing-sites.md) now use
+bounded global/local storage with an allocation-free backing quote, preserved
+selected-stream semantics and exact cap adversaries. Their complete gate and
+independent reads pass; this covers only the two scratch-set backings, not the
+remaining compiler owners or the native runtime grant. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

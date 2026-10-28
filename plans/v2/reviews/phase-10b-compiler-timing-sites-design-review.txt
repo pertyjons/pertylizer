@@ -1,0 +1,26 @@
+I found nothing that blocks the timing-site section (`plans/v2/phase-10b-audio-custody-frame.md:804-851`). I checked it against the current code. I didn't run anything; every claim below comes from reading the code.
+
+## The conditional-bound asymmetry is sound
+
+The quote may cut its walk off at the caps because the real compiler only emits sites for a request after that request's source preparation has succeeded. That preparation already enforces both caps on every input that could produce a site.
+
+- **Order in the compiler:** `compile` prepares each request's source before it calls `note_timing_sites` (`tests/support/owned_patch_sources.rs:205` then `:211`). Request count, placements and patterns are checked earlier, in `binding()` (`tests/support/owned_patch.rs:489-542`).
+- **Note cap:** source preparation refuses a pattern with more notes than `limits.source.sources` before it analyses any graph (`src/note_transforms.rs:1005`). `prepare_selected_sources` then checks all authored notes plus their expansions against the same cap before allocating (`src/note_sources.rs:221-232`). So when emission happens, the pattern has no more notes than the cap.
+- **Node cap:** a pattern needs per-note graphs only when it has no pattern graph or its graph's `seeded_input()` is `Required`. In that case, source preparation analyses every note's graph (`src/note_transforms.rs:1022-1043`), and each analysis refuses a graph over the node cap (`src/note_grid/analysis.rs:227-233`). `analyze_pattern_note_graph` uses the same condition to decide whether a pattern has seeded sources (`analysis.rs:185-201`), so a per-note graph that can produce a site has always passed that check.
+- **Subset claims:** the seeded sources are exactly the pattern's notes, with no filtering by onset (`analysis.rs:191-198`). The stream spine follows `incoming` links, which only point at declared nodes, and the cycle check means no node appears twice. The real sites are therefore a subset of what the walk counts. The walk also counts inactive nodes, notes whose seeds are unused and per-note graphs that don't use their seeded input, so it can only overcount.
+
+## The scenarios you asked about
+
+- **Oversized unused note graphs in a seeded-input-free pattern:** the compiler analyses no per-note graph, so there is no refusal, and it emits no sites. The walk's count stays finite because it stops at the caps. The existing test `pattern_generator_bypasses_unseeded_note_timing_and_its_analysis_budget` (`tests/support/owned_patch_note_corpus.rs:837`) already covers this with a node cap of 1.
+- **Later-request failures:** compilation doesn't mutate anything, so an existing source refusal still drops both sets. The quote adds only its own layout-overflow and allocation refusals. Its size can't grow without limit: it is at most the pass limit × the cap-limited note count × the cap-limited node count.
+- **Repeated requests:** the global set holds every distinct site across requests. That number is at most the sum of the per-request local sets, which in turn is at most the sum of the per-request walks. Each local set is at most the largest per-request walk. Counting a repeated site more than once only makes the quote bigger, never too small.
+- **Global and local sets at the same time:** adding the two checked `Layout::array` sizes covers the moment when a local set is being merged into the global one. Re-inserting a site that is already present finds it by binary search and uses no capacity (`tests/support/owned_patch_bindings.rs:76-81`).
+- **Order and duplicates:** sorting `NativeSet` by the tuple gives the same order `BTreeSet` iteration gives today. Duplicate node IDs can't cause an undercount either: emission looks up the first matching node, and the walk counts every matching node entry.
+
+## One wording point (not blocking)
+
+"The existing graph-node capacity" could be read two ways, because `NativeLimits` has a field named `graph_nodes` (`owned_patch.rs:76`) as well as `source.graph.nodes`. The bound only works with `source.graph.nodes`, the cap that analysis enforces.
+
+Picking the wrong field would cause an undercount whenever `graph_nodes` is smaller. Example: `graph_nodes = 8`, `source.graph.nodes = 32`, and one active spine with 20 Delay nodes. The quote would stop at 8 and the set would refuse a program the compiler accepts today.
+
+The shared test limits (`owned_patch_cases.rs:185-189`, 64 versus 32) would not catch that mistake. The frame's own justification sentence points to the right cap, so the contract can still be filled correctly. Naming the field explicitly would remove the ambiguity.

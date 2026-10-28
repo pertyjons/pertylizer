@@ -1231,3 +1231,6 @@ fn fresh_source_delay_requests_keep_raw_values_through_audio_and_strict_reload()
 #[cfg(feature = "mixed-source-rehearsal")]
 #[path = "owned_patch_mixed.rs"]
 mod mixed;
+
+#[path = "owned_patch_timing_cases.rs"]
+mod timing_storage;

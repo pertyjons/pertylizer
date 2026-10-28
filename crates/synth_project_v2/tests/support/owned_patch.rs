@@ -51,8 +51,11 @@ mod effects;
 mod modulation;
 #[path = "owned_patch_sources.rs"]
 mod sources;
+#[path = "owned_patch_timing_sites.rs"]
+mod timing_sites;
 pub use modulation::{LoweredModulation, NativeModulationIdentity};
 pub use sources::{NativeIntent, VoiceFilter};
+pub use timing_sites::TimingSiteStorageQuote;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixPolicy {
@@ -344,6 +347,14 @@ impl NativeProgram {
     ) -> Result<BindingTableQuote> {
         let binding = binding(snapshot, requests, &limits)?;
         BindingTableQuote::for_binding(snapshot, &binding, &limits, policy)
+    }
+    pub fn timing_site_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+    ) -> Result<TimingSiteStorageQuote> {
+        let _binding = binding(snapshot, requests, &limits)?;
+        TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
     }
     pub fn binding_heap_bytes(
         &self,

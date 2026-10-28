@@ -1,0 +1,26 @@
+I found no defect in the quote logic itself. I did find a gap in the falsifiers the plan requires, plus one minor style point. Both untracked files and the plan changed while I was reviewing, so this covers the current worktree. I didn't run any tests.
+
+## Defects
+
+**1. The `take()` caps are never tested, though the plan says they limit the quote for oversized unused metadata.**
+In `owned_patch_timing_sites.rs:80` and `:94`, the walk stops at `limits.source.sources` and `limits.source.graph.nodes`. No test fails if either `take()` is removed:
+- **Graph cap:** `owned_patch_timing_cases.rs:182` checks `local_peak_entries() <= cap.source.sources` (a site count against a note capacity). The graph in that test has one Delay node, so the count is `raw × 1` whether or not the 1-node cap is applied. With `sources` set to `raw` or `2*raw`, the assertion holds either way.
+- **Graph cap at the limit:** test 1 sets the cap to exactly 100 nodes, so nothing is cut off. It only shows that the walk uses the note-graph cap rather than the DSP `graph_nodes` cap.
+- **Note cap:** no test checks the quote for a pattern with more notes than `sources`.
+
+The plan lists "oversized active/unused metadata" as a required test case (`phase-10b-audio-custody-frame.md:846`). Unless the quote is checked against an exact expected number, that case isn't really tested. A graph with several Delay/Ratchet nodes, some beyond the cap, would do it, and so would a note count above `sources`.
+
+**2. The "unused seeds" case only covers a pattern-level generator.**
+Test 3 covers a pattern whose seeded input is unused, so it has no seeded sources. It doesn't cover a per-note graph with a generator head inside a pattern that does need seeded input. In that case the note is still in `seeded_sources()` (`analysis.rs:185-198`), and `note_timing_sites` still emits its stream-spine timing nodes. Preparation also leaves that note out of the expanded count (`note_transforms.rs:1040`, `note_sources.rs:203`). The plan counts these notes explicitly (line 819) and lists "unused seeds" among required tests, but none of the new tests reach that path.
+
+**3. Newtype duplication (CLAUDE.md "search first").**
+`TimingSiteEntries` stands for the same thing as the existing `BindingEntries`: the entry count of a fixed-size table. Every use converts it back through a raw `usize` (`BindingEntries::new(x.get())` in `owned_patch_sources.rs:149`, `:198` and `owned_patch_timing_sites.rs:32`). Returning `BindingEntries` would remove the extra type and the conversions. This is low severity.
+
+## Checked and found correct
+- **Note cap:** a successful `prepare_selected_sources` rejects when `notes.len() + expanded > capacity` (`note_sources.rs:221-229`), so `take(sources)` never cuts off a request that gets as far as emission. `compile` prepares the source before calling `note_timing_sites`.
+- **Graph cap:** `analyze` rejects when the whole `nodes.len()` exceeds the cap before building the stream spine (`analysis.rs:227-233`). Every note graph that can emit gets analysed under that same cap.
+- **Bound holds:** a spine has no repeats (cycles are refused), each spine node maps to its own `Vec` entry, and the timing check is the shared predicate. So emitted sites per note never exceed that note's quote, and the sum of per-request quotes bounds the global set.
+- **Refusal order:** the earlier quote can't change which refusal comes first. Graph references are checked when the document is walked (`patterns.rs:73-81`), and the only other failures are practically unreachable overflow/layout errors.
+- **Zero allocation:** `binding()` doesn't allocate on success, so the zero-allocation measurement is valid.
+- **Ordering and duplicates:** the sorted `Vec` inserts in tuple order, matching `BTreeSet`. Duplicates are accepted without effect, and inserting a new key past capacity is refused with no growth. `from_reserved` checks the granted capacity exactly.
+- **Lifetime and bytes:** one global set and one per-placement set exist at a time. `backing_bytes` adds both using checked `Layout` arithmetic.

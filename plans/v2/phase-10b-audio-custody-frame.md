@@ -800,3 +800,54 @@ all original source owners. Actual mixed native sources, private E creation,
 compiler/runtime grants, replace/recovery and the complete phase exits remain
 required separately. A false custody/accounting claim blocks acceptance;
 optional implementation detail does not.
+
+## Compiler timing-site storage construction and falsifiers
+
+Replace only the development compiler's global and per-placement native timing-
+site scratch sets with the existing bounded sorted identity storage. Preserve
+the original tuple identity (note, note graph, native timing node), deduplication
+and sorted disposition order. This is compiler metadata, not persistent identity
+or evidence that a node emitted an event.
+
+Before allocating either set, quote an upper entry count from the actual queued
+snapshot, requests and existing NativeLimits without preparing source bodies
+or running graph analysis, scripts, generators or random draws. For each
+requested pattern, visit authored notes up to NativeLimits.source.sources and
+each referenced graph's nodes up to NativeLimits.source.graph.nodes, rather
+than the unrelated DSP NativeLimits.graph_nodes capacity. Count
+Delay/Ratchet nodes in that bounded walk, including inactive nodes and notes
+whose seeded input may be unused. This limits the quote even for oversized
+unused metadata. A successful source preparation retains every authored raw
+note and checks its complete raw/expanded count against the source capacity
+before allocating source buffers. Every graph analysis checks the complete node
+count against the graph capacity before yielding its stream spine. Oversized
+active input therefore retains its existing refusal; the quote never truncates
+source preparation or emission. A seeded-input-free pattern emits no timing
+sites even if unused note graphs exceed the graph cap. The actual seeded-source
+list is a subset of authored notes, and the actual spine is a subset of that
+graph's nodes. Share the same timing-node predicate between counting and
+emission. Sum per-request counts for the global set and take the maximum for
+one local set; repeated placements may conservatively count the same tuple more than once. One global and one local
+backing coexist. Use checked type Layout arithmetic for their combined backing
+quote; headers and every other compiler owner/temporary need separate coverage.
+
+Prepare each fixed set to its quoted entry bound, check granted capacity before
+filling and refuse a new key beyond that bound without growth. Duplicate sites
+remain idempotent. Actual analyses and emission retain the existing selected
+stream-spine semantics; the upper-bound walk must not publish inactive timing
+sites or remove source context. Both output policies and existing real compiler/
+renderer conformance must remain valid.
+
+Falsifiers are any allocation during successful timing-set quotation; an actual
+set backing exceeding its quoted capacity; insertion/replacement growth; a
+changed tuple, ordering or duplicate disposition; missing active timing sites;
+new inactive-site output; a seeded-input-free pattern gaining site output; or
+an arithmetic/layout overflow accepted. Test repeated requests/shared graphs,
+inactive nodes, unused seeds, oversized active/unused metadata, exact source/
+graph caps, reordered source declarations and real compiler output.
+
+This component quotes only the two set backings. Source/graph analysis,
+contexts, input bodies, dispositions, IR/plan/script/asset and projected-note
+storage plus the complete compiler/native preparation peaks remain required.
+No runtime credit, private source authority or phase exit follows from this
+quote. A false storage/behavior claim blocks acceptance; optional detail does not.
