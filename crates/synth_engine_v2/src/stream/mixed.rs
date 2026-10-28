@@ -4174,9 +4174,20 @@ impl MixedStreamControl {
             }
         };
         let table_id = table.id();
-        let Ok((first, second)) = table.split_fresh_two() else {
-            // This table was just constructed, so it holds no obligations if split refuses.
-            return Err(Box::new((MixedStreamOpenError::Partition, binding)));
+        let (first, second) = match table.split_fresh_two() {
+            Ok(parts) => parts,
+            Err((cause, _table)) => {
+                // The fresh table holds no obligations; the caller retains its binding.
+                let error = match cause {
+                    crate::identity::IdentitySplitError::Partition => {
+                        MixedStreamOpenError::Partition
+                    }
+                    crate::identity::IdentitySplitError::Storage(error) => {
+                        MixedStreamOpenError::Compile(IdentityError::Storage(error).into())
+                    }
+                };
+                return Err(Box::new((error, binding)));
+            }
         };
         let (compiled, live) = if binding.live_producer() == ProducerId::new(0) {
             (second, first)

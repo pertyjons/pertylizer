@@ -1083,7 +1083,10 @@ fn a_voice_waiting_to_start_is_not_taken_and_a_released_one_stays_committed_to_i
             )
         })
         .collect();
-    let mut minter = control.minter_mut().working_copy();
+    let mut minter = control
+        .minter_mut()
+        .working_copy()
+        .expect("working identity storage");
     let (stamped, _) = crate::schedule::stamp_into(&mut minter, &plan, control.epoch(), &placed)
         .expect("the list stamps");
     let fades: Vec<(u64, u16)> = stamped
@@ -1411,7 +1414,10 @@ fn a_bend_of_a_note_that_took_a_voice_is_displaced_with_its_start() {
             )
         })
         .collect();
-    let mut minter = control.minter_mut().working_copy();
+    let mut minter = control
+        .minter_mut()
+        .working_copy()
+        .expect("working identity storage");
     let (stamped, _) = crate::schedule::stamp_into(&mut minter, &plan, control.epoch(), &placed)
         .expect("the list stamps");
     let bends: Vec<(u64, u16)> = stamped
@@ -1957,4 +1963,50 @@ fn compensation_after_a_voice_sum_retains_its_history_across_a_steal() {
             .any(|sample| sample.abs() > 0.1)
     );
     assert_eq!(&actual[257 * 2..], &reference[..reference.len() - 257 * 2]);
+}
+
+#[test]
+fn identity_copy_storage_failure_leaves_schedule_and_activation_control_unchanged() {
+    use crate::identity::{IdentityStorageError, fail_storage_after};
+    use crate::schedule::SchedulePrepareError;
+    use crate::stream::ActivationBuildError;
+    use crate::stream::ActivationRequest;
+
+    let plan = admit(&voice(4));
+    let events = note(&plan, 60, 0, 30 * Q);
+    let stream = AdmittedCompiledStream::admit(&plan, &events[..1]).unwrap();
+    let (mut control, _renderer) = StreamControl::open(plan, ORIGIN).unwrap();
+    let before = format!("{control:?}");
+    for after in 0..2 {
+        assert!(matches!(
+            fail_storage_after(after, || CompiledEventScheduler::prepare(
+                &mut control,
+                &stream
+            )),
+            Err(SchedulePrepareError::IdentityStorage(
+                IdentityStorageError::Allocation(_)
+            ))
+        ));
+        assert_eq!(format!("{control:?}"), before);
+    }
+    let _scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
+    let before = format!("{control:?}");
+    let request = ActivationRequest {
+        at: SampleTime::ZERO,
+        position: PlanPosition::ZERO,
+        loop_interval: None,
+    };
+    for after in 0..2 {
+        assert!(matches!(
+            fail_storage_after(after, || control.plan_activation(&stream, request)),
+            Err(ActivationBuildError::IdentityStorage(
+                IdentityStorageError::Allocation(_)
+            ))
+        ));
+        assert_eq!(format!("{control:?}"), before);
+    }
+    let candidate = control.plan_activation(&stream, request).unwrap();
+    control.withdraw(candidate).unwrap();
+    assert_eq!(control.outstanding_candidates(), 0);
+    assert_eq!(control.minter_mut().live(), 1);
 }

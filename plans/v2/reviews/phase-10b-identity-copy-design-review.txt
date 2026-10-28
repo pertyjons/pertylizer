@@ -1,0 +1,3 @@
+No blocking design defect found. Preserve all existing split checks and return the intact table on every allocation or fill refusal.
+
+The storage accounting must use actual resulting capacities: `try_reserve_exact` does not guarantee that the allocator supplies exactly the requested capacity. This consultation is a same-family review waiver, not an independent different-family review.

@@ -78,7 +78,7 @@ fn split_minters_share_a_table_but_cannot_release_each_others_notes() {
 fn splitting_a_live_table_returns_its_outstanding_obligations() {
     let mut table = table();
     let note = table.mint(A, node()).expect("the range has room");
-    let mut retained = table
+    let (_, mut retained) = table
         .split_fresh_two()
         .expect_err("a live table cannot be split");
     assert_eq!(retained.resolve(note), Resolution::Live);

@@ -340,6 +340,9 @@ impl CompiledEvent {
 /// Why a compiled schedule could not be prepared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SchedulePrepareError {
+    /// Cold identity-copy storage could not be reserved; no state was published.
+    #[error(transparent)]
+    IdentityStorage(#[from] crate::identity::IdentityStorageError),
     /// The plan's compiled producer and capacity do not match a mixed owner's
     /// compiled span.
     #[error(
@@ -924,7 +927,7 @@ fn stamp_against_control(
     // not decide: it works on whatever minter it is handed, and this is the caller that
     // hands it the authoritative one.
     let plan = std::sync::Arc::clone(control.plan_arc());
-    let mut minter = control.minter_mut().working_copy();
+    let mut minter = control.minter_mut().working_copy()?;
     let stamped = stamp(&mut minter, &plan, epoch)?;
     *control.minter_mut() = minter;
     let outstanding = stamped.outstanding;

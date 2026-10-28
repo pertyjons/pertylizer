@@ -127,8 +127,12 @@ their own map and sparse observation/disposition arrays with preserved timing
 and first-error behavior; their core gate and fresh-reader waiver pass. Fresh
 [identity-table/live-registry construction](reviews/phase-10b-identity-storage.md)
 now bounds both slot/span arrays with preserved validation and ID issuance;
-its core gate and fresh-reader waiver pass. Working copies, minter splits, exact
-admission, inherited source owners, remaining NativeProgram compiler/preparation
+its core gate and fresh-reader waiver pass. The
+[identity working-copy/minter split](reviews/phase-10b-identity-copy.md) now uses
+fallible arrays, preserves original owners on refusal and surfaces typed errors
+through schedule/activation/mixed callers; its core gate and fresh-reader waiver
+pass. Lifecycle books, exact admission, inherited source owners, remaining
+NativeProgram compiler/preparation
 inventory and the native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

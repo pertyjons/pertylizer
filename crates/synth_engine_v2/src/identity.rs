@@ -409,6 +409,15 @@ pub struct IdentityTable {
     minted: u64,
 }
 
+/// A split refusal returns its original table alongside this cause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub(crate) enum IdentitySplitError {
+    #[error("identity table is not a fresh contiguous two-producer partition")]
+    Partition,
+    #[error(transparent)]
+    Storage(#[from] IdentityStorageError),
+}
+
 /// One producer's absolute range and generation state after a fresh table is split.
 /// It is not an `IdentityTable`: no operation on it can address another producer.
 #[derive(Debug)]
@@ -494,3 +503,15 @@ mod storage_original;
 #[cfg(test)]
 #[path = "identity/storage_tests.rs"]
 mod storage_tests;
+
+#[cfg(test)]
+#[path = "identity/copy_original.rs"]
+mod copy_original;
+#[cfg(test)]
+#[path = "identity/copy_tests.rs"]
+mod copy_tests;
+
+#[cfg(test)]
+pub(crate) fn fail_storage_after<T>(count: usize, body: impl FnOnce() -> T) -> T {
+    storage::faults::after(count, body)
+}

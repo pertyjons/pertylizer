@@ -45,18 +45,20 @@ impl IdentityTable {
     /// Split only a fresh two-producer table into disjoint absolute-index minters.
     /// A refusal returns the intact table, including any outstanding obligations.
     /// The caller must choose which producer is compiled before exposing either owner.
-    pub(crate) fn split_fresh_two(self) -> Result<(RangeMinter, RangeMinter), Self> {
+    pub(crate) fn split_fresh_two(
+        self,
+    ) -> Result<(RangeMinter, RangeMinter), (super::IdentitySplitError, Self)> {
         let [first, second] = self.ranges.as_slice() else {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
         };
         let Some(first_end) = first.start.checked_add(first.len) else {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
         };
         let Some(second_end) = second.start.checked_add(second.len) else {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
         };
         let Ok(end) = usize::try_from(second_end) else {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
         };
         if self.live != 0
             || self.retired != 0
@@ -68,13 +70,20 @@ impl IdentityTable {
             || second_end > INDEX_SPACE
             || end != self.slots.len()
         {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
         }
         let Ok(split) = usize::try_from(second.start) else {
-            return Err(self);
+            return Err((super::IdentitySplitError::Partition, self));
+        };
+        let Some(suffix) = self.slots.get(split..) else {
+            return Err((super::IdentitySplitError::Partition, self));
+        };
+        let second_slots = match storage::copy(suffix, "split identity slots") {
+            Ok(slots) => slots,
+            Err(error) => return Err((super::IdentitySplitError::Storage(error), self)),
         };
         let mut first_slots = self.slots;
-        let second_slots = first_slots.split_off(split);
+        first_slots.truncate(split);
         let make = |producer, span, slots| RangeMinter {
             id: self.id,
             producer,
@@ -193,6 +202,16 @@ impl IdentityTable {
         self.id
     }
 
+    /// Additional array backing for a copy, excluding the inherited source owner.
+    pub(crate) fn working_copy_backing_bound(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        storage::add(
+            storage::bytes::<Slot>(self.slots.len())?,
+            storage::bytes::<Range>(self.ranges.len())?,
+        )
+    }
+
     /// A working copy, for an operation that must either complete or leave nothing behind.
     ///
     /// **Not a general clone, and deliberately not `Clone`.** The copy carries the same
@@ -204,16 +223,19 @@ impl IdentityTable {
     /// without reimplementing allocation. Restoring by releasing what was minted would not
     /// restore: a release advances the generation, and the paired releases the aborted list
     /// already performed are not recoverable that way.
-    pub(crate) fn working_copy(&self) -> Self {
-        Self {
+    pub(crate) fn working_copy(&self) -> Result<Self, IdentityStorageError> {
+        let _backing_bound = self.working_copy_backing_bound()?;
+        let slots = storage::copy(&self.slots, "working identity slots")?;
+        let ranges = storage::copy(&self.ranges, "working producer spans")?;
+        Ok(Self {
             id: self.id,
-            slots: self.slots.clone(),
-            ranges: self.ranges.clone(),
+            slots,
+            ranges,
             generation_ceiling: self.generation_ceiling,
             retired: self.retired,
             live: self.live,
             minted: self.minted,
-        }
+        })
     }
 
     /// How many indices this table has retired.

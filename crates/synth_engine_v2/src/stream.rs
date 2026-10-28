@@ -150,6 +150,9 @@ pub struct ActivationRequest {
 /// copy is dropped and the authoritative table never saw a mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ActivationBuildError {
+    /// Cold identity-copy storage could not be reserved; no state was published.
+    #[error(transparent)]
+    IdentityStorage(#[from] crate::identity::IdentityStorageError),
     #[error("crossing gate expansion has invalid admitted group geometry")]
     CrossingGateLayout,
     #[error("crossing gate expansion exceeds the compiled event share: {source}")]
@@ -496,7 +499,8 @@ fn rebase(error: SchedulePrepareError, sources: &[usize]) -> SchedulePrepareErro
         SchedulePrepareError::ForeignStream { .. }
         | SchedulePrepareError::CompiledRangeMismatch { .. }
         | SchedulePrepareError::CandidateOutstanding { .. }
-        | SchedulePrepareError::SchedulerExists => error,
+        | SchedulePrepareError::SchedulerExists
+        | SchedulePrepareError::IdentityStorage(_) => error,
     }
 }
 
@@ -858,7 +862,7 @@ impl StreamControl {
 
         // The table as it will be **after** the activation: the schedule in force releases
         // its reservations, because clause 5's boundary release ends its notes.
-        let mut minter = self.minter.working_copy();
+        let mut minter = self.minter.working_copy()?;
         for identity in &self.outstanding {
             // **The resolution is checked rather than discarded.** This set is what the
             // control believes the schedule in force reserves, and releasing it is a state

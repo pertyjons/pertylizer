@@ -1,4 +1,4 @@
-//! Fresh identity-table/registry arrays only; working copies and split owners are separate.
+//! Identity-construction and cold working-copy/split array storage.
 use super::{LiveNote, Range, Slot};
 use crate::quantities::{HeldNoteCount, PreparedBytes};
 use std::alloc::Layout;
@@ -97,6 +97,16 @@ fn reserve_with<T>(
     allocate(&mut out, count).map_err(|_| IdentityStorageError::Allocation(name))?;
     if !out.is_empty() || out.capacity() != count {
         return Err(IdentityStorageError::Capacity(name));
+    }
+    Ok(out)
+}
+pub(super) fn copy<T: Copy>(
+    values: &[T],
+    name: &'static str,
+) -> Result<Vec<T>, IdentityStorageError> {
+    let mut out = reserve(values.len(), name)?;
+    for value in values {
+        push(&mut out, *value, name)?;
     }
     Ok(out)
 }

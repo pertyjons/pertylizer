@@ -1611,3 +1611,55 @@ both allocations are destroyed on refusal without adding unsafe code. Run the
 core/evidence gates and one bounded independent code/evidence read. A false bound,
 changed behavior or contract hole blocks acceptance; optional detail does not.
 No full exact-admission/native grant or phase exit is supplied.
+
+## Identity working-copy and minter-split storage
+
+Continue the identity inventory through commit-or-discard working copies and
+fresh two-producer minter splitting. A working copy keeps the same table ID,
+complete slot/range contents, generation ceiling and retired/live/minted
+counters. It is never a general public Clone. Replace its two infallible clones
+with exact fallible arrays; preflight the sum of their actual backing Layouts.
+Count source lengths for the new arrays and charge the source's inherited
+capacities separately. Both arrays are cold preparation, not audio-thread work.
+A failed second reservation releases the first and leaves the source untouched.
+
+Propagate working-copy storage refusal as a separate typed preparation error
+through schedule stamping and activation construction. Preserve every existing
+candidate/plan/epoch/time/sequence check before the copy, and every later
+commit-or-discard boundary. Failure must publish no minter, outstanding-list,
+anchor, candidate or schedule change. Existing semantic errors are unchanged;
+new resource failure does not invent an event index or advance any generation.
+
+For split_fresh_two, keep the complete original freshness and geometry checks
+before allocation. Reserve the second slot array exactly and fill from the old
+suffix with checked insertions while the original table remains intact. Only
+then truncate/move the original slot owner into the first minter and move the
+new owner into the second. The first minter retains the original slot capacity,
+as split_off did; the old producer-span allocation is destroyed on success.
+The additional backing bound is the second suffix's Slot Layout. The peak adds
+that to both inherited table allocations; retained minter backing adds it only
+to inherited slot capacity. Do not silently count the first minter's length as
+its capacity. ID, absolute producer spans, generation and mint/release/resolve
+semantics remain unchanged, and neither operation issues a new table ID.
+
+Return a typed split refusal together with the intact original table. Distinguish
+invalid freshness/geometry from storage failure; the mixed owner surfaces storage
+failure through ordinary compilation diagnostics and retains its target binding.
+No persisted/wire meaning, shipping dependency or unsafe code changes.
+
+Falsifiers are a changed successful copy/minter state, changed original split
+acceptance, incorrect source-capacity accounting, new ID, source mutation or
+lost obligation on refusal, partial publication by either copy caller, unchecked
+growth or unreported resource failure. Freeze the parent 07124ec6 copy/split
+bodies with only import/caller/type/visibility adapters. Compare full state,
+capacities and mint/release/retirement behavior over generated range families and
+live, retired, minted and malformed partition cases. Inject every reservation
+failure through the actual shared helper; the existing safe library allocation-
+event guard checks allocation and deallocation without modifying its allocator.
+Private capacity/Layout reconciliation supplies the backing witness; do not claim
+an independent byte-counter measurement for these private operations. Existing
+public fresh-construction byte tests remain separate. Verify caller failure
+atomicity and run the core/evidence gate with a bounded code/evidence review.
+A false bound, changed behavior or contract hole blocks acceptance; optional
+detail does not. Lifecycle books, exact admission's remaining owners and the
+full native grant remain required; no phase exit is supplied.

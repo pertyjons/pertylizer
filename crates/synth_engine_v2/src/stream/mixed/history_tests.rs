@@ -4233,3 +4233,36 @@ fn tokenizer_refuses_a_span_that_disagrees_with_the_plan() {
 
 #[path = "exact_tests.rs"]
 mod exact_tests;
+
+#[test]
+fn split_storage_failure_returns_the_same_mixed_target_binding_for_retry() {
+    for compiled_first in [false, true] {
+        let plan = mixed_plan_with_spans(
+            compiled_first,
+            HeldNoteCount::measured(2),
+            HeldNoteCount::measured(3),
+            EventCount::measured(3),
+        );
+        let note = plan.resolve_note(ENVELOPE).unwrap();
+        let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+        let binding = MixedTargetAdmission::admit(plan, stream, note).unwrap();
+        let plan_id = binding.plan().id();
+        let spans = binding.spans();
+        let anchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
+        // Two fresh-table arrays succeed, then the split's suffix reservation refuses.
+        let refused =
+            crate::identity::fail_storage_after(2, || MixedJoinedStream::open(binding, anchor))
+                .unwrap_err();
+        let (error, binding) = *refused;
+        assert!(matches!(
+            error,
+            MixedStreamOpenError::Compile(CompileError::IdentityPartition(IdentityError::Storage(
+                crate::identity::IdentityStorageError::Allocation("split identity slots")
+            )))
+        ));
+        assert_eq!(binding.plan().id(), plan_id);
+        assert_eq!(binding.spans(), spans);
+        let joined = MixedJoinedStream::open(binding, anchor).unwrap();
+        assert_eq!(joined.control().plan().id(), plan_id);
+    }
+}
