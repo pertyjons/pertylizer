@@ -53,6 +53,8 @@ use thiserror::Error;
 use crate::quantities::SampleRate;
 use crate::time::PlanPosition;
 
+mod storage;
+pub use storage::{TempoMapStorageQuote, TempoSegmentCount, TempoStorageError};
 pub mod projection;
 
 /// Ticks in one quarter note.
@@ -197,6 +199,8 @@ impl TempoChange {
 /// Why a tempo map could not be built, or could not answer.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum TempoError {
+    #[error(transparent)]
+    Storage(#[from] TempoStorageError),
     /// A tempo that is not a finite positive number, or whose period is not finite.
     #[error("tempo {bpm} is not a finite tempo above zero whose period is also finite")]
     TempoOutsideDomain {
@@ -269,6 +273,12 @@ impl TempoMap {
     pub(crate) fn bytes_held(&self) -> usize {
         self.segments.capacity() * size_of::<Segment>()
     }
+    /// Actual segment backing; the inline header and caller-created clones are separate.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, TempoStorageError> {
+        storage::bytes::<Segment>(self.segments.capacity())
+    }
     /// Build a map from an initial tempo and the changes that follow it.
     ///
     /// The initial tempo governs from tick zero. A change at tick zero replaces it rather
@@ -298,13 +308,19 @@ impl TempoMap {
             previous = Some(change.tick());
         }
 
-        let mut points: Vec<TempoChange> = Vec::with_capacity(changes.len() + 1);
+        let quote = TempoMapStorageQuote::for_changes(changes)?;
+        let mut points = storage::reserve(quote.segments().get(), "tempo points")?;
         if changes.first().map(|change| change.tick()) != Some(MusicalTick::ZERO) {
-            points.push(TempoChange::step(MusicalTick::ZERO, initial));
+            storage::push(
+                &mut points,
+                TempoChange::step(MusicalTick::ZERO, initial),
+                "tempo points",
+            )?;
         }
-        points.extend_from_slice(changes);
-
-        let mut segments: Vec<Segment> = Vec::with_capacity(points.len());
+        for &change in changes {
+            storage::push(&mut points, change, "tempo points")?;
+        }
+        let mut segments = storage::reserve(quote.segments().get(), "tempo segments")?;
         let mut seconds = 0.0_f64;
         for (index, point) in points.iter().enumerate() {
             let next = points.get(index + 1);
@@ -323,7 +339,7 @@ impl TempoMap {
                 start_seconds: seconds,
                 ramp,
             };
-            segments.push(segment);
+            storage::push(&mut segments, segment, "tempo segments")?;
             if let Some(next) = next {
                 // Clause 2: the prefix is this same expression evaluated at the segment's
                 // own end, never a separately derived trapezoid, so a boundary cannot
@@ -396,3 +412,10 @@ mod tests;
 
 mod hot;
 use hot::{beats_from, segment_seconds};
+
+#[cfg(test)]
+#[path = "tempo/original.rs"]
+mod original;
+#[cfg(test)]
+#[path = "tempo/storage_tests.rs"]
+mod storage_tests;

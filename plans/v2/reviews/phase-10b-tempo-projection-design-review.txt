@@ -1,0 +1,3 @@
+No concrete blocking defects found. The frame accounts for the existing duplicate-record behavior, including the equal tick in the upper-neighbor check.
+
+This consultation is a same-family fallback review waiver, not an independent different-family review.

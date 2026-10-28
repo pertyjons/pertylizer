@@ -1498,3 +1498,65 @@ refusal and verify errors reach canonical callers without partial success.
 Run the core gate and one bounded independent code/evidence read. A false bound,
 behavioral change or contract hole blocks acceptance; optional detail does not.
 No full native grant or whole-phase exit is supplied.
+
+## Tempo-map construction and interval-projection storage
+
+The actual native compiler retains one TempoMap and a PreparedIntervalProjection
+before exact note admission. Bound their constructor-owned heap backings before
+construction; this is necessary input to the full NativeProgram grant, not that
+grant itself. No persisted/wire meaning, timing law, work charge, dependency or
+unsafe code changes. Exact admission, caller input buffers/payload heaps and
+native lowering/preparation remain separate required owners.
+
+TempoMap keeps its original full input-validation pass before allocating. Quote
+its actual TempoChange scratch and Segment layouts from the borrowed change
+slice, including the initial tick-zero point only when no supplied change starts
+there. Reserve exact arrays fallibly, check requested/granted capacities before
+filling and forbid insertion growth. Preserve the original point order, ramp
+selection, prefix operations, every f64 bit and all boundary/query errors. The
+quote is readonly and allocation-free; it does not validate or preempt the
+constructor's first semantic error. A new typed storage error distinguishes
+layout, allocation and capacity refusal from invalid tempo/order/range.
+
+Interval projection preserves its FP/input/work checks in that order, before
+constructor allocations. A readonly quote from input/positive counts charges
+one fixed disposition array and at most two observed endpoints per positive
+input. Also expose a conservative capacity-only quote for callers that must
+reserve before constructing inputs. Keep supplied TempoMap, input-vector
+capacity, opaque payload backing and payload destructor behavior explicitly
+outside this additional-allocation quote; callers must charge them separately.
+The returned projection moves the exact supplied map and payloads without clones.
+
+Replace OrderedPoints' BTreeMap with a fixed sorted vector of typed musical tick
+and plan-position pairs. Query reuses a memoized tick. New observations compute
+the unchanged forward law once, check lower then upper neighbors in the original
+order, and insert only after those checks. Duplicate direct-record replacement
+must also preserve the old lower/upper behavior and failed insertion contents.
+No tick is used as persistent identity. Every array uses checked actual Layouts,
+fallible exact reservation and a checked insertion. No hidden growth, stable-sort
+scratch or generalized per-program constant is permitted.
+
+Expose construction/retained backing bounds in PreparedBytes and actual retained
+backing accessors. Tempo-map bounds cover their own new scratch/segment arrays;
+projection bounds cover only its new observation/disposition arrays. Its retained
+map and nested payload heaps are inherited caller ownership, not silently free
+or credited as shared allocations. Quote overflow is a storage refusal. Partial
+construction failure returns its typed error and releases every new owner;
+opaque caller payloads retain their existing whole-batch failure/drop semantics.
+
+Falsifiers are allocating quotation; an unlisted constructor allocation, growth,
+accepted over-grant/full insertion, peak or retained backing above its quote;
+changed map/prefix/query bits, error precedence, projection/disposition/work,
+neighbor inversion or duplicate behavior with successful allocations; cloned map
+or payload; or leaked failed construction. Freeze TempoMap construction and
+interval projection from def62953 with only caller/type/import/visibility adapters.
+Compare exact segment bits and queries across empty/zero-point, step/ramp,
+invalid-order/range, extremes and deterministic generated maps. Compare full
+projection records and work over shuffled/repeated endpoints, omitted/collapsed
+inputs, both-neighbor inversions and FP/input/work refusals. Independently measure
+the real constructors and retained arrays with the existing integration allocator
+counter; do not add a dependency. Inject real allocator/layout/grant/fill faults
+through the actual helpers and exercise failed payload cleanup. Run the evidence
+and core Rust gates with one bounded independent code/evidence review. A false
+bound, changed behavior or contract hole blocks acceptance; optional detail does
+not. No full compiler/native grant or phase exit is supplied.
