@@ -293,6 +293,9 @@ impl SessionControl {
         };
         let (mut control, mut audio) =
             Self::prepare_pair(plan, stream, request.profile, request.transfer, None)?;
+        control.family = self.family;
+        control.pcm_custody = self.pcm_custody.as_ref().map(std::sync::Arc::clone);
+        audio.family = self.family;
         if control.control.has_replacement_obligations() {
             return Err(PlanReplacementError::NoteObligations);
         }

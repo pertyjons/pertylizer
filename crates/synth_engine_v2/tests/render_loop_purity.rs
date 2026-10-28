@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 69] = [
+const REGION: [&str; 72] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -73,6 +73,9 @@ const REGION: [&str; 69] = [
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
     "src/recording/hot.rs",
+    "src/recording/pcm/hot.rs",
+    "src/recording/pcm/source/hot.rs",
+    "src/host/session/transfer/pcm/hot.rs",
     "src/recording/notes/hot.rs",
     "src/recording/notes/session/hot.rs",
     "src/host/hot.rs",
@@ -629,6 +632,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
                 .or_else(|| trimmed.strip_prefix("pub(crate) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(super) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::stream::mixed) fn "))
+                .or_else(|| trimmed.strip_prefix("pub(in crate::host) fn "))
+                .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) fn "))
+                .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(crate) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(super) const fn "))
         })

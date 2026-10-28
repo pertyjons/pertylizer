@@ -59,6 +59,7 @@ pub(super) struct SessionRuntime {
     session_share: EventCount,
     play_cost: EventCount,
     operations: EventCount,
+    pcm_transition: Option<SessionCommandId>,
 }
 
 impl SessionRuntime {
@@ -165,6 +166,7 @@ impl SessionRuntime {
             session_share: profile.limits().events().shares().session_event_share(),
             play_cost: EventCount::measured(play_cost),
             operations: EventCount::measured(0),
+            pcm_transition: None,
         })
     }
 

@@ -703,3 +703,77 @@ fn cold_bootstrap_matches_normal_boundary_adoption_with_nonzero_position_automat
     assert_eq!(subject.publication_faults(), 0);
     assert_eq!(reference.publication_faults(), 0);
 }
+
+#[test]
+fn pcm_running_reset_retains_old_source_through_adoption_fade_and_collection() {
+    use crate::recording::pcm::{PcmCaptureStatus, PcmFault, PcmFaultReason, tests as pcm};
+    for complete in [false, true] {
+        let (mut control, mut audio) = playing();
+        let mut req = pcm::request();
+        req.source_at = audio.clock();
+        req.start = audio.clock();
+        req.end = SampleTime::new(if complete { 256 } else { 448 });
+        let PlaybackState::Playing(anchor) = audio.state() else {
+            panic!("playing fixture")
+        };
+        req.anchor = anchor;
+        let old_plan = audio.plan_id();
+        let old_epoch = audio.epoch();
+        pcm::attach(
+            &mut audio,
+            control
+                .prepare_pcm_capture(req, &pcm::original(), pcm::limits(1_000_000, 1024))
+                .unwrap(),
+        );
+        render(&mut audio, 64);
+        let at = audio.clock();
+        let retained = audio
+            .pcm_capture()
+            .unwrap()
+            .qualified_samples()
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>();
+        let next = candidate(&mut control, at, None);
+        let mut next = begin(&mut audio, next);
+        assert_ne!(audio.plan_id(), old_plan);
+        assert_ne!(audio.epoch(), old_epoch);
+        let capture = audio.pcm_capture().unwrap();
+        assert_eq!(capture.plan_id(), old_plan);
+        assert_eq!(capture.window().epoch(), old_epoch);
+        if complete {
+            capture.validate_complete().unwrap();
+        } else {
+            assert_eq!(
+                capture.status(),
+                PcmCaptureStatus::Interrupted(PcmFault {
+                    at,
+                    reason: PcmFaultReason::Binding
+                })
+            );
+        }
+        fade(&mut audio, &mut next, 64);
+        let receipt = control.collect_replacement(next).unwrap();
+        assert_eq!(
+            control.pcm_capture_usage().unwrap().unwrap().retained.get(),
+            1
+        );
+        assert!(matches!(
+            receipt.outcome,
+            PlanReplacementOutcome::Installed(_)
+        ));
+        assert_eq!(
+            audio
+                .pcm_capture()
+                .unwrap()
+                .qualified_samples()
+                .iter()
+                .map(|v| v.to_bits())
+                .collect::<Vec<_>>(),
+            retained
+        );
+        if complete {
+            audio.pcm_capture().unwrap().validate_complete().unwrap();
+        }
+    }
+}

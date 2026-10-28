@@ -957,3 +957,31 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
     );
     collect_commands(&mut control, &mut audio);
 }
+
+#[test]
+fn stopped_install_keeps_armed_pcm_after_old_owner_is_collected() {
+    use crate::recording::pcm::{PcmCaptureStatus, PcmFault, PcmFaultReason, tests as pcm};
+    let (mut control, mut audio) = setup();
+    let req = pcm::request();
+    pcm::attach(
+        &mut audio,
+        control
+            .prepare_pcm_capture(req, &pcm::original(), pcm::limits(1_000_000, 1024))
+            .unwrap(),
+    );
+    render(&mut audio, 64);
+    assert_eq!(audio.clock(), SampleTime::ZERO);
+    let old_plan = audio.plan_id();
+    let packet = candidate(&mut control);
+    let returned = install(&mut audio, packet);
+    assert_ne!(audio.plan_id(), old_plan);
+    collect_replacement(&mut control, returned);
+    assert_eq!(audio.pcm_capture().unwrap().plan_id(), old_plan);
+    assert_eq!(
+        audio.pcm_capture().unwrap().status(),
+        PcmCaptureStatus::Interrupted(PcmFault {
+            at: SampleTime::ZERO,
+            reason: PcmFaultReason::Binding
+        })
+    );
+}

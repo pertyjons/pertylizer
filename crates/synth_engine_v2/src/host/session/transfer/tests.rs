@@ -37,7 +37,9 @@ pub(super) fn limits() -> SessionTransferLimits {
             commands: SessionCommandCapacity::new(2).unwrap(),
             command_bytes: PreparedBytes::limit(16384).unwrap(),
         },
-        control_bytes: PreparedBytes::limit(16_384).unwrap(),
+        // Owning candidates include the full feature-specific SessionAudio shell,
+        // plus two separately reserved running-transition payloads.
+        control_bytes: PreparedBytes::limit(32_768).unwrap(),
     }
 }
 pub(super) fn setup() -> (SessionControl, SessionAudio) {

@@ -1,9 +1,11 @@
 # Phase 10B exact software PCM producer frame
 
-Status: independently consulted boundary method, 2026-10-28; implementation
-outstanding. No PCM producer or audio recording transaction is implemented by
-this frame. The consultation below permits dependent implementation, subject
-to its required code review and executable witnesses.
+Status: independently consulted boundary method, 2026-10-28. The
+[engine source/capture component](reviews/phase-10b-pcm-source.md) is implemented
+under its recorded gate and fresh-reader waiver. Retained musical projection,
+Application mapping authority and audio transactions remain outstanding.
+The consultation below permits dependent implementation, subject to its
+required code review and executable witnesses.
 
 ## Objective and authorities
 

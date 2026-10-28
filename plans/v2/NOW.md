@@ -41,9 +41,12 @@ remain required 10B work. The
 records its complete gate, independent findings and bounded qualification;
 its remaining-delivery section retains the full scope of 10B and every 10C–10E
 obligation. No whole-phase exit is claimed.
-The next PCM producer follows the
-[consulted boundary frame](phase-10b-pcm-producer-frame.md); its implementation,
-callback witnesses and mapped Application consumer remain outstanding.
+PCM follows the [consulted boundary frame](phase-10b-pcm-producer-frame.md).
+Its [engine source/capture component](reviews/phase-10b-pcm-source.md) now drives
+the real owning renderer and retains original PCM across faults and replacement
+collection. Its complete gate passes with the documented fresh-reader waiver.
+Retained musical projection, the mapped Application consumer and canonical
+audio insertion/replace remain outstanding.
 Its prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
 now uses one table for linear and loop note consumers, with the core Rust gate
 and independent repair review complete. This supplies no PCM source provenance.

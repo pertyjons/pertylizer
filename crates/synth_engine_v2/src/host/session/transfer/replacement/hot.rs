@@ -172,7 +172,10 @@ impl SessionAudio {
         candidate.audio.runtime.serial = self.runtime.serial;
         candidate.audio.runtime.last_offer = self.runtime.last_offer;
         candidate.audio.publication_serial = candidate.id.serial;
+        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         core::mem::swap(self, &mut candidate.audio);
+        // Retain the old take with the installed owner until explicit cold removal.
+        core::mem::swap(&mut self.pcm, &mut candidate.audio.pcm);
         candidate.outcome = Some(PlanReplacementOutcome::Installed(snapshot));
         Ok(candidate)
     }

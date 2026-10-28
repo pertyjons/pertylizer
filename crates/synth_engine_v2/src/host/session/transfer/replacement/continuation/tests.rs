@@ -1469,3 +1469,67 @@ fn observed_structural_continuation_keeps_held_voice_sound_and_later_releases() 
 
 #[path = "relocation_tests.rs"]
 mod relocation_tests;
+
+#[test]
+fn pcm_continuation_interrupts_at_adoption_even_with_same_epoch_and_anchor() {
+    use crate::recording::pcm::{PcmCaptureStatus, PcmFault, PcmFaultReason, tests as pcm};
+    let profile = profile(48_000.0);
+    let old = plan(profile, 0.8);
+    let authored = events(&old);
+    let (mut control, mut audio) = start(old, &authored, profile);
+    let mut req = pcm::request();
+    req.source_at = audio.clock();
+    req.start = audio.clock();
+    req.end = SampleTime::new(448);
+    let PlaybackState::Playing(anchor) = audio.state() else {
+        panic!("playing fixture")
+    };
+    req.anchor = anchor;
+    let epoch = audio.epoch();
+    let old_plan = audio.plan_id();
+    pcm::attach(
+        &mut audio,
+        control
+            .prepare_pcm_capture(req, &pcm::original(), pcm::limits(1_000_000, 1024))
+            .unwrap(),
+    );
+    render(&mut audio, 64);
+    let at = audio.clock();
+    let next = prepare(&mut control, &audio, plan(profile, 0.4), profile);
+    assert_eq!(next.kind(), PlanReplacementKind::RunningCompatible);
+    let mut result = None;
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| {
+            result = Some(audio.begin_running_replacement(next).unwrap());
+        }),
+        0
+    );
+    let mut next = result.unwrap();
+    assert_eq!(audio.epoch(), epoch);
+    assert_eq!(audio.state(), PlaybackState::Playing(anchor));
+    assert_ne!(audio.plan_id(), old_plan);
+    assert_eq!(
+        audio.pcm_capture().unwrap().status(),
+        PcmCaptureStatus::Interrupted(PcmFault {
+            at,
+            reason: PcmFaultReason::Binding
+        })
+    );
+    let mut samples = [0.0; 128];
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| audio
+            .render_running_replacement(
+                &mut next,
+                AudioBlockMut::new(&mut samples, 64, ChannelLayout::Stereo).unwrap()
+            )
+            .unwrap()),
+        0
+    );
+    let receipt = control.collect_replacement(next).unwrap();
+    assert!(matches!(
+        receipt.outcome,
+        PlanReplacementOutcome::Installed(_)
+    ));
+    assert_eq!(audio.pcm_capture().unwrap().plan_id(), old_plan);
+    assert_eq!(audio.pcm_capture().unwrap().qualified_samples().len(), 128);
+}

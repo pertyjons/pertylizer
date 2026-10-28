@@ -1,5 +1,6 @@
 //! Serial callback ordering. All command ownership remains in preallocated slots.
 
+use super::transfer::pcm::PcmRender;
 use super::{PlaybackState, SessionCaptureOutcome, SessionCommand, SessionOutcome, SessionRuntime};
 use crate::publish::ProducerClass;
 use crate::quantities::EventCount;
@@ -105,6 +106,7 @@ impl SessionRuntime {
                         CaptureStopReason::Stop
                     };
                     let position = self.stop_at(at)?;
+                    self.pcm_transition = Some(boundary.id);
                     // Offer admission bounded this group, including Play catch-up.
                     self.operations = EventCount::measured(self.operations.get() + 1);
                     if let Some(ticket) = boundary.capture {
@@ -204,6 +206,7 @@ impl SessionRuntime {
                             // Offer is immediately before the one-quantum render call.
                             // No later session action can invalidate the exchange value.
                             self.state = PlaybackState::Playing(StreamAnchor::new(at, position));
+                            self.pcm_transition = Some(boundary.id);
                             self.adopted_slot = Some(index);
                             break;
                         }
@@ -269,7 +272,7 @@ impl SessionRuntime {
         output: AudioBlockMut<'_>,
         capture: Option<&mut SimulatedNoteRecorder>,
     ) -> Result<(), ScheduledRenderError> {
-        self.render_observed(renderer, output, capture, None)
+        self.render_observed(renderer, output, capture, None, None)
     }
 
     pub(in crate::host) fn render_observed(
@@ -278,6 +281,7 @@ impl SessionRuntime {
         mut output: AudioBlockMut<'_>,
         mut capture: Option<&mut SimulatedNoteRecorder>,
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        mut pcm: Option<&mut PcmRender<'_>>,
     ) -> Result<(), ScheduledRenderError> {
         let _quanta = renderer.validate_output(&mut output)?;
         let mut delivered = 0;
@@ -315,6 +319,11 @@ impl SessionRuntime {
                 {
                     sources.drain(recorder, end, false);
                 }
+                let quantum = renderer.clock();
+                if let Some(pcm) = pcm.as_deref_mut() {
+                    pcm.capture
+                        .stage(pcm.binding, quantum, self.state, self.pcm_transition);
+                }
                 let result = match self.state {
                     PlaybackState::Unavailable => {
                         Err(ScheduledRenderError::CallSpanUnrepresentable {
@@ -334,6 +343,11 @@ impl SessionRuntime {
                     }
                 };
                 self.retain_adopted();
+                if result.is_ok()
+                    && let Some(pcm) = pcm.as_deref_mut()
+                {
+                    pcm.capture.publish_quantum(quantum, renderer.clock());
+                }
                 result
             };
             if let Err(error) = result {

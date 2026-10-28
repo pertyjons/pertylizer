@@ -204,7 +204,10 @@ impl SessionAudio {
             reset.stage = RunningStage::Fading;
         }
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
+        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         core::mem::swap(self, &mut candidate.audio);
+        // Retain the old take with the installed owner until explicit cold removal.
+        core::mem::swap(&mut self.pcm, &mut candidate.audio.pcm);
         self.running_transition = true;
         Ok(candidate)
     }

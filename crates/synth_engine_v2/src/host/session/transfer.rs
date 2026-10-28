@@ -3,6 +3,7 @@
 
 pub(crate) mod continuation;
 mod hot;
+pub(super) mod pcm;
 pub use continuation::ContinuationLimits;
 #[cfg(test)]
 mod exact_tests;
@@ -113,6 +114,8 @@ pub struct SessionControl {
     control: StreamControl,
     stream: SessionTimeline,
     origin: Origin,
+    family: crate::recording::pcm::SessionFamily,
+    pcm_custody: Option<std::sync::Arc<crate::recording::pcm::PcmCustody>>,
     credits: Box<[Option<SessionBoundary>]>,
     held: usize,
     serial: u64,
@@ -136,6 +139,8 @@ pub struct SessionAudio {
     renderer: PreparedRenderer,
     runtime: SessionRuntime,
     origin: Origin,
+    family: crate::recording::pcm::SessionFamily,
+    pcm: Option<crate::recording::pcm::PreparedPcmCapture>,
     fault: Option<crate::schedule::ScheduledRenderError>,
     publication_serial: u64,
     prepared_minter_obligations: bool,
@@ -145,8 +150,8 @@ pub struct SessionAudio {
 
 impl SessionControl {
     /// Prepare a fresh compiled-only session. `profile` must match the plan's
-    /// device geometry and publication limits. Capture and live ingress have no
-    /// constructor on these halves; their serial owners remain separate.
+    /// device geometry and publication limits. Exact software PCM has a separate
+    /// cold admission method; live ingress and note capture keep their own owners.
     pub fn prepare(
         plan: CompiledPlan,
         stream: AdmittedCompiledStream,
@@ -230,6 +235,10 @@ impl SessionControl {
             plan: control.plan_id(),
             table: control.table_id(),
         };
+        let family = previous.map_or(
+            crate::recording::pcm::SessionFamily::opened(generation),
+            |owner| owner.family,
+        );
         let runtime = SessionRuntime::prepare_detached(
             generation,
             &mut control,
@@ -243,6 +252,9 @@ impl SessionControl {
             control,
             stream,
             origin,
+            family,
+            pcm_custody: previous
+                .and_then(|owner| owner.pcm_custody.as_ref().map(std::sync::Arc::clone)),
             credits: credits.into_boxed_slice(),
             held: 0,
             serial: 0,
@@ -266,6 +278,8 @@ impl SessionControl {
                 renderer,
                 runtime,
                 origin,
+                family,
+                pcm: None,
                 fault: None,
                 running_transition: false,
                 publication_serial: 0,
@@ -422,6 +436,14 @@ impl SessionControl {
         Ok(self.packet(index, serial, at, SessionCommand::Stop, None, None))
     }
 
+    pub fn prepare_panic(
+        &mut self,
+        at: SampleTime,
+    ) -> Result<PreparedSessionCommand, SessionError> {
+        let (index, serial) = self.validate(at, SessionCommand::Panic)?;
+        Ok(self.packet(index, serial, at, SessionCommand::Panic, None, None))
+    }
+
     fn credit(&self, origin: Origin, boundary: SessionBoundary) -> Result<usize, SessionError> {
         if origin != self.origin {
             return Err(SessionTransferError::Origin.into());
@@ -507,6 +529,7 @@ impl SessionAudio {
     /// Call only after the host has fenced callback access. All unconsumed
     /// commands become retained cancellations; collection remains available.
     pub fn close_after_quiescence(&mut self) -> Result<(), SessionError> {
+        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
         self.runtime.close(self.renderer.clock())
     }
 }

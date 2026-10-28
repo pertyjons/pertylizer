@@ -98,6 +98,7 @@ impl SessionAudio {
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
         if self.running_transition {
+            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             let error = ScheduledRenderError::RunningReplacementState;
             self.fault = Some(error);
             self.runtime.closed = true;
@@ -114,23 +115,32 @@ impl SessionAudio {
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
         if let Some(error) = self.fault {
+            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             output.silence();
             return Err(error);
         }
         if self.runtime.closed {
+            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
             output.silence();
             return Ok(());
         }
         let foreign = observers
             .as_ref()
             .is_some_and(|store| store.plan() != self.plan_id());
+        let binding = self.pcm_binding();
+        let mut pcm = self
+            .pcm
+            .as_mut()
+            .map(|capture| super::pcm::PcmRender { capture, binding });
         let result = self.runtime.render_observed(
             &mut self.renderer,
             output.reborrow(),
             None,
             observers.as_deref_mut(),
+            pcm.as_mut(),
         );
         if let Err(error) = result {
+            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             output.silence();
             self.fault = Some(error);
         } else if foreign && let Some(store) = observers {

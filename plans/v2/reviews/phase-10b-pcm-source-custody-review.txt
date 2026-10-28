@@ -1,0 +1,9 @@
+Root-recorded verbatim final messages from the focused fresh-reader waiver reads by /root/pcm_review (gpt-6.1-terra):
+
+Found one custody accounting defect: the entitlement returns the full owner charge before the enclosing `Box<PreparedPcmCapture>` is deallocated. A concurrent cold preparation can reuse that charge while the old box still exists, temporarily exceeding the aggregate byte budget.
+
+The payload arrays are dropped before the entitlement, but the enclosing box is deallocated afterward. A repair changes the custody boundary and requires a focused reread.
+
+Final focused reread:
+
+No remaining concrete defects found in the focused custody reread. The storage box and its payloads are dropped before their charge is returned, and the session baseline accounts for inline capabilities.

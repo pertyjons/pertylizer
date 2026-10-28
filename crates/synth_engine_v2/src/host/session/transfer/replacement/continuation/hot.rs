@@ -121,6 +121,7 @@ impl SessionAudio {
         // All source/destination extents and the immutable proof were checked. The
         // actual renderer/runtime stay in place; old Arc/Vec owners move to custody.
         candidate.outgoing_table = Some(self.origin.table);
+        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         self.renderer
             .install_continuation(&mut candidate.audio.renderer, &continuation.proof);
         self.runtime
