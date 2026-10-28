@@ -473,7 +473,9 @@ projection/material reservation now exist. M4's dedicated executor/shared native
 material builder, native record counting and the four-base-pin/twice-growth/
 four-PCM/three-receipt preparation law are implemented, including exact metadata
 capacity checks. Their consumer witnesses are synthetic and do not qualify a
-native source. M5's one mixed-kind registry is not implemented. The readonly identity,
+native source. The sealed mixed-kind context now uses one owner and is exercised
+with a synthetic backend. M5's actual fixed native combined backend and source
+qualification remain required. The readonly identity,
 generic managed-runtime delivery and canonical cold storage ledger components
 exist; the concrete native runtime, its ledger integration and M2 evidence do not.
 
@@ -650,8 +652,8 @@ audio projection authority.
 
 The audio context, pre-edit projection/material reservation and four-pin
 candidate/receipt law are now implemented as generic canonical consumers.
-Native compiler/runtime quotas, the private native source and the mixed registry
-remain required. The shared retention component and generic consumers do not
+Native compiler/runtime quotas, the private native source and native mixed-
+source registry qualification remain required. The shared retention component and generic consumers do not
 accept M1–M5 or a phase exit.
 A false accounting/custody claim blocks acceptance; optional detail does not.
 
@@ -684,7 +686,8 @@ without canonical publication. A lease is no source or accounting capability.
 
 The generic audio context now composes this builder with row/result admission
 and the four-pin/twice-growth candidate law. The private recorded-source seal,
-native compiler/runtime quotas, mixed registry and audio replace remain required. A false accounting
+native compiler/runtime quotas, actual mixed-source host qualification and audio
+replace remain required. A false accounting
 claim or unfillable contract blocks acceptance; optional detail does not.
 
 ## Mapped audio context construction and falsifiers
@@ -754,4 +757,46 @@ actual prepared candidate/receipt above its preconstruction bound; or bypassing
 the shared final source loan and exactly-once result protocol. Replace and
 incomplete recovery still require implementation; explicit initial refusal is
 not their acceptance. A false authority/accounting claim blocks acceptance;
+optional implementation detail does not.
+
+## Mixed-kind canonical registry construction and falsifiers
+
+Use one sealed RecordingIntent<E> with closed note/audio variants, one matching
+RecordingDraft and one RecordingProjection<E>. Each backend fixes that E and
+uses the existing RecordingOwner, ApplicationService, slot pool, aggregate byte
+account, attempt/result identities, history and final source loan. Row kind is
+fixed by its arm intent. Reject mismatched draft or projection kinds before
+material conversion; do not retarget a row or switch application owners.
+
+Keep the existing note context/draft/projection headers inline. Box the larger
+audio context/draft and the audio projection. The fixed slot quote already owns
+the enum and Box pointer headers. Add the actual boxed AudioArmContext payload
+header to arm retention and the boxed ImportRecordedAudio payload header to
+prospective/actual draft retention. Existing exhaustive metadata/snapshot quotes
+still apply, including arm/old/new successor overlap. The caller owns already
+constructed inputs; first-draft construction must check its complete prospective
+quote before copying metadata or boxing that draft.
+
+Audio evidence already declares E's inline header plus its complete retained
+source material. Before boxing, include any positive difference between the
+actual OwnedAudioProjection<E> payload header and E's header. Deduct that same
+checked overhead from the audio projection grant before evidence construction
+and delegate preparation/counting with that adjusted grant. No pointer header
+or equal/shared source lease supplies a credit. The note path keeps its existing
+inline projection budget. These calculations use actual type layouts, not
+platform byte constants. Helpers and generic Rust conformance do not qualify an
+arbitrary source backend's allocation or provenance.
+
+Falsifiers are separate owner/application/history state per kind; an admitted
+third capture above the shared row limit; a second kind above aggregate bytes;
+mutation/eviction of an existing row on refusal; an audio Box payload omitted
+from arm/first/old/new retention; copying metadata before the complete first-
+draft quote; mismatched kinds reaching material conversion; successful replay
+creating another canonical revision; or a stale audio attempt overwriting an
+intervening note edit. A synthetic backend must retain both kinds at once,
+exercise a note publication followed by stale audio refusal and an explicitly
+acknowledged fresh-base audio successor, and preserve one common history and
+all original source owners. Actual mixed native sources, private E creation,
+compiler/runtime grants, replace/recovery and the complete phase exits remain
+required separately. A false custody/accounting claim blocks acceptance;
 optional implementation detail does not.

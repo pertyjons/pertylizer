@@ -1,0 +1,25 @@
+I found no blocking defects. I read every changed and untracked file, plus the owner, commit, context, audio and notes code they depend on. I did not run anything.
+
+**What I checked against the falsifiers:**
+- **One owner for both kinds:** `RecordingIntent<E>` plugs in as the `B::Context` of the existing `RecordingOwner`. Rows, total bytes, attempt/result identities, history and the source loan are all shared (`owner.rs:210-303`, `commit.rs`). There is no second owner, no application swap and no per-kind history.
+- **Kind is fixed at arm:** A mismatched draft fails `validate_draft` (`mixed.rs:124-134`) inside `validate_attempt`, before `backend.project` runs. A mismatched projection fails `prepare_edit` (`mixed.rs:147-163`) before the material copy. `check_preparation` only runs after a matching `prepare_edit`. A wrong-kind draft can still be held as the row's draft after a refusal, but that's the existing rule for any invalid draft. It's charged as the draft it actually is, and the row's kind doesn't change.
+- **Boxed payload headers:**
+  - Arm retention adds `size_of::<AudioArmContext<E>>()`.
+  - The prospective first draft and actual drafts add `size_of::<ImportRecordedAudio>()`.
+  - `draft_pins` charges the old and new boxed drafts when a successor replaces one.
+  - Test 1 ties these quotes to measured allocations. Tests 2 and 7 compute their limits from the same quote functions, so they're only meaningful together with test 1. Together they cover the "omitted Box payload" falsifier.
+- **First-draft order:** `RecordingIntent::first_draft` checks the full quote before copying or boxing. Test 1 shows a one-byte-short limit makes zero allocations.
+- **Projection grant:**
+  - `RecordingProjection::audio` and the `prepare_edit`/`check_preparation` paths all use the reduced `audio_limits`.
+  - `E`'s quote already includes `size_of::<E>()`. The overhead covers the rest of the wrapper, so the box (`size_of::<OwnedAudioProjection<E>>()`) is fully counted. Nothing gives a credit for the pointer or for a shared lease.
+  - Even if a backend skips the checked constructor, `projection_capacity` rejects an oversized projection in `prepare_edit` before the row keeps it. So it can't stay held above its grant.
+- **Fixture accounting:**
+  - The `Rc` payloads come out right: 3×16 + 8 + 2×16 = 88 bytes for the mixed backend, and `[usize; 3]` for `Rc<Cell<usize>>`.
+  - The `Arc<()>` identity is the only heap item a `ConfirmedActivation` keeps (`RuntimeOwnerIdentity(Arc<()>)` plus `Copy` fields).
+- **Review record:** the counts are right (nine audio tests, seven mixed tests). The stale-refusal → acknowledge → fresh-base successor → replay sequence, `reserves == [1, 1]`, the shared history and the original PCM/source owners all match the test code. Everything not yet qualified is still listed as open.
+
+**Minor observations (not defects in the declared scope):**
+1. **Test 3's overhead check proves nothing today.** `OwnedAudioProjection<E>` has a single field, so `audio_projection_overhead` is 0, and the test computes `required` with that same function (`mixed_tests.rs:305-306`). Dropping the overhead from `mixed.rs` would not fail any test. It isn't a hole now, but nothing would catch it if a field is added to the wrapper later.
+2. **The variants are public.** Anyone can write `RecordingProjection::Audio(Box::new(..))` and skip the check that runs before boxing. Point 3 above shows the row still can't keep an oversized projection, so this only leaves the before-construction deduction as the trusted host's job, as the frame already says.
+3. **The aggregate test only runs one way** (notes, then audio). The record says "Neither kind can spend the last byte". The charge is the same for both kinds, so that holds by reading the code, but only one direction has a test.
+4. **`plans/v2/NOW.md:68` still says "mixed-kind registry remain open".** That still fits the frame's "native mixed-source registry qualification remain required", and that paragraph was already behind on other items before this change. It's worth updating when you record the final state.

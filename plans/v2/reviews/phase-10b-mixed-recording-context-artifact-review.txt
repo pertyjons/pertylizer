@@ -1,0 +1,22 @@
+I found no blocking defects. The artifacts can be accepted, subject to the final documentation fast gate you've deliberately left pending. I ran nothing and edited nothing.
+
+**Claims that check out**
+- **Command coverage:** both scripts take the commands from CLAUDE.md's core and complete gate blocks, which give 19 + 13 = 32. The generator requires the receipt's command list to equal that list in order. All 32 receipt entries have exit 0, and the generator rejects any log containing a `warning:` line.
+- **Test counts:** `synth_project_v2/src` has 93 `#[test]` functions. Five more come in through `#[path]` from `tests/support/owned_patch_matrix_contract.rs`, which makes 98. That matches the single `98 passed` summary. `audio_tests.rs` has 9 tests and `mixed_tests.rs` has 7.
+- **Source-state scope:** the runner hashes only the changed/untracked source files, which is the five `.rs` files. It checks them before and after every command. The generator also requires them to equal the read-start file and the current files. Both the record and the receipt limit their claim to those five paths at those boundaries.
+- **Test claims in the record match `mixed_tests.rs`:**
+  - reserves are `[1, 1]`;
+  - replay keeps the same binding and revision;
+  - the stale audio commit returns None with the original PCM and source still retained;
+  - a third row is refused before `prepare_arm` runs;
+  - aggregate refusal leaves the charge and the first row unchanged (it does happen after audio preflight, `prepares == 2`, but the record makes no claim about that).
+- **Accounting claims match `mixed.rs`:** first-draft checks its quote before copying, `audio_limits` deducts the wrapper overhead, and the constructor takes the original row grant. The fixture figures (88-byte telemetry, `[usize; 3]`, the `Arc<()>` quoted as two `AtomicUsize`) are correct.
+- **Reader evidence:** the session log contains the prompt marker. Every `"model"` entry is `claude-opus-5-5`, and the only tools it used were Read, Glob and Grep. The exit status carries an explicit author-transcribed basis.
+- **Limits and wording:** the Status lines, NOW and the frame keep synthetic conformance separate from native combined-host qualification. The superseded "last byte" and "registry remain open" wording is gone from the active documents.
+- **Doc-gate binding:** the validator requires exactly the three paths on both sides and identical before/after hashes. It also requires the two commands in order, zero exits, and current file hashes equal to the before hashes. The receipt JSON is rewritten after the gate, but `check_v2_docs.py` doesn't read review JSON, so that ordering is harmless.
+
+**Non-blocking issues (optional fixes)**
+1. **Rules the generator doesn't enforce.** The record says every reader must have its own model metadata and a sourced status annotation. The generator never checks that `exit_code_basis` is present. It also never checks that `prompt_marker` or the listed models actually appear in `session_log`; it only checks the file exists. The current entry is correct, which I confirmed by reading the log directly.
+2. **Normalization note in the receipt.** It says "Trailing line whitespace removed", but `sha256` equals `original_output_sha256`, so nothing was removed. The step had no effect.
+3. **No `status` field in a passed gate record.** The pending record has `status: "pending"`. A passed one would just be the raw gate JSON with no `status` field, so a consumer that keys on `status` can't tell it passed.
+4. **The 98 count isn't traceable from the receipt alone.** `test_summaries` has no `Running` headers, so the 98 line can only be tied to `synth_project_v2`'s library through the `/tmp` log, which won't last.

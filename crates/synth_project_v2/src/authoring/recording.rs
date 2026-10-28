@@ -3,8 +3,10 @@ mod audio;
 pub use audio::*;
 mod backend;
 mod context;
+mod mixed;
 mod notes;
 pub use context::RecordingContext;
+pub use mixed::*;
 mod owner;
 mod types;
 pub use backend::*;
@@ -13,3 +15,6 @@ pub use types::*;
 
 mod runtime_storage;
 pub use runtime_storage::*;
+
+#[cfg(test)]
+mod test_support;

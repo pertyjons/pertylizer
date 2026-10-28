@@ -54,21 +54,30 @@ its original complete gate and independent review pass. The
 [shared native material builder](reviews/phase-10b-audio-material.md), verified
 under its complete gate and independent review, replaces its private expansion,
 retains one immutable PCM lease and supplies bounded native-record candidate
-counting. The mapped Application consumer,
-shared audio recording custody and audio replace remain outstanding. The
+counting. The [mapped canonical audio consumer](reviews/phase-10b-mapped-audio-context.md)
+now supplies sealed intent, pre-edit projection/material admission and candidate/
+receipt bounds under its complete gate and independent reads. Actual native
+source/host qualification, complete shared audio custody and audio replace remain
+outstanding. The
 [shared custody seam](reviews/phase-10b-shared-custody.md) extracts note intent
 from the common protocol; its core gate and independent code review pass.
 The [audio custody method](phase-10b-audio-custody-frame.md) was independently
 read with blocking authority findings M1/M2. The revised runtime-delivery and
 host-evidence contracts passed focused construction consultation; dependent
 implementation can proceed under that method. Its narrower findings were
-repaired afterwards and received a focused read. The actual backend, compiler
-counting/reservation pass, native ledger integration, private native evidence,
-recording-path pre-edit material reservation, four-pin candidate/receipt law and
-mixed-kind registry remain open. The
+repaired afterwards and received a focused read. The actual native backend,
+complete compiler counting/reservation pass, native ledger integration, private
+native evidence and native mixed-source qualification remain open. The
+[mixed-kind canonical context](reviews/phase-10b-mixed-recording-context.md) now
+uses one owner/application for both kinds, including boxed payload grants and
+shared row/aggregate/history/retry rules. Its complete gate and independent code
+read pass with synthetic sources; actual native combined-host qualification
+remains open. The
 [shared context retention](reviews/phase-10b-context-retention.md), verified
 under the recorded complete and affected gates, adds mandatory metadata/pin
-quotes and moves fixed drafts without cloning; its synthetic witness does not implement the audio context. The
+quotes and moves fixed drafts without cloning. Its synthetic retention witness
+supplies no native source authority; the mapped audio policy now consumes these
+same hooks. The
 [typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
 complete gate under the recorded fresh-reader waiver; it does not establish
 the NativeProgram compiler's heap quote. The
