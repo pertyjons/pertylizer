@@ -39,6 +39,23 @@ impl RuntimeSessionId {
     }
 }
 
+/// Opaque coordinator-owner identity, independent of public session labels.
+/// This observation is not proof of native rendering or a PCM source.
+///
+/// ```compile_fail
+/// use synth_project_v2::authoring::compilation::RuntimeOwnerIdentity;
+/// let forged = RuntimeOwnerIdentity(std::sync::Arc::new(()));
+/// ```
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct RuntimeOwnerIdentity(Arc<()>);
+impl PartialEq for RuntimeOwnerIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for RuntimeOwnerIdentity {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct CompilationSequence(u64);
@@ -99,6 +116,7 @@ impl RuntimeFailure {
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct RuntimeObservation {
+    owner: RuntimeOwnerIdentity,
     session: RuntimeSessionId,
     ended: bool,
     editing: ProjectRevision,
@@ -107,10 +125,20 @@ pub struct RuntimeObservation {
     prepared: Option<ProjectRevision>,
     installing: Option<ProjectRevision>,
     audible: Option<ProjectRevision>,
+    audible_sequence: Option<CompilationSequence>,
     scheduling_deferred: bool,
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl RuntimeObservation {
+    pub const fn owner_identity(&self) -> &RuntimeOwnerIdentity {
+        &self.owner
+    }
+    /// Host-confirmed work, never queued/prepared/installing work. This is not
+    /// proof of rendering or a PCM source. Combine with owner identity and
+    /// session; revision alone can be recompiled.
+    pub const fn audible_sequence(&self) -> Option<CompilationSequence> {
+        self.audible_sequence
+    }
     pub const fn scheduling_deferred(&self) -> bool {
         self.scheduling_deferred
     }
@@ -263,7 +291,7 @@ pub struct CompilationCoordinator<P> {
     compiling: Option<Work>,
     prepared: Option<Prepared<P>>,
     installing: Option<Work>,
-    audible: Option<ProjectRevision>,
+    audible: Option<Work>,
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl<P> CompilationCoordinator<P> {
@@ -299,6 +327,7 @@ impl<P> CompilationCoordinator<P> {
     }
     pub fn observation(&self) -> RuntimeObservation {
         RuntimeObservation {
+            owner: RuntimeOwnerIdentity(Arc::clone(&self.owner)),
             session: self.session,
             ended: self.ended,
             editing: self.editing.revision(),
@@ -309,7 +338,8 @@ impl<P> CompilationCoordinator<P> {
                 .as_ref()
                 .map(|prepared| prepared.work.revision),
             installing: self.installing.map(|work| work.revision),
-            audible: self.audible,
+            audible: self.audible.map(|work| work.revision),
+            audible_sequence: self.audible.map(|work| work.sequence),
             scheduling_deferred: !self.ended
                 && self.required_impact != CompileImpact::None
                 && self.wanted.is_none(),
@@ -487,7 +517,7 @@ impl<P> CompilationCoordinator<P> {
     pub fn confirm_activation(&mut self, token: ActivationToken) -> Result<(), CoordinatorError> {
         self.check_activation(&token)?;
         self.installing = None;
-        self.audible = Some(token.work.revision);
+        self.audible = Some(token.work);
         if self.wanted == Some(token.work) {
             self.required_impact = CompileImpact::None;
         }

@@ -1,0 +1,57 @@
+The selected-host evidence boundary in M2 holds up. The M1 runtime delivery is concrete, safe against loss and bounded, and it is kept apart from hot rendering. Three blocking holes remain: two missing terms and one internal contradiction. I checked the frame against `compilation.rs`, `application.rs`, `recording/{runtime,backend,owner}.rs`, `revision.rs`, `tests/support/owned_patch.rs` and the producer frame. I made no edits and delegated nothing.
+
+## Blocking
+
+**B1. The runtime session lifecycle is a second bypass the frame doesn't cover (identity and failure).**
+- The frame closes the manual-confirmation bypass. But `RecordingOwner` also exposes `observe_session_ended()` and `begin_session()` publicly (`runtime.rs:40-47`), and both act on the coordinator only.
+- `observe_session_ended` clears `installing` and `audible` (`compilation.rs:508-518`). It can therefore run while the backend holds the in-flight token and its native session is still rendering.
+- When that happens, the later bound confirmation fails at `check_live`. The frame doesn't say what happens to the token, the running program or the pending slot.
+- After `begin_session`, the next `prepare_runtime_activation` gives the backend a token for a new `RuntimeSessionId`. No entry point opens a new native session (session-family seal) in the backend or ends the old one.
+- So an implementer has to choose between two options the frame doesn't decide:
+  - Let one native session family carry several coordinator session ordinals. That relabels `session`, which is part of the qualification tuple.
+  - Leave the backend permanently unqualifiable.
+- The frame must say how session end and begin reach the owner-held backend, how `RuntimeSessionId` is bound to one native session family, and how the public coordinator-only lifecycle calls are handled.
+
+**B2. Runtime program storage isn't accounted for (resource).**
+- M1 moves the program, its canonical snapshot and the native session into preallocated backend slots inside the owner.
+- `base_bytes()` is documented as "fixed backend storage already retained before any arm is admitted" (`backend.rs:55`). It is read once, in `RecordingOwner::new` (`owner.rs:124`).
+- The live program, the pending program and the retiring program during fade vary in size with every compile. `prepare_runtime_activation` would grow backend storage after rows are admitted, which breaks the ledger's assumption.
+- The storage section charges only the snapshot captured per capture. It does not charge the live or pending program, its snapshot, or native plan memory.
+- The frame must state one of two things:
+  - This storage is outside the recording ledger, under a stated runtime bound of its own.
+  - It is charged and admitted before preparation, with refusal that keeps the old live program running and keeps capture custody.
+
+Either way, the slot count must be bounded explicitly: live plus pending plus retiring.
+
+**B3. The stopping rule contradicts M2's scoped claim.**
+- Line 272 says "the method fails if an implementer can exhibit" a relabel. M2 concedes that any new backend with its own E can label arbitrary PCM or maps as mapped.
+- As written, the frame fails its own falsifier by admission.
+- My judgment is that scoping the falsifier to the selected host's safe input surface does **not** weaken it. The original frame (lines 25-31) and the prior M2 text already treated `CaptureBackend` as a trusted in-process adapter (`backend.rs:38-40`). Note backends can already return fabricated projections today.
+- The falsifier section still has to say so. Otherwise a later reader can rightly report the method as failed.
+
+## The question you asked about M2
+
+For the reference instantiation, caller PCM, maps and labels cannot forge E:
+- E has private fields and a private constructor, and no Clone, Default or Deserialize.
+- `OwnedAudioProjection<E>` takes only E and has no escape method.
+- Inputs exclude evidence, results, labels and maps. Replies only borrow.
+- Rust's coherence rules stop another crate from implementing the trait again for the host's concrete type.
+- Lifetime and owner identity both compare retained `Arc`s, following the existing idiom (`shares_lifetime` uses `ptr_eq`, `revision.rs:228`). `shares_lifetime` is `pub(super)`, so the proposed `same_project_lifetime` predicate is justified.
+
+The caller does still compile P through the public `finish_compilation` path. Step 1's check of the snapshot lifetime plus the token revision, together with line 40's check of native plan, rate and epoch, closes that gap.
+
+## Non-blocking (an implementer can fill these, but they should be stated)
+
+- **Identity retention:** Say that the coordinator identity is kept as a strong `Arc` and compared with `ptr_eq`, as `check_ticket` does (`compilation.rs:596`). An address or `Weak` could be reused by a later coordinator (ABA).
+- **Pending outcome:** `collect_runtime` needs an explicit not-yet-adopted result that leaves the token in the backend. Only Applied and Refused are named.
+- **Refusal after adoption:** If refusal comes after the new program was physically adopted, say the backend becomes Unqualified. Line 40's native-plan agreement check already makes arms refuse in this case.
+- **Recovery after a manual confirm:** `confirm_activation` sets `required_impact = None` (`compilation.rs:491-493`), so no recompile is scheduled and `resume_scheduling` does nothing. The owner stays Unqualified until the next edit. That fails closed, but the frame should state it as the intended recovery.
+- **"Original software-source data":** Tie this to the producer frame's cold-prepared, engine-owned source, which never accepts caller-stamped spans, descriptors or finalized PCM. Name which entry owns the source (`ArmInput` or the render GAT input). The source content is chosen by the caller; what can't be forged is its provenance and mapping.
+- **"Lost collection replies":** In a serial in-process API this can only mean a dropped return value. Name the call that reads the retained runtime and source status.
+- **The test host file:** `tests/support/owned_patch_pcm.rs` doesn't exist yet. The sentence reads as though it does, so say it is a new module next to `owned_patch.rs`.
+- **Hot and cold separation:** It is enforced at the entry-point level, on one thread under `&mut` access. Separating threads remains part of production integration, which the frame already defers. This is consistent with the serial-host scope.
+- **Optional:** canonical-side cross-checks of E's source snapshot lifetime and confirmation identity against the arm context.
+
+## Status wording
+
+`NOW.md`, the producer frame and the audio frame's status all present the repairs accurately: proposed, not implemented, awaiting reread, with no dependent implementation authorized. M3–M5 stay explicit, unimplemented prerequisites. Under the frame's own stopping rule, B1–B3 need to be repaired and given a focused reread before dependent audio work can rely on the method.

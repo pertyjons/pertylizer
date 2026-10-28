@@ -1,0 +1,22 @@
+I found no defects in the three repairs or anywhere else in the four Rust files. I only read the code. I didn't build or run anything, so this doesn't cover whether it compiles or whether the tests pass.
+
+**1. Getter documentation** (`compilation.rs:136-138`)
+- `audible_sequence()` now says it is host-confirmed work, never queued, prepared or installing work, and not proof of rendering or a PCM source. That matches what `RuntimeOwnerIdentity` already says (`:43`).
+- Each claim matches the code. The only place `audible` gets written is `confirm_activation` (`:520`), which can be called without any rendering.
+- "Combine with owner identity and session" asks for more than strictly needed: `last_sequence` carries over across `begin_session` (`:562-572`), so owner plus sequence is already unique. Asking for extra checks isn't a false statement.
+
+**2. Coordinator tests** (`tests/compilation_coordinator.rs`)
+- The old sequence is asserted at every stage: queued (`:384`), compiling (`:389`), prepared (`:402`) and installing (`:408`).
+- The queued stage really is reached. After `install_initial`, `wanted` is the confirmed Work, but `request` finds it in none of the four slots, so it creates sequence 2 instead of returning early (`compilation.rs:396-410`). The `begin_compilation().unwrap().unwrap()` at `:388` would fail if nothing were queued.
+- The foreign-owner test (`:457-468`) now runs `install_initial` on both coordinators. They end up with the same session (ordinal 1, same instance), the same audible revision and the same sequence, and `:467` rules out both sequences being `None`. Only owner identity separates them.
+- Every observation used in the `assert_ne!` comparisons still holds a strong `Arc`, so a freed and reused allocation can't produce a false pass.
+
+**3. Real-host initial stages** (`owned_patch_application.rs:218, :227, :236`)
+- Sequence is asserted `None` at queued, prepared and installing, the same stages the existing `audible()` checks cover.
+- Neither check runs during compiling, but the repair matches the existing pattern, so I don't count that as a regression.
+- In the refusal test, the saved `sequence` at `:264` is guaranteed to be `Some` by `acknowledge_after_render` (`:250`), so the comparison at `:295` can't pass trivially as `None == None`.
+
+**Regressions:** none.
+- Moving the limits into `limits()` is behaviour-neutral.
+- `token.sequence()` exists on `ActivationToken` (`compilation.rs:257`).
+- No existing assertion was weakened or removed.

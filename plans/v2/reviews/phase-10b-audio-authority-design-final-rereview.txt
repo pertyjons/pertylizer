@@ -1,0 +1,39 @@
+**Verdict:** no concrete hole still blocks dependent implementation. Both blockers from the previous reread are resolved, and so are its non-blocking items. Four narrower defects remain. An implementer can fill each of them without breaking any stated constraint, and none of them makes a listed falsifier reachable. They are worth fixing with one sentence each. M3–M5 remain open prerequisites, and nothing here amounts to production or audio acceptance.
+
+## Prior blockers: resolved
+
+- **Close bypass (previous item 1).** Lines 267–277 make `can_close`/`close` require that no activation token, live/pending/retiring program, storage reservation or unretired native family remains. Otherwise close returns `Retained`. Today `close` only checks recording custody (`owner.rs:481-500`), so this is a real gate. The constructor clause now agrees with it: it is a defensive check, not something close may produce. `begin_session` keeps its `can_close` call (`runtime.rs:45`), so the stricter readiness applies there too. The bare service's coordinator-only `observe_session_ended`/`begin_session` (`application.rs:159-164`) can no longer be reached while a runtime is live.
+- **Missing compile-stage entitlement (previous item 2).** Lines 297–318 name the entitlement: a non-cloneable `ProgramStorageReservation`, obtained in `begin_runtime_compilation` before `begin_compilation` takes the queued work. It travels with P through every place the coordinator holds it (`compilation.rs:226-229, 291-292, 262-265`). Every path where the coordinator drops P is a real destruction, so release after destruction holds: `request` (:410), stale disposal in `take_activation` (:498), `observe_session_ended` (:542), and a refused `finish_compilation`. Recording commit stores the result before scheduling (`commit.rs:183-188`), so a P dropped in `request` does not fall inside the source-cut window.
+- **Prior non-blocking items.** All are addressed:
+  - `reject_adopted_activation` is defined (195–201).
+  - Ending refuses new admission (241–242).
+  - The hooks live on `CaptureBackend` with legacy defaults (231–238).
+  - `RuntimeStorageLimits` comes from the host constructor (287–290).
+
+## Remaining defects (non-blocking)
+
+1. **Close can skip the checked end observation.**
+   - Line 250 says cold collection "may" call the checked `observe_session_ended`.
+   - The close-readiness list (267–270) checks native retirement but not whether the coordinator has observed the end.
+   - So after `request_runtime_end` and native retirement, `close` can succeed while the coordinator is still not ended and `audible` still names the retired program.
+   - That contradicts the "true audible state" wording at 184 and the principle at 191–193.
+   - It also loses the Ending latch. Constructing a new owner binds the "fully retired" backend to the still-live session S (274). Nothing says whether that backend may then open a second family in S.
+   - Mapped arms still refuse, because there is no installed program, so no falsifier is reached.
+   - Fix: once Ending completes, the checked end observation must run before close readiness passes. Alternatively, close requires that the coordinator session has ended, or that no family was ever opened.
+2. **Compiler pre-fill quotes are unlisted new work.**
+   - Lines 320–329 require checking each retained program buffer against the grant before filling it.
+   - The real compiler grows `contexts`, `inputs`, `dispositions` and the timing-site set with infallible pushes (`owned_patch_sources.rs:196-307`). It also stores outputs from canonical `prepare_placement_source`, the plan lowering and `admit_projected_notes`, none of which can quote their size beforehand.
+   - The byte amount for the grant at `begin_runtime_compilation` is also unspecified, because the program's size isn't known before compiling.
+   - The frame's fallback ("refuses rather than guessing") keeps this safe, but a host that can quote nothing would refuse every compile.
+   - Fix: list the counting or fallible-reservation path as required new implementation, next to the M1 ledger. If it reaches canonical `src` or engine builders, it crosses packages and needs the core gate.
+3. **`reject_adopted_activation` can lose its Plan requirement.**
+   - The path keeps a newer `wanted` (197–198). Suppose that work was created as `Controls` while a `Controls` W1 was installing.
+   - Once that newer work is confirmed, `confirm_activation` resets `required_impact` to `None` (`compilation.rs:520-522`), which erases the "require Plan impact" term.
+   - This is harmless for the reference host only if every managed P is a full program compile.
+   - Fix: say so, or upgrade or supersede the preserved work.
+4. **A transient busy slot becomes a recorded failure.**
+   - If preparation takes the token and only then finds the retiring slot still busy, it refuses through `refuse_activation`. That leaves `wanted` set to the failed work, and `resume_scheduling` does nothing.
+   - So a fade overlap stalls activation until the next edit (consistent with 221–224).
+   - Fix: check the slot before calling `take_activation`. This is a liveness detail, not an authority problem.
+
+I made no edits and delegated nothing.

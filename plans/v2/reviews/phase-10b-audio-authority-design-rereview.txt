@@ -1,0 +1,38 @@
+I re-read the revised frame against `compilation.rs`, `application.rs`, `recording/{runtime,owner,backend}.rs` and `tests/support/owned_patch_sources.rs`, and checked it against the prior report. I made no edits and delegated nothing. B2's slot and byte ledger and B3's falsifier scoping are now resolved, and so is most of B1. My answer to your question is no, not yet: two concrete holes remain. Each needs one sentence to fix, but as written an implementer following the text either fails the frame's own falsifier or cannot name a term the frame requires.
+
+## Blocking
+
+**1. `close()` reopens the B1 bypass through a route the lifecycle section doesn't gate (lifecycle, identity).**
+- `RecordingOwner::close()` gives back the bare `ApplicationService` and the backend whenever `can_close()` passes (`owner.rs:492-500`). `can_close()` only checks recording rows, retained takes and active captures (`owner.rs:481-490`). It knows nothing about runtime state.
+- Under revised M1, the backend holds the pending `ActivationToken`, the live/pending/retiring programs and the native family. So `close()` can succeed while a token is pending and the native family is still live.
+- The frame implies this is allowed. Its construction bullet (lines 253-256) handles a backend that "still carries an incompatible live binding" arriving at `RecordingOwner::new`, and only `close()` can produce such a backend.
+- After `close()`, the bare service's `observe_session_ended()` and `begin_session()` (`application.rs:159-164`) are exactly the coordinator-only lifecycle path that line 225 says is not allowed. The first clears `installing` while the backend still holds the token (`compilation.rs:537-547`). Reconstruction then refuses the backend, so the token stays stranded with a native family that can't be retired or rebound. The same thing happens if the closed backend is simply dropped.
+- That makes the falsifier at line 386 ("strands an activation token") reachable through the selected host's safe surface.
+- The frame has to say what runtime readiness, if any, `close()` requires. Then the construction clause has to agree with that answer.
+
+**2. The B2 ledger refers to a "previous explicit compilation-stage entitlement" that doesn't exist (resource; false claim).**
+- Lines 278-282 require P to stay under "its previous explicit compilation-stage entitlement" until runtime admission. They also say "the implementation must name the entitlement at every transfer".
+- No such entitlement exists:
+  - The coordinator's `prepared: Option<Prepared<P>>` and `installing` slots carry no byte charge (`compilation.rs:226-229, 291-292`).
+  - `ApplicationLimits` has no field for compile or program bytes.
+  - The real compiler bounds counts (sources, work, material, notes), not retained bytes (`owned_patch_sources.rs:226-257`). So "already bounds construction of its returned P" (line 276) is true only in the count sense.
+- An implementer can't name this entitlement for the stretch from `finish_compilation` to runtime admission. They would have to invent a coordinator-level ledger the frame doesn't place, or treat that stretch as unbudgeted, which contradicts "explicit".
+- The frame needs to state which of these is true: that stretch is outside any byte ledger and bounded only by slot count plus compiler counts, as it is today, or a named ledger covers it.
+
+## Non-blocking (an implementer can fill these)
+
+- **Refusal after adoption:** Line 191 requires clearing the coordinator's audible claim. No coordinator method does that today, and `refuse_activation`'s doc says it "never clears the old audible revision" (`compilation.rs:525`). This needs a new named path, and its effect on `audible`, `installing` and `wanted` should be stated.
+- **Ending state:** The frame doesn't say whether `prepare_runtime_activation` refuses after `request_runtime_end`. If it doesn't, new activations can keep postponing end readiness indefinitely.
+- **Readiness hooks for legacy hosts:** The owner's lifecycle methods live in `impl<P, B: CaptureBackend>` (`runtime.rs:8`). Rust can't overload them for `B: CaptureRuntimeBackend<P>`. "Legacy hosts keep trusted-observer behavior" therefore needs default hook methods on `CaptureBackend` or a split impl. This is mechanical.
+- **Runtime-storage limit:** The frame doesn't say who supplies the limit or what its type is.
+- **Wording:** Line 197 says the runtime-owner identity is "private". The groundwork exposes an opaque, cloneable `RuntimeOwnerIdentity` through a public accessor, which compares with `ptr_eq` and has no forging constructor. That matches the intended effect, so only the wording differs.
+
+## Confirmed resolved
+
+- **B1:** Pending tokens must now be returned before the session can end. `begin_session` checks readiness read-only and then binds through a total hook. Each owner/session gets its own native family. The dropped-reply recovery call is named.
+- **B2:** A separate three-slot byte ledger, charge release only after actual destruction, and no eviction of recording custody.
+- **B3:** The falsifier is scoped to the selected host under the existing trusted-adapter contract (`backend.rs:38-40`). I agree this does not weaken the original falsifier.
+- **Other nonblockers:** All the prior nonblockers are now stated.
+- **M2:** Still holds. The groundwork (`audible: Option<Work>`, `audible_sequence`, the `ptr_eq` owner identity, `same_project_lifetime` delegating to `shares_lifetime`) matches the frame's description.
+
+Once items 1 and 2 are fixed and get a focused reread, the M1/M2 and resource/lifecycle contracts would allow dependent implementation, subject to the M3–M5 prerequisites that are still open.

@@ -8,11 +8,11 @@ as a separate component. The
 [canonical insertion primitive](reviews/phase-10b-audio-insertion.md) is implemented
 separately; mapped Application authority, shared audio recording custody and
 audio replace remain outstanding. The independently read supplemental
-[audio custody/construction method](phase-10b-audio-custody-frame.md) is blocked
-by authority contracts M1/M2 and permits no dependent audio implementation
-until they are framed and reread. The consultation below permits implementation
-of this producer frame only, subject to its required code review and executable
-witnesses; it does not accept the supplemental audio method.
+[audio custody/construction method](phase-10b-audio-custody-frame.md) was blocked
+by authority contracts M1/M2. The revised supplemental method now passes focused
+construction consultation and permits dependent implementation under its added
+contracts. The earlier consultation below covers this producer frame only;
+neither consultation accepts an implemented mapped audio backend.
 
 ## Objective and authorities
 

@@ -215,6 +215,7 @@ fn initial(
 ) -> (ExactDevelopmentHost, ExactDevelopmentHost) {
     let initial = service.read().snapshot().clone();
     assert_eq!(service.read().runtime().audible(), None);
+    assert_eq!(service.read().runtime().audible_sequence(), None);
     let ticket = service.begin_compilation().unwrap().unwrap();
     let program = compile_captured(ticket.snapshot()).unwrap();
     assert_eq!(program.snapshot().revision(), initial.revision());
@@ -223,6 +224,7 @@ fn initial(
         CompilationCompletion::Prepared
     ));
     assert_eq!(service.read().runtime().audible(), None);
+    assert_eq!(service.read().runtime().audible_sequence(), None);
     let (program, token) = service.take_activation().unwrap().unwrap().into_parts();
     let control = ExactDevelopmentHost::prepare(compile_captured(&initial).unwrap());
     let host = ExactDevelopmentHost::prepare(program);
@@ -231,6 +233,7 @@ fn initial(
         Some(initial.revision())
     );
     assert_eq!(service.read().runtime().audible(), None);
+    assert_eq!(service.read().runtime().audible_sequence(), None);
     acknowledge_after_render(service, host, control, token)
 }
 fn acknowledge_after_render(
@@ -242,7 +245,9 @@ fn acknowledge_after_render(
     assert_eq!(host.render(), control.render());
     // This cold acknowledgement follows successful rendering of the actual
     // exact program, not compilation, scheduler construction or queue admission.
+    let sequence = token.sequence();
     service.confirm_activation(token).unwrap();
+    assert_eq!(service.read().runtime().audible_sequence(), Some(sequence));
     assert_eq!(
         service.read().runtime().audible(),
         Some(host.program.snapshot().revision())
@@ -256,6 +261,7 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
     let original = service.read().snapshot().clone();
     let (mut host, mut control) = initial(&mut service);
     let plan = host.program.plan().id();
+    let sequence = service.read().runtime().audible_sequence();
     let epoch = host.control.epoch();
     edit(
         &mut service,
@@ -286,6 +292,7 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
     let read = service.read();
     assert_eq!(read.runtime().editing(), committed.revision());
     assert_eq!(read.runtime().audible(), Some(original.revision()));
+    assert_eq!(read.runtime().audible_sequence(), sequence);
     assert_eq!(
         read.runtime().last_failure().unwrap().revision(),
         committed.revision()
@@ -459,7 +466,9 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
     assert_ne!(host.audio.epoch(), previous_epoch);
     assert_eq!(host.control.epoch(), host.audio.epoch());
     host.program = program; // The old canonical/program retention ends cold.
+    let sequence = token.sequence();
     service.confirm_activation(token).unwrap();
+    assert_eq!(service.read().runtime().audible_sequence(), Some(sequence));
     assert_eq!(service.read().runtime().audible(), Some(new_revision));
     assert!(!host.control.has_replacements());
     // Reset deliberately cuts crossing notes. A later authored onset must still

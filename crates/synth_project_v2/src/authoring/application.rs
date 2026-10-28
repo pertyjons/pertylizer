@@ -49,6 +49,11 @@ pub struct ApplicationRead {
     runtime: RuntimeObservation,
 }
 impl ApplicationRead {
+    /// Match actual canonical open lifetimes, including across revisions. This
+    /// readonly predicate does not turn an observation into source authority.
+    pub fn same_project_lifetime(&self, snapshot: &ProjectSnapshot) -> bool {
+        self.snapshot.shares_lifetime(snapshot)
+    }
     pub fn snapshot(&self) -> &ProjectSnapshot {
         &self.snapshot
     }

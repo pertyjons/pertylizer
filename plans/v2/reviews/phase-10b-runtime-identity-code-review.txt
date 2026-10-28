@@ -1,0 +1,30 @@
+I found no blocking defects in the four Rust paths. I only read code; I didn't build or run anything, and I'm relying on your running Complete32 gate for compile, lint and test results.
+
+## What I checked
+
+**Confirmed `Work` retention and sequence** (`compilation.rs:293`, `:340-341`, `:519`, `:544`)
+- `audible: Option<Work>` is set only in `confirm_activation`, cleared only in `observe_session_ended`, and never touched by `begin_session`.
+- Both `audible()` and `audible_sequence()` come from that one value, so they can't drift apart. Either both are `None` or both are `Some`.
+- `refuse_activation` and the code paths for `request`, `finish_compilation` and `take_activation` never write to `audible`.
+- `last_sequence` carries over across `begin_session` (`:561-571`). So owner identity plus sequence names exactly one confirmed compile, even across restarts. The test at `tests/compilation_coordinator.rs:374` really does mint a second sequence for the same revision: `request` gets past the `existing` short-circuit because nothing is queued, compiling, prepared or installing.
+
+**`RuntimeOwnerIdentity`** (`compilation.rs:42-57`)
+- Its only field is private, and it implements only `Debug` and `Clone`: no `Default`, `Serialize`, `Deserialize`, `Hash` or public constructor.
+- The only place one is created is `observation()`, which clones the coordinator's strong `owner` Arc.
+- Equality uses `Arc::ptr_eq`. Because every observation holds a strong reference, the allocation can't be freed and reused while a comparison is possible, so there's no ABA risk. `ArcInner` gives `Arc<()>` a real allocation, so two live identities never share an address.
+- The `compile_fail` doctest fails for the right reason: `authoring::compilation` is a public module (`authoring.rs:190`) with no feature gate, so the only error is the private field.
+- Nothing serializes `RuntimeObservation`.
+
+**`same_project_lifetime`** (`application.rs:54`)
+- It calls `ProjectSnapshot::shares_lifetime`, which compares the per-open `owner` Arc. That Arc carries through every publication (`revision.rs:374`, `:447`, `:487`), so the check holds across edits.
+- The fixed-entropy test opens two separate registries that both fill with byte 53. That produces identical `OpenInstanceId`s and equal revision-0 labels, so it genuinely tests "same public labels, different lifetime". Both owner Arcs stay alive, so the negative result can't be a false pass.
+
+**Truthful bounds**
+- The new `audible_sequence` assertions in `owned_patch_application.rs` (`:245-247`, `:261/292`, `:466-468`) just echo `token.sequence()` read right before confirmation. They show that the tracker stores what it was given.
+- They don't claim to bind a sequence to a rendered program, a source mapping or hardware. The file header (`:1-8`) already limits the claim to software rendering, and the coordinator test file header (`:1-2`) says it covers tracker conformance only.
+
+## Low-severity findings (none blocking)
+
+1. **The foreign-owner test doesn't make the confirmed fields collide** (`tests/compilation_coordinator.rs:435-453`). `before` and `foreign` are compared while both have `audible`/`audible_sequence` = `None`. Only session and editing revision are equal. The design's falsifier is a foreign coordinator whose labels match, including the confirmed tuple. Running `install_initial` on `second` as well would give both session ordinal 1, sequence 1 and revision 0, so only owner identity would tell them apart.
+2. **The "stays unchanged" checks skip some stages.** `audible_sequence()` is checked while installing and after refusal, but not while queued, compiling or prepared (`tests/compilation_coordinator.rs:383-394`). `initial()` in `owned_patch_application.rs:225/233` checks `audible()` but not `audible_sequence()`. The single `Option<Work>` keeps them consistent anyway, so this is a gap in test coverage, not in behaviour.
+3. **Doc wording** (`compilation.rs:136`): "Actual confirmed work" on `audible_sequence()` has no disclaimer that this isn't proof of rendering, unlike `RuntimeOwnerIdentity` (`:43`). Any generic host can call the manual `confirm_activation` without rendering. A clause like "host-confirmed; not proof of rendering or a PCM source" would keep the bounds consistent.

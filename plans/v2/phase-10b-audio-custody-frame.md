@@ -1,8 +1,11 @@
 # Phase 10B audio custody and preparation frame
 
-Status: independently read proposal, 2026-10-28, with unresolved blocking
-authority issues M1/M2 below. It is not ready for dependent implementation. This frame does not accept an audio backend, mapped transaction,
-audio replace or any phase exit. ADR-0103, APP, TAKE and the
+Status: consulted construction method, 2026-10-28. The original independent
+consultation blocked M1/M2. The final focused reread resolves those blockers
+and permits dependent implementation under the concrete contracts below.
+Its four narrower findings are incorporated here. These are required new work,
+not existing APIs or implementation acceptance. No audio backend, mapped
+transaction, audio replace or phase exit is accepted. ADR-0103, APP, TAKE and the
 [producer frame](phase-10b-pcm-producer-frame.md) remain binding.
 
 ## Shared protocol and actual authority
@@ -27,8 +30,9 @@ session in which actual rendering acknowledged that program. Its construction
 must be private to that real compiler/activation host; a constructor accepting
 unqualified public plan/revision/session labels supplies no authority.
 
-At arm compare the actual read's open lifetime, runtime session and audible
-revision to the retained installed program. Refuse ended/unacknowledged or
+At arm compare the actual read's project lifetime, opaque runtime-owner
+identity, runtime session, confirmed compilation sequence and audible revision
+to the retained installed program. Refuse ended/unacknowledged or
 foreign sessions and unfinished replacements. Derive the retained tempo from
 that exact program's already-owned projection, not a caller map or the newest
 editing document. If editing has advanced, its complete transport content must
@@ -73,7 +77,7 @@ it repeatedly. Incomplete recovery and audio replace still need their required
 implementation and qualification; an explicit initial refusal does not close
 those requirements.
 
-## Storage and preparation method to consult
+## Required storage and preparation method
 
 Before admitting audio, extend common context/draft admission to charge all
 retained metadata capacities as well as independently pinned snapshots. Include
@@ -132,40 +136,316 @@ thirteen affected entities, and check actual granted result capacities and
 retained bytes after preparation as well. Any missing term, unbounded temporary
 or inability to establish the bound blocks this method's implementation.
 
-## Unresolved authority contracts after independent consultation
+## Revised M1: serial runtime delivery and confirmed work
 
-M1 remains blocking. Define the serial runtime entry points that move an
-`ActivationRequest<P>` from the coordinator into the backend-owned session,
-service actual rendering/retirement, return its original activation token only
-after actual acknowledgement, and confirm it under the same owner borrow. The
-current `input()` requires a capture row and cannot install a first program;
-`confirm_activation()` currently consumes the token without updating a backend.
-A naked mutable-backend escape would bypass custody and is not a solution.
-The contract must distinguish confirmed compilation sequence as well as runtime
-session and project revision, or prove that the latter pair names exactly one
-confirmed compile. Do not infer this from the current `ApplicationRead` fields.
+The serial entry points, confirmation notice and backend hooks below are
+required implementation changes, not existing APIs. The readonly owner identity,
+confirmed sequence and project-lifetime predicate are implemented as a
+[separate readonly component](reviews/phase-10b-runtime-identity.md); they alone
+authorize no source. Add a `CaptureRuntimeBackend<P>` extension to the
+trusted backend contract. Add owner entry points for cold preparation, hot
+rendering and cold collection; none requires a recording row and none exposes a
+mutable backend or Application service.
 
-M2 remains blocking. Name the concrete projection-evidence type, its creating
-crate/module and the constructor visibility that prevents a caller PCM/map from
-being labeled qualified by the selected real host. The canonical crate currently
-has only a dev dependency on Sound Core, and the backend trait is an explicitly
-trusted in-process adapter, not a universally unforgeable source capability.
-Sealing the canonical intent trait alone does not solve this. An integration
-placement/dependency proposal must preserve that distinction and be reviewable
-before any required specific shipping-edge approval. Neither a public label
-constructor nor silently adding a normal Sound Core dependency is authorized.
+1. Cold `RecordingOwner::prepare_runtime_activation` takes the coordinator's
+   `ActivationRequest<P>` internally and hands that same owned program/token to
+   the backend with the owner's actual `ApplicationRead`. The reference backend
+   checks the program's retained canonical snapshot against that observation's
+   actual project lifetime and the token's revision. Use the implemented readonly
+   `ApplicationRead::same_project_lifetime(&ProjectSnapshot)` predicate; public
+   revision equality alone is insufficient. A failed preparation returns
+   the entire request plus diagnostics: the owner refuses its original token,
+   and the backend cancels its native prepared credits cold without replacing
+   the previous live program or losing capture custody. At most one activation
+   remains in flight, matching the coordinator's existing installation slot.
+2. `RecordingOwner::render_runtime` delegates only a borrowed host render block
+   through a GAT input type. It neither reads/clones canonical snapshots nor
+   collects programs, finalizes PCM, confirms the coordinator or drops retained
+   owners. The existing native session code performs actual boundary adoption
+   and fixed-size source observations. Allocation/free guards cover this hot
+   path. Program/token/source-context ownership stays in preallocated backend
+   slots through rendering and native retirement.
+3. Cold `RecordingOwner::collect_runtime` asks the backend to collect the real
+   native adoption/fade/retirement receipt. Only then may the backend return its
+   original activation token as Applied, or return it with explicit refusal
+   diagnostics. Pending is explicit and leaves that token/program in its current
+   slot; it is neither an acknowledgement nor a new admission. It must match its privately retained native publication and
+   program before reporting Applied. Enqueue and compilation are not Applied.
+4. Under the same exclusive owner borrow, Applied enters the coordinator's
+   checked confirmation. Add an internal bound confirmation path which returns
+   a private-field `ConfirmedActivation` notice after validating that original
+   token. The existing manual confirmation API remains available for generic
+   hosts, but does not bind a backend source. The notice is delivered directly
+   to the backend, never to an ArmInput or frontend-controlled runtime input.
+5. The backend binds that notice only to its already-rendered pending program
+   and privately matched native receipt. This is a total fixed-state transition:
+   expected owner/session/sequence/revision gives Qualified; mismatch records a
+   retained diagnostic and leaves the actual installation Unqualified. It does
+   not panic, discard the program or clear raw takes. The owner surfaces that
+   qualification outcome separately from the coordinator's true audible state.
+   A failed coordinator confirmation likewise leaves the physical installation
+   retained and Unqualified. Subsequent mapped arms refuse while unqualified.
+   A dropped return value from collection can be recovered through a named
+   readonly `RecordingOwner::runtime_backend_status` call, which borrows the
+   retained actual installation/qualification/diagnostic state. No second
+   activation or source qualification is inferred from a dropped return value.
+   A refusal after physical adoption must mark the backend Unqualified and
+   clear the coordinator's old audible claim through an explicit diagnostic
+   path: it must not pretend that a retired previous program still sounds.
 
-The consulted lease/preparation gap M3 is now an explicit implementation
-prerequisite above, not a claim about the present primitive. The exact shared
-builder placement M4 and single-registry mixed-kind requirement M5 are also
-explicit above. Their code, charges and witnesses still do not exist. This
-proposal cannot authorize dependent audio code until the remaining authority
-contracts are framed and independently reread; no whole-method acceptance is
-claimed by preserving this reviewed proposal.
+Add a distinct checked `reject_adopted_activation(token, diagnostics)` path for
+refusal after physical adoption: clear installing and audible Work, record the
+failure, and require Plan impact. Clear wanted only when it is that failed Work;
+preserve a newer wanted/queued request. Every managed P in this reference host
+is a full Plan compilation, including preserved newer work; a later Controls-only
+implementation must upgrade or supersede that work before it can clear the Plan
+requirement. A pre-adoption refusal continues to use
+the existing refusal path and preserves the prior actual audible Work. Neither
+path qualifies a backend source. Do not silently use the pre-adoption path when
+old sound is no longer known to be live.
+
+The implemented coordinator retains actual confirmed `Work` rather than revision
+alone and derives audible revision and `audible_sequence()` from that value.
+Its `RuntimeObservation` already carries an opaque runtime-owner identity with
+a private constructor, derived from the coordinator's private strong owner
+`Arc`. Extend that identity to the new `ConfirmedActivation` and retain it
+through every source seal. Compare with `Arc::ptr_eq`; raw addresses and `Weak` identities are forbidden because they
+permit ABA reuse. Add a new public readonly matching predicate for the notice
+that compares that identity plus session/sequence/revision; it cannot mint a notice from labels. The backend
+retains the identity from its actual preparation read and the notice from the
+same owner's successful confirmation. It can reject a moved backend from a
+foreign coordinator even when public instance/session/revision labels collide.
+It never assumes (session, revision) uniquely names a compilation.
+
+A manual caller can still consume `take_activation` and call the old
+`confirm_activation`. It cannot update the owner-held backend or inject a notice
+through its public input types. The resulting coordinator/backend sequence
+mismatch refuses new mapped arms rather than relabeling old sound. Because a
+manual confirmation may clear required compile impact, resume-scheduling need
+not repair it. Intended recovery is an explicit new authored plan request or
+complete native retirement followed by a new runtime session; no automatic
+reconfirmation is inferred. Old captures
+retain their original source evidence across replacement. Runtime servicing
+may interrupt takes only through the existing actual native transitions and
+must retain every raw/context owner until explicit recording disposal.
+
+## M1 lifecycle completion: one coordinator session per native family
+
+Route the existing owner lifecycle methods through explicit backend readiness
+and binding hooks on `CaptureBackend`, including calls made without a capture
+row. Default hooks retain legacy external-host behavior; the mapped concrete
+backend overrides them. Do not try to overload the existing inherent methods
+with an overlapping `CaptureRuntimeBackend<P>` impl. Legacy external
+note hosts retain their trusted-observer behavior; the selected mapped backend
+must implement these checks. A naked coordinator-only lifecycle call is not an
+allowed mapped-host path.
+
+- Add cold `request_runtime_end`, which requests actual native stop/retirement
+  without yet clearing coordinator state. It enters Ending and refuses further
+  managed compilation/activation admission until that session ends.
+  `collect_runtime` services native
+  completion cold. Pending activation tokens must be returned through the
+  ordinary Applied/refusal path before session end is observed; tokens or
+  prepared-native credits may not be dropped by clearing `installing`.
+- `observe_session_ended` first checks the backend's actual end readiness. Until
+  its native family is quiescent, all native credits/program retirement are
+  collected and no activation token is pending, it refuses without changing the
+  coordinator. Once Ending completes, cold collection must invoke this checked
+  observation under the same owner borrow after processing activation outcomes,
+  before close readiness can pass. Any late bound
+  confirmation that is rejected retains the actual program/state Unqualified,
+  stores its diagnostic and releases/cancels only through native cold collection.
+- `begin_session` keeps the existing `can_close` requirement: no unresolved
+  recording row or source/result custody may remain. It also checks backend
+  readiness: the old native family and live/pending/retiring runtime owners must
+  be fully retired. Backend preflight is read-only. If coordinator counter/session
+  admission fails, backend binding remains unchanged. After successful begin,
+  bind the new actual owner/session observation by a total fixed-state hook.
+  The backend starts BoundWithoutNativeFamily, with no mapped-arm authority.
+- The first activation in that new coordinator session opens a fresh native
+  session family, rather than reusing the previous family. That family is bound
+  to exactly one owner identity and RuntimeSessionId. Running replacements may
+  inherit it only within that same tuple. No native family spans coordinator
+  session ordinals. A failed first compile/open leaves the new session without
+  a qualified source, preserving its explicitly inspectable refusal.
+- Supported `can_close` and `close` also require the backend's runtime release
+  readiness: no activation token, live/pending/retiring program/native owner,
+  program-storage reservation or unretired native family may remain, in addition
+  to existing recording custody checks. After a native family was opened, the
+  coordinator must also have observed its end; physical retirement alone does
+  not permit close or rebinding a second family in the same session. Otherwise close returns Retained with
+  both owners intact. It never hands out the bare service while such a runtime
+  is live. A legitimate close therefore returns an empty/fully retired backend,
+  which may bind to a later service only without carrying an old native family.
+- Owner construction must likewise bind an unbound or fully retired backend to its actual read,
+  or reject and return both owners if the backend still carries an incompatible
+  live binding supplied from outside the managed close path. This is a defensive
+  constructor check, not permission for close to return such a backend. Moving
+  a backend into another service cannot relabel its native family. Ended-session source rows may retain their original evidence for
+  inspection/commit/disposal, but cannot be carried into a new runtime session.
+
+This is serial entry-point ordering on one thread under exclusive owner borrows.
+Production thread separation and actual worker transfer/return/join qualification
+remain required separately; hot rendering performs no lifecycle collection.
+
+## M1 runtime storage: an independent bounded ledger
+
+Runtime programs/session memory live under a separate immutable runtime-storage
+limit supplied explicitly by the concrete host's constructor: typed
+`RuntimeStorageLimits`, runtime bytes and program-slot count, with at most three
+slots. That type and ledger are required new implementation, not existing
+functionality. The recording rows' once-read `base_bytes` includes the fixed
+runtime ledger/slot headers only. Logical slots are one live, one pending and
+one retiring. Pending includes compilation grants and compiled programs still
+outside the backend in the coordinator. New compilation/preparation refuses
+while the necessary slot or bytes are unavailable. Preflight the retiring slot
+and required bytes before `take_activation`; temporary slot pressure must leave
+the prepared request available rather than consuming its token as a permanent
+activation refusal.
+
+The selected host's program type is a private-field managed wrapper around the
+real `NativeProgram` plus a non-cloneable `ProgramStorageReservation` from this
+same runtime ledger. Add `begin_runtime_compilation`: it inspects the actual
+queued snapshot/work without copying it, obtains the pending-slot/byte grant
+before returning the compiler ticket and before constructing program buffers,
+and transfers that grant into the successful managed program. A failed grant
+must leave queued work untouched or finish that exact ticket with an explicit
+ResourceLimit refusal, without any P construction. Choose the former: grant
+preflight precedes `begin_compilation`; no queued work is consumed on refusal.
+The actual compiler is invoked only through the managed wrapper's private
+constructor with that reservation. Count native compiler limits alone are not a
+retained-byte entitlement. Required new work includes a counting pass or
+fallible bounded-reservation path that computes the grant from the queued
+snapshot before constructing compiler buffers, including contexts, inputs,
+dispositions, timing-site sets, placement-source preparation, plan lowering and
+projected-note admission. These builders currently do not provide that complete
+quote; a host that refuses all compilation is not a functional implementation.
+Changes reaching canonical or engine builders use at least the core Rust gate
+and the stronger feature gate when applicable.
+
+Add crate-internal borrowed coordinator paths `queued_runtime_input` and
+`prepared_runtime_input`, with corresponding internal Application forwarding.
+The first borrows the actual queued snapshot and work metadata before
+`begin_compilation`; the current editing snapshot is not a substitute, because
+editor-only edits can advance it without replacing queued work. The second
+borrows the actual prepared managed P and its work metadata before
+`take_activation`, so native preparation bytes can be quoted and reserved before
+consuming its token. These new reads neither clone owners nor mint tickets.
+Preflight, ledger reservation and consumption stay in one exclusive serial owner
+call; end the readonly borrow before mutation and consume exactly the item that
+was quoted. Failed reservation leaves it untouched. These are required new
+coordinator scheduling APIs, subject to at least the core Rust gate.
+
+The reservation follows its program through compiler output, `finish_compilation`,
+coordinator prepared storage, activation request, backend pending/live/retiring
+slots and cold destruction. It is not released when ownership moves. That names
+the entitlement for the whole compile-to-admission stretch; there is no assumed
+previous compilation-stage byte ledger. The reference host's P cannot be
+constructed as an unmanaged raw `NativeProgram` through the old generic compiler
+API. A manually held compiler ticket/result or refused activation request keeps
+its pending slot/bytes until consumed or destroyed cold; lifecycle release
+readiness sees those outstanding reservations too.
+
+Count the program's actual retained canonical snapshot/assets, compiled/projected
+notes and other owned program buffers. Check its requested and granted storage
+before filling. Before native preparation, reserve additional bytes for native
+plan/control/audio owners, replacement/fade/retirement buffers and temporary
+preparation storage. These grants share the same total runtime byte limit.
+Conservatively count each owned view; do not assume shared-allocation credits.
+The native preparation quote must be checked before constructing those buffers.
+The wrapper/reservations must cover actual capacities and source pins; a source
+buffer/layout that cannot be bounded refuses rather than using a guessed
+per-program constant. Release credit only after the corresponding actual cold
+payload/header destruction. Refusal returns the original managed request and
+leaves old sound and capture custody intact.
+
+This ledger never absorbs the recording source allocation implicitly. A take's
+raw source/slab/descriptors/map and separately pinned original program snapshot
+remain under their recording entitlements even when attached to a native audio
+owner. The runtime shell/container has its own charge. Cold retirement must move
+out or otherwise preserve every retained take before a runtime owner can die.
+Do not free a capture to satisfy a program limit. Tests must exercise slot and
+byte exhaustion while both active and completed captures remain retained, as
+well as growth of later programs after recording rows were admitted.
+
+## Revised M2: concrete host evidence and the trusted adapter boundary
+
+Define a trusted `RecordedPcmEvidence` trait in the canonical crate whose methods
+borrow its original source snapshot, confirmed program identity, canonical PCM
+lease and original nominal-frame/tick/residual mapping. It exposes no setters.
+The sealed audio context and its owned projection are generic over E, the
+selected backend's fixed concrete evidence type. `OwnedAudioProjection<E>` owns
+E alone; its getters delegate to E. It has no constructor combining free PCM or
+mapping values with a reusable evidence tag, no mutable evidence access and no
+`into_evidence` escape. A combined sealed note/audio context and projection enum
+uses the same E and one existing registry; row kind is immutable across retries.
+
+The first reference creator is a new actual compiler/activation conformance
+host module, planned at `synth_project_v2/tests/support/owned_patch_pcm.rs` next
+to the existing `owned_patch.rs`, using the existing real
+`NativeProgram` compiler and owning session. Its concrete `VerifiedPcmEvidence`
+type has private fields, a private constructor, and no Default, Deserialize,
+Clone or mutator. The reference backend fixes E to exactly that type. It mints E
+only after native Complete-chain/projection validation, exact canonical PCM
+finalization, and the private original program/session/source seal checks. E
+retains that immutable canonical lease, original source snapshot, confirmation
+identity and mapping; it does not accept a caller's replacement PCM or map.
+Backend `project` selects the registered take and creates its evidence privately.
+`ArmInput` owns original software-source content and authored capture/destination
+intent. Cold preparation creates the engine-owned finite source specified by the
+producer frame; no input accepts caller-stamped spans, descriptors, finalized
+takes, evidence, projected results, program/session labels or tempo maps. The
+render GAT input only borrows an output block and emits that already-owned
+source through actual fresh native quanta. The caller chooses source content;
+its provenance and musical mapping cannot be forged through this surface.
+Replies only borrow projections. The final source reservation still independently
+checks that actual native take, quality and publication fence before commit.
+
+The unforgeability claim is for the selected real host's safe Rust input surface,
+not arbitrary replacement backend implementations. `CaptureBackend` is already
+an explicitly trusted in-process contract, not a supported plugin protocol.
+Another host can implement the evidence trait for its own type, but cannot
+implement it differently for the reference host's foreign concrete type,
+construct its private fields or inject that other type into the owner-held
+reference backend. Moving an existing genuine evidence object cannot replace
+its stored PCM/mapping, and no frontend obtains an owned evidence object from
+the reference backend. Deliberately dishonest backend implementations do not
+become qualified by satisfying generic Rust signatures; each concrete source
+adapter needs its own actual renderer/custody qualification. The independent
+reread must judge whether this stated boundary satisfies the original caller
+PCM/map/label falsifier without weakening it.
+
+This development host uses existing dev dependencies; no normal Sound Core edge
+is added to the canonical crate. The full production service integration remains
+required, using a concrete reviewed host placement/dependency proposal and any
+specifically required shipping-edge approval. Test-host qualification alone is
+not completion of 10B or 10E, and no test-only substitute for that integration
+is accepted by this method.
+
+## Other implementation prerequisites and qualification witnesses
+
+M3 still requires the actual lease-backed primitive and pre-edit reservation
+specified above. M4 requires the dedicated executor/shared native material
+builder; M5 requires the one mixed-kind registry. Their code, charges and
+witnesses do not exist. Apart from the readonly runtime identity component,
+the proposed M1/M2 delivery APIs, ledger and concrete evidence do not exist yet.
+
+Add falsifiers for two confirmed compiles of the same revision with different
+sequences; a manual confirmation bypass; foreign coordinators with matching
+public labels; failed preparation/confirmation and lost collection replies;
+first activation without a capture row; actual running replacement with retained
+old source snapshots; and attempts to feed caller PCM/map or another evidence
+implementation into the fixed reference host. Hot rendering must stay separate
+from all cold proof minting, collection and snapshot destruction. These join,
+rather than replace, the storage, retry and source-fence witnesses below.
 
 ## Falsifiers and stopping rule
 
-The method fails if an implementer can exhibit any of these:
+The method fails if an implementer can exhibit any of these through the selected
+qualified host's safe Rust input/read surface. Arbitrarily dishonest replacement
+backend implementations are outside the existing trusted-adapter contract and
+are not certified by generic signatures. This is the same reference-host
+boundary as the original proposal, not a universal claim about all implementations:
 
 - A foreign/unacknowledged runtime or edited tempo relabels the original source,
   or a mixed note/audio row changes kind or accepts the other kind's projection.
@@ -179,6 +459,10 @@ The method fails if an implementer can exhibit any of these:
   failure hides the immutable historical result or prevents its acknowledgement.
 - Retry changes original timing/settings or infers a new destination without its
   explicit draft. Two later render rates change the canonical source identity.
+- A coordinator-only session end/begin relabels a still-live native family,
+  strands an activation token, or admits a new family before the old one retires.
+- Runtime program growth escapes its independent three-slot/byte limit, returns
+  credit before destruction, or evicts recording custody to meet that limit.
 - Allocation, fallible work or notification occurs between successful source
   reservation and storage of the historical operation result.
 
@@ -189,3 +473,21 @@ implementation detail does not. The final code still needs its risk-selected
 gate and independent uncommitted review. The
 [10B completion frame](phase-10b-completion-frame.md) and every 10C–10E obligation
 remain required.
+
+## Independent construction consultation
+
+The [initial read](reviews/phase-10b-audio-authority-design-review.txt) found
+lifecycle bypasses, omitted program storage and an overbroad evidence claim.
+The [first focused read](reviews/phase-10b-audio-authority-design-rereview.txt)
+left close/rebinding and pre-compilation entitlement unresolved. The
+[final focused read](reviews/phase-10b-audio-authority-design-final-rereview.txt)
+found no remaining hole that blocks dependent implementation. Its narrower
+end-observation, compiler-quote, full-Plan and slot-preflight findings are now
+explicit requirements above. These were author repairs after reading and
+reporting the findings. The reviewer authored no implementation and delegated
+nothing. A further
+[focused repair read](reviews/phase-10b-audio-authority-repairs-review.txt)
+identified the missing preflight borrow paths and stale status wording. The
+paths and corrected component/remaining-work status are now explicit. M3–M5
+and every implementation falsifier remain mandatory; consultation
+does not qualify the future reference backend or production integration.

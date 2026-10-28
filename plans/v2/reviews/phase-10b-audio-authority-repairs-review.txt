@@ -1,0 +1,25 @@
+I found one gap in the repairs that an implementer can fill, plus two stale status statements. None of them blocks dependent implementation.
+
+## Finding on the four repairs
+
+**1. Both new preflights need coordinator reads that don't exist and aren't listed as new work (affects repairs 2 and 4).**
+- **Compilation grant (frame lines 309–321):** `begin_runtime_compilation` must "inspect the actual queued snapshot/work without copying it", and the grant check must run before `begin_compilation`. But the queued snapshot sits in a private field (`compilation.rs:290`). Only `begin_compilation` reaches it, and that call moves it out (`:448`). The observation gives only the revision (`:334`).
+- **The editing snapshot from `ApplicationRead` is no substitute.** Edits that don't need recompiling (`CompileImpact::None`) advance the editing revision while the queued work keeps its older snapshot (`:393`). Quoting the editing snapshot would size the grant against the wrong document.
+- **Slot preflight (lines 302–305):** the "required bytes" must be checked before `take_activation`. But the program waiting to be activated can only be moved out by `take_activation` (`:502`); nothing lets you borrow it first. Lines 339–343 also say the native preparation bytes are reserved "before native preparation", which happens after hand-off. As written, the byte half of the preflight can't be computed.
+- **Fix:** name the new crate-internal borrow paths for the queued snapshot and the prepared program. Alternatively, say the native preparation quote is calculated at compile time and stored in the managed program wrapper. Line 141 lists the required new changes as entry points, notice and hooks, and these reads are none of those. This is coordinator scheduling code, so it falls under the core gate.
+
+Repair 1 (lines 254–256 and 275–277) and repair 3 (lines 199–202) each address their consultation finding. I found no contradiction in either.
+
+## Status summaries
+
+**2. Frame line 418 contradicts lines 141–145 and the current diff.** Line 418 says "the proposed M1/M2 APIs/evidence also do not exist yet". But `same_project_lifetime`, the stored confirmed work (`audible: Option<Work>`), `audible_sequence()` and `RuntimeOwnerIdentity` are implemented in this change, and line 143 says so. Lines 154–155 and 207–211 also still describe those parts as things to add. Line 418 should exclude the readonly component.
+
+**3. NOW.md's remaining-work list is narrower than the frame and `reviews/phase-10b-runtime-identity.md:52–54`.**
+- It lists "backend, runtime ledger, lease-backed material preparation and mixed-kind registry".
+- It leaves out the compiler counting or bounded-reservation pass that repair 2 made explicit new work. That pass reaches canonical and engine builders, not just the backend or the ledger.
+- It also leaves out the new coordinator paths: bound confirmation and `reject_adopted_activation`.
+- It doesn't say that the four narrower findings were author repairs made after the consultation. Frame lines 472–474 and the runtime-identity note both say so. "Passed focused construction consultation" matches the verdict, but NOW should mention that the repairs came afterwards.
+
+The producer frame summary (lines 11–15) matches the consultation. The frame's own consultation section (lines 464–476) also matches the three review files, including "made no edits and delegated nothing".
+
+I made no edits and delegated nothing.

@@ -1,0 +1,38 @@
+I found two low-severity documentation defects and nothing blocking. The repairs to the earlier non-blocking findings hold, apart from one leftover sentence. The quality receipt matches CLAUDE.md's command list and the actual `/tmp` logs.
+
+## Defects
+
+**1. One sentence in the custody frame still blurs what exists and what is new work.**
+- `plans/v2/phase-10b-audio-custody-frame.md:213-214` says "A public readonly matching predicate compares that identity plus session/sequence/revision" in the present tense.
+- That paragraph opens by saying what is already implemented (lines 207–211). Lines 141–145 list what exists and what is new work, and this predicate is in neither list.
+- The code has no such predicate. The only readonly additions are `same_project_lifetime`, `owner_identity()`, `audible_sequence()` and `PartialEq` on `RuntimeOwnerIdentity`.
+- A reader could take the predicate for part of the implemented readonly component, which is the confusion the earlier repairs review asked to remove. It should say this predicate is required new work.
+
+**2. NOW.md's list of remaining work is still shorter than the runtime-identity note's.**
+- `plans/v2/NOW.md` lists the backend, ledger, compiler counting pass, coordinator preflight/bound confirmation/adopted refusal, lease-backed preparation and the mixed-kind registry.
+- It leaves out the owner prepare/render/collect entry points, the lifecycle hooks (`request_runtime_end`, end/begin/close readiness and binding) and the private native evidence (M2).
+- `reviews/phase-10b-runtime-identity.md:57-60` names those items explicitly. "Actual backend" in NOW covers some of them only implicitly, and the owner and lifecycle methods are not backend code.
+
+## Checked with no defect found
+
+**Repairs to the earlier review's findings**
+- **Crate-internal borrows:** `queued_runtime_input` and `prepared_runtime_input` are now named as required new crate-internal coordinator APIs under at least the core gate, with Application forwarding, no cloning, no ticket minting and quote-then-consume-the-same-item ordering (lines 326–337).
+- **Editing snapshot:** the frame now explicitly forbids using it in place of the queued snapshot, and gives the reason (editor-only edits advance it).
+- **Readonly component vs. future APIs:** lines 141–145, 154–155, 207–211 and 430–431 now separate the two correctly, except for defect 1.
+- **NOW status:** it now says the narrower findings were repaired after the consultation and received a focused read. It also lists the compiler counting pass and the bound-confirmation and adopted-refusal paths.
+
+**`phase-10b-runtime-identity.md` claims, checked against code and logs**
+- "Eleven coordinator tests": the file has 11 `#[test]`s, and `07.log:5522-5535` shows 11 passed, including the three new ones.
+- The three host tests appear as passing in `16.log` (`sampler_runtime_bridge` with `mixed-source-rehearsal`). Without the feature, `07.log` runs the two that aren't feature-gated.
+- `same_project_lifetime` uses `shares_lifetime`, which compares the actual open-owner capability (`Arc::ptr_eq`, `revision.rs:228`).
+- `RuntimeOwnerIdentity` derives only `Debug` and `Clone`: no `Default`, no serde, private field.
+- The new test covers each stage the note says preserves the confirmed sequence (queued, compiling, prepared, installing, refused), and that ending the session clears it.
+
+**Gate coverage**
+- The receipt's 32 commands are exactly CLAUDE.md's 19 core-gate commands plus 13 complete-gate additions, all with exit code 0. The complete gate is stronger than this change needs (core gate for identity and production-facing API).
+- No line in any of the 32 logs starts with `warning` or `error`.
+- Some logs have identical hashes (20/21, 22/23, 29/31). For 20/21 I opened both, and they are byte-identical, cached-build outputs. I opened only 29 of the other pairs; it is a single cached `Finished` line.
+- Both final fast-docs logs pass (52 tests).
+- The reviewer setup, a Claude Code reader for a Codex author, meets both requirements for an independent reader.
+
+As instructed, I took the hashes, chronology and invocation flags as the author's annotations and did not recompute them. I made no edits and delegated nothing.

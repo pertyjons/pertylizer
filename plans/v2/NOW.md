@@ -54,10 +54,18 @@ its complete gate and independent review pass. The mapped Application consumer,
 shared audio recording custody and audio replace remain outstanding. The
 [shared custody seam](reviews/phase-10b-shared-custody.md) extracts note intent
 from the common protocol; its core gate and independent code review pass.
-The [audio custody method](phase-10b-audio-custody-frame.md) has been
-independently read and is blocked by authority contracts M1/M2. No dependent
-audio implementation may rely on it until those contracts are resolved and
-independently reread.
+The [audio custody method](phase-10b-audio-custody-frame.md) was independently
+read with blocking authority findings M1/M2. The revised runtime-delivery and
+host-evidence contracts passed focused construction consultation; dependent
+implementation can proceed under that method. Its narrower findings were
+repaired afterwards and received a focused read. The actual backend, runtime
+ledger, compiler counting/reservation pass, coordinator preflight/bound
+confirmation/adopted-refusal paths, owner prepare/render/collect entry points,
+lifecycle readiness/binding hooks, private native evidence, lease-backed material
+preparation and mixed-kind registry remain open.
+The [readonly runtime identity component](reviews/phase-10b-runtime-identity.md)
+adds actual project-lifetime comparison and owner/confirmed-compilation identity;
+it supplies no native-source authority.
 The PCM mapping's prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
 now uses one table for linear and loop note consumers, with the core Rust gate
 and independent repair review complete. This supplies no PCM source provenance.

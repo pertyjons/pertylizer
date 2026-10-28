@@ -12,24 +12,23 @@ use synth_project_v2::{
     document::TrackMetadata,
     values::ProjectColor,
 };
+fn limits() -> ApplicationLimits {
+    ApplicationLimits {
+        operations: OperationCount::new(16),
+        document_bytes: DocumentByteCount::new(1_000_000),
+        history_units: HistoryUnitCount::new(32),
+        retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
+        preparation_bytes: PreparationByteCount::new(4_000_000),
+        copy_entities: synth_project_v2::authoring::copy::CopyEntityCount::new(4096),
+        copy_choices: synth_project_v2::authoring::copy::CopyChoiceCount::new(4096),
+    }
+}
 fn core() -> ApplicationCore {
     let (candidate, assets) = canonical_fixture::fixture();
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
         .unwrap();
-    ApplicationCore::new(
-        owner,
-        ApplicationLimits {
-            operations: OperationCount::new(16),
-            document_bytes: DocumentByteCount::new(1_000_000),
-            history_units: HistoryUnitCount::new(32),
-            retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
-            preparation_bytes: PreparationByteCount::new(4_000_000),
-            copy_entities: synth_project_v2::authoring::copy::CopyEntityCount::new(4096),
-            copy_choices: synth_project_v2::authoring::copy::CopyChoiceCount::new(4096),
-        },
-    )
-    .unwrap()
+    ApplicationCore::new(owner, limits()).unwrap()
 }
 fn edit() -> AtomicEdit {
     AtomicEdit::single(ProjectOperation::CreateTrack(CreateTrack::Automation {
@@ -369,4 +368,142 @@ fn editing_while_runtime_is_ended_is_retained_for_the_next_session() {
         next.snapshot().revision(),
         changed.operation().result_revision()
     );
+}
+
+#[test]
+fn confirmed_sequence_distinguishes_recompiled_same_revision_and_survives_refusal() {
+    let snapshot = core().snapshot();
+    let mut coordinator = CompilationCoordinator::new(snapshot.clone());
+    assert!(coordinator.observation().audible_sequence().is_none());
+    install_initial(&mut coordinator);
+    let original = coordinator.observation();
+    let original_sequence = original.audible_sequence().unwrap();
+    coordinator
+        .request(snapshot.clone(), CompileImpact::Plan)
+        .unwrap();
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(original_sequence)
+    );
+    let ticket = coordinator.begin_compilation().unwrap().unwrap();
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(original_sequence)
+    );
+    let next_sequence = ticket.sequence();
+    assert_ne!(next_sequence, original_sequence);
+    assert_eq!(ticket.snapshot().revision(), snapshot.revision());
+    assert!(matches!(
+        coordinator
+            .finish_compilation(ticket, Ok("recompiled"))
+            .unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(original_sequence)
+    );
+    let (_, token) = coordinator.take_activation().unwrap().unwrap().into_parts();
+    assert_eq!(token.sequence(), next_sequence);
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(original_sequence)
+    );
+    coordinator.confirm_activation(token).unwrap();
+    assert_eq!(
+        coordinator.observation().audible(),
+        Some(snapshot.revision())
+    );
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(next_sequence)
+    );
+    assert_eq!(original.audible_sequence(), Some(original_sequence));
+    coordinator.request(snapshot, CompileImpact::Plan).unwrap();
+    let ticket = coordinator.begin_compilation().unwrap().unwrap();
+    assert!(matches!(
+        coordinator
+            .finish_compilation(ticket, Ok("refused"))
+            .unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    let (_, token) = coordinator.take_activation().unwrap().unwrap().into_parts();
+    coordinator
+        .refuse_activation(token, diagnostic(RuntimeDiagnosticCode::AdmissionRefused))
+        .unwrap();
+    assert_eq!(
+        coordinator.observation().audible_sequence(),
+        Some(next_sequence)
+    );
+    let previous_session = coordinator.observation().session();
+    coordinator.observe_session_ended().unwrap();
+    assert!(coordinator.observation().audible().is_none());
+    assert!(coordinator.observation().audible_sequence().is_none());
+    assert_ne!(coordinator.begin_session().unwrap(), previous_session);
+    assert!(coordinator.observation().audible_sequence().is_none());
+}
+
+#[test]
+fn opaque_owner_identity_does_not_follow_equal_public_session_or_revision_labels() {
+    let snapshot = core().snapshot();
+    let mut first = CompilationCoordinator::<&str>::new(snapshot.clone());
+    let mut second = CompilationCoordinator::<&str>::new(snapshot);
+    let before = first.observation();
+    let foreign = second.observation();
+    assert_eq!(before.session(), foreign.session());
+    assert_eq!(before.editing(), foreign.editing());
+    assert_ne!(before.owner_identity(), foreign.owner_identity());
+    let identity = before.owner_identity().clone();
+    install_initial(&mut first);
+    install_initial(&mut second);
+    let confirmed = first.observation();
+    let other_confirmed = second.observation();
+    assert_eq!(confirmed.session(), other_confirmed.session());
+    assert_eq!(confirmed.audible(), other_confirmed.audible());
+    assert_eq!(
+        confirmed.audible_sequence(),
+        other_confirmed.audible_sequence()
+    );
+    assert!(confirmed.audible_sequence().is_some());
+    assert_ne!(confirmed.owner_identity(), other_confirmed.owner_identity());
+    first.observe_session_ended().unwrap();
+    let next_session = first.begin_session().unwrap();
+    let restarted = first.observation();
+    assert_eq!(restarted.session(), next_session);
+    assert_ne!(restarted.session(), before.session());
+    assert_eq!(restarted.owner_identity(), &identity);
+    assert_ne!(restarted.owner_identity(), foreign.owner_identity());
+}
+
+fn fixed_label_core() -> ApplicationCore {
+    let (candidate, assets) = canonical_fixture::fixture();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open_with(candidate, assets, |bytes| {
+            bytes.fill(53);
+            Ok(())
+        })
+        .unwrap();
+    ApplicationCore::new(owner, limits()).unwrap()
+}
+
+#[test]
+fn actual_project_lifetime_predicate_crosses_edits_but_not_equal_foreign_labels() {
+    let mut service = ApplicationService::<()>::new(fixed_label_core());
+    let original = service.read().snapshot().clone();
+    let foreign = fixed_label_core().snapshot();
+    assert_eq!(original.revision(), foreign.revision());
+    assert!(service.read().same_project_lifetime(&original));
+    assert!(!service.read().same_project_lifetime(&foreign));
+    let result = service
+        .execute(original.revision().expected(), edit())
+        .unwrap();
+    assert_eq!(result.operation().effect(), OperationEffect::Complete);
+    let current = service.read();
+    assert_ne!(current.snapshot().revision(), original.revision());
+    assert!(!std::ptr::eq(
+        current.snapshot().document(),
+        original.document()
+    ));
+    assert!(current.same_project_lifetime(&original));
+    assert!(!current.same_project_lifetime(&foreign));
 }
