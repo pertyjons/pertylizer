@@ -1021,3 +1021,69 @@ cap/ceiling refusal before allocation, overflow and injected reserve/grant
 failures through the real helpers. Existing real compiler/render conformance
 remains required. A false bound, behavior change or contract hole blocks
 acceptance; optional implementation detail does not.
+
+## Note preparation cache/program metadata construction and falsifiers
+
+Replace all seed-selection, graph-seed-decision, control-graph/cache and transform-
+program/cache heap backings with fixed fallible arrays. Include copied program
+controls, program stage arrays and the raw-onset control view. This component
+does not cover source bodies or graph-analysis scratch (separately quoted),
+Script/VM caches, source partitioning, transformed material, diagnostics, clocks,
+assets, lowering, projected notes or native preparation. It grants no runtime
+credit or phase exit.
+
+Before constructing these backings, compute a readonly allocation-free upper
+quote from the actual placement, raw-note count and existing source/graph limits.
+Keep the existing raw-host guard. Let N be the actual raw-note count and H=N+1.
+A selection set needs N NoteId entries; graph seed decisions need N (GraphId,
+bool) entries; outer control and program caches each need H entries of their
+actual key/value types, including their nested Vec headers; and the raw-onset
+view needs N LocalNoteTick entries. For each pattern/note graph reference,
+count min(actual graph nodes, the source graph node cap), including unused or
+repeated references. Each such count bounds one control-table backing, one
+copied program-control backing and one program-stage backing. Use actual type
+Layouts and checked sums. No topology analysis, source body, VM or random work
+may run during this quote. Missing graph references cannot enter a validated
+root. Clipping this walk must not clip actual analysis/preparation: needed
+over-cap graphs retain their old refusal, while unused over-cap graphs remain
+unused. Repeated references may conservatively overcount deduplicated caches.
+
+Use sorted fixed maps with private capacities and checked insertion/replacement.
+Keys remain typed IDs. Preserve idempotent selection, sorted GraphId key
+iteration, first-encounter preparation order (pattern graph then canonical note
+pool order), error precedence when reservations succeed and all original control
+qualification. New resource refusals are explicit. The selected-note set owns a
+fixed sorted NoteId vector; source preparation borrows it through one closed
+crate-internal type, replacing the BTreeSet seam without a compatibility shim.
+It must preserve the existing empty-selection and unused-ornament behavior.
+Caller-owned selection bytes remain outside the source-body quote and inside
+this metadata quote. ControlSource borrows root configs and owns no nested
+allocation. Canonical graph nodes are already sorted by ID, so control/program
+preparation uses direct lookup instead of another node-map allocation.
+
+Preserve the actual analyzed stream spine, supported/unsupported stage rules,
+fan-out checks, tempo-required inventory and scalar evaluator diagnostics.
+Prepare each program's stage vector to its whole-graph node bound before filling.
+Copy its controls fallibly with the original granted capacity, or use an empty
+zero-capacity map when there is no control view. There is one program per unique
+graph in the current program cache, even when pattern/note roles share a graph;
+its two role executions reuse that program. Thus two control backings per
+reference conservatively cover the original cache plus its program copy. Keep
+raw-onset sorting and duplicate onsets unchanged. No config, Script source,
+port string or control payload is cloned into new heap owners.
+
+Falsifiers are quotation allocation or graph execution; an unlisted cache,
+control-copy, stage or raw-onset backing; accepted over-grant or insertion growth;
+a changed graph/selection key, preparation/key-iteration order, seeded decision,
+control/stage output, tempo flag or diagnostic; duplicate cached programs for
+shared roles; a now-rejected unused oversized graph; or actual listed backings
+above the quote. Freeze original seed/control preparation, program-cache traversal and stage qualification
+as test-only oracles. Test shared/distinct graphs, pattern/note shared roles,
+unused seeds, inactive controls/unsupported stages, over-cap active/unused graphs,
+empty patterns, exact/short source caps, declaration and authored order edits,
+parallel controls, metadata copy overlap and actual scalar samples. Measure
+bounded table construction/copy, complete cleanup and quote upper bounds for
+the listed backings; source/analysis/VM/material allocations must remain separate.
+Inject layout/reservation/grant failures through the real helpers and rerun
+existing source/renderer conformance. A false bound, behavior change or contract
+hole blocks acceptance; optional implementation detail does not.

@@ -97,9 +97,13 @@ required. The
 [authored source-body storage](reviews/phase-10b-note-source-storage.md) now
 quotes raw/selected ornament records and their nested paths, with stable tie
 ordering and allocation-free prefix validation. Its complete gate passes under
-the recorded fresh-reader waiver after Claude authentication failed. Caller
-selection sets, graph/control caches, VM/execution and the remaining full
-compiler/native grant still need coverage. The
+the recorded fresh-reader waiver after Claude authentication failed. Its body
+scope excludes caller metadata and execution. The
+[note preparation metadata](reviews/phase-10b-note-preparation-storage.md) now
+bounds selection, graph decisions, controls/program caches, copied controls,
+program stages and raw onsets. Its complete gate passes under the fresh-reader
+waiver. Script/VM caches, partition/material/diagnostics, clocks and the remaining
+full compiler/native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

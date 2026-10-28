@@ -1,7 +1,13 @@
 //! Finite Note Grid transforms, before window/admission qualification.
 //! Unsupported active stages refuse; no shipping saved-input consumer is enabled.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[path = "note_preparation_storage.rs"]
+mod storage;
+use storage::{FixedMap, push as push_metadata, reserve as reserve_metadata};
+pub use storage::{
+    NotePreparationEntries, NotePreparationStorageBytes, NotePreparationStorageQuote,
+};
 
 use synth_core::MidiNote;
 use thiserror::Error;
@@ -22,7 +28,9 @@ use crate::{
     },
     note_random::{NodeRandomDomain, NoteRandomContext},
     note_script::{NoteScriptDiagnostic, NoteScriptError, PreparedScript},
-    note_sources::{NoteSourceCount, NoteSourceError, NoteSourceRecord, PreparedNoteSources},
+    note_sources::{
+        NoteSourceCount, NoteSourceError, NoteSourceRecord, PreparedNoteSources, SelectedNoteIds,
+    },
     notes::{NoteVelocity, TickSpan},
     occurrence::{
         EmissionOrdinal, EmissionRole, EmissionStep, LocalNoteTick, NoteHost, NoteOrigin,
@@ -85,6 +93,12 @@ impl PreparedNoteTransforms {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteTransformError {
+    #[error("note preparation metadata layout overflows")]
+    StorageLayout,
+    #[error("note preparation metadata allocation refused for {0}")]
+    StorageAllocation(&'static str),
+    #[error("note preparation metadata grant/capacity violated for {0}")]
+    StorageCapacity(&'static str),
     #[error("transform placement is missing or is not a pattern placement")]
     Placement,
     #[error("source material is missing authored note {note:?}")]
@@ -313,8 +327,8 @@ struct ProgramCapabilities<'a> {
     scripts: Option<&'a ScriptCache<'a>>,
 }
 
-type ControlGraph<'a> = BTreeMap<NodeId, ControlSource<'a>>;
-type ControlCache<'a> = BTreeMap<GraphId, ControlGraph<'a>>;
+type ControlGraph<'a> = FixedMap<NodeId, ControlSource<'a>>;
+type ControlCache<'a> = FixedMap<GraphId, ControlGraph<'a>>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct NoteTransformRequest {
@@ -511,6 +525,27 @@ impl Ledger<'_> {
 }
 
 impl ProjectDocument {
+    /// Only selection/control/program metadata backings; source, topology, VM
+    /// and event material need their own grants. Quotation executes no graph.
+    pub fn note_preparation_storage_quote(
+        &self,
+        placement: PlacementId,
+        limits: NoteTransformLimits,
+    ) -> Result<NotePreparationStorageQuote, NoteTransformError> {
+        let Some(Placement::Pattern(placed)) =
+            self.data().placements.iter().find(|p| p.id() == placement)
+        else {
+            return Err(NoteTransformError::Placement);
+        };
+        let pattern = self
+            .data()
+            .patterns
+            .iter()
+            .find(|pattern| pattern.id == placed.pattern)
+            .ok_or(NoteTransformError::Placement)?;
+        NotePreparationStorageQuote::for_pattern(self, pattern, limits)
+    }
+
     /// Finite Script, Arpeggiator and previously qualified Note Grid execution.
     /// Preserves exact unwritten fields and source intent. The finite generator
     /// window does not imply playback clipping or generated prehistory recovery.
@@ -906,14 +941,16 @@ impl ProjectDocument {
             .iter()
             .find(|p| p.id == placed.pattern)
             .ok_or(NoteTransformError::Placement)?;
-        let mut controls = BTreeMap::new();
+        let quote = self.note_preparation_storage_quote(placement, limits)?;
+        let mut controls = ControlCache::prepare(quote.cache_entries(), "control cache")?;
         for graph in pattern
             .note_graph
             .into_iter()
             .chain(pattern.notes.iter().filter_map(|n| n.note_graph))
         {
-            if let std::collections::btree_map::Entry::Vacant(entry) = controls.entry(graph) {
-                entry.insert(self.prepare_control_graph(graph, limits.graph)?);
+            if !controls.contains_key(&graph) {
+                let _previous =
+                    controls.insert(graph, self.prepare_control_graph(graph, limits.graph)?)?;
             }
         }
         let (material, probability_rejections, _) = self
@@ -1009,6 +1046,7 @@ impl ProjectDocument {
             })
             .into());
         }
+        let quote = self.note_preparation_storage_quote(placement, limits)?;
         let pattern_requires = match pattern.note_graph {
             Some(graph) => {
                 self.analyze_note_graph(graph, limits.graph)
@@ -1018,18 +1056,23 @@ impl ProjectDocument {
             }
             None => true,
         };
-        let mut selected = BTreeSet::new();
+        let mut selected =
+            SelectedNoteIds::prepare(quote.raw_hosts()).map_err(NoteTransformError::from)?;
         if pattern_requires {
-            let mut inputs = BTreeMap::new();
+            let mut inputs = FixedMap::prepare(
+                NotePreparationEntries::new(quote.raw_hosts().get()),
+                "seed decisions",
+            )?;
             for note in &pattern.notes {
                 let required = if let Some(graph) = note.note_graph {
-                    if let std::collections::btree_map::Entry::Vacant(entry) = inputs.entry(graph) {
-                        entry.insert(
+                    if !inputs.contains_key(&graph) {
+                        let _previous = inputs.insert(
+                            graph,
                             self.analyze_note_graph(graph, limits.graph)
                                 .map_err(NoteTransformError::from)?
                                 .seeded_input()
                                 == NoteGridSeedInput::Required,
-                        );
+                        )?;
                     }
                     *inputs.get(&graph).ok_or(NoteTransformError::Analysis(
                         NoteGridAnalysisError::NotNoteGraph(graph),
@@ -1038,7 +1081,7 @@ impl ProjectDocument {
                     true
                 };
                 if required {
-                    selected.insert(note.id);
+                    selected.insert(note.id).map_err(NoteTransformError::from)?;
                 }
             }
         }
@@ -1051,7 +1094,7 @@ impl ProjectDocument {
                 Some(&selected),
             )
             .map_err(NoteTransformError::from)?;
-        let mut controls = BTreeMap::new();
+        let mut controls = ControlCache::prepare(quote.cache_entries(), "control cache")?;
         let mut tempo_required = false;
         for graph in pattern.note_graph.into_iter().chain(
             pattern
@@ -1060,7 +1103,7 @@ impl ProjectDocument {
                 .filter(|_| pattern_requires)
                 .filter_map(|n| n.note_graph),
         ) {
-            if let std::collections::btree_map::Entry::Vacant(entry) = controls.entry(graph) {
+            if !controls.contains_key(&graph) {
                 let analysis = self
                     .analyze_note_graph(graph, limits.graph)
                     .map_err(NoteTransformError::from)?;
@@ -1068,7 +1111,8 @@ impl ProjectDocument {
                     .native_external_reads()
                     .iter()
                     .any(|read| read.source == crate::note_grid::NoteGridReadSource::Tempo);
-                entry.insert(self.prepare_control_graph(graph, limits.graph)?);
+                let _previous =
+                    controls.insert(graph, self.prepare_control_graph(graph, limits.graph)?)?;
             }
         }
         Ok((sources, controls, tempo_required))
@@ -1090,23 +1134,23 @@ impl ProjectDocument {
             .ok_or(NoteTransformError::Analysis(
                 NoteGridAnalysisError::NotNoteGraph(graph),
             ))?;
-        let by_id: BTreeMap<_, _> = graph_data.nodes.iter().map(|n| (n.id, &n.config)).collect();
-        let mut sources = BTreeMap::new();
+        let mut sources = ControlGraph::prepare(
+            NotePreparationEntries::new(graph_data.nodes.len()),
+            "control graph",
+        )?;
         for node in analysis.stream_spine() {
             if !matches!(
-                by_id.get(node),
-                Some(NoteGridConfig::ProbabilityGate { .. })
+                graph_config(graph_data, *node)?,
+                NoteGridConfig::ProbabilityGate { .. }
             ) {
                 continue;
             }
             for edge in graph_data.edges.iter().filter(|edge| {
                 edge.to == *node && matches!(&edge.input, crate::note_grid::NoteInput::Control(_))
             }) {
-                let config = *by_id.get(&edge.from).ok_or(NoteTransformError::Analysis(
-                    NoteGridAnalysisError::MissingNode(edge.from),
-                ))?;
+                let config = graph_config(graph_data, edge.from)?;
                 let source = ControlSource::prepare(graph, edge.from, config)?;
-                if sources.insert(*node, source).is_some() {
+                if sources.insert(*node, source)?.is_some() {
                     return Err(
                         NoteTransformError::Analysis(NoteGridAnalysisError::InputWriter(*node))
                             .into(),
@@ -1149,12 +1193,8 @@ impl ProjectDocument {
                 limits.sources,
             )?,
         };
-        let mut raw_onsets: Vec<_> = if input.controls.is_some() {
-            sources.raw().iter().map(NoteSourceRecord::onset).collect()
-        } else {
-            vec![]
-        };
-        raw_onsets.sort_unstable();
+        let quote = self.note_preparation_storage_quote(placement, limits)?;
+        let raw_onsets = prepare_raw_onsets(&sources, input.controls.is_some())?;
         let requires_seeded = if input.generation.is_some() {
             match pattern.note_graph {
                 Some(graph) => {
@@ -1166,28 +1206,19 @@ impl ProjectDocument {
         } else {
             true
         };
-        let mut programs = BTreeMap::new();
-        for graph in pattern.note_graph.into_iter().chain(
-            pattern
-                .notes
-                .iter()
-                .filter(|_| requires_seeded)
-                .filter_map(|n| n.note_graph),
-        ) {
-            if let std::collections::btree_map::Entry::Vacant(entry) = programs.entry(graph) {
-                entry.insert(self.prepare_transform_program(
-                    graph,
-                    limits.graph,
-                    input.controls.and_then(|cache| cache.get(&graph)),
-                    ProgramCapabilities {
-                        seeded: input.random.is_some(),
-                        generation: input.generation.is_some(),
-                        arpeggiation: input.arpeggiation.is_some(),
-                        scripts: input.scripts,
-                    },
-                )?);
-            }
-        }
+        let programs = self.prepare_program_cache(
+            pattern,
+            requires_seeded,
+            quote.cache_entries(),
+            limits.graph,
+            input.controls,
+            ProgramCapabilities {
+                seeded: input.random.is_some(),
+                generation: input.generation.is_some(),
+                arpeggiation: input.arpeggiation.is_some(),
+                scripts: input.scripts,
+            },
+        )?;
         let mut ledger = Ledger {
             stream_domain: input.stream_domain,
             stream_rejections: Vec::new(),
@@ -1280,6 +1311,38 @@ impl ProjectDocument {
         ))
     }
 
+    fn prepare_program_cache<'a>(
+        &'a self,
+        pattern: &crate::patterns::Pattern,
+        requires_seeded: bool,
+        entries: NotePreparationEntries,
+        limits: NoteGridAnalysisLimits,
+        controls: Option<&ControlCache<'a>>,
+        capability: ProgramCapabilities<'a>,
+    ) -> Result<FixedMap<GraphId, Program<'a>>, NoteTransformError> {
+        let mut programs = FixedMap::prepare(entries, "program cache")?;
+        for graph in pattern.note_graph.into_iter().chain(
+            pattern
+                .notes
+                .iter()
+                .filter(|_| requires_seeded)
+                .filter_map(|note| note.note_graph),
+        ) {
+            if !programs.contains_key(&graph) {
+                let _previous = programs.insert(
+                    graph,
+                    self.prepare_transform_program(
+                        graph,
+                        limits,
+                        controls.and_then(|cache| cache.get(&graph)),
+                        capability,
+                    )?,
+                )?;
+            }
+        }
+        Ok(programs)
+    }
+
     fn prepare_transform_program<'a>(
         &'a self,
         graph: GraphId,
@@ -1294,13 +1357,10 @@ impl ProjectDocument {
             .iter()
             .find(|g| g.id == graph)
             .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))?;
-        let by_id: BTreeMap<_, _> = graph_data.nodes.iter().map(|n| (n.id, &n.config)).collect();
-        let mut stages = Vec::new();
+        let mut stages = reserve_metadata(graph_data.nodes.len(), "program stages")?;
         let mut generator = None;
         for node in analysis.stream_spine() {
-            let config = *by_id
-                .get(node)
-                .ok_or(NoteGridAnalysisError::MissingNode(*node))?;
+            let config = graph_config(graph_data, *node)?;
             if matches!(config, NoteGridConfig::Euclidean { .. }) && capability.generation {
                 generator = Some((*node, config));
                 continue;
@@ -1357,11 +1417,14 @@ impl ProjectDocument {
                     capacity: NoteMaterialCount::new(capacity),
                 });
             }
-            stages.push((*node, config));
+            push_metadata(&mut stages, (*node, config), "program stages")?;
         }
         Ok(Program {
             stages,
-            controls: controls.cloned().unwrap_or_default(),
+            controls: controls
+                .map(ControlGraph::try_copy)
+                .transpose()?
+                .unwrap_or_else(ControlGraph::empty),
             generator,
             requires_seeded: analysis.seeded_input() == NoteGridSeedInput::Required,
             scripts: capability.scripts,
@@ -1820,4 +1883,40 @@ mod random_duration_tests {
             );
         }
     }
+}
+
+fn graph_config(
+    graph: &crate::note_grid::NoteGrid,
+    node: NodeId,
+) -> Result<&NoteGridConfig, NoteTransformError> {
+    let index = graph
+        .nodes
+        .binary_search_by_key(&node, |candidate| candidate.id)
+        .map_err(|_| NoteGridAnalysisError::MissingNode(node))?;
+    graph
+        .nodes
+        .get(index)
+        .map(|node| &node.config)
+        .ok_or_else(|| NoteGridAnalysisError::MissingNode(node).into())
+}
+
+#[cfg(test)]
+#[path = "note_preparation_original.rs"]
+mod original;
+#[cfg(test)]
+#[path = "note_preparation_tests.rs"]
+mod preparation_tests;
+
+fn prepare_raw_onsets(
+    sources: &PreparedNoteSources,
+    enabled: bool,
+) -> Result<Vec<LocalNoteTick>, NoteTransformError> {
+    let mut onsets = reserve_metadata(if enabled { sources.raw().len() } else { 0 }, "raw onsets")?;
+    if enabled {
+        for source in sources.raw() {
+            push_metadata(&mut onsets, source.onset(), "raw onsets")?;
+        }
+    }
+    onsets.sort_unstable();
+    Ok(onsets)
 }

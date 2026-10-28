@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "ff3d29b1dcf34c065ea2d396eef3278e079fc051bdb37762d667d02a56db970b",
+    "plans/v2/phase-10b-audio-custody-frame.md": "8dc0b9a8e3b6dcd6a448ce7c2b0c96c4ab6c059f265a7015ba1ea4321dcaa92f",
+    "plans/v2/reviews/phase-10b-note-preparation-storage.md": "529168b25760c0aec44abde3b6ad11f3b01b7e22ddaa3aaeabd635ef88cf1f78"
+  },
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "ff3d29b1dcf34c065ea2d396eef3278e079fc051bdb37762d667d02a56db970b",
+    "plans/v2/phase-10b-audio-custody-frame.md": "8dc0b9a8e3b6dcd6a448ce7c2b0c96c4ab6c059f265a7015ba1ea4321dcaa92f",
+    "plans/v2/reviews/phase-10b-note-preparation-storage.md": "529168b25760c0aec44abde3b6ad11f3b01b7e22ddaa3aaeabd635ef88cf1f78"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.153s\n\nOK\n"
+    }
+  ],
+  "scope": "Exactly these three current Markdown documents after final edits."
+}

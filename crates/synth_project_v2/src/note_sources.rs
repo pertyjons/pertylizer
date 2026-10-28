@@ -1,9 +1,9 @@
 //! Off-thread authored source preparation, before graph execution or window selection.
 //! Hidden notes and negative lead-ins remain available to note-scope processing.
 
-use std::collections::BTreeSet;
 #[path = "note_source_storage.rs"]
 mod storage;
+pub(crate) use storage::SelectedNoteIds;
 pub use storage::{NoteSourceStorageBytes, NoteSourceStorageQuote};
 use storage::{RankedSource, push, ranked, reserve};
 
@@ -187,7 +187,7 @@ impl ProjectDocument {
         &self,
         placement: PlacementId,
         capacity: NoteSourceCount,
-        seeded: Option<&BTreeSet<NoteId>>,
+        seeded: Option<&SelectedNoteIds>,
     ) -> Result<NoteSourceStorageQuote, NoteSourceError> {
         NoteSourceStorageQuote::for_pattern(self.source_pattern(placement)?, capacity, seeded)
     }
@@ -226,7 +226,7 @@ impl ProjectDocument {
         placement_pass: PlacementPass,
         transport_pass: TransportPass,
         capacity: NoteSourceCount,
-        seeded: Option<&BTreeSet<NoteId>>,
+        seeded: Option<&SelectedNoteIds>,
     ) -> Result<PreparedNoteSources, NoteSourceError> {
         let pattern = self.source_pattern(placement)?;
         let quote = NoteSourceStorageQuote::for_pattern(pattern, capacity, seeded)?;

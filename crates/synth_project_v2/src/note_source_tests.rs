@@ -35,7 +35,7 @@ fn prep(
     doc: &ProjectDocument,
     placement: PlacementId,
     capacity: NoteSourceCount,
-    seeded: Option<&BTreeSet<NoteId>>,
+    seeded: Option<&SelectedNoteIds>,
 ) -> Result<PreparedNoteSources, NoteSourceError> {
     doc.prepare_selected_sources(
         placement,
@@ -49,18 +49,23 @@ fn oracle(
     doc: &ProjectDocument,
     placement: PlacementId,
     capacity: NoteSourceCount,
-    seeded: Option<&BTreeSet<NoteId>>,
+    seeded: Option<&SelectedNoteIds>,
 ) -> Result<PreparedNoteSources, NoteSourceError> {
+    let old = seeded.map(|ids| {
+        ids.iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+    });
     original::prepare(
         doc,
         placement,
         PlacementPass::new(2),
         TransportPass::new(3),
         capacity,
-        seeded,
+        old.as_ref(),
     )
 }
-fn measure(doc: &ProjectDocument, placement: PlacementId, seeded: Option<&BTreeSet<NoteId>>) {
+fn measure(doc: &ProjectDocument, placement: PlacementId, seeded: Option<&SelectedNoteIds>) {
     let cap = NoteSourceCount::new(1024);
     let mut quote = None;
     let counted = allocation_counter::measure(|| {
@@ -152,8 +157,8 @@ fn source_body_mode_matrix_matches_frozen_records_errors_and_allocation_bounds()
                                 });
                             }
                             let doc = data.validate(&assets).unwrap();
-                            let empty = BTreeSet::new();
-                            let selected = BTreeSet::from([doc.data().patterns[0].notes[0].id]);
+                            let empty = SelectedNoteIds::prepare(NoteSourceCount::new(0)).unwrap();
+                            let selected = selected([doc.data().patterns[0].notes[0].id]);
                             for seeds in [None, Some(&empty), Some(&selected)] {
                                 measure(&doc, placement, seeds);
                             }
@@ -218,7 +223,7 @@ fn source_caps_ties_hidden_notes_and_selected_ceiling_refusals_keep_exact_behavi
         prep(&reversed, placement, NoteSourceCount::new(6), None).unwrap(),
         expected
     );
-    let empty = BTreeSet::new();
+    let empty = SelectedNoteIds::prepare(NoteSourceCount::new(0)).unwrap();
     let raw = prep(&doc, placement, NoteSourceCount::new(3), Some(&empty)).unwrap();
     assert_eq!(raw.raw(), expected.raw());
     assert!(raw.ornamented().is_empty());
@@ -250,4 +255,13 @@ fn stack_onsets_match_original_rational_arithmetic_and_reject_invalid_private_in
     for (count, span) in [(0, 0), (1, 0), (65, 64), (2, 0)] {
         assert!(ornament_onsets(OrnamentSpacing::Even, count, span).is_err());
     }
+}
+
+fn selected(ids: impl IntoIterator<Item = NoteId>) -> SelectedNoteIds {
+    let ids: Vec<_> = ids.into_iter().collect();
+    let mut out = SelectedNoteIds::prepare(NoteSourceCount::new(ids.len())).unwrap();
+    for id in ids {
+        out.insert(id).unwrap();
+    }
+    out
 }

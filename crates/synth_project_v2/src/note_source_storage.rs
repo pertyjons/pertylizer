@@ -45,7 +45,7 @@ impl NoteSourceStorageQuote {
     pub(super) fn for_pattern(
         pattern: &crate::patterns::Pattern,
         capacity: NoteSourceCount,
-        seeded: Option<&BTreeSet<NoteId>>,
+        seeded: Option<&SelectedNoteIds>,
     ) -> Result<Self, NoteSourceError> {
         let mut expanded = 0_usize;
         let mut paths = 0_usize;
@@ -147,6 +147,44 @@ impl PreparedNoteSources {
             total = total.add(bytes::<EmissionStep>(record.occurrence.path_capacity())?)?;
         }
         Ok(total)
+    }
+}
+
+/// Closed, fixed sorted seed selection; contains no source/publication authority.
+#[derive(Debug)]
+#[must_use]
+pub(crate) struct SelectedNoteIds {
+    ids: Vec<NoteId>,
+}
+impl SelectedNoteIds {
+    pub(crate) fn required_heap(
+        capacity: NoteSourceCount,
+    ) -> Result<NoteSourceStorageBytes, NoteSourceError> {
+        bytes::<NoteId>(capacity.get())
+    }
+    pub(crate) fn prepare(capacity: NoteSourceCount) -> Result<Self, NoteSourceError> {
+        Ok(Self {
+            ids: reserve(capacity.get(), "selected seeds")?,
+        })
+    }
+    pub(crate) fn contains(&self, id: &NoteId) -> bool {
+        self.ids.binary_search(id).is_ok()
+    }
+    pub(crate) fn insert(&mut self, id: NoteId) -> Result<(), NoteSourceError> {
+        match self.ids.binary_search(&id) {
+            Ok(_) => Ok(()),
+            Err(index) => {
+                if self.ids.len() == self.ids.capacity() {
+                    return Err(NoteSourceError::StorageCapacity("selected seeds"));
+                }
+                self.ids.insert(index, id);
+                Ok(())
+            }
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &NoteId> {
+        self.ids.iter()
     }
 }
 

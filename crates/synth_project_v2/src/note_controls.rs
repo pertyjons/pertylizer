@@ -36,7 +36,7 @@ pub enum NoteControlError {
     Arithmetic { graph: GraphId, node: NodeId },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ControlSource<'a> {
     graph: GraphId,
     pub(crate) node: NodeId,
