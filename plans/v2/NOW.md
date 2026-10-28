@@ -41,6 +41,9 @@ remain required 10B work. The
 records its complete gate, independent findings and bounded qualification;
 its remaining-delivery section retains the full scope of 10B and every 10C–10E
 obligation. No whole-phase exit is claimed.
+The next PCM producer follows the
+[consulted boundary frame](phase-10b-pcm-producer-frame.md); its implementation,
+callback witnesses and mapped Application consumer remain outstanding.
 
 ## Phase 10A — complete
 

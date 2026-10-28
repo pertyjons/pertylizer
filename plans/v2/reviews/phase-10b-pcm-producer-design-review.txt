@@ -1,0 +1,73 @@
+# Boundary consultation: Phase 10B exact software PCM producer frame
+
+**Verdict:** the method can be made sound, but not as the frame is written. Five points block dependent code (B1–B5). The questions on the command cut and publication cut have a sound answer, but it differs from the frame's current wording ("verify … at the publication cut"). I made no edits and did not delegate.
+
+## Factual corrections
+
+- **No Seek or interior replacement.** The owning session's `SessionCommand` has only `Play`, `Stop` and `Panic` (`host/session/types.rs:50-55`). Play can only start from the acknowledged stopped position (`transfer.rs:397-418`). Every replacement begins *between* callbacks: it needs `carry == 0`, `held == 0` and `clock == boundary`. Each replacement also has its own render entry, and the ordinary `render_observed` faults and closes the session during a running transition (`transfer/hot.rs:100-106`). So inside an ordinary render call, the only interior changes are Stop/Panic and Play.
+- **The owning pair has no capture today.** `prepare` says so (`transfer.rs:148-149`), `packet()` sets `capture: None` (`:374`), and `render_owned_observed` passes `None` (`transfer/hot.rs:130`). The note recorder's start/stop coupling exists only on the `SimulatedHost` ordered path.
+- **The projection-law claims are true.** The table enumerates every tick, refuses decreasing positions, picks the lower neighbour on a nearest-frame tie and then the earliest tick in the plateau, and computes the error as `selected − position` (`projection/table.rs:49-131`). Any refactor must keep the `anchor.time_of` round-trip check in `lookup_time` (`:97`).
+
+## Blocking findings
+
+**B1. Engine position is not `SessionAudio::clock()`.**
+- `clock()` is the renderer clock, which runs ahead of delivered output by `carry_frames` (`render/hot.rs:2117-2135, 2172-2181`). A callback's first output frame is `clock − carry`.
+- **Counterexample:** a capture that stamps descriptors from `clock()` is offset by up to Q−1 frames on every block. Continuity still holds, so it reports Complete with the wrong mapping.
+- **Fix:** define each descriptor's engine frame as the delivered output frame. Require `(clock − carry)` after the call to equal the value before the call plus the frame count.
+- Also, `Ok` does not prove the clock advanced: a closed runtime returns `Ok` with silence and no clock movement (`transfer/hot.rs:120-123`). The hook must account for exactly n rendered frames or interrupt the capture.
+
+**B2. The binding must compare the full private `Origin`, checked in every rendered window.**
+- A running continuation keeps generation, epoch, table and the Playing anchor; it changes only `origin.plan` (`continuation/hot.rs:42, 129, 160-175`).
+- A stopped replacement keeps generation and epoch (`stream.rs:674-678`, `transfer.rs:216-218`).
+- **Counterexample:** a binding on generation + epoch + anchor accepts blocks after the plan swap. That is the note recorder's pattern (`prepare_fixture(epoch)`, `host_generation`).
+- Replacement admission also refuses only while `runtime.sources` is attached (`running/hot.rs:85`, `continuation/hot.rs:57`). An externally borrowed PCM capture is invisible to it, so the frame must decide: does an active PCM capture block replacement, or does replacement interrupt the capture?
+
+**B3. "Source generation" and the source-frame interval are undefined.**
+- If the capture numbers source frames itself, contiguity proves nothing.
+- **Counterexample:** the host drops source block S0 and feeds S1 at the next callback. Engine frames and capture-assigned source frames both stay contiguous, and the take reports Complete with shifted audio.
+- **Fix:** a cold-bound, non-cloneable software source should mint spans whose private fields hold generation, first source frame, frame count and layout. The capture then requires matching generation and `first == expected`.
+- Otherwise the frame must drop the source-side claims, and the missing/duplicate-source falsifier becomes vacuous.
+- "First captured source frame is zero" only holds if the source counter starts at admission.
+
+**B4. Nothing in the engine has authority over the tempo map.**
+- `CompiledPlan` has no tempo map (`plan.rs` contains no tempo reference). The existing `SessionCaptureControl::arm` checks only the map's sample rate (`capture.rs:203-219`).
+- **Counterexample:** a plan lowered at 120 BPM, armed with a 90 BPM map, reports Complete with confidently wrong ticks and small residuals.
+- The frame must state the authority. For example: the Application arm proves the map comes from the snapshot revision that lowered the bound `PlanId` and retains that provenance; the producer certifies only anchor and frames. Without this, the "wrong map" falsifier cannot be met.
+
+**B5. Publication must wait for the whole callback's render result.**
+- Any render error silences the *entire* output block: `hot.rs:339-342`, `transfer/hot.rs:133-135`, and the outer block in the transition entries (`running/hot.rs:365-367`).
+- **Counterexample:** a stop frame at 100 is copied, then the quantum starting at frame 128 faults. Frames 0–99 were silenced, but a per-window seal would already be Complete.
+- **Fix:** keep a staged cursor and a separate published watermark in the preallocated slab. Publish the descriptor and the stop seal in one fixed-size write, and only on `Ok`, a clean origin/state check and exact advancement. On `Err`, set a sticky interruption and leave the staged bytes unpublished.
+
+## The four questions
+
+**1. Commands inside a callback.** Observe state per runtime window, not by pre/post comparison.
+- The hook belongs inside `SessionRuntime::render_observed`, after `self.boundary()` and before the window renders, at the same place as the existing `sources.drain` hook (`hot.rs:312-317`).
+- Carry windows correctly inherit the state of their quantum's start; nothing changes `runtime.state` between callbacks while carry is nonzero.
+- An end-of-callback check is wrong in both directions:
+  - It falsely refuses valid takes: Stop exactly at E within the callback, or Play exactly at S.
+  - It is unsound if "matching" means equivalent mappings rather than structurally equal `Playing(anchor)`.
+- Add a monotone counter of applied transport transitions, and check structural `Playing(A)` plus the full Origin in each window.
+
+**2. First admitted frame and failed callbacks.**
+- Requiring S to be a callback boundary while allowing E mid-callback is an unneeded asymmetry. Behaviour when a callback straddles S is unspecified, which is a contract hole.
+- Recommendation: slice S exactly as E is sliced. "Missed" means the first capture-fed frame after admission is past S, or the expected-frame check finds a gap.
+- A transport Stop or Panic before E is also unspecified. Following the recording design, it must be an explicitly incomplete take with its exact boundary, not Complete over a shortened window.
+- Failed-callback handling is B5 above.
+
+**3. Session capability and source generation.** Answered by B2 and B3. A foreign-owner block should be refused without changing the capture's state.
+
+**4. Capture failures versus rendering.** Yes, this works, provided:
+- The capture is borrowed as `&mut`.
+- Faults are sticky, fixed-size values and never travel through `?` into `ScheduledRenderError`.
+- Publication uses the watermark from B5.
+- No owned storage is dropped in the callback.
+
+No second acknowledgement step is needed in a serial harness. However, the owning pair is designed to move to a backend thread (`transfer.rs:131-133`). The frame must therefore either limit this producer to the serial exact-software host, or define how the capture returns to the cold owner under the same custody rules as `SessionAudio`.
+
+## Not blocking
+
+- Descriptor count can reach the number of frames in the window when the host uses 1-frame blocks. An explicit refusal is acceptable.
+- Failing closed on any plan replacement means any compiled edit aborts the take. That should be recorded as a deliberate scope choice.
+
+The full Phase 10B obligations remain, including mapped insertion, audio replace, jobs, conformance and every exit, as do all 10C–10E obligations. Nothing here narrows them.

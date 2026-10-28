@@ -1,0 +1,39 @@
+I found one remaining blocking problem, in the B5 repair. The other repairs and all four questions check out against the code. I made no edits and did not delegate.
+
+## Remaining blocker
+
+**B5's whole-callback publication rule contradicts the frame's own claim that callback partitioning can't change the result, and its reason doesn't hold under the timeline the frame chose.**
+
+The frame times the source in nominal engine-quantum time. But the B5 repair still decides publication by the delivered-output result of one host callback, and a quantum's output can be split across two callbacks (`host/session/hot.rs:284-343`). Every fault makes the session permanently faulted (`transfer/hot.rs:116-118, 133-135`). So the same sequence of quantum renders gives different capture outcomes depending only on where the callbacks split:
+
+- **Partition dependence:** a render fault in the first quantum after E.
+  - If E and that quantum are in the same callback, the staged final seal is dropped, so the take is Interrupted.
+  - If the callback ends at or after E but before that quantum, the seal is already published, so the take is Complete.
+  - This also applies to "Stop exactly at its exclusive end": the Stop's own idle quantum at E can fault through `idle_quantum`'s publication charge (`hot.rs:254-258`).
+  - That falsifies line 109 ("callback partitioning must not change either result"). It also makes the length of the retained interrupted prefix depend on the partition.
+- **The reason doesn't hold across carry.** Say E falls inside quantum k, and callback 1 delivers only the head of k. The whole source span for k was emitted at the fresh quantum, so callback 1 publishes Complete. Callback 2 then fails while delivering k's carry, for example with `validate_output` returning `NeedsReprepare` or a shape error (`render/hot.rs:2140-2155`; runtime entry `hot.rs:282`). Output frames inside [S, E) are silenced after Complete. That is the same shape as the B5 counterexample, which the frame cites as why tentative capture must wait for the whole callback (lines 117-119).
+
+The frame needs to say what Complete certifies. Either:
+
+- **Engine-side render success of each nominal quantum.** Output silencing is then irrelevant. The callback barrier is only a conservative choice, and the partition-dependent outcome under faults has to be stated rather than denied. Or:
+- **Delivered output.** Publication must then wait until the last quantum that overlaps the window has been fully delivered, including carry in a later callback.
+
+Line 109's claim should hold only for fault-free runs either way. I'm not proposing which option to take.
+
+## Repairs checked and sound
+
+- **B1:** The clock read at each fresh quantum after `boundary()` is quantum-aligned and the same under any partition. Each fresh window covers at most one quantum (`hot.rs:286-290`), and Play/Stop only land at quantum boundaries (`transfer.rs:316-317`, `hot.rs:91-99`). For an engine-owned software source, nominal engine time is the timeline events are scheduled on, so this is the correct musical timeline. The claims about the clock staying fixed during carry and the initial Q-frame carry are true (`render/hot.rs:2117-2135`; fresh carry is Q, `replacement/hot.rs:56-57`). A closed runtime returning `Ok` is reachable only on the old owner after a fade, which the host can't reach. The advancement check covers it anyway.
+- **B2:**
+  - **Full Origin check:** Comparing the whole Origin is needed and enough. A continuation changes only `origin.plan` (`continuation/hot.rs:129`). A stopped install swaps in a different plan and table.
+  - **Session-family seal:** This is load-bearing. A running reset gives the successor a new generation, epoch and table (`running/hot.rs:137-139`), so Origin alone can't connect the families.
+  - **Interrupt, don't block:** Replacement only refuses on `runtime.sources` (`running/hot.rs:85`, `continuation/hot.rs:57`). Interrupting a capture that replacement can't see is therefore consistent. Adoption happens in `begin_*` between callbacks with carry at 0, and every quantum before B has already been published.
+- **B3:** Spans now stay inside the render entry, so the host can't drop S0. A missed quantum fails the expected engine-position check. Each span uses one frame count for both its source range and its engine range. Contiguous source and engine ranges, plus a first span aligned at S, therefore imply the correct offset between them. Descriptor count now scales with quanta rather than callbacks, which also settles the old non-blocking 1-frame-block note.
+- **B4:** Authority over the tempo map is correctly placed outside the engine. Note that this repair is a deferral: `synth_project_v2/src` has no compile or activation path yet (no `SessionControl`/`CompiledPlan` use). Mapped authority therefore can't exist until that "rendered compile/activation" work lands, and the frame does list it as still required. Arm-time anchor prediction already has a precedent in the note recorder (`capture.rs:209-211`).
+- **Questions 1–4:**
+  - Q1: transport state is checked in each window, with a transition witness.
+  - Q2: S is sliced the same way as E, and Stop/Panic before E gives an explicitly incomplete take.
+  - Q3: the seal plus full Origin check covers capability, and a foreign capture is refused without being changed.
+  - Q4: render and capture outcomes are separate and capture faults are sticky.
+  - The serial-only scope answers the backend custody question. Making a replacement a fail-closed abort is recorded at lines 97-100.
+
+Mapped insertion, audio replace and the rest of the 10B/10C–10E obligations are untouched.

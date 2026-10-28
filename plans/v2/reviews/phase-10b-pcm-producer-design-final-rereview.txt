@@ -1,0 +1,31 @@
+I found no remaining blockers. The B5 contradiction is gone, and the method can meet the existing TAKE/PCM input-custody contract. I made no edits and delegated nothing.
+
+## The contradiction is removed
+
+Publication is now decided per nominal quantum, and the code determines each quantum's outcome inside the call that starts it. That makes the capture result independent of where callbacks split.
+
+- **When a quantum succeeds or fails.** In `render_observed` (`crates/synth_engine_v2/src/host/session/hot.rs:296-342`), a fresh quantum runs `boundary()`, then the source drain, then the idle or scheduler render, all in the call that begins it. Its result is final there.
+- **Carry calls render nothing new.** A carry-only call goes to `render_idle` (`render/hot.rs:2117-2137`). With carry at least as large as the window, it computes no new quanta. Its only failure route is `validate_output` (`render/hot.rs:2140-2170`), which is callback geometry or an earlier `NeedsReprepare`. A carry failure therefore can't change whether a source quantum succeeded.
+- **Both counterexamples from the prior reread now resolve the same way under every partition:**
+  - **First quantum after E faults.** The take is sealed when its last intersecting quantum succeeds, so it stays Complete whether or not that quantum shares a callback with E. Lines 133-134 and 139-141 say so. The Stop's idle quantum at E is outside the selection, so it can't affect the take.
+  - **E inside quantum k, k's carry fails later.** Quantum k already succeeded and the take is sealed. The carry error stays a separate output diagnostic (lines 135-138). Complete explicitly certifies nothing about delivered output (lines 117-121).
+- **The invariance claims are now scoped correctly.** The claims at lines 109-112 and 139-141 cover only fault-free runs and matched quantum faults. Lines 146-148 explicitly disclaim equivalence for faulty callbacks and faults ordered by callback number. Oversized or misshaped callbacks are the cases that really do depend on the partition, so this matches the code.
+- **An in-progress take always ends.** A failed quantum interrupts it with its earlier qualified prefix (lines 128-131). A carry or validation failure before new production also interrupts it (lines 143-145). The interruption boundary is `renderer.clock()`, the end of the last quantum that succeeded. That equals the published watermark, so the two rules agree.
+- **The rest of the document matches the repair.** The consultation summary (lines 210-213), the new falsifiers (lines 222-225) and the new witnesses (lines 234-238) all describe the same rule.
+
+## It can meet the TAKE/PCM input-custody contract
+
+- **Missing input is never reported as Complete** (`spec-recording-takes-and-commit.md:566`). A failed or overlapping quantum publishes nothing, and its tentative bytes are kept but cannot be finalized (lines 128-131).
+- **Accepted data is preserved on interruption** (TAKE-INV-006, and the exact valid prefix at spec lines 1007-1010). Both the qualified prefix and the tentative bytes are retained for cold resolution.
+- **No final callback is needed** (spec lines 892 and 1018). The seal happens inside the render entry of the quantum that succeeds.
+- **Monitoring and output stay separate from source data** (spec lines 1001 and 1010; ADR-0096). Complete makes no claim about output or monitoring.
+- **Whole-callback authority doesn't bind here.** ADR-0067, ADR-0069 and ADR-0096 use whole-callback acknowledgement, but each limits it to its own consumer. The TAKE spec attributes it to ADR-0067's consumer (spec line 270), not to TAKE in general. The frame scopes out concurrent capture (lines 15-16), so it can't disagree with a coupled note take.
+- **The late-input quality slot doesn't conflict.** It covers late input inside the selected interval (spec lines 106-117). A render fault after E, or a lost output frame, isn't input.
+- **Map provenance and mapped insertion aren't implied to exist.** The status line (line 3) says nothing is implemented. Map provenance is written as a requirement (lines 163-176), and line 246 still lists "rendered compile/activation" and mapped insertion as outstanding. The only "existing" claim (line 179) is about the note recorder's table, which does exist.
+
+## Optional wording fixes
+
+None of these changes the contract.
+
+- **Line 111** says "the same unqualified source prefix". Lines 129 and 237 say "qualified prefix", meaning the same thing. Either reading gives the same partition invariance, but the word should probably be "qualified".
+- **Lines 143-145** (interruption by a carry or validation failure during an in-progress take) have no matching witness at lines 234-238. Under the stopping rule this is optional detail.

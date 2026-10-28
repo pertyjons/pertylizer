@@ -5,8 +5,10 @@ identified two recording defects, final armed-state recheck and first-attempt
 mapping/tempo validation; its focused reread confirmed those repairs before
 commit `1c885473`. [ADR-0103](decisions/ADR-0103-recording-commit-custody-and-retries.md) and its
 current TAKE/APP amendments now select the recording consumer contract.
-Custody/retry implementation and executable qualification remain outstanding. No capture adapter, custody
-transaction, recording retry service or Phase 10B exit is claimed here.
+The [restored checkpoint](reviews/phase-10b-restored-review.md) now implements a
+bounded serial note-custody/retry consumer and an exact software witness.
+Full recording implementation/qualification and every Phase 10B exit remain
+outstanding; this design record does not claim broader delivery.
 
 ## Scope and current evidence
 
@@ -166,6 +168,12 @@ before/after document and referenced assets. Commit does not release raw custody
 or late-fault attribution. Durable undo/recovery remains Phase 10C/10D.
 
 ## Recorded PCM and a real software mapping producer
+
+The [consulted PCM producer frame](phase-10b-pcm-producer-frame.md) refines this
+software method: nominal quantum source emission, private source/session
+provenance, Application tempo-map authority and per-quantum input publication.
+Its reports resolve the callback/output-domain asymmetry before implementation;
+they do not implement or qualify the producer or mapped audio transactions.
 
 Existing hardware `PcmTake` alone is insufficient for musical placement. The
 proposed initial producer is an **engine-owned software PCM source**, not that
