@@ -5,7 +5,12 @@
 //! The initial vocabulary is deliberately closed; additions need payload and
 //! conformance definitions. Compilation/activation and undo/redo are separate.
 
+mod audio_import;
 mod audit;
+pub use audio_import::{
+    InsertRecordedSampler, RecordedAudioDraft, RecordedAudioTrigger, RecordedSampleDraft,
+    RecordedSamplerDraft, RecordedSamplerInsertionError,
+};
 mod editing;
 mod edits;
 pub use editing::{EditorEdit, MusicalEdit, PatternProperties, ScriptValue};
@@ -206,6 +211,7 @@ pub enum ParameterBaseValue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectOperation {
+    InsertRecordedSampler(Box<InsertRecordedSampler>),
     CommitNotes(NoteCommit),
     LocalGraph(LocalGraphEdit),
     BindInstrument {
@@ -564,6 +570,26 @@ impl ApplicationCore {
                 "atomic edit exceeds the operation-count limit",
             ));
         }
+        let is_audio_import = matches!(
+            edit.0.as_slice(),
+            [ProjectOperation::InsertRecordedSampler(_)]
+        );
+        let edit = if is_audio_import {
+            let Some(ProjectOperation::InsertRecordedSampler(request)) = edit.0.into_iter().next()
+            else {
+                return Err(
+                    EditError::Invalid("missing recorded sampler insertion request")
+                        .at(DiagnosticPath::Candidate),
+                );
+            };
+            AtomicEdit(
+                audio_import::expand(before.document(), *request).map_err(|error| {
+                    error.at(DiagnosticPath::Operation(OperationPosition::new(0)))
+                })?,
+            )
+        } else {
+            edit
+        };
         let mut candidate = before.document().candidate();
         let mut state = OperationState::new(self.owner.admitted_assets().clone());
         let operations = match edit.0.as_slice() {
@@ -576,7 +602,11 @@ impl ApplicationCore {
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         for (position, operation) in operations.into_iter().enumerate() {
-            let path = DiagnosticPath::Operation(OperationPosition::new(position));
+            let path = DiagnosticPath::Operation(OperationPosition::new(if is_audio_import {
+                0
+            } else {
+                position
+            }));
             let new_track = apply_operation(
                 &mut candidate,
                 before.document(),
@@ -844,6 +874,9 @@ fn apply_operation(
         ..
     } = state;
     match operation {
+        ProjectOperation::InsertRecordedSampler(_) => Err(EditError::Invalid(
+            "recorded sampler insertion must be the sole atomic operation",
+        )),
         ProjectOperation::CommitNotes(commit) => {
             note_commit::apply(candidate, base, batch, commit, created, touched)?;
             Ok(None)

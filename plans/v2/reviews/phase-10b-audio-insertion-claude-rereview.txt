@@ -1,0 +1,29 @@
+I found no remaining defects in the four repaired areas. I only read the code, tests and documents; I did not run any gate or test.
+
+**1. Trigger-selection checks: repaired.**
+- `audio_import.rs:90-104` refuses the request in `InsertRecordedSampler::new` in five cases:
+  - replace mode;
+  - a root key outside the zone's keys;
+  - a trigger velocity outside the zone's velocity range (the same `VelocityRange::holds` that `select_zone` uses);
+  - a root outside the instrument's `key_range`;
+  - any nonzero instrument transpose.
+- The payload fields are private and the type has no `Deserialize` or setters, so callers cannot bypass the constructor. The root stored on the request comes from the map before the map is moved.
+- The test at `operation_recorded_audio.rs:405-467` changes one condition per case (keys 0..60 against root A4, velocity 0..0.5 against MAX, transpose +12, instrument key range 0..60). Since the unmodified draft succeeds in the first test, each case isolates its own condition. Each case checks the specific error variant.
+
+**2. Naming and authority: repaired.**
+- The public variant and type are now `InsertRecordedSampler` (`operations.rs:11,214`).
+- The only remaining code mention of `ImportRecordedAudio` is a doc comment saying the name is reserved for the future mapped transaction (`audio_import.rs:62-64`). The review document says the same (`phase-10b-audio-insertion.md:47-49`).
+- The producer frame's lines 19-21 and 179-181 still apply to `ImportRecordedAudio`, so they no longer conflict with the new primitive's name. The amended status line (`producer-frame.md:7-10`) says mapped authority, shared audio recording custody and audio replace are still outstanding.
+
+**3. Replace refusal: repaired.**
+- Replace is now refused in the constructor (`audio_import.rs:90-92`). `expand` no longer looks at the mode, and the mode is not stored on the request.
+- This now matches `phase-10b-recording-design.md:233-234` ("before preparation") and the review document (lines 12-14).
+
+**4. Documentation accuracy: repaired.**
+- **Diagnostic path:** `phase-10b-audio-insertion.md:21-22` now limits the position-zero claim to operation-path errors and says missing references keep their entity path. That matches `EditError::at` (`operations.rs:823-826`).
+- **Existing placements:** the first test now checks that every earlier placement is still present and equal (`operation_recorded_audio.rs:114-121`), on top of the count growing by one. The document's "Seven tests" count matches the file.
+- **Status:** the `NOW.md` and producer-frame updates correctly say the gate and review are still pending.
+
+Two things don't block acceptance:
+- No test checks that a missing track produces the entity path (`DiagnosticPath::Entity`). That claim is confirmed only by reading the code.
+- The project's V2 crates (`synth_project_v2`, `synth_engine_v2`) don't currently read `key_range`, `transpose` or `midi_channel` at runtime. The new constructor checks are therefore stricter than playback needs, which is safe.

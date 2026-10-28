@@ -1,0 +1,35 @@
+I found three defects (two medium, one low) and two minor wording inaccuracies. The rest of the requested scope matches the code and tests.
+
+### 1. Medium: the "neutral root-key trigger" may not play the sample it was created for
+`audio_import.rs:124-187` sets the trigger pitch to `map.settings.root_key()` and the velocity to `trigger.velocity`. Nothing checks that this note would actually select the new zone:
+- **Key range:** `SampleZoneSettings::new` (`sampling.rs:710-733`) does not require the root key to be inside `keys`.
+- **Velocity range:** `SampleMap::select_zone` (`sampling.rs:888-893`) needs both `keys.holds(key)` and `velocities.holds(velocity)`. The trigger velocity is never checked against the zone's velocity range.
+- **Instrument settings:** the caller-supplied `PerformanceSettings` (`transpose`, `key_range`) can move the note away from the zone or filter it out. This also breaks the "neutral" claim.
+
+Such a request still returns `Complete` and publishes a placement that is silent. The design asks for a "root-matching trigger note", and "neutral root-key trigger" is claimed in the doc comment (`audio_import.rs:41-42`) and in `reviews/phase-10b-audio-insertion.md:16`. Neither holds unless the operation refuses these cases or the docs narrow the claim. No test covers a root or velocity outside the zone, or non-zero instrument transpose.
+
+### 2. Medium: the producer frame still reserves `ImportRecordedAudio` for the authorized mapped transaction
+- `phase-10b-pcm-producer-frame.md:19-21` calls the producer "the prerequisite for mapped `ImportRecordedAudio`".
+- Lines 179-181 say "Only the Application-qualified map/target/epoch path can offer mapped audio for `ImportRecordedAudio`. A raw complete PCM prefix, a caller-supplied map, or a successful mathematical projection alone cannot authorize insertion."
+
+The change makes `ImportRecordedAudio` a public variant (`operations.rs:214`) with a public constructor (`audio_import.rs:74`). It accepts arbitrary caller PCM and a caller-supplied map, which is exactly what those lines forbid. The amended status lines (`:7-10`) call it a "canonical insertion primitive implemented separately" but leave 19-21 and 179-181 unchanged, so the document now contradicts itself. A later authority barrier also cannot be added to this name without a break. Either rename the primitive or amend those lines so they name the future authorized consumer instead.
+
+### 3. Low: replace is refused during preparation, not before it
+`phase-10b-recording-design.md:233-234` says the operation "rejects audio replace explicitly before preparation". The code does not match that:
+- `ImportRecordedAudio::new` accepts `NoteCommitMode::Replace`.
+- The refusal happens in `expand`, called from `prepare_change` (`operations.rs:577-586`).
+
+The result is still a refusal with nothing published, so the effect is correct. But the review document repeats the claim without noting where the refusal actually happens.
+
+### Minor documentation accuracy
+- **Diagnostic path:** `reviews/phase-10b-audio-insertion.md:19` says internal errors "name the public operation at position zero". Missing-reference errors, including a missing track from `expand` (`audio_import.rs:112`), are reported at `DiagnosticPath::Entity` instead (`operations.rs:821-824`).
+- **Existing placements:** line 21-22 says existing placements "remain authored data". The first test only checks that the placement count grew by one; it never compares the earlier placements.
+
+I checked the rest of the scope and found no other defects:
+- **Five steps and position mapping:** the expansion has exactly five steps, and all errors are reported against operation 0.
+- **Twelve IDs, one revision:** twelve identities are created and published in one history unit.
+- **Original PCM:** the sample source is `Recorded` with no original file, and the canonical bytes are kept exactly.
+- **Track checks:** a missing, automation-role or already bound track is refused before anything is staged.
+- **Operation-count limit:** it is checked against the single input operation.
+- **Other refusals:** every refusal test covers revision, document, assets and history.
+- **Status lines:** `NOW.md` and the review document correctly say the gate and review are pending.

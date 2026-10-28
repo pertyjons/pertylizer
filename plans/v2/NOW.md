@@ -48,8 +48,10 @@ collection. Its complete gate passes with the documented fresh-reader waiver.
 The [retained mathematical projection](reviews/phase-10b-pcm-mapping.md) now
 owns the original tempo/table before emission and reports original endpoints
 with signed residuals; its complete gate passes under the fresh-reader waiver.
-The mapped Application
-consumer and canonical audio insertion/replace remain outstanding.
+The [canonical audio insertion primitive](reviews/phase-10b-audio-insertion.md)
+now stages sample/map/sampler/trigger/placement through one ordinary transaction;
+its complete gate and independent review pass. The mapped Application consumer,
+shared audio recording custody and audio replace remain outstanding.
 Its prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
 now uses one table for linear and loop note consumers, with the core Rust gate
 and independent repair review complete. This supplies no PCM source provenance.
