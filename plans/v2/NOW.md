@@ -102,8 +102,11 @@ scope excludes caller metadata and execution. The
 [note preparation metadata](reviews/phase-10b-note-preparation-storage.md) now
 bounds selection, graph decisions, controls/program caches, copied controls,
 program stages and raw onsets. Its complete gate passes under the fresh-reader
-waiver. Script/VM caches, partition/material/diagnostics, clocks and the remaining
-full compiler/native grant still need coverage. The
+waiver. The [authored source partition](reviews/phase-10b-source-partition.md)
+now bounds its record/path copies and host transfer; its core gate and fresh
+reader waiver pass. Script/VM caches, later transform/merge material and sort
+scratch, diagnostics, clocks and the full compiler/native grant still need
+coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

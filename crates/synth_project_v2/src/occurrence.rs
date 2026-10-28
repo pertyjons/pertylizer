@@ -114,6 +114,9 @@ impl LogicalNoteOccurrence {
     pub(crate) fn path_capacity(&self) -> usize {
         self.path.capacity()
     }
+    pub(crate) fn try_copy(&self) -> Result<Self, OccurrenceError> {
+        self.copy_with_step(None)
+    }
     fn copy_with_step(&self, step: Option<EmissionStep>) -> Result<Self, OccurrenceError> {
         self.copy_with_allocator(step, |path, count| path.try_reserve_exact(count))
     }

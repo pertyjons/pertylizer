@@ -9,6 +9,11 @@ pub use storage::{
     NotePreparationEntries, NotePreparationStorageBytes, NotePreparationStorageQuote,
 };
 
+#[path = "note_partition.rs"]
+mod partition;
+pub use partition::NotePartitionStorageBytes;
+use partition::SourcePartition;
+
 use synth_core::MidiNote;
 use thiserror::Error;
 
@@ -93,11 +98,11 @@ impl PreparedNoteTransforms {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteTransformError {
-    #[error("note preparation metadata layout overflows")]
+    #[error("note preparation storage layout overflows")]
     StorageLayout,
-    #[error("note preparation metadata allocation refused for {0}")]
+    #[error("note preparation storage allocation refused for {0}")]
     StorageAllocation(&'static str),
-    #[error("note preparation metadata grant/capacity violated for {0}")]
+    #[error("note preparation storage grant/capacity violated for {0}")]
     StorageCapacity(&'static str),
     #[error("transform placement is missing or is not a pattern placement")]
     Placement,
@@ -1233,14 +1238,7 @@ impl ProjectDocument {
             arpeggiation: input.arpeggiation,
         };
         ledger.material(sources.ornamented().len(), None)?;
-        let mut by_note: BTreeMap<NoteId, Vec<NoteSourceRecord>> = BTreeMap::new();
-        for note in sources.ornamented() {
-            ledger.charge(None)?;
-            let NoteOrigin::Authored(id) = note.occurrence().origin() else {
-                return Err(NoteTransformError::Placement.into());
-            };
-            by_note.entry(id).or_default().push(note.clone());
-        }
+        let mut by_note = SourcePartition::prepare(&sources, &mut ledger)?;
         let mut seeded = Vec::new();
         for source in sources.raw().iter().filter(|_| requires_seeded) {
             let NoteOrigin::Authored(id) = source.occurrence().origin() else {
@@ -1254,7 +1252,7 @@ impl ProjectDocument {
                         .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))
                 })
                 .transpose()?;
-            let mut notes = match by_note.remove(&id) {
+            let mut notes = match by_note.take(id)? {
                 Some(notes) => notes,
                 None if program.is_some_and(|p| !p.requires_seeded) => Vec::new(),
                 None => return Err(NoteTransformError::SourcePartition { note: id }.into()),
@@ -1920,3 +1918,10 @@ fn prepare_raw_onsets(
     onsets.sort_unstable();
     Ok(onsets)
 }
+
+#[cfg(test)]
+#[path = "note_partition_original.rs"]
+mod partition_original;
+#[cfg(test)]
+#[path = "note_partition_tests.rs"]
+mod partition_tests;

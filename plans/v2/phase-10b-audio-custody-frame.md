@@ -1087,3 +1087,49 @@ the listed backings; source/analysis/VM/material allocations must remain separat
 Inject layout/reservation/grant failures through the real helpers and rerun
 existing source/renderer conformance. A false bound, behavior change or contract
 hole blocks acceptance; optional implementation detail does not.
+
+## Authored source partition construction and falsifiers
+
+The transform caller currently partitions every ornamented source into a
+BTreeMap of growing per-origin vectors, cloning occurrence paths, before
+processing raw hosts. Replace this ownership with one fixed fallible array of
+entries (NoteId, insertion ordinal, optional owned record), sorted in place by
+ID then ordinal. The ordinal preserves each origin's source order without a
+stable-sort allocation. Preserve the existing charge-before-origin-check/copy
+loop and complete construction before host execution. Each consumed host gets
+one exact fallible vector; move records and their paths into it without copying
+again. Mark consumed entries empty so repeat consumption returns absence as the
+old map remove did. Empty generated hosts retain their existing fallback.
+
+Quote the actual prepared ornamented sources without allocation: E entries of
+the actual partition-entry type, E NoteSourceRecord slots conservatively summed
+over all sequential host vectors, and the sum of actual occurrence path lengths
+in EmissionStep slots. The host-vector sum is a peak upper bound, not a claim
+that all host vectors coexist. Layouts and sums are checked before construction;
+actual grants must equal requested capacities and insertions cannot grow.
+Apply the existing material guard before partition reservation. This quote
+covers partition ownership and its transfer only. It excludes the separately
+retained input sources, later transform/merge output arrays and branches,
+stable-sort scratch elsewhere, Script/VM state, diagnostics, clocks and the
+full compiler/native runtime grant. No phase exit or runtime credit is supplied.
+
+Add a fallible occurrence copy that preserves the complete value and reserves
+exactly the existing path length through the existing checked occurrence helper;
+it does not validate or reinterpret an already owned occurrence. Copy source
+inline payloads explicitly so no hidden path clone remains. Resource refusal
+may occur earlier; with successful reservations keep source work charges,
+partition absence, complete records, per-origin order and cleanup unchanged.
+No persisted meaning, shipping edge or unsafe code changes are required.
+
+Falsifiers are an allocating quote; unlisted backing or path owner; accepted
+capacity over-grant or insertion growth; old/new differences in records, order,
+absence, material/work errors or charging; a second path allocation at transfer;
+output mutation on a failed copy; or measured construction/host transfer above
+the quote. Freeze the old partition loop as a test-only oracle from 71504df5.
+Exercise interleaved/tied sources, multiple origins and ornament counts,
+empty/selected inputs, missing/repeated host takes, nonempty expression/glide,
+exact/short material and work caps, and nonempty paths. Measure actual allocations
+and cleanup, including the simultaneous partition/host-vector lifetime. Existing
+checked allocator/layout/grant helper tests and compiler/render conformance
+remain required. A false bound, behavior change or contract hole blocks
+acceptance; optional implementation detail does not.

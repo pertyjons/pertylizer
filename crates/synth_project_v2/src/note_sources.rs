@@ -57,6 +57,19 @@ pub struct NoteSourceRecord {
     note_graph: Option<GraphId>,
 }
 impl NoteSourceRecord {
+    pub(crate) fn try_copy(&self) -> Result<Self, OccurrenceError> {
+        Ok(Self {
+            occurrence: self.occurrence.try_copy()?,
+            onset: self.onset,
+            duration: self.duration,
+            pitch: self.pitch,
+            velocity: self.velocity,
+            legato: self.legato,
+            glide: self.glide.clone(),
+            expression: self.expression.clone(),
+            note_graph: self.note_graph,
+        })
+    }
     pub(crate) fn set_legato(&mut self, legato: bool) {
         self.legato = legato;
     }
