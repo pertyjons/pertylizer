@@ -152,3 +152,37 @@ fn actual_portable_parser_construction_reallocation_and_compaction_fit_the_prele
     });
     assert_eq!(info.count_total, 0);
 }
+
+#[test]
+fn real_portable_compiler_peak_compaction_and_retention_fit_its_allocation_free_quote() {
+    use synth_script::{PortableCompileStorageQuote, SourceInput};
+    for source in [
+        "".to_owned(), "out.vel = 1".to_owned(),
+        "arr a = [0,1,2]\nstate s = 0\nlet v = lag(note_vel,in1)\ns = v\nout.pitch = table_lin(a,v)\nout.vel = s".to_owned(),
+        "src a = lfo-1.out\nparam knob = 1 [0,1] \"label\"\nout.vel = a".to_owned(),
+        "arr a = [0,1]\nout.pitch = a[99999999999999999999999999999999999999]".to_owned(),
+        "@".repeat(4096), "x".repeat(4096), "=".repeat(4096), " ".repeat(4097),
+        format!("arr a = [{}]\nout.vel = a[0]",vec!["0";512].join(",")),
+        format!("{}out.vel = 1",(0..200).map(|n|format!("let x{n} = pulse(4)\n")).collect::<String>()),
+    ] {
+        let mut quote = None;
+        let count = allocation_counter::measure(|| {quote=Some(PortableCompileStorageQuote::for_source(&source).unwrap());});
+        assert_eq!(count.count_total,0);
+        let quote=quote.unwrap();
+        let mut result = None;
+        let info=allocation_counter::measure(||{result=Some(synth_script::compile_note_portable(&source).unwrap());});
+        let (program,diags)=result.unwrap();
+        assert!(info.bytes_max<=quote.construction_backing_bound().as_u64(),"{source}");
+        let program_bytes=program.as_ref().map_or(0,|p| {
+            assert!(!p.inputs().iter().any(|v|matches!(v,SourceInput::Module { .. })));
+            let bytes=std::mem::size_of_val(p.code())+std::mem::size_of_val(p.constants())+std::mem::size_of_val(p.inputs());
+            assert_eq!(u64::try_from(bytes).unwrap(),p.retained_backing_bytes().unwrap().as_u64());
+            assert!(u64::try_from(bytes).unwrap()<=quote.program_backing_bound().as_u64());
+            bytes
+        });
+        let diag_bytes=diags.capacity()*size_of::<Diagnostic>()+diags.iter().map(|d|d.message.capacity()).sum::<usize>();
+        assert!(u64::try_from(diag_bytes).unwrap()<=quote.diagnostic_backing_bound().as_u64());
+        assert_eq!(diags.len(),diags.capacity());
+        assert_eq!(u64::try_from(info.bytes_current).unwrap(),u64::try_from(program_bytes+diag_bytes).unwrap(),"{source}");
+    }
+}

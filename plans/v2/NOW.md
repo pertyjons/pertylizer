@@ -115,8 +115,12 @@ storage and propagates distinct resource errors through the native compiler and
 canonical caller; its core gate and fresh-reader waiver pass. The
 [portable Script parser](reviews/phase-10b-script-parser.md) now bounds AST/text/
 diagnostic construction and stops on typed resource failure; its core gate and
-fresh-reader waiver pass. Compiler tables/diagnostics, program/cache retention
-and the full compiler/native grant still need coverage. The
+fresh-reader waiver pass. The
+[portable Script compiler](reviews/phase-10b-script-compiler.md) now bounds tables,
+diagnostic formatting, bytecode and compact program retention; its final core
+gate and focused repair read pass under the fresh-reader waiver. Caller cache/
+diagnostic retention and the full NativeProgram compiler/native grant still
+need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

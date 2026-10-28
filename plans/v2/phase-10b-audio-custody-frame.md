@@ -1353,3 +1353,77 @@ helpers and verify canonical propagation. Existing Host, formatter, portable
 math/FP/stack, compiler/render/recording and core gates remain required. A false
 bound, semantic difference or contract hole blocks acceptance; optional detail
 does not. No full native grant or phase exit is supplied.
+
+## Portable Script compiler construction and retained program storage
+
+Use the existing Note grammar/resolution/emission with explicit Host and bounded
+compiler storage policies. Host keeps growing allocations. The bounded policy
+latches its first typed resource failure, stops allocation/emission and rejects
+all partial output at the existing Result boundary. Successful allocations must
+preserve every instruction, constant bit, input, diagnostic/span/order and
+acceptance decision. Language limits are unchanged; exceeding a storage guard
+is a resource error, never an invented syntax diagnostic. No unsafe code,
+shipping dependency, persisted meaning or interning contract changes.
+
+Quote before parsing, without allocation, from source length N. Include the
+existing lexer/parser construction bound separately. Count compiler table root
+capacities from source keyword/equals substrings. Native Note rejects bindings
+and params before copying/interning, so their table capacities are zero and
+neither module input text nor process-global interned names may be constructed.
+Host retains those paths. Copied array/state/local names are disjoint authored
+tokens and have at most N aggregate bytes. The quote uses their actual Layouts.
+
+The parser's conservative construction bounds give at most 6*(N+1) expression
+nodes reachable from compiled body/output roots: root expressions plus child
+slots and list items. Compiler emission visits each reachable node once;
+constant-folding traversals do not emit. Every node emits at most 16 local ops
+or scalar constants, including lag/pulse expansion and call-error fallback.
+Reserve 128*(N+1) slots each for Op, f32 constants and SourceInput; this also
+covers the non-deduplicated array constant prefix. Use fixed fallible arrays
+and checked inserts; no hidden Vec growth. Existing source/semantic limits
+remain independent. A guard violation is a falsifier of the bound as well as a
+safe resource refusal. Metadata vectors are fixed at their quoted capacities.
+
+Move parser diagnostics into one bounded compiler vector. In addition to the
+parser cap, allow 32*(N+1)+128 compiler diagnostics: at most four per reachable
+expression/declaration/output plus final cap checks. This must include warning,
+error and continued compilation after syntax errors. Quotation counts old/new
+diagnostic arrays for final compaction. Formatted diagnostics use two readonly
+fmt passes: count bytes without allocation, reserve the exact checked grant,
+then write without growth. Each compiler message has at most 256 bytes excluding
+authored text; decimal numeric renderings, static function/output names and
+punctuation are included. Authored names occur at most four times in aggregate
+across these messages, hence add 4*N text bytes. Guard individual formatted
+messages at 2*N+256 bytes and the aggregate message budget before allocation.
+Parser diagnostic strings are moved, not cloned, and charged separately.
+
+On success compact code/constants/inputs to exact fallible arrays before
+publishing the private PortableNoteProgram. Charge compaction overlap. Native
+params remain empty and inputs contain no owned strings. Retained successful
+program storage is bounded separately by the existing instruction/source/array
+limits; expose actual retained bytes without cloning. Failed compilation keeps
+only its compact diagnostic owner; failed resource construction publishes none.
+The compiler's own arrays and temporary AST are destroyed before return.
+
+FP refusal still precedes oversize diagnostics. Both preflight diagnostics use
+fallible exact storage, bounded by one Diagnostic and 128 message bytes. For
+oversized source the public quote covers only this preflight, without scanning,
+lexing or parsing it. For valid source include that small bound conservatively
+in the construction quote. The same actual allocator/layout/grant/insertion
+checks apply to preflight, migration, emission, formatting and compaction.
+
+Falsifiers are allocating quotation, an unlisted owner, an over-bound actual
+peak or retained backing, a hidden allocation after latched failure, a wrong
+format count/grant, interning/module text in native Note, leaked partial output,
+or changed full compile/evaluation/diagnostic behavior with successful grants.
+Freeze the old compiler from 0049027c, adapting only its module imports and test
+entry visibility. Compare Host dialects and native Note across all expression,
+stateful/array, name-resolution, channel, cap, malformed and maximum/depth
+families, including constant bits and warning order. The frozen compiler must
+not call the new storage/formatting/quote logic. Independently measure the real
+public compiler's construction and retained owners with allocation-counter;
+inject allocator/layout/grant/insertion/format/aggregate and mid-compile faults
+through actual helpers. Preserve existing portable FP/math/stack tests and run
+the core gate. A false bound, changed behavior or contract hole blocks acceptance;
+optional implementation detail does not. Caller cache retention and the full
+NativeProgram compiler/grant remain separate required integration; no phase exit.

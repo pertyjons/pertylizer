@@ -12,7 +12,11 @@ use crate::ast::{
     ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, Expr, Local, OutChannel, Output, ParamDecl,
     Program, StateDecl, UnaryOp,
 };
-use crate::diag::Diagnostic;
+use crate::diag::{Diagnostic, Severity};
+pub use compiler_storage::PortableCompileStorageQuote;
+use compiler_storage::{Bounded, Host, Storage, Table};
+#[path = "compiler_storage.rs"]
+mod compiler_storage;
 use crate::lexer::DurationUnit;
 use crate::parser::{parse, parse_note_portable};
 use crate::portable_storage::PortableScriptStorageError;
@@ -100,6 +104,28 @@ impl PortableNoteProgram {
     }
     pub fn constants(&self) -> &[f32] {
         self.0.script.constants()
+    }
+
+    /// Actual backing bytes of this compact native program, excluding its inline header.
+    /// The private compiler checks exact code/constant grants before publication.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::portable_storage::ScriptStorageBytes, PortableScriptStorageError> {
+        use crate::portable_storage::bytes;
+        if !self.0.params.is_empty()
+            || self
+                .0
+                .inputs
+                .iter()
+                .any(|input| matches!(input, SourceInput::Module { .. }))
+        {
+            return Err(PortableScriptStorageError::Capacity(
+                "native program owners",
+            ));
+        }
+        bytes::<Op>(self.code().len())?
+            .add(bytes::<f32>(self.constants().len())?)?
+            .add(bytes::<SourceInput>(self.0.inputs.capacity())?)
     }
 
     /// Evaluate with the same software profile used for folding. Refuse altered
@@ -264,7 +290,10 @@ fn compile_with_note_params(
     note_params: bool,
 ) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
     let (program, diags) = parse(src);
-    compile_parsed(src, opts, note_params, false, program, diags)
+    match compile_parsed(src, opts, note_params, false, program, diags, Host) {
+        Ok(output) => output,
+        Err(error) => match error {},
+    }
 }
 
 /// Compile the bounded native note transform profile with software scalar math.
@@ -272,8 +301,8 @@ fn compile_with_note_params(
 /// subtree at 32 levels, including constants. No engine or parameter dialect
 /// is enabled. Evaluate through [`PortableNoteProgram::eval_note`], which also
 /// checks the required floating-point environment.
-/// Lexer/parser storage failures return `Err` separately from language diagnostics.
-/// Parser/AST storage is bounded; compiler tables/program storage remain separate.
+/// Storage failures return `Err` separately from language diagnostics.
+/// Construction and retained program backings have allocation-free storage quotes.
 pub fn compile_note_portable(
     src: &str,
 ) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
@@ -287,71 +316,51 @@ fn compile_note_portable_with_parser(
         note_event: true,
         ..CompileOptions::default()
     };
+    let quote = PortableCompileStorageQuote::for_source(src)?;
     if !portable_environment() {
         return Ok((
             None,
-            vec![Diagnostic::error(
-                Span::new(0, 0),
-                PortableNoteEvaluationError::FloatingPointEnvironment.to_string(),
-            )],
+            compiler_storage::preflight(PortableNoteEvaluationError::FloatingPointEnvironment)?,
         ));
     }
     if src.len() > MAX_SOURCE_LEN {
         return Ok((
             None,
-            vec![Diagnostic::error(
-                Span::new(0, 0),
-                format!(
-                    "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
-                    src.len()
-                ),
-            )],
+            compiler_storage::preflight(format_args!(
+                "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
+                src.len()
+            ))?,
         ));
     }
     let (program, diags) = parse(src)?;
-    let (program, diagnostics) = compile_parsed(src, &opts, false, true, program, diags);
+    let (program, diagnostics) =
+        compile_parsed(src, &opts, false, true, program, diags, Bounded::new(quote))?;
     Ok((program.map(PortableNoteProgram), diagnostics))
 }
 
-fn compile_parsed(
+fn compile_parsed<S: Storage>(
     src: &str,
     opts: &CompileOptions,
     note_params: bool,
     portable: bool,
     program: Program,
     diags: Vec<Diagnostic>,
-) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    let mut compiler = Compiler {
-        control_rate: opts.control_rate,
-        audio_rate: opts.audio_rate,
-        note_event: opts.note_event,
-        note_params,
-        portable,
-        control_ports: opts.control_ports,
-        code: Vec::new(),
-        constants: Vec::new(),
-        inputs: Vec::new(),
-        bindings: Vec::new(),
-        arrays: Vec::new(),
-        states: Vec::new(),
-        params: Vec::new(),
-        array_storage: 0,
-        locals: Vec::new(),
-        next_state: 0,
-        depth_error: false,
-        diags,
-    };
+    storage: S,
+) -> Result<(Option<CompiledProgram>, Vec<Diagnostic>), S::Error> {
+    let mut compiler = Compiler::new(opts, note_params, portable, diags, storage);
     if src.len() > MAX_SOURCE_LEN {
         compiler.error(
             Span::new(0, 0),
-            format!(
+            format_args!(
                 "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
                 src.len()
             ),
         );
     }
     let result = compiler.run(&program);
-    (result, compiler.diags)
+    let diags = compiler.storage.compact(compiler.diags);
+    compiler.storage.finish()?;
+    Ok((result, diags))
 }
 
 struct BindingEntry {
@@ -375,7 +384,7 @@ struct StateEntry {
     cell: u16,
 }
 
-struct Compiler {
+struct Compiler<S: Storage> {
     control_rate: f32,
     audio_rate: bool,
     note_event: bool,
@@ -396,15 +405,48 @@ struct Compiler {
     next_state: u16,
     depth_error: bool,
     diags: Vec<Diagnostic>,
+    storage: S,
 }
 
-impl Compiler {
-    fn error(&mut self, span: Span, message: impl Into<String>) {
-        self.diags.push(Diagnostic::error(span, message));
+impl<S: Storage> Compiler<S> {
+    fn new(
+        opts: &CompileOptions,
+        note_params: bool,
+        portable: bool,
+        diags: Vec<Diagnostic>,
+        mut storage: S,
+    ) -> Self {
+        Self {
+            control_rate: opts.control_rate,
+            audio_rate: opts.audio_rate,
+            note_event: opts.note_event,
+            note_params,
+            portable,
+            control_ports: opts.control_ports,
+            code: storage.root(Table::Code),
+            constants: storage.root(Table::Constants),
+            inputs: storage.root(Table::Inputs),
+            bindings: storage.root(Table::Bindings),
+            arrays: storage.root(Table::Arrays),
+            states: storage.root(Table::States),
+            params: storage.root(Table::Params),
+            array_storage: 0,
+            locals: storage.root(Table::Locals),
+            next_state: 0,
+            depth_error: false,
+            diags: storage.migrate(diags),
+            storage,
+        }
     }
 
-    fn warn(&mut self, span: Span, message: impl Into<String>) {
-        self.diags.push(Diagnostic::warning(span, message));
+    fn error(&mut self, span: Span, message: impl std::fmt::Display) {
+        self.storage
+            .diagnostic(&mut self.diags, span, Severity::Error, message);
+    }
+
+    fn warn(&mut self, span: Span, message: impl std::fmt::Display) {
+        self.storage
+            .diagnostic(&mut self.diags, span, Severity::Warning, message);
     }
 
     fn run(&mut self, program: &Program) -> Option<CompiledProgram> {
@@ -441,24 +483,24 @@ impl Compiler {
         if self.code.len() > MAX_INSTRUCTIONS {
             self.error(
                 fallback,
-                format!(
+                format_args!(
                     "script is too complex ({} > {MAX_INSTRUCTIONS} instructions)",
                     self.code.len()
                 ),
             );
         }
 
-        if self.diags.iter().any(Diagnostic::is_error) {
+        if self.storage.failed() || self.diags.iter().any(Diagnostic::is_error) {
             return None;
         }
         Some(CompiledProgram {
             script: CompiledScript::new(
-                std::mem::take(&mut self.code),
-                std::mem::take(&mut self.constants),
+                self.storage.compact(std::mem::take(&mut self.code)),
+                self.storage.compact(std::mem::take(&mut self.constants)),
                 self.inputs.len() as u16,
                 self.next_state,
             ),
-            inputs: std::mem::take(&mut self.inputs),
+            inputs: self.storage.compact(std::mem::take(&mut self.inputs)),
             params: std::mem::take(&mut self.params),
         })
     }
@@ -481,9 +523,9 @@ impl Compiler {
             || (self.note_event && symbols::is_note_event_reserved(name))
             || (self.control_ports && control_ports_reserves(name))
         {
-            self.error(span, format!("cannot shadow built-in `{name}`"));
+            self.error(span, format_args!("cannot shadow built-in `{name}`"));
         } else if self.name_taken(name) {
-            self.error(span, format!("duplicate name `{name}`"));
+            self.error(span, format_args!("duplicate name `{name}`"));
         }
     }
 
@@ -502,10 +544,11 @@ impl Compiler {
             None => self.error(s.init.span(), "state initializer must be a constant"),
         }
         let cell = self.alloc_state(1, s.span);
-        self.states.push(StateEntry {
-            name: name.clone(),
+        let value = StateEntry {
+            name: self.storage.text(name),
             cell,
-        });
+        };
+        self.storage.push(&mut self.states, value);
     }
 
     /// Register a `param <name> = <default> [ [min, max] ] [ "label" ] [ "tooltip" ]`
@@ -525,7 +568,10 @@ impl Compiler {
         }
         self.check_unique_name(name, p.name.span);
         if self.params.len() >= SCRIPT_MAX_PARAMS {
-            self.error(p.span, format!("too many params (max {SCRIPT_MAX_PARAMS})"));
+            self.error(
+                p.span,
+                format_args!("too many params (max {SCRIPT_MAX_PARAMS})"),
+            );
             return;
         }
         // The default (and optional range bounds) must fold to constants.
@@ -544,16 +590,17 @@ impl Compiler {
             None => (0.0, 1.0),
         };
         let interned = PortName::intern(name);
-        self.params.push(ScriptParamDecl {
+        let value = ScriptParamDecl {
             name: interned,
             name_str: interned.as_str(),
             default,
             min,
             max,
-            label: p.label.clone(),
-            tooltip: p.tooltip.clone(),
+            label: p.label.as_deref().map(|s| self.storage.text(s)),
+            tooltip: p.tooltip.as_deref().map(|s| self.storage.text(s)),
             unit: p.unit,
-        });
+        };
+        self.storage.push(&mut self.params, value);
     }
 
     fn register_binding(&mut self, b: &Binding) {
@@ -569,12 +616,13 @@ impl Compiler {
             );
             return;
         }
-        self.bindings.push(BindingEntry {
-            alias: name.clone(),
-            module: b.address.module.clone(),
+        let value = BindingEntry {
+            alias: self.storage.text(name),
+            module: self.storage.text(&b.address.module),
             instance: b.address.instance.unwrap_or(1),
-            member: b.address.member.clone(),
-        });
+            member: self.storage.text(&b.address.member),
+        };
+        self.storage.push(&mut self.bindings, value);
     }
 
     fn register_array(&mut self, a: &ArrayDecl) {
@@ -583,36 +631,37 @@ impl Compiler {
         if a.elements.is_empty() {
             self.error(
                 a.span,
-                format!("array `{name}` must have at least one element"),
+                format_args!("array `{name}` must have at least one element"),
             );
             return;
         }
         if self.arrays.len() >= MAX_ARRAYS {
-            self.error(a.span, format!("too many arrays (max {MAX_ARRAYS})"));
+            self.error(a.span, format_args!("too many arrays (max {MAX_ARRAYS})"));
         }
         // Fold each element to a constant and bake it contiguously into the pool.
         let base = self.constants.len() as u16;
         for el in &a.elements {
             let Some(v) = self.const_eval(el) else {
                 self.error(el.span(), "array elements must be constant");
-                self.constants.push(0.0);
+                self.storage.push(&mut self.constants, 0.0);
                 continue;
             };
-            self.constants.push(v);
+            self.storage.push(&mut self.constants, v);
         }
         let len = a.elements.len();
         self.array_storage += len;
         if self.array_storage > MAX_ARRAY_STORAGE {
             self.error(
                 a.span,
-                format!("array storage exceeds {MAX_ARRAY_STORAGE} elements"),
+                format_args!("array storage exceeds {MAX_ARRAY_STORAGE} elements"),
             );
         }
-        self.arrays.push(ArrayEntry {
-            name: name.clone(),
+        let value = ArrayEntry {
+            name: self.storage.text(name),
             base,
             len: len as u16,
-        });
+        };
+        self.storage.push(&mut self.arrays, value);
     }
 
     fn compile_local(&mut self, l: &Local) {
@@ -620,10 +669,11 @@ impl Compiler {
         self.check_unique_name(name, l.name.span);
         self.compile_expr(&l.expr, 0);
         let slot = self.locals.len() as u16;
-        self.code.push(Op::StoreLocal(slot));
-        self.locals.push(name.clone());
+        self.storage.push(&mut self.code, Op::StoreLocal(slot));
+        let name = self.storage.text(name);
+        self.storage.push(&mut self.locals, name);
         if self.locals.len() > MAX_LOCALS {
-            self.error(l.span, format!("too many locals (max {MAX_LOCALS})"));
+            self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
         }
     }
 
@@ -637,16 +687,21 @@ impl Compiler {
                 || (self.note_event && symbols::is_note_event_reserved(name))
                 || (self.control_ports && control_ports_reserves(name))
             {
-                self.error(a.name.span, format!("cannot assign to built-in `{name}`"));
+                self.error(
+                    a.name.span,
+                    format_args!("cannot assign to built-in `{name}`"),
+                );
             } else if self.name_taken(name) {
                 self.error(
                     a.name.span,
-                    format!("`{name}` is not a `state` cell; only `state` cells can be assigned"),
+                    format_args!(
+                        "`{name}` is not a `state` cell; only `state` cells can be assigned"
+                    ),
                 );
             } else {
                 self.error(
                     a.name.span,
-                    format!(
+                    format_args!(
                         "assignment to undeclared `{name}`; declare it with `state {name} = 0`"
                     ),
                 );
@@ -657,7 +712,7 @@ impl Compiler {
             return;
         };
         self.compile_expr(&a.expr, 0);
-        self.code.push(Op::StoreState(cell));
+        self.storage.push(&mut self.code, Op::StoreState(cell));
     }
 
     /// Compile the program's output statement(s), validating the channel mix.
@@ -680,12 +735,16 @@ impl Compiler {
                 OutChannel::Mono => {}
                 // Audio left / note pitch share output slot 0; right / vel slot 1.
                 // A script is a single dialect, so the slot is unambiguous.
-                OutChannel::Left | OutChannel::Pitch => self.code.push(Op::StoreOut(0)),
-                OutChannel::Right | OutChannel::Vel => self.code.push(Op::StoreOut(1)),
-                OutChannel::Dur => self.code.push(Op::StoreOut(2)),
-                OutChannel::Gate => self.code.push(Op::StoreOut(3)),
+                OutChannel::Left | OutChannel::Pitch => {
+                    self.storage.push(&mut self.code, Op::StoreOut(0))
+                }
+                OutChannel::Right | OutChannel::Vel => {
+                    self.storage.push(&mut self.code, Op::StoreOut(1))
+                }
+                OutChannel::Dur => self.storage.push(&mut self.code, Op::StoreOut(2)),
+                OutChannel::Gate => self.storage.push(&mut self.code, Op::StoreOut(3)),
                 // Numbered CV output `out1..out4` → slot `0..3`.
-                OutChannel::Out(slot) => self.code.push(Op::StoreOut(slot)),
+                OutChannel::Out(slot) => self.storage.push(&mut self.code, Op::StoreOut(slot)),
             }
         }
     }
@@ -758,18 +817,21 @@ impl Compiler {
     /// Report the second (and later) occurrence of a duplicated output channel.
     fn dup_channel_error(&mut self, outputs: &[Output], channel: OutChannel, label: &str) {
         for o in outputs.iter().filter(|o| o.channel == channel).skip(1) {
-            self.error(o.span, format!("duplicate `{label}`"));
+            self.error(o.span, format_args!("duplicate `{label}`"));
         }
     }
 
     // ---- expressions ------------------------------------------------------
 
     fn compile_expr(&mut self, e: &Expr, depth: usize) {
+        if self.storage.failed() {
+            return;
+        }
         if depth > MAX_NESTING_DEPTH {
             if !self.depth_error {
                 self.error(
                     e.span(),
-                    format!("expression nesting too deep (max {MAX_NESTING_DEPTH})"),
+                    format_args!("expression nesting too deep (max {MAX_NESTING_DEPTH})"),
                 );
                 self.depth_error = true;
             }
@@ -784,15 +846,18 @@ impl Compiler {
             Expr::Var { name, span } => self.resolve_var(name, *span),
             Expr::Unary { op, rhs, .. } => {
                 self.compile_expr(rhs, depth + 1);
-                self.code.push(match op {
-                    UnaryOp::Neg => Op::Neg,
-                    UnaryOp::Not => Op::Not,
-                });
+                self.storage.push(
+                    &mut self.code,
+                    match op {
+                        UnaryOp::Neg => Op::Neg,
+                        UnaryOp::Not => Op::Not,
+                    },
+                );
             }
             Expr::Binary { op, lhs, rhs, .. } => {
                 self.compile_expr(lhs, depth + 1);
                 self.compile_expr(rhs, depth + 1);
-                self.code.push(binary_op(*op));
+                self.storage.push(&mut self.code, binary_op(*op));
             }
             Expr::Ternary {
                 cond, then, els, ..
@@ -800,7 +865,7 @@ impl Compiler {
                 self.compile_expr(cond, depth + 1);
                 self.compile_expr(then, depth + 1);
                 self.compile_expr(els, depth + 1);
-                self.code.push(Op::Select);
+                self.storage.push(&mut self.code, Op::Select);
             }
             Expr::Call { name, args, span } => self.compile_call(name, args, *span, depth),
             Expr::Index { name, index, span } => self.compile_index(name, index, *span, depth),
@@ -813,19 +878,20 @@ impl Compiler {
 
     fn resolve_var(&mut self, name: &str, span: Span) {
         if let Some(slot) = self.locals.iter().position(|n| n == name) {
-            self.code.push(Op::LoadLocal(slot as u16));
+            self.storage
+                .push(&mut self.code, Op::LoadLocal(slot as u16));
             return;
         }
         // A bare `state` name reads the cell's current value (`Op::LoadState`).
         if let Some(cell) = self.states.iter().find(|s| s.name == name).map(|s| s.cell) {
-            self.code.push(Op::LoadState(cell));
+            self.storage.push(&mut self.code, Op::LoadState(cell));
             return;
         }
         if let Some(b) = self.bindings.iter().find(|b| b.alias == name) {
             let input = SourceInput::Module {
-                module: b.module.clone(),
+                module: self.storage.text(&b.module),
                 instance: b.instance,
-                member: b.member.clone(),
+                member: self.storage.text(&b.member),
             };
             self.push_source(input);
             return;
@@ -882,7 +948,9 @@ impl Compiler {
             } else {
                 self.error(
                     span,
-                    format!("`{name}` is only available in a note-event or control-ports script"),
+                    format_args!(
+                        "`{name}` is only available in a note-event or control-ports script"
+                    ),
                 );
                 self.emit_const(0.0);
             }
@@ -898,12 +966,14 @@ impl Compiler {
         if self.arrays.iter().any(|a| a.name == name) {
             self.error(
                 span,
-                format!("arrays cannot be used directly in arithmetic; index it with `{name}[i]`"),
+                format_args!(
+                    "arrays cannot be used directly in arithmetic; index it with `{name}[i]`"
+                ),
             );
             self.emit_const(0.0);
             return;
         }
-        self.error(span, format!("unknown identifier `{name}`"));
+        self.error(span, format_args!("unknown identifier `{name}`"));
         self.emit_const(0.0);
     }
 
@@ -917,7 +987,7 @@ impl Compiler {
         } else {
             self.error(
                 span,
-                format!("`{name}` is only available in an audio-rate script"),
+                format_args!("`{name}` is only available in an audio-rate script"),
             );
             self.emit_const(0.0);
         }
@@ -934,7 +1004,7 @@ impl Compiler {
         } else {
             self.error(
                 span,
-                format!("`{name}` is only available in a note-event script"),
+                format_args!("`{name}` is only available in a note-event script"),
             );
             self.emit_const(0.0);
         }
@@ -946,7 +1016,7 @@ impl Compiler {
     fn reject_in_note_event(&mut self, name: &str, span: Span) {
         self.error(
             span,
-            format!("`{name}` is not available in a note-event script"),
+            format_args!("`{name}` is not available in a note-event script"),
         );
         self.emit_const(0.0);
     }
@@ -965,9 +1035,9 @@ impl Compiler {
                 || macro_from_name(name).is_some()
                 || context_from_name(name).is_some()
             {
-                self.error(span, format!("`{name}` is not an array"));
+                self.error(span, format_args!("`{name}` is not an array"));
             } else {
-                self.error(span, format!("unknown identifier `{name}`"));
+                self.error(span, format_args!("unknown identifier `{name}`"));
             }
             self.emit_const(0.0);
             return;
@@ -984,13 +1054,14 @@ impl Compiler {
             let last = len.saturating_sub(1);
             self.warn(
                 span,
-                format!(
+                format_args!(
                     "array index {i} is out of bounds for `{name}` (length {len}, valid 0..={last}); it clamps to the nearest element at runtime"
                 ),
             );
         }
         self.compile_expr(index, depth + 1);
-        self.code.push(Op::IndexConst { base, len });
+        self.storage
+            .push(&mut self.code, Op::IndexConst { base, len });
     }
 
     fn compile_call(&mut self, name: &str, args: &[Expr], span: Span, depth: usize) {
@@ -1019,7 +1090,7 @@ impl Compiler {
             return;
         }
         let Some(spec) = resolve_fn(name) else {
-            self.error(span, format!("unknown function `{name}`"));
+            self.error(span, format_args!("unknown function `{name}`"));
             self.emit_const(0.0);
             return;
         };
@@ -1028,7 +1099,7 @@ impl Compiler {
             // `rand` accepts 0 or 2, never 1.
             && !(matches!(spec.kind, FnKind::Stateful(Stateful::Rand)) && n == 1);
         if !arity_ok {
-            self.error(span, format!("wrong number of arguments to `{name}`"));
+            self.error(span, format_args!("wrong number of arguments to `{name}`"));
             for arg in args {
                 self.compile_expr(arg, depth + 1);
             }
@@ -1040,7 +1111,7 @@ impl Compiler {
                 for arg in args {
                     self.compile_expr(arg, depth + 1);
                 }
-                self.code.push(Op::Call(builtin));
+                self.storage.push(&mut self.code, Op::Call(builtin));
             }
             FnKind::Stateful(kind) => self.compile_stateful(kind, args, span, depth),
         }
@@ -1082,7 +1153,7 @@ impl Compiler {
         make_op: impl Fn(u16, u16) -> Op,
     ) {
         if args.len() != 2 {
-            self.error(span, format!("wrong number of arguments to `{name}`"));
+            self.error(span, format_args!("wrong number of arguments to `{name}`"));
             for arg in args {
                 self.compile_expr(arg, depth + 1);
             }
@@ -1093,7 +1164,7 @@ impl Compiler {
         let Expr::Var { name: arr_name, .. } = &args[arr_arg] else {
             self.error(
                 args[arr_arg].span(),
-                format!("`{name}` expects an array name as argument {}", arr_arg + 1),
+                format_args!("`{name}` expects an array name as argument {}", arr_arg + 1),
             );
             self.compile_expr(&args[val_arg], depth + 1);
             self.emit_const(0.0);
@@ -1102,14 +1173,14 @@ impl Compiler {
         let Some((base, len)) = self.find_array(arr_name) else {
             self.error(
                 args[arr_arg].span(),
-                format!("`{arr_name}` is not an array"),
+                format_args!("`{arr_name}` is not an array"),
             );
             self.compile_expr(&args[val_arg], depth + 1);
             self.emit_const(0.0);
             return;
         };
         self.compile_expr(&args[val_arg], depth + 1);
-        self.code.push(make_op(base, len));
+        self.storage.push(&mut self.code, make_op(base, len));
     }
 
     fn compile_stateful(&mut self, kind: Stateful, args: &[Expr], span: Span, depth: usize) {
@@ -1119,48 +1190,48 @@ impl Compiler {
             Stateful::Lag => {
                 self.compile_expr(&args[0], d); // x
                 self.emit_lag_alpha(&args[1], d);
-                self.code.push(Op::Lag(base));
+                self.storage.push(&mut self.code, Op::Lag(base));
             }
             Stateful::Slew => {
                 self.compile_expr(&args[0], d);
                 self.compile_expr(&args[1], d);
                 self.compile_expr(&args[2], d);
-                self.code.push(Op::Slew(base));
+                self.storage.push(&mut self.code, Op::Slew(base));
             }
             Stateful::Sah => {
                 self.compile_expr(&args[0], d);
                 self.compile_expr(&args[1], d);
-                self.code.push(Op::Sah(base));
+                self.storage.push(&mut self.code, Op::Sah(base));
             }
             Stateful::Accum => {
                 self.compile_expr(&args[0], d);
                 if args.len() == 2 {
                     self.compile_expr(&args[1], d); // reset
-                    self.code.push(Op::AccumReset(base));
+                    self.storage.push(&mut self.code, Op::AccumReset(base));
                 } else {
-                    self.code.push(Op::Accum(base));
+                    self.storage.push(&mut self.code, Op::Accum(base));
                 }
             }
             Stateful::Delta => {
                 self.compile_expr(&args[0], d);
-                self.code.push(Op::Delta(base));
+                self.storage.push(&mut self.code, Op::Delta(base));
             }
             Stateful::Phasor => {
                 self.compile_expr(&args[0], d); // rate
                 if args.len() == 2 {
                     self.compile_expr(&args[1], d); // sync
-                    self.code.push(Op::PhasorSync(base));
+                    self.storage.push(&mut self.code, Op::PhasorSync(base));
                 } else {
-                    self.code.push(Op::Phasor(base));
+                    self.storage.push(&mut self.code, Op::Phasor(base));
                 }
             }
             Stateful::Edge => {
                 self.compile_expr(&args[0], d);
-                self.code.push(Op::Edge(base));
+                self.storage.push(&mut self.code, Op::Edge(base));
             }
             Stateful::Counter => {
                 self.compile_expr(&args[0], d);
-                self.code.push(Op::Counter(base));
+                self.storage.push(&mut self.code, Op::Counter(base));
             }
             Stateful::Rand => {
                 if args.len() == 2 {
@@ -1170,16 +1241,16 @@ impl Compiler {
                     self.emit_const(0.0);
                     self.emit_const(1.0);
                 }
-                self.code.push(Op::Rand);
+                self.storage.push(&mut self.code, Op::Rand);
             }
             Stateful::White => {
                 self.emit_const(-1.0);
                 self.emit_const(1.0);
-                self.code.push(Op::Rand);
+                self.storage.push(&mut self.code, Op::Rand);
             }
             Stateful::RandSmooth => {
                 self.compile_expr(&args[0], d); // rate
-                self.code.push(Op::RandSmooth(base));
+                self.storage.push(&mut self.code, Op::RandSmooth(base));
             }
             Stateful::Pulse => {
                 // pulse(div) = edge((floor(beat) % div) == 0): a single-block
@@ -1197,12 +1268,12 @@ impl Compiler {
                     );
                 }
                 self.push_source(SourceInput::Context(Context::Beat));
-                self.code.push(Op::Call(Builtin::Floor));
+                self.storage.push(&mut self.code, Op::Call(Builtin::Floor));
                 self.compile_expr(&args[0], d); // div
-                self.code.push(Op::Rem);
+                self.storage.push(&mut self.code, Op::Rem);
                 self.emit_const(0.0);
-                self.code.push(Op::Eq);
-                self.code.push(Op::Edge(base));
+                self.storage.push(&mut self.code, Op::Eq);
+                self.storage.push(&mut self.code, Op::Edge(base));
             }
         }
     }
@@ -1235,11 +1306,11 @@ impl Compiler {
             }
             self.emit_const(-1.0 / t);
             self.push_source(SourceInput::Context(Context::Sr));
-            self.code.push(Op::Div); // -1 / (t * sr)
-            self.code.push(Op::Call(Builtin::Exp));
-            self.code.push(Op::Neg);
+            self.storage.push(&mut self.code, Op::Div); // -1 / (t * sr)
+            self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
+            self.storage.push(&mut self.code, Op::Neg);
             self.emit_const(1.0);
-            self.code.push(Op::Add); // 1 - exp(...)
+            self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
             return;
         }
         // Runtime: 1 - exp(-1 / (t * rate)).  Stack already has x below.
@@ -1251,13 +1322,13 @@ impl Compiler {
         self.emit_const(1.0);
         self.compile_expr(time, depth + 1);
         self.push_source(SourceInput::Context(rate));
-        self.code.push(Op::Mul); // t * rate
-        self.code.push(Op::Div); // 1 / (t * rate)
-        self.code.push(Op::Neg);
-        self.code.push(Op::Call(Builtin::Exp));
-        self.code.push(Op::Neg);
+        self.storage.push(&mut self.code, Op::Mul); // t * rate
+        self.storage.push(&mut self.code, Op::Div); // 1 / (t * rate)
+        self.storage.push(&mut self.code, Op::Neg);
+        self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
+        self.storage.push(&mut self.code, Op::Neg);
         self.emit_const(1.0);
-        self.code.push(Op::Add); // 1 - exp(...)
+        self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
     }
 
     fn const_eval(&self, expr: &Expr) -> Option<f32> {
@@ -1281,7 +1352,7 @@ impl Compiler {
 
     fn emit_const(&mut self, v: f32) {
         let idx = self.intern_const(v);
-        self.code.push(Op::PushConst(idx));
+        self.storage.push(&mut self.code, Op::PushConst(idx));
     }
 
     fn intern_const(&mut self, v: f32) -> u16 {
@@ -1294,32 +1365,36 @@ impl Compiler {
         }) {
             return i as u16;
         }
-        self.constants.push(v);
-        (self.constants.len() - 1) as u16
+        let index = self.constants.len() as u16;
+        self.storage.push(&mut self.constants, v);
+        index
     }
 
     fn push_source(&mut self, input: SourceInput) {
         let slot = if let Some(i) = self.inputs.iter().position(|x| *x == input) {
             i as u16
         } else {
-            self.inputs.push(input);
+            self.storage.push(&mut self.inputs, input);
+            if self.storage.failed() {
+                return;
+            }
             let i = (self.inputs.len() - 1) as u16;
             if self.inputs.len() > MAX_SOURCES {
                 self.error(
                     Span::new(0, 0),
-                    format!("too many sources (max {MAX_SOURCES})"),
+                    format_args!("too many sources (max {MAX_SOURCES})"),
                 );
             }
             i
         };
-        self.code.push(Op::PushSource(slot));
+        self.storage.push(&mut self.code, Op::PushSource(slot));
     }
 
     fn alloc_state(&mut self, cells: u16, span: Span) -> u16 {
         let base = self.next_state;
         self.next_state = self.next_state.saturating_add(cells);
         if self.next_state as usize > MAX_STATE {
-            self.error(span, format!("too much state (max {MAX_STATE} cells)"));
+            self.error(span, format_args!("too much state (max {MAX_STATE} cells)"));
         }
         base
     }
@@ -1441,23 +1516,19 @@ fn b2f(cond: bool) -> f32 {
 
 /// The diagnostic for an output member used in the wrong dialect. A bare mono
 /// `out` only reaches here in `note_event` mode (it is allowed everywhere else).
-fn channel_reject_msg(channel: OutChannel) -> String {
+fn channel_reject_msg(channel: OutChannel) -> &'static str {
     match channel {
         OutChannel::Left | OutChannel::Right => {
             "`out.left`/`out.right` (stereo output) is only available in an audio-rate script"
-                .to_string()
         }
         OutChannel::Pitch | OutChannel::Vel | OutChannel::Dur | OutChannel::Gate => {
             "`out.pitch`/`out.vel`/`out.dur`/`out.gate` is only available in a note-event script"
-                .to_string()
         }
         OutChannel::Mono => {
             "a note-event script writes `out.pitch`/`out.vel`/`out.dur`/`out.gate`, not a bare `out`"
-                .to_string()
         }
         OutChannel::Out(_) => {
             "`out1`..`out4` (numbered CV output) is only available in a control-ports (Script module) script"
-                .to_string()
         }
     }
 }
@@ -2973,3 +3044,11 @@ mod storage_tests {
         assert!(diags[0].message.starts_with("script is too long"));
     }
 }
+
+#[cfg(test)]
+#[path = "compiler_original.rs"]
+mod original;
+
+#[cfg(test)]
+#[path = "compiler_storage_tests.rs"]
+mod compiler_storage_tests;

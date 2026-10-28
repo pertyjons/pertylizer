@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "46844b33022451f2439005345cb840b1b4dcc75647da2c448ac83d52c6710388",
+    "plans/v2/phase-10b-audio-custody-frame.md": "a6e5cb56e1c74fe27198097e2dfd965fb705d6f374ce34968a2c012b5b40a540",
+    "plans/v2/reviews/phase-10b-script-compiler.md": "f456a1b0cafcadb42dd87d919b9f93ec81591e892ebd97886655f7fc9702d3a1"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.148s\n\nOK\n"
+    }
+  ],
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "46844b33022451f2439005345cb840b1b4dcc75647da2c448ac83d52c6710388",
+    "plans/v2/phase-10b-audio-custody-frame.md": "a6e5cb56e1c74fe27198097e2dfd965fb705d6f374ce34968a2c012b5b40a540",
+    "plans/v2/reviews/phase-10b-script-compiler.md": "f456a1b0cafcadb42dd87d919b9f93ec81591e892ebd97886655f7fc9702d3a1"
+  },
+  "scope": "Exactly the three final Markdown documents listed; source core gate is retained separately."
+}
