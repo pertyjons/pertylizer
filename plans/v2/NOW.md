@@ -89,6 +89,11 @@ bounded global/local storage with an allocation-free backing quote, preserved
 selected-stream semantics and exact cap adversaries. Their complete gate and
 independent reads pass; this covers only the two scratch-set backings, not the
 remaining compiler owners or the native runtime grant. The
+[Note Grid topology-analysis storage](reviews/phase-10b-note-grid-storage.md)
+now quotes and reserves every graph/pattern-analysis backing, with frozen-oracle
+and allocation witnesses. Its complete gate and independent reads pass. Source
+expansion and the complete compiler/native grant remain
+required. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

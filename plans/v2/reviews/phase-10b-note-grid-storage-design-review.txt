@@ -1,0 +1,30 @@
+I found no blocking defects in the final section ("Note Grid topology-analysis storage construction and falsifiers"). Every bound and behavioral claim I checked holds against the current `analysis.rs`, `note_grid.rs` and document/identity validation, and I found no internal contradiction. Five asymmetries are unresolved, and the first one leaves a stated invariant with no falsifier that can detect its violation.
+
+**The worktree changed while I was reviewing.** `crates/synth_project_v2/src/note_grid/analysis_original.rs` was not there when I first listed the directory, and later it was. It is the test-only oracle copy (pinned to 5fc51141) and is not yet declared as a module. So implementation has started, and finding 1 already applies to it.
+
+## Claims that hold
+
+- **The twelve backings cover everything.** Every heap use in the current analyzer maps to one of them: node map, stream-incoming map, successor set, indegrees, active set and adjacency ranges go into the per-node state array; writer keys, outgoing links, predecessor links, the ready heap, the pending stack and the five results each have their own backing. The per-call read inventory vectors go away once they become static slices. The pattern wrapper adds only the seed vector.
+- **The size bounds are correct:**
+  - The heap holds at most N, because a node enters only when its indegree reaches 0.
+  - The pending stack holds at most N, given mark-on-queue.
+  - The stream spine is at most N, because it is walked after Kahn has rejected cycles.
+  - Each read buffer is at most its whole-graph inventory plus one seeded-head read.
+  - Outgoing links are at most edges plus virtual edges.
+- **Order is preserved.** Popping the smallest ready node from a heap gives the same result as `BTreeSet::pop_first`. The order of links within one node changes neither the Kahn result nor the active closure.
+- **Writer-key equivalence is exact.** Any earlier edge with the same (target, input) key must have passed every check, otherwise the analyzer would already have returned. So "an earlier ordinal for my key exists" is the same condition as the original `inputs.insert` failure.
+- **Virtual versus drawn edges match the original** (`analysis.rs:305-313`, `:364-378`). Virtual FinalStream edges count in indegree and outgoing links but not in predecessors, and inactive readers still take part in cycle detection.
+- **The validated-document premise is true, and stronger than the plan states.** `canonicalize` sorts nodes and edges by ID (`note_grid.rs:488-491`), `IdentityTable::validate` rejects duplicate IDs, and `owned_reference` requires every edge endpoint and the output to be a node owned by that graph (`note_grid.rs:499-506`). The plan cites only ID uniqueness. The ownership property is the one that makes every `MissingNode` path unreachable and lookups before validation safe, and it is worth naming.
+
+## Unresolved asymmetries and falsifier gaps
+
+1. **The oracle cannot detect a change to the read inventories.** The plan says the inventories "become static slices preserving their existing order and contents". But `analysis_original.rs:83` and `:172` call the same `config.external_reads()` and `native_external_reads()`. Once those return static slices, the subject and the oracle share them, so the "changed read order" falsifier cannot see a mistake in that conversion. Only the hand-written assertions in `tests/document.rs` (around 4083 and 7489–7679) would catch one, and only partly. The oracle needs its own frozen copy of the original inventories, or there needs to be an exhaustive per-config test.
+2. **Virtual edges are only tested through refusals.** The listed tests use FinalStream only in cycle cases. A successful graph with an inactive StreamOnset Envelope reader is the case that separates the two edge kinds: the virtual edge moves the reader after the terminal in processing order but must not add it to the active closure. Source output with FinalStream readers, which produces no virtual edges, is also not listed.
+3. **Counting and insertion don't have to share one predicate.** Line 865 counts "virtual FinalStream dependency edges" without saying which inventory drives the count; line 900 says insertion uses the legacy one. The timing-site section required the counter and the emitter to share one predicate, and this section does not. The two inventories agree on FinalStream today, so this is latent.
+4. **Edge-order adversaries can't be built by reordering declarations.** Canonicalization sorts edges by `EdgeId` before analysis, so "original edge ordinal" means EdgeId order. A test that reorders declarations only checks invariance. Tests for diagnostic precedence must vary the EdgeIds instead.
+5. **The failure path is underspecified.**
+   - No new `NoteGridAnalysisError` variant is named, and its precedence is unstated. If all reservations happen before structural validation, a malformed graph under allocation refusal reports the allocation error instead of Port/Cycle. That is acceptable, since the old code aborted, but the plan should say so.
+   - With the global allocator, the reported capacity after `try_reserve_exact` equals the request. So the "grant above quote" falsifier can only fire through an injected grant.
+   - "Exact measured totals … with unused seeds" must mean measured ≤ quote. The quote deliberately includes seeds that are never allocated, so the two can't be equal.
+
+The plan also omits the order of the post-loop diagnostics (output Port, then OutputConsumed, then Cycle), and the oracle comparison covers that anyway. I didn't run any tests, and I made no edits.

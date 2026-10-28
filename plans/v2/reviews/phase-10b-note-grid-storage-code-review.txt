@@ -1,0 +1,28 @@
+I found no blocking defects. The new analyzer matches the original in results and diagnostics, the storage bounds hold, and nothing integrates badly elsewhere. Per your instructions I only read files; I did not run any tests or tools.
+
+**Low-severity findings**
+
+1. **The new report isn't linked from anywhere.** `plans/v2/reviews/phase-10b-note-grid-storage.md` links to the frame, but nothing links back. The new frame section (`plans/v2/phase-10b-audio-custody-frame.md:855`) doesn't reference it, and `plans/v2/NOW.md` doesn't mention it. Every earlier Phase 10B component report is linked from its frame section or from `NOW.md`. The doc checker has no orphan check, so it won't catch this.
+
+2. **Two frame-listed falsifiers are only partly tested.**
+   - **Layout overflow:** the frame asks for a test of checked layout overflow. Only the helper is tested (`reserve::<u64>(usize::MAX)`). No test pushes overflow through the public quote functions (`NoteGridStorageQuote::for_graph`, `PatternNoteGridStorageQuote::new`). The test module can reach `PatternNoteGridStorageQuote::new(None, usize::MAX)`, so this is a cheap test to add.
+   - **Cycle refusals:** the frame puts "both FinalStream-cycle and ordinary cycle refusals" in its list of exact measured totals. The tests only check that the error matches (`analysis_tests.rs:206`, `:229`). They never check that a refused analysis allocates at most its quote and frees everything. The code makes this true, but no test shows it.
+
+3. **The report slightly overstates what the tests measure.** Line 40 says "Nine new tests also measure exact graph construction total/peak/retention, …". Two of the nine measure nothing: the differential sweep and the EdgeId-precedence test (`changing_edge_ids_changes_error_precedence_at_the_original_validation_point`). Together the nine do cover the listed cases, so "together cover" would be accurate.
+
+**What I checked and found correct**
+
+- **Storage bounds:** all twelve backings are counted.
+  - Each node-bounded buffer receives at most one entry per node: the ready heap, the active stack, processing order, the spine and active nodes.
+  - Outgoing links equal drawn edges plus virtual edges, counted and inserted with the same `virtual_read` check.
+  - The legacy and native read buffers add one only when the output is a Node, which matches the only case that pushes a seeded-head read.
+  - The pattern quote (graph peak plus seeds) covers the real pattern peak.
+- **Reservations:** the heap and every vector go through `check_grant`, and every insert checks capacity first. Quoting, in-place unstable sorts and static slices allocate nothing.
+- **Same behavior as the original:**
+  - Validation order is unchanged: source check, then target check, fan-out, then duplicate writer.
+  - The writer-key approach (sort keys up front, error when an edge isn't the first ordinal for its key) reports the second writer at the same point the old set insert did.
+  - The ready heap pops nodes in stable-ID order, so it reproduces the old smallest-ID-first processing order. Re-sorting outgoing links doesn't change that order.
+  - Only drawn predecessors feed the active set, and virtual FinalStream edges still take part in cycle detection.
+  - Spine, seeded input and read order are unchanged.
+- **Oracle:** the algorithm in `analysis_original.rs` matches the deleted code word for word, apart from the two calls to the frozen inventory functions. Those frozen inventories match the old `Vec` versions, and the new static slices match them in content and order.
+- **Integration:** the `pub(crate)` signature change only reaches callers inside this change; `note_transforms.rs:1068` uses the analysis accessor, which is untouched. No code outside the crate matches exhaustively on `NoteGridAnalysisError`. Canonical EdgeId order is confirmed at `note_grid.rs:495`.

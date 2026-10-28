@@ -1,0 +1,19 @@
+# Note Grid topology-analysis storage: focused reread
+
+The revision resolves all five asymmetries. I found nothing that blocks the design. I made no edits and ran no tests or shell commands.
+
+| Finding | Resolution | Where |
+|---|---|---|
+| 1. Shared read inventories | **Resolved.** The plan now requires the oracle to keep its own frozen copies of both read inventories. `analysis_original.rs` has them as `old_external_reads` and `old_native_external_reads`, and `analyze` calls those instead of the config methods. Both bodies match the current `NoteGridConfig::native_external_reads` and `external_reads` exactly (`note_grid.rs:295-362`). The rest of `analyze` matches `analysis.rs:227-413` line for line. | plan lines 937-939; `analysis_original.rs:83`, `:172`, `:199-266` |
+| 2. Successful FinalStream | **Resolved.** The test list now includes successful inactive FinalStream readers with a node output, and Source output with those readers but no virtual edge. A FinalStream reader that is active always closes a cycle, so "successful" necessarily means inactive. Comparing against the oracle covers the reader's position in processing order and its absence from the active set. | plan lines 932-933 |
+| 3. Counting predicate | **Resolved.** The plan now says the virtual edges are counted from the legacy inventory, and that counting and insertion must use the same legacy-read/output predicate. | plan lines 865-869 |
+| 4. Canonical EdgeId order | **Resolved.** The plan now states that original edge ordinal means EdgeId order. Diagnostic adversaries must vary EdgeIds, and reordering declarations only tests invariance. This is consistent with `NoteGrid::canonicalize` (`note_grid.rs:488-491`), which `document.rs:637/641` calls. | plan lines 912-914, 934-935 |
+| 5. Failure path | **Resolved.** The three new error variants are named: StorageLayout, StorageAllocation and StorageCapacity. Precedence is stated: a resource refusal may come before structural errors, but the old precedence is required when reservations succeed. Wrong-grant testing now goes through an over-reserved backing. Pattern measurements are allowed to come in below the quote because of unused seeds, while graph totals must match exactly. | plan lines 892-897, 939-941 |
+
+I checked whether the exact graph-total requirement conflicts with the conservative native-read bound or with "empty buffers require no allocation". It doesn't: the exact match compares reserved capacity with the quote, not filled length. That holds as long as the native-read backing is not shrunk after filling.
+
+## Remaining defects (none block acceptance)
+
+1. **StorageAllocation has no test.** The plan names layout overflow and cap refusal tests, and grant injection. Nothing exercises a `try_reserve` failure. Graph counts are capped at u32, so the backing sizes stay far below `isize::MAX` on 64-bit, and an allocation refusal can't happen through the public API. Without a test seam, a mistake in mapping that error, such as a panic or a partly filled state, can't be detected. Naming a reservation helper and testing it directly is enough.
+2. **The over-reserved backing should go through the real check.** The plan doesn't say the injected backing must pass through the same capacity check the analyzer uses. A test that calls the check helper alone wouldn't show that every one of the twelve reservations is checked. One sentence fixes this.
+3. **The oracle file isn't ready to compile.** It isn't declared as a module yet. The `use` on line 198 comes after items, and lines 199-266 are indented as if inside a block, so `cargo fmt --check` will fail once it's declared. Its `super::super::NoteGridConfig` paths only resolve if it's declared as a child of `analysis` via `#[path]`. I couldn't check the SHA-256 on line 3 without a shell. That hash covers only the original `analyze` function, not the frozen inventories.

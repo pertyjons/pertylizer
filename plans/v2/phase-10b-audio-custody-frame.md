@@ -851,3 +851,97 @@ contexts, input bodies, dispositions, IR/plan/script/asset and projected-note
 storage plus the complete compiler/native preparation peaks remain required.
 No runtime credit, private source authority or phase exit follows from this
 quote. A false storage/behavior claim blocks acceptance; optional detail does not.
+
+## Note Grid topology-analysis storage construction and falsifiers
+
+The full native compiler grant still lacks source/analysis coverage. Replace the
+canonical topology analyzer's growing trees, nested adjacency vectors and tiny
+per-node read vectors with bounded storage for the whole graph analysis. This
+component must cover all heap backings created by analyze_note_graph and the
+pattern analysis wrapper; it does not yet cover source expansion, VM preparation,
+canonical snapshot/assets, lowering, projected notes or native preparation.
+
+A readonly quote first applies the existing whole-graph node/edge limits. It
+borrows the actual graph and counts legacy/native external-read inventories and
+virtual FinalStream dependency edges from the legacy inventory without graph
+execution, source expansion,
+VM compilation or allocation. Counting and inserting virtual edges must use
+the same legacy-read/output predicate. Read inventories become static slices preserving
+their existing order and contents. Introduce a dedicated computed byte newtype
+for this domain rather than importing a recording-runtime entitlement. Layout
+arithmetic must fail on overflow. Public quotation is not a runtime grant.
+
+Use twelve separately reserved backings: borrowed nodes sorted by stable ID;
+one per-node state array; input-writer keys ordered by target/input/original
+edge ordinal; outgoing dependency links including virtual FinalStream edges;
+drawn predecessor links excluding those virtual edges; a minimum-ready heap;
+a pending active-node stack; and the five retained result vectors (processing
+order, stream spine, active nodes, legacy reads and native reads). Each of the
+first, second, sixth, seventh and first three result buffers needs at most the
+actual node count; writer keys and drawn predecessors need the actual edge
+count. Outgoing links need drawn edges plus the counted virtual edges. Legacy
+and native read buffers need their respective whole-graph inventory counts plus
+at most one seeded-head read. Empty buffers require no allocation. Quote the
+sum of all twelve backings as a conservative simultaneous construction peak,
+and the five output backings separately as retained storage. Inline headers,
+allocator internals/RSS and caller-created clones need separate accounting.
+The pattern wrapper adds its actual authored-note count times SeededNoteSource
+layout to both bounds, conservatively even when its seeds will be unused.
+
+Reserve fallibly, check requested/granted capacities before filling and check
+capacity before each insertion. Add explicit StorageLayout, StorageAllocation
+and StorageCapacity analysis errors without changing existing structural errors.
+Resource refusal may precede structural diagnostics when reservation fails;
+old structural diagnostic precedence is required when reservations succeed.
+Exercise wrong-grant rejection with a deliberately over-reserved empty backing,
+since ordinary global allocations report the requested capacity. Inject a
+reservation error through the actual reservation helper and map it to the
+explicit allocation diagnostic without filling. Every vector reservation and
+the heap reservation must use the same real grant-capacity check; an injected
+oversized vector goes through its production reservation path.
+Refuse allocation/layout/grant failure explicitly;
+never truncate or grow a filled backing. No new persisted meaning, dependency
+edge or unsafe code is needed. The graph comes from a validated ProjectDocument,
+which already enforces unique node/edge identities and graph-owned references
+for every endpoint/output; temporary analysis indices
+must stay distinct from those IDs. No node/config/port/script payload is cloned.
+Static read slices and unstable in-place sorting must allocate nothing.
+
+Preserve the old deterministic Kahn order by selecting the smallest stable node
+ID among currently ready nodes. Count every drawn edge in indegrees, including
+parallel edges to different legal inputs; decrement once per link. Include
+legacy FinalStream terminal-to-reader links in cycle detection even when their
+reader is inactive. Preserve original edge traversal and diagnostic precedence:
+source/target interface checks, stream fan-out, then duplicate target/input.
+Public document canonicalization sorts edges by EdgeId, so original edge
+ordinal means that canonical ID order. Diagnostic adversaries must vary the
+edge IDs; merely reversing declarations tests canonicalization invariance.
+Pre-sort writer keys without validating edges early, and use the first original
+ordinal for each key to detect a second writer at its original validation point.
+Only drawn predecessors define the active closure. Mark a node when queued so
+its pending stack never needs more than one entry per node. Emit active nodes
+in processing order and native reads in that order; legacy reads stay in stable
+node-ID order. Stream spine and seeded-input behavior remain unchanged. Flat
+adjacency ranges and a ready heap avoid replacing the existing graph algorithm
+with repeated full-graph scans. No timing/performance result is claimed.
+
+Falsifiers are an allocation during quotation; an unlisted construction backing
+or payload copy; a capacity/grant above its layout quote accepted for filling;
+insertion growth; an active stack larger than the node bound; loss of parallel
+edge multiplicity; a changed diagnostic, processing/spine/read order or active
+closure; a missing inactive-reader FinalStream cycle; or a pattern wrapper whose
+peak/retention exceeds its graph-plus-authored-seeds quote. Test exact measured
+construction totals/retention with source and node outputs, unused seeds,
+parallel inputs/shared ancestors, disconnected nodes, both FinalStream-cycle
+and ordinary cycle refusals, successful inactive FinalStream readers with a
+node output, Source output with those readers but no virtual edge, edge-ID-order
+diagnostic adversaries, declaration
+reordering, cap refusal before allocation and checked layout overflow. Compare
+complete results and selected errors with a test-only copy of the original
+analyzer over deterministic graph families. Freeze that oracle's original read
+inventory implementations too, so static-slice conversion cannot alter both
+subject and oracle unnoticed. Exact graph allocation totals/retention must
+match their quote; pattern measurements may be below their conservative
+unused-seed quote. Existing real compiler/source/audio
+conformance remains required. A false bound, behavior change or contract hole
+blocks acceptance; optional implementation detail does not.

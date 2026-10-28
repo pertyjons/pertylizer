@@ -5,10 +5,11 @@ use crate::{
     document::ProjectDocument,
     identity::{GraphId, NodeId, NoteId, PatternId},
 };
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    num::NonZeroU32,
-};
+use std::{cmp::Reverse, num::NonZeroU32};
+#[path = "analysis_storage.rs"]
+mod storage;
+use storage::{Link, NodeIndex, Workspace, push, reserve, virtual_read};
+pub use storage::{NoteGridStorageBytes, NoteGridStorageQuote, PatternNoteGridStorageQuote};
 use thiserror::Error;
 
 macro_rules! capacity {
@@ -165,8 +166,48 @@ pub enum NoteGridAnalysisError {
     StreamFanOut(NodeId),
     #[error("graph contains a directed dependency cycle")]
     Cycle,
+    #[error("topology-analysis storage layout overflows")]
+    StorageLayout,
+    #[error("topology-analysis allocation refused for {0}")]
+    StorageAllocation(&'static str),
+    #[error("topology-analysis storage grant/capacity violated for {0}")]
+    StorageCapacity(&'static str),
 }
 impl ProjectDocument {
+    /// Construction peak and retained backing bounds, without allocation or
+    /// graph execution. Headers and caller-created clones are separate owners.
+    pub fn note_graph_storage_quote(
+        &self,
+        graph: GraphId,
+        limits: NoteGridAnalysisLimits,
+    ) -> Result<NoteGridStorageQuote, NoteGridAnalysisError> {
+        let graph = self
+            .data()
+            .note_graphs
+            .iter()
+            .find(|candidate| candidate.id == graph)
+            .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))?;
+        NoteGridStorageQuote::for_graph(graph, limits)
+    }
+    /// Conservatively includes all authored seeds even if analysis will find
+    /// that the pattern generator does not consume them.
+    pub fn pattern_note_graph_storage_quote(
+        &self,
+        pattern: PatternId,
+        limits: NoteGridAnalysisLimits,
+    ) -> Result<PatternNoteGridStorageQuote, NoteGridAnalysisError> {
+        let pattern = self
+            .data()
+            .patterns
+            .iter()
+            .find(|candidate| candidate.id == pattern)
+            .ok_or(NoteGridAnalysisError::MissingPattern(pattern))?;
+        let graph = pattern
+            .note_graph
+            .map(|id| self.note_graph_storage_quote(id, limits))
+            .transpose()?;
+        PatternNoteGridStorageQuote::new(graph, pattern.notes.len())
+    }
     pub fn analyze_pattern_note_graph(
         &self,
         pattern: PatternId,
@@ -178,6 +219,7 @@ impl ProjectDocument {
             .iter()
             .find(|candidate| candidate.id == pattern)
             .ok_or(NoteGridAnalysisError::MissingPattern(pattern))?;
+        let _quote = self.pattern_note_graph_storage_quote(pattern.id, limits)?;
         let graph = pattern
             .note_graph
             .map(|graph| self.analyze_note_graph(graph, limits))
@@ -188,16 +230,20 @@ impl ProjectDocument {
         {
             // Hidden authored notes may own active generators/lead-in figures;
             // source dependency collection never filters them by onset/length.
-            pattern
-                .notes
-                .iter()
-                .map(|note| SeededNoteSource {
-                    note: note.id,
-                    note_graph: note.note_graph,
-                })
-                .collect()
+            let mut seeds = reserve(pattern.notes.len(), "pattern seeds")?;
+            for note in &pattern.notes {
+                push(
+                    &mut seeds,
+                    SeededNoteSource {
+                        note: note.id,
+                        note_graph: note.note_graph,
+                    },
+                    "pattern seeds",
+                )?;
+            }
+            seeds
         } else {
-            vec![]
+            Vec::new()
         };
         Ok(PatternNoteGridAnalysis {
             pattern: pattern.id,
@@ -224,190 +270,243 @@ fn analyze(
     graph: &NoteGrid,
     limits: NoteGridAnalysisLimits,
 ) -> Result<NoteGridAnalysis, NoteGridAnalysisError> {
-    if u64::try_from(graph.nodes.len()).map_err(|_| NoteGridAnalysisError::Capacity)?
-        > u64::from(limits.nodes.get())
-        || u64::try_from(graph.edges.len()).map_err(|_| NoteGridAnalysisError::Capacity)?
-            > u64::from(limits.edges.get())
-    {
-        return Err(NoteGridAnalysisError::Capacity);
-    }
-    let nodes: BTreeMap<_, _> = graph
-        .nodes
-        .iter()
-        .map(|node| (node.id, &node.config))
-        .collect();
-    let mut incoming = BTreeMap::new();
-    let mut successors = BTreeSet::new();
-    let mut inputs = BTreeSet::new();
-    let mut indegrees: BTreeMap<_, usize> = nodes.keys().map(|id| (*id, 0)).collect();
-    let mut outgoing: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
-    let mut predecessors: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
-    for edge in &graph.edges {
-        let source = nodes
-            .get(&edge.from)
-            .ok_or(NoteGridAnalysisError::MissingNode(edge.from))?;
-        let target = nodes
-            .get(&edge.to)
-            .ok_or(NoteGridAnalysisError::MissingNode(edge.to))?;
-        match (&edge.signal, &edge.input) {
-            (NoteSignal::Notes, NoteInput::Notes) => {
-                if !source.stream_output() {
-                    return Err(NoteGridAnalysisError::Port(edge.from));
-                }
-                if !target.stream_input() {
-                    return Err(NoteGridAnalysisError::Port(edge.to));
-                }
-                if !successors.insert(edge.from) {
-                    return Err(NoteGridAnalysisError::StreamFanOut(edge.from));
-                }
-                incoming.insert(edge.to, edge.from);
-            }
-            (NoteSignal::Value | NoteSignal::Gate, NoteInput::Control(key)) => {
-                if !source.value_output() {
-                    return Err(NoteGridAnalysisError::Port(edge.from));
-                }
-                if !target.control_input(key) {
-                    return Err(NoteGridAnalysisError::Port(edge.to));
-                }
-            }
-            _ => return Err(NoteGridAnalysisError::Port(edge.to)),
-        }
-        if !inputs.insert((edge.to, &edge.input)) {
-            return Err(NoteGridAnalysisError::InputWriter(edge.to));
-        }
-        let degree = indegrees
-            .get_mut(&edge.to)
-            .ok_or(NoteGridAnalysisError::MissingNode(edge.to))?;
-        *degree += 1;
-        outgoing.entry(edge.from).or_default().push(edge.to);
-        predecessors.entry(edge.to).or_default().push(edge.from);
-    }
-    if let NoteGridOutput::Node(node) = graph.output
-        && !nodes
-            .get(&node)
-            .ok_or(NoteGridAnalysisError::MissingNode(node))?
-            .stream_output()
-    {
-        return Err(NoteGridAnalysisError::Port(node));
-    }
-    if let NoteGridOutput::Node(node) = graph.output
-        && successors.contains(&node)
-    {
-        return Err(NoteGridAnalysisError::OutputConsumed(node));
-    }
-    let mut external_reads = vec![];
-    for (node, config) in &nodes {
-        for source in config.external_reads() {
-            external_reads.push(NoteGridRead {
-                node: *node,
-                source,
-            });
-            if source == NoteGridReadSource::FinalStream
-                && let NoteGridOutput::Node(terminal) = graph.output
-            {
-                let degree = indegrees
-                    .get_mut(node)
-                    .ok_or(NoteGridAnalysisError::MissingNode(*node))?;
-                *degree += 1;
-                outgoing.entry(terminal).or_default().push(*node);
-            }
-        }
-    }
-    let mut ready: BTreeSet<_> = indegrees
-        .iter()
-        .filter_map(|(id, degree)| (*degree == 0).then_some(*id))
-        .collect();
-    let mut processing_order = Vec::with_capacity(nodes.len());
-    while let Some(node) = ready.pop_first() {
-        processing_order.push(node);
-        if let Some(targets) = outgoing.get(&node) {
-            for target in targets {
-                let degree = indegrees
-                    .get_mut(target)
-                    .ok_or(NoteGridAnalysisError::MissingNode(*target))?;
-                *degree = degree.checked_sub(1).ok_or(NoteGridAnalysisError::Cycle)?;
-                if *degree == 0 {
-                    ready.insert(*target);
-                }
-            }
-        }
-    }
-    if processing_order.len() != nodes.len() {
-        return Err(NoteGridAnalysisError::Cycle);
-    }
-    let mut stream_spine = vec![];
-    if let NoteGridOutput::Node(mut node) = graph.output {
-        loop {
-            stream_spine.push(node);
-            let Some(previous) = incoming.get(&node) else {
-                break;
-            };
-            node = *previous;
-        }
-        stream_spine.reverse();
-    }
-    let seeded_input = if matches!(graph.output, NoteGridOutput::Source)
-        || stream_spine
-            .first()
-            .is_some_and(|head| nodes.get(head).is_some_and(|config| config.stream_input()))
-    {
-        if let Some(head) = stream_spine.first() {
-            external_reads.push(NoteGridRead {
-                node: *head,
-                source: NoteGridReadSource::SeededNotes,
-            });
-        }
-        NoteGridSeedInput::Required
-    } else {
-        NoteGridSeedInput::Unused
-    };
-    // Drawn predecessors include both the note spine and its scalar suppliers.
-    // Kahn validation above has already refused every full dependency cycle.
-    let mut active = BTreeSet::new();
-    let mut pending = match graph.output {
-        NoteGridOutput::Node(node) => vec![node],
-        NoteGridOutput::Source => vec![],
-    };
-    while let Some(node) = pending.pop() {
-        if !active.insert(node) {
-            continue;
-        }
-        if let Some(incoming) = predecessors.get(&node) {
-            pending.extend(incoming.iter().copied());
-        }
-    }
-    let active_nodes: Vec<_> = processing_order
-        .iter()
-        .copied()
-        .filter(|node| active.contains(node))
-        .collect();
-    let mut native_external_reads = Vec::new();
-    for node in &active_nodes {
-        let config = nodes
-            .get(node)
-            .ok_or(NoteGridAnalysisError::MissingNode(*node))?;
-        native_external_reads.extend(config.native_external_reads().into_iter().map(|source| {
-            NoteGridRead {
-                node: *node,
-                source,
-            }
-        }));
-    }
-    if let Some(head) = stream_spine.first()
-        && seeded_input == NoteGridSeedInput::Required
-    {
-        native_external_reads.push(NoteGridRead {
-            node: *head,
-            source: NoteGridReadSource::SeededNotes,
-        });
-    }
-    Ok(NoteGridAnalysis {
-        graph: graph.id,
-        processing_order,
-        stream_spine,
-        external_reads,
-        active_nodes,
-        native_external_reads,
-        seeded_input,
-    })
+    let quote = NoteGridStorageQuote::for_graph(graph, limits)?;
+    let mut work = Workspace::new(graph, quote)?;
+    work.edges(graph)?;
+    work.output(&graph.output)?;
+    work.reads(graph)?;
+    work.topological()?;
+    let seeded = work.spine(&graph.output)?;
+    work.active(&graph.output, seeded)?;
+    Ok(work.finish(graph.id, seeded))
 }
+
+impl Workspace<'_> {
+    fn edges(&mut self, graph: &NoteGrid) -> Result<(), NoteGridAnalysisError> {
+        for (ordinal, edge) in graph.edges.iter().enumerate() {
+            let from = self.index(edge.from)?;
+            let to = self.index(edge.to)?;
+            match (&edge.signal, &edge.input) {
+                (NoteSignal::Notes, NoteInput::Notes) => {
+                    if !self.node(from)?.config.stream_output() {
+                        return Err(NoteGridAnalysisError::Port(edge.from));
+                    }
+                    if !self.node(to)?.config.stream_input() {
+                        return Err(NoteGridAnalysisError::Port(edge.to));
+                    }
+                    if self.state(from)?.successor {
+                        return Err(NoteGridAnalysisError::StreamFanOut(edge.from));
+                    }
+                    self.state_mut(from)?.successor = true;
+                    self.state_mut(to)?.previous = Some(from);
+                }
+                (NoteSignal::Value | NoteSignal::Gate, NoteInput::Control(key)) => {
+                    if !self.node(from)?.config.value_output() {
+                        return Err(NoteGridAnalysisError::Port(edge.from));
+                    }
+                    if !self.node(to)?.config.control_input(key) {
+                        return Err(NoteGridAnalysisError::Port(edge.to));
+                    }
+                }
+                _ => return Err(NoteGridAnalysisError::Port(edge.to)),
+            }
+            let first = self
+                .writers
+                .partition_point(|key| (key.to, key.input) < (edge.to, &edge.input));
+            if self
+                .writers
+                .get(first)
+                .ok_or(NoteGridAnalysisError::StorageCapacity("writer index"))?
+                .ordinal
+                != ordinal
+            {
+                return Err(NoteGridAnalysisError::InputWriter(edge.to));
+            }
+            self.degree(to)?;
+            push(&mut self.outgoing, Link { from, to }, "outgoing links")?;
+            push(
+                &mut self.predecessors,
+                Link { from, to },
+                "drawn predecessors",
+            )?;
+        }
+        Ok(())
+    }
+    fn output(&self, output: &NoteGridOutput) -> Result<(), NoteGridAnalysisError> {
+        if let NoteGridOutput::Node(id) = output {
+            let index = self.index(*id)?;
+            if !self.node(index)?.config.stream_output() {
+                return Err(NoteGridAnalysisError::Port(*id));
+            }
+            if self.state(index)?.successor {
+                return Err(NoteGridAnalysisError::OutputConsumed(*id));
+            }
+        }
+        Ok(())
+    }
+    fn reads(&mut self, graph: &NoteGrid) -> Result<(), NoteGridAnalysisError> {
+        for offset in 0..self.nodes.len() {
+            let index = NodeIndex::at(offset);
+            let id = self.node(index)?.id;
+            let reads = self.node(index)?.config.external_reads();
+            for &source in reads {
+                push(
+                    &mut self.external_reads,
+                    NoteGridRead { node: id, source },
+                    "legacy reads",
+                )?;
+                if virtual_read(source, &graph.output)
+                    && let NoteGridOutput::Node(terminal) = graph.output
+                {
+                    let from = self.index(terminal)?;
+                    self.degree(index)?;
+                    push(
+                        &mut self.outgoing,
+                        Link { from, to: index },
+                        "outgoing links",
+                    )?;
+                }
+            }
+        }
+        self.outgoing
+            .sort_unstable_by_key(|link| (link.from, link.to));
+        self.predecessors
+            .sort_unstable_by_key(|link| (link.to, link.from));
+        Ok(())
+    }
+    fn topological(&mut self) -> Result<(), NoteGridAnalysisError> {
+        for offset in 0..self.nodes.len() {
+            let index = NodeIndex::at(offset);
+            if self.state(index)?.degree == 0 {
+                self.ready(index)?;
+            }
+        }
+        while let Some(Reverse(index)) = self.ready.pop() {
+            let id = self.node(index)?.id;
+            push(&mut self.processing_order, id, "processing order")?;
+            let start = self.outgoing.partition_point(|link| link.from < index);
+            let end = self.outgoing.partition_point(|link| link.from <= index);
+            for offset in start..end {
+                let to = self
+                    .outgoing
+                    .get(offset)
+                    .ok_or(NoteGridAnalysisError::StorageCapacity("outgoing index"))?
+                    .to;
+                let state = self.state_mut(to)?;
+                state.degree = state
+                    .degree
+                    .checked_sub(1)
+                    .ok_or(NoteGridAnalysisError::Cycle)?;
+                if state.degree == 0 {
+                    self.ready(to)?;
+                }
+            }
+        }
+        if self.processing_order.len() != self.nodes.len() {
+            return Err(NoteGridAnalysisError::Cycle);
+        }
+        Ok(())
+    }
+    fn spine(
+        &mut self,
+        output: &NoteGridOutput,
+    ) -> Result<NoteGridSeedInput, NoteGridAnalysisError> {
+        if let NoteGridOutput::Node(id) = output {
+            let mut index = self.index(*id)?;
+            loop {
+                let id = self.node(index)?.id;
+                push(&mut self.stream_spine, id, "stream spine")?;
+                let Some(previous) = self.state(index)?.previous else {
+                    break;
+                };
+                index = previous;
+            }
+            self.stream_spine.reverse();
+        }
+        let head = self.stream_spine.first().copied();
+        let seeded = matches!(output, NoteGridOutput::Source)
+            || head
+                .map(|id| {
+                    self.index(id)
+                        .and_then(|index| self.node(index))
+                        .map(|node| node.config.stream_input())
+                })
+                .transpose()?
+                .unwrap_or(false);
+        if seeded {
+            if let Some(node) = head {
+                push(
+                    &mut self.external_reads,
+                    NoteGridRead {
+                        node,
+                        source: NoteGridReadSource::SeededNotes,
+                    },
+                    "legacy reads",
+                )?;
+            }
+            Ok(NoteGridSeedInput::Required)
+        } else {
+            Ok(NoteGridSeedInput::Unused)
+        }
+    }
+    fn active(
+        &mut self,
+        output: &NoteGridOutput,
+        seeded: NoteGridSeedInput,
+    ) -> Result<(), NoteGridAnalysisError> {
+        if let NoteGridOutput::Node(id) = output {
+            self.enqueue_active(self.index(*id)?)?;
+        }
+        while let Some(index) = self.pending.pop() {
+            let start = self.predecessors.partition_point(|link| link.to < index);
+            let end = self.predecessors.partition_point(|link| link.to <= index);
+            for offset in start..end {
+                let from = self
+                    .predecessors
+                    .get(offset)
+                    .ok_or(NoteGridAnalysisError::StorageCapacity("predecessor index"))?
+                    .from;
+                self.enqueue_active(from)?;
+            }
+        }
+        for offset in 0..self.processing_order.len() {
+            let id = *self
+                .processing_order
+                .get(offset)
+                .ok_or(NoteGridAnalysisError::StorageCapacity("processing index"))?;
+            let index = self.index(id)?;
+            if !self.state(index)?.active {
+                continue;
+            }
+            push(&mut self.active_nodes, id, "active nodes")?;
+            for &source in self.node(index)?.config.native_external_reads() {
+                push(
+                    &mut self.native_external_reads,
+                    NoteGridRead { node: id, source },
+                    "native reads",
+                )?;
+            }
+        }
+        if seeded == NoteGridSeedInput::Required
+            && let Some(&node) = self.stream_spine.first()
+        {
+            push(
+                &mut self.native_external_reads,
+                NoteGridRead {
+                    node,
+                    source: NoteGridReadSource::SeededNotes,
+                },
+                "native reads",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "analysis_original.rs"]
+mod original;
+
+#[cfg(test)]
+#[path = "analysis_tests.rs"]
+mod tests;

@@ -6,7 +6,8 @@ mod delay;
 pub use analysis::{
     GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysis, NoteGridAnalysisError,
     NoteGridAnalysisLimits, NoteGridRead, NoteGridReadSource, NoteGridSeedInput,
-    PatternNoteGridAnalysis, SeededNoteSource,
+    NoteGridStorageBytes, NoteGridStorageQuote, PatternNoteGridAnalysis,
+    PatternNoteGridStorageQuote, SeededNoteSource,
 };
 pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
 
@@ -292,10 +293,10 @@ pub enum NoteGridConfig {
 impl NoteGridConfig {
     /// Non-edge note/time views used by the native finite evaluators. Random
     /// context and occurrence identity are explicit preparation inputs.
-    pub(crate) fn native_external_reads(&self) -> Vec<NoteGridReadSource> {
+    pub(crate) fn native_external_reads(&self) -> &'static [NoteGridReadSource] {
         match self {
             Self::Arpeggiator(arp) => match arp.rate {
-                ArpRate::MilliHertz(_) => vec![NoteGridReadSource::Tempo],
+                ArpRate::MilliHertz(_) => &[NoteGridReadSource::Tempo],
                 ArpRate::Quarter
                 | ArpRate::QuarterDotted
                 | ArpRate::QuarterTriplet
@@ -308,16 +309,16 @@ impl NoteGridConfig {
                 | ArpRate::ThirtySecond
                 | ArpRate::ThirtySecondDotted
                 | ArpRate::ThirtySecondTriplet
-                | ArpRate::Ticks(_) => vec![],
+                | ArpRate::Ticks(_) => &[],
             },
             Self::Envelope {
                 trigger: EnvelopeTrigger::SourceOnset,
                 ..
-            } => vec![NoteGridReadSource::RawNotes],
+            } => &[NoteGridReadSource::RawNotes],
             Self::Envelope {
                 trigger: EnvelopeTrigger::StreamOnset,
                 ..
-            } => vec![NoteGridReadSource::FinalStream],
+            } => &[NoteGridReadSource::FinalStream],
             Self::ScaleQuantize { .. }
             | Self::Chord { .. }
             | Self::Humanize { .. }
@@ -327,37 +328,41 @@ impl NoteGridConfig {
             | Self::StepLfo { .. }
             | Self::Script { .. }
             | Self::Delay { .. }
-            | Self::Ratchet { .. } => vec![],
+            | Self::Ratchet { .. } => &[],
         }
     }
 
     /// Original V1-oriented inventory. Keep final-stream declarations in full
     /// topology validation; native execution uses native_external_reads().
-    pub(crate) fn external_reads(&self) -> Vec<NoteGridReadSource> {
+    pub(crate) fn external_reads(&self) -> &'static [NoteGridReadSource] {
         match self {
             Self::Arpeggiator(arp) => {
-                let mut reads = vec![
-                    NoteGridReadSource::RawNotes,
-                    NoteGridReadSource::UpstreamPitchView,
-                ];
                 if matches!(arp.rate, ArpRate::MilliHertz(_)) {
-                    reads.push(NoteGridReadSource::Tempo);
+                    &[
+                        NoteGridReadSource::RawNotes,
+                        NoteGridReadSource::UpstreamPitchView,
+                        NoteGridReadSource::Tempo,
+                    ]
+                } else {
+                    &[
+                        NoteGridReadSource::RawNotes,
+                        NoteGridReadSource::UpstreamPitchView,
+                    ]
                 }
-                reads
             }
-            Self::Chord { strum, .. } if strum.as_u64() > 0 => vec![
+            Self::Chord { strum, .. } if strum.as_u64() > 0 => &[
                 NoteGridReadSource::RawNotes,
                 NoteGridReadSource::UpstreamPitchView,
             ],
             Self::Envelope {
                 trigger: EnvelopeTrigger::SourceOnset,
                 ..
-            } => vec![NoteGridReadSource::RawNotes],
+            } => &[NoteGridReadSource::RawNotes],
             Self::Envelope {
                 trigger: EnvelopeTrigger::StreamOnset,
                 ..
-            } => vec![NoteGridReadSource::FinalStream],
-            _ => vec![],
+            } => &[NoteGridReadSource::FinalStream],
+            _ => &[],
         }
     }
     pub(crate) const fn stream_input(&self) -> bool {
