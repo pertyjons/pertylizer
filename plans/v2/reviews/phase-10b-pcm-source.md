@@ -1,9 +1,10 @@
 # Phase 10B engine-owned PCM source and capture
 
 Status: verified nominal-source component, 2026-10-28, with the fresh-reader
-waiver below. Retained musical
-projection, Application mapping authority and audio transactions remain
-required; no whole producer or phase exit is claimed.
+waiver below. A subsequent
+[mathematical projection component](phase-10b-pcm-mapping.md) retains the finite
+map. Application mapping authority and audio transactions remain required; no
+whole producer or phase exit is claimed.
 
 `SessionControl::prepare_pcm_capture` admits immutable finite original PCM
 against its actual private session binding. The source owns its own generation
@@ -71,7 +72,6 @@ The constructor-comment and positive-fixture-grant follow-ups received author
 audit. This checkpoint is neither a merge nor a release.
 
 The [consulted producer frame](../phase-10b-pcm-producer-frame.md) still requires
-retained tempo/table projection with original endpoints and signed residuals,
 actual Application compile/activation provenance, mapped canonical insertion,
 audio replace and their witnesses. The [10B completion frame](../phase-10b-completion-frame.md)
 retains every work item and all eight exits; all 10C–10E work remains required.

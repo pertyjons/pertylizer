@@ -2,8 +2,10 @@
 
 Status: independently consulted boundary method, 2026-10-28. The
 [engine source/capture component](reviews/phase-10b-pcm-source.md) is implemented
-under its recorded gate and fresh-reader waiver. Retained musical projection,
-Application mapping authority and audio transactions remain outstanding.
+under its recorded gate and fresh-reader waiver. The
+[retained mathematical projection](reviews/phase-10b-pcm-mapping.md) is implemented
+as a separate component. Application mapping authority and audio transactions
+remain outstanding.
 The consultation below permits dependent implementation, subject to its
 required code review and executable witnesses.
 

@@ -5,7 +5,9 @@ mod tests;
 use super::{SessionAudio, SessionControl};
 use crate::{
     profile::RecordingLimits,
-    recording::pcm::{PcmCaptureError, PcmCaptureRequest, PreparedPcmCapture, SessionBinding},
+    recording::pcm::{
+        PcmCaptureError, PcmCaptureRequest, PcmProjectionInput, PreparedPcmCapture, SessionBinding,
+    },
 };
 
 pub(in crate::host) struct PcmRender<'a> {
@@ -31,6 +33,26 @@ impl SessionControl {
         original: &[f32],
         limits: RecordingLimits,
     ) -> Result<PreparedPcmCapture, PcmCaptureError> {
+        self.prepare_pcm_capture_with(request, original, None, limits)
+    }
+    /// Retain a mathematical map before source emission. The Application host
+    /// must derive it from its actual immutable compilation/activation source.
+    pub fn prepare_projected_pcm_capture(
+        &mut self,
+        request: PcmCaptureRequest,
+        original: &[f32],
+        projection: PcmProjectionInput,
+        limits: RecordingLimits,
+    ) -> Result<PreparedPcmCapture, PcmCaptureError> {
+        self.prepare_pcm_capture_with(request, original, Some(projection), limits)
+    }
+    fn prepare_pcm_capture_with(
+        &mut self,
+        request: PcmCaptureRequest,
+        original: &[f32],
+        projection: Option<PcmProjectionInput>,
+        limits: RecordingLimits,
+    ) -> Result<PreparedPcmCapture, PcmCaptureError> {
         if self.closed || self.has_replacements() {
             return Err(PcmCaptureError::Closed);
         }
@@ -50,7 +72,7 @@ impl SessionControl {
         self.pcm_custody
             .as_ref()
             .ok_or(PcmCaptureError::Custody)?
-            .prepare(binding, request, original, limits)
+            .prepare(binding, request, original, projection, limits)
     }
 }
 impl SessionAudio {

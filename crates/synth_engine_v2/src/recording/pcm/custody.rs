@@ -1,7 +1,10 @@
 //! Shared cold admission and lifetime charges for every prepared session take.
 //! No method or destructor here may run on a callback. Hot code only borrows
 //! the capture and never releases its entitlement.
-use super::{PcmCaptureError, PcmCaptureRequest, PcmStorage, PreparedPcmCapture, SessionBinding};
+use super::{
+    PcmCaptureError, PcmCaptureRequest, PcmProjectionInput, PcmStorage, PreparedPcmCapture,
+    SessionBinding,
+};
 use crate::{
     profile::RecordingLimits,
     quantities::{CaptureResultCount, PreparedBytes},
@@ -87,6 +90,7 @@ impl PcmCustody {
         binding: SessionBinding,
         request: PcmCaptureRequest,
         original: &[f32],
+        projection: Option<PcmProjectionInput>,
         limits: RecordingLimits,
     ) -> Result<PreparedPcmCapture, PcmCaptureError> {
         let capture = limits.capture().ok_or(CaptureError::MissingConfiguration)?;
@@ -121,22 +125,23 @@ impl PcmCustody {
                 required: occupied,
                 available: limit,
             })?;
-        let storage = match PcmStorage::prepare(binding, request, original, limits, available) {
-            Ok(owner) => Box::new(owner),
-            Err(PcmCaptureError::Storage(CaptureError::ByteBudget { required, .. })) => {
-                let required = required
-                    .get()
-                    .checked_add(occupied.get())
-                    .map(PreparedBytes::measured)
-                    .ok_or(CaptureError::LayoutOverflow)?;
-                return Err(CaptureError::ByteBudget {
-                    required,
-                    available: limit,
+        let storage =
+            match PcmStorage::prepare(binding, request, original, projection, limits, available) {
+                Ok(owner) => Box::new(owner),
+                Err(PcmCaptureError::Storage(CaptureError::ByteBudget { required, .. })) => {
+                    let required = required
+                        .get()
+                        .checked_add(occupied.get())
+                        .map(PreparedBytes::measured)
+                        .ok_or(CaptureError::LayoutOverflow)?;
+                    return Err(CaptureError::ByteBudget {
+                        required,
+                        available: limit,
+                    }
+                    .into());
                 }
-                .into());
-            }
-            Err(error) => return Err(error),
-        };
+                Err(error) => return Err(error),
+            };
         let bytes = storage.bytes_reserved();
         let total = occupied
             .get()

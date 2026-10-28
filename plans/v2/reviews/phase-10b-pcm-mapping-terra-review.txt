@@ -1,0 +1,1 @@
+Fresh same-family read-only review of the current staged, unstaged, and untracked PCM projection changes: no concrete defects found in the requested scope. The independent-family review requirement remains waived because Claude was unavailable; this review does not qualify as an independent-family review.

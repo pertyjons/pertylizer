@@ -3,9 +3,11 @@
 //! owner provides no hardware-clock or canonical musical-map authority.
 mod custody;
 mod hot;
+mod projection;
 mod source;
 pub(crate) use custody::PcmCustody;
 pub use custody::PcmCustodyUsage;
+pub use projection::{PcmEndpoint, PcmProjectionInput, PcmProjectionView};
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::{
@@ -139,10 +141,26 @@ pub enum PcmCaptureError {
     ConfigurationChanged,
     #[error("PCM custody accounting is unavailable or inconsistent")]
     Custody,
+    #[error("capture has no retained musical projection")]
+    MissingProjection,
+    #[error("retained tempo rate differs from the original source rate")]
+    ProjectionRate,
+    #[error(transparent)]
+    Projection(crate::recording::projection::FrameProjectionError),
     #[error("capture is not Complete")]
     Incomplete,
     #[error("retained descriptor chain is invalid")]
     Chain,
+}
+impl From<crate::recording::projection::FrameProjectionError> for PcmCaptureError {
+    fn from(error: crate::recording::projection::FrameProjectionError) -> Self {
+        match error {
+            crate::recording::projection::FrameProjectionError::Storage(error) => {
+                Self::Storage(error)
+            }
+            error => Self::Projection(error),
+        }
+    }
 }
 
 /// Non-cloneable owner of both the separately charged source and capture slab.
@@ -161,6 +179,7 @@ struct PcmStorage {
     transition: Option<SessionCommandId>,
     status: PcmCaptureStatus,
     bytes: PreparedBytes,
+    projection: Option<Box<projection::PcmProjection>>,
 }
 
 impl PcmStorage {
@@ -168,6 +187,7 @@ impl PcmStorage {
         binding: SessionBinding,
         request: PcmCaptureRequest,
         original: &[f32],
+        projection: Option<PcmProjectionInput>,
         limits: RecordingLimits,
         available: PreparedBytes,
     ) -> Result<Self, PcmCaptureError> {
@@ -208,11 +228,31 @@ impl PcmStorage {
             .ok_or(CaptureError::LayoutOverflow)?;
         let fixed = u64::try_from(size_of::<Self>()).map_err(|_| CaptureError::LayoutOverflow)?;
         let descriptor_bytes = array_bytes::<Option<PcmDescriptor>>(count)?;
-        let occupied = PreparedBytes::measured(add_bytes(
+        let raw_without_source = add_bytes(
             fixed,
             add_bytes(descriptor_bytes, array_bytes::<f32>(length)?)?,
-        )?);
+        )?;
         let limit = available;
+        let projection = projection
+            .map(|input| {
+                projection::PcmProjection::prepare(
+                    input,
+                    request,
+                    capture.max_projection_ticks(),
+                    PreparedBytes::measured(add_bytes(
+                        raw_without_source,
+                        array_bytes::<f32>(original.len())?,
+                    )?),
+                    limit,
+                )
+                .map(Box::new)
+            })
+            .transpose()?;
+        let projection_bytes = projection
+            .as_ref()
+            .map_or(PreparedBytes::NONE, |projection| projection.bytes());
+        let occupied =
+            PreparedBytes::measured(add_bytes(raw_without_source, projection_bytes.get())?);
         check_allocation::<f32>(original.len(), occupied, limit)?;
         let source = SoftwareSource::prepare(
             binding,
@@ -228,7 +268,7 @@ impl PcmStorage {
         let source_bytes = source.bytes()?;
         let mut descriptors = Vec::new();
         let non_descriptors = PreparedBytes::measured(add_bytes(
-            fixed,
+            add_bytes(fixed, projection_bytes.get())?,
             add_bytes(source_bytes, array_bytes::<f32>(length)?)?,
         )?);
         check_allocation::<Option<PcmDescriptor>>(count, non_descriptors, limit)?;
@@ -239,7 +279,7 @@ impl PcmStorage {
         descriptors.resize(count, None);
         let descriptors = descriptors.into_boxed_slice();
         let non_slab = PreparedBytes::measured(add_bytes(
-            fixed,
+            add_bytes(fixed, projection_bytes.get())?,
             add_bytes(source_bytes, descriptor_bytes)?,
         )?);
         let mut slab = Vec::new();
@@ -263,6 +303,7 @@ impl PcmStorage {
             transition: None,
             status: PcmCaptureStatus::Armed,
             bytes,
+            projection,
         })
     }
     pub const fn status(&self) -> PcmCaptureStatus {
@@ -385,6 +426,17 @@ pub struct PreparedPcmCapture {
     entitlement: custody::PcmEntitlement,
 }
 impl PreparedPcmCapture {
+    /// Cold mathematical view of the immutable pre-capture map. A host still
+    /// has to establish canonical compile/activation provenance before insertion.
+    pub fn projection(&self) -> Result<PcmProjectionView<'_>, PcmCaptureError> {
+        self.validate_complete()?;
+        let projection = self
+            .storage
+            .projection
+            .as_deref()
+            .ok_or(PcmCaptureError::MissingProjection)?;
+        Ok(PcmProjectionView::new(self, projection))
+    }
     pub fn status(&self) -> PcmCaptureStatus {
         self.storage.status()
     }

@@ -1,0 +1,1 @@
+Finding: plans/v2/reviews/phase-10b-pcm-mapping.md:3-4 says the component is subject to “the recorded complete gate,” but the complete gate is still running and no receipt exists. This presents a gate record that has not yet been established. State that the gate is pending until its results are recorded.
