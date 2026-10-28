@@ -246,7 +246,7 @@ impl LegacyNotePoolImportPlan {
             .snapshot()
             .candidate()
             .check_imported_note_graph_sources(
-                self.report.native_graphs(),
+                || self.report.native_graphs(),
                 self.limits.graph,
                 self.limits.script_source_work,
             )?;
@@ -281,7 +281,7 @@ impl LegacyNotePoolImportPlan {
             .snapshot()
             .candidate()
             .check_imported_note_graph_sources(
-                self.report.native_graphs(),
+                || self.report.native_graphs(),
                 self.limits.graph,
                 self.limits.script_source_work,
             )

@@ -117,6 +117,10 @@ impl<'a> PreparedScript<'a> {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn cached_program(&self) -> &PortableNoteProgram {
+        &self.program
+    }
     pub(crate) fn control_work(&self) -> NoteTransformWork {
         NoteTransformWork::new(self.program.inputs().iter().filter(|input| matches!(input, SourceInput::NoteInput(i) if self.controls.get(usize::from(*i)).is_some_and(Option::is_some))).count())
     }

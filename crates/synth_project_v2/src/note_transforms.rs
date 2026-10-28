@@ -1,7 +1,9 @@
 //! Finite Note Grid transforms, before window/admission qualification.
 //! Unsupported active stages refuse; no shipping saved-input consumer is enabled.
 
+#[cfg(test)]
 use std::collections::BTreeMap;
+
 #[path = "note_preparation_storage.rs"]
 mod storage;
 use storage::{FixedMap, push as push_metadata, reserve as reserve_metadata};
@@ -20,6 +22,10 @@ pub(crate) use material_storage::{MaterialBuffer, sort_held};
 pub use material_storage::{
     NoteMaterialPathSteps, NoteMaterialStorageBytes, NoteMaterialStorageQuote,
 };
+
+#[path = "note_script_cache_storage.rs"]
+mod script_storage;
+pub use script_storage::{NoteScriptCacheStorageBytes, NoteScriptCacheStorageQuote};
 
 use synth_core::MidiNote;
 use thiserror::Error;
@@ -328,7 +334,7 @@ pub(crate) struct CheckedImportedNoteSources {
 }
 
 struct ScriptCache<'a> {
-    programs: BTreeMap<NodeId, PreparedScript<'a>>,
+    programs: FixedMap<NodeId, PreparedScript<'a>>,
     work: NoteTransformWork,
 }
 #[derive(Clone, Copy)]
@@ -616,7 +622,7 @@ impl ProjectDocument {
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
         let scripts =
-            self.prepare_script_cache(controls.keys().copied(), limits.graph, limits.work)?;
+            self.prepare_script_cache(|| controls.keys().copied(), limits.graph, limits.work)?;
         let binding = self.placement_clock_binding(placement, placement_pass)?;
         let clock = if tempo_required {
             Some(self.prepare_placement_note_clock(placement, placement_pass, clock_capacity)?)
@@ -647,21 +653,7 @@ impl ProjectDocument {
                     }),
                 },
             )?;
-        let diagnostics = scripts
-            .programs
-            .iter()
-            .flat_map(|(node, script)| {
-                script
-                    .diagnostics
-                    .iter()
-                    .cloned()
-                    .map(|diagnostic| NoteScriptDiagnostic {
-                        graph: script.graph,
-                        node: *node,
-                        diagnostic,
-                    })
-            })
-            .collect();
+        let diagnostics = scripts.into_diagnostics()?;
         Ok(PreparedScriptedNoteTransforms {
             material: PreparedSeededNoteTransforms {
                 material,
@@ -672,73 +664,65 @@ impl ProjectDocument {
         })
     }
 
-    pub(crate) fn check_imported_note_graph_sources(
+    pub(crate) fn check_imported_note_graph_sources<I: Iterator<Item = GraphId>>(
         &self,
-        graphs: impl Iterator<Item = GraphId>,
+        graphs: impl Fn() -> I,
         graph_limits: NoteGridAnalysisLimits,
         source_work: NoteTransformWork,
     ) -> Result<CheckedImportedNoteSources, ScriptedNoteTransformError> {
-        let graphs: Vec<_> = graphs.collect();
-        let mut inactive_scripts = Vec::new();
-        for graph in &graphs {
+        let quote = NoteScriptCacheStorageQuote::for_iter(self, graphs(), graph_limits)?;
+        let mut inactive_scripts =
+            reserve_metadata(quote.program_entries().get(), "inactive scripts")?;
+        for graph in graphs() {
             let analysis = self
-                .analyze_note_graph(*graph, graph_limits)
+                .analyze_note_graph(graph, graph_limits)
                 .map_err(NoteTransformError::from)?;
             let data = self
                 .data()
                 .note_graphs
                 .iter()
-                .find(|g| g.id == *graph)
+                .find(|g| g.id == graph)
                 .ok_or(NoteTransformError::Analysis(
-                    NoteGridAnalysisError::NotNoteGraph(*graph),
+                    NoteGridAnalysisError::NotNoteGraph(graph),
                 ))?;
             for node in &data.nodes {
                 if analysis.active_nodes().contains(&node.id) && node.config.value_output() {
-                    let _checked = ControlSource::prepare(*graph, node.id, &node.config)?;
+                    let _checked = ControlSource::prepare(graph, node.id, &node.config)?;
                 }
                 if matches!(node.config, NoteGridConfig::Script { .. })
                     && !analysis.stream_spine().contains(&node.id)
                 {
-                    inactive_scripts.push(crate::note_script::InactiveNoteScript {
-                        graph: *graph,
-                        node: node.id,
-                    });
+                    push_metadata(
+                        &mut inactive_scripts,
+                        crate::note_script::InactiveNoteScript {
+                            graph,
+                            node: node.id,
+                        },
+                        "inactive scripts",
+                    )?;
                 }
             }
         }
-        let cache = self.prepare_script_cache(graphs.into_iter(), graph_limits, source_work)?;
-        let diagnostics = cache
-            .programs
-            .iter()
-            .flat_map(|(node, script)| {
-                script
-                    .diagnostics
-                    .iter()
-                    .cloned()
-                    .map(|diagnostic| NoteScriptDiagnostic {
-                        graph: script.graph,
-                        node: *node,
-                        diagnostic,
-                    })
-            })
-            .collect();
+        let cache = self.prepare_script_cache(graphs, graph_limits, source_work)?;
+        let diagnostics = cache.into_diagnostics()?;
         Ok(CheckedImportedNoteSources {
             diagnostics,
             inactive_scripts,
         })
     }
 
-    fn prepare_script_cache(
+    fn prepare_script_cache<I: Iterator<Item = GraphId>>(
         &self,
-        graphs: impl Iterator<Item = GraphId>,
+        graphs: impl Fn() -> I,
         graph_limits: NoteGridAnalysisLimits,
         source_work: NoteTransformWork,
     ) -> Result<ScriptCache<'_>, ScriptedNoteTransformError> {
+        let quote = NoteScriptCacheStorageQuote::for_iter(self, graphs(), graph_limits)?;
         let mut cache = ScriptCache {
-            programs: BTreeMap::new(),
+            programs: FixedMap::prepare(quote.program_entries(), "script cache")?,
             work: NoteTransformWork::new(0),
         };
-        for graph in graphs {
+        for graph in graphs() {
             let analysis = self
                 .analyze_note_graph(graph, graph_limits)
                 .map_err(NoteTransformError::from)?;
@@ -824,7 +808,7 @@ impl ProjectDocument {
                         cause,
                     }
                 })?;
-                cache.programs.insert(*node, script);
+                let _replaced = cache.programs.insert(*node, script)?;
             }
         }
         Ok(cache)
@@ -1980,3 +1964,10 @@ mod material_tests;
 pub(crate) fn reserve_held<'a>() -> Result<Vec<&'a NoteSourceRecord>, NoteTransformError> {
     reserve_metadata(16, "arpeggiator held view")
 }
+
+#[cfg(test)]
+#[path = "note_script_cache_original.rs"]
+mod script_cache_original;
+#[cfg(test)]
+#[path = "note_script_cache_tests.rs"]
+mod script_cache_tests;

@@ -187,7 +187,9 @@ impl<K: Ord + Copy, V> FixedMap<K, V> {
             }
         }
     }
-    #[cfg(test)]
+    pub(super) fn into_entries(self) -> impl Iterator<Item = (K, V)> {
+        self.entries.into_iter()
+    }
     pub(super) fn iter(&self) -> impl Iterator<Item = &(K, V)> {
         self.entries.iter()
     }

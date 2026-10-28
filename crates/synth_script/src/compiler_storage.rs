@@ -28,7 +28,7 @@ pub(super) enum Table {
     Diagnostics,
 }
 impl Table {
-    fn index(self) -> usize {
+    const fn index(self) -> usize {
         self as usize
     }
 }
@@ -67,8 +67,10 @@ impl PortableCompileStorageQuote {
     pub fn for_source(source: &str) -> Result<Self, PortableScriptStorageError> {
         let preflight = bytes::<Diagnostic>(1)?.add(bytes::<u8>(128)?)?;
         if source.len() > MAX_SOURCE_LEN {
+            let mut capacities = [CompilerStorageEntries(0); 9];
+            capacities[Table::Diagnostics.index()] = CompilerStorageEntries(1);
             return Ok(Self {
-                capacities: [CompilerStorageEntries(0); 9],
+                capacities,
                 source_bytes: PortableLexStorageQuote::for_source("")?.source_bytes(),
                 messages: CompilerMessageBytes::new(128)?,
                 message_max: CompilerMessageBytes::new(128)?,
@@ -151,6 +153,10 @@ impl PortableCompileStorageQuote {
     }
     pub const fn program_backing_bound(self) -> ScriptStorageBytes {
         self.program
+    }
+    /// Maximum output diagnostics, including the single oversized-source preflight.
+    pub const fn diagnostic_slots(self) -> CompilerStorageEntries {
+        self.capacities[Table::Diagnostics.index()]
     }
     pub const fn diagnostic_backing_bound(self) -> ScriptStorageBytes {
         self.diagnostics

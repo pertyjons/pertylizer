@@ -13,8 +13,8 @@ use crate::ast::{
     Program, StateDecl, UnaryOp,
 };
 use crate::diag::{Diagnostic, Severity};
-pub use compiler_storage::PortableCompileStorageQuote;
 use compiler_storage::{Bounded, Host, Storage, Table};
+pub use compiler_storage::{CompilerStorageEntries, PortableCompileStorageQuote};
 #[path = "compiler_storage.rs"]
 mod compiler_storage;
 use crate::lexer::DurationUnit;

@@ -102,7 +102,7 @@ fn compare(
         .prepare_generation_inputs(placement, pass, transport, cap)
         .unwrap();
     let scripts = doc
-        .prepare_script_cache(controls.keys().copied(), cap.graph, cap.work)
+        .prepare_script_cache(|| controls.keys().copied(), cap.graph, cap.work)
         .unwrap();
     let binding = doc.placement_clock_binding(placement, pass).unwrap();
     let clock = doc

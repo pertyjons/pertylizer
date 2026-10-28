@@ -1427,3 +1427,74 @@ through actual helpers. Preserve existing portable FP/math/stack tests and run
 the core gate. A false bound, changed behavior or contract hole blocks acceptance;
 optional implementation detail does not. Caller cache retention and the full
 NativeProgram compiler/grant remain separate required integration; no phase exit.
+
+## Script cache ownership and diagnostic transfer
+
+Replace ScriptCache's growing BTreeMap with the existing fallible fixed sorted
+map. Preserve graph encounter order, every repeated compilation and source-work
+charge, last replacement of a repeated node, sorted NodeId lookup and final
+diagnostic order/provenance. Do not deduplicate work or change which inactive
+Script is compiled. Cache and import failures still discard the complete partial
+owner and retain the original first semantic error when allocations succeed.
+
+Compute a readonly allocation-free cache quote over requested graph IDs before
+constructing cache buffers or compiling a Script. Private repeated iterator factories
+return borrowed slice/map keys only; producing a replay must not allocate. No
+owned iterator is cloned. The public quote
+accepts a borrowed graph-ID slice. Remove the imported graph-ID collection by
+replaying its borrowed iterator factory; preserve its original inventory-before-compile
+order. Do not add a generic owned-iterator cloning path.
+
+For each requested graph occurrence within topology count limits, conservatively
+count all authored Script nodes, including inactive ones, without analyzing the
+spine. Count the actual fixed-map entry Layout at that total. Add each Script's
+existing portable compiler construction, retained program and diagnostic bounds.
+Expose the compiler's typed diagnostic-slot count from its existing quote rather
+than duplicate its formula; oversized preflight has one diagnostic slot and no
+program. Add NoteScriptDiagnostic output slots at the sum of those counts, and
+InactiveNoteScript slots at the authored Script count. All counts, Layouts and
+byte sums are checked before reservation; inspect exact grants before insertion.
+Quoted inactive text never enters the compiler or consumes source work.
+
+Add topology-analysis construction bounds for each requested graph occurrence,
+including both import-inventory and cache-analysis passes. Missing graphs and
+graphs already exceeding topology count caps contribute no cache/program slots
+or analysis allocation: the actual analyzer refuses those before allocation.
+Quotation skips those cases without returning their semantic error, so a later
+bad graph cannot preempt an earlier compilation/control/work error. For valid
+counts use the existing readonly topology quote, not a new graph traversal or
+selection algorithm. Semantic topology validation stays in its original loop.
+Quote overflow/layout refusal remains a distinct storage failure.
+
+Conservatively sum construction bounds across occurrences. This includes old
+cached programs, recompilation/replacement overlap, retained diagnostic strings
+and temporary compiler/analysis storage. Add output/inactive arrays separately.
+Retained cache bytes include the fixed entry array and nested program/diagnostic
+backings. Import/result retention also includes its output and inactive arrays.
+These are backing-layout bounds; inline headers, material processing and the
+full NativeProgram/runtime grant remain separate required owners.
+
+After material execution or import checking, consume the cache in sorted node
+order. Reserve an exact fallible result vector at the actual summed diagnostic
+count, and move each Diagnostic and its message into NoteScriptDiagnostic with
+the original graph/node. Never clone strings during this transfer. A failed
+reservation or insertion publishes no partial result. The cache's programs and
+entry array are released as ownership transfers. Import's inactive inventory
+uses a fixed fallible array at the quoted count and checked insertion.
+
+Falsifiers are allocating quotation/replayed iterator construction; an unlisted heap
+owner or actual peak/retained backing above its quote; hidden string cloning or
+map/vector growth; invalid grant/insertion accepted; changed work, replacement,
+selected/inactive behavior, diagnostic order/provenance, first error or material
+output with successful allocations; or a leaked partial result after failure.
+Freeze cache construction and diagnostic copying from 3cc00592 with only caller,
+module/type and visibility adapters. Compare full cached programs, diagnostics,
+work, duplicate/reordered graph behavior, active/inactive scripts, controls,
+malformed source, work boundaries, bad topology and complete material outputs.
+Independently measure actual cache construction/retention, failed owners and
+consuming diagnostic transfer; quotation and successful transfer must allocate
+zero hidden message copies. Exercise real map/vector allocator/layout/grant/fill
+refusal and verify errors reach canonical callers without partial success.
+Run the core gate and one bounded independent code/evidence read. A false bound,
+behavioral change or contract hole blocks acceptance; optional detail does not.
+No full native grant or whole-phase exit is supplied.
