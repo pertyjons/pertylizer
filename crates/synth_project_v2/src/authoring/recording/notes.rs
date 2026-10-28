@@ -18,6 +18,25 @@ impl RecordingContext for ArmContext {
     fn draft_base(draft: &CommitDraft) -> &ProjectSnapshot {
         &draft.base
     }
+    fn arm_retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
+        note_context_pin(self)
+    }
+    fn first_draft_retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
+        note_context_pin(self)
+    }
+    fn draft_retained_bytes(draft: &CommitDraft) -> Result<RecordingBytes, RecordingError> {
+        let CommitDraft {
+            base,
+            pattern: _,
+            source: _,
+            destination: _,
+            mode: _,
+            quantization: _,
+            acknowledge_original_tempo: _,
+            recovery: _,
+        } = draft;
+        note_pin_bytes(base)
+    }
     fn acknowledges_original_tempo(draft: &CommitDraft) -> bool {
         draft.acknowledge_original_tempo
     }
@@ -160,6 +179,24 @@ impl RecordingContext for ArmContext {
     ) -> Result<(), RecordingError> {
         check_note_preparation(snapshot, edit, limits)
     }
+}
+
+fn note_context_pin(context: &ArmContext) -> Result<RecordingBytes, RecordingError> {
+    // Exhaustive patterns force a retention decision when a field is added.
+    let ArmContext {
+        base,
+        pattern: _,
+        source: _,
+        destination: _,
+        mode: _,
+        quantization: _,
+    } = context;
+    note_pin_bytes(base)
+}
+fn note_pin_bytes(snapshot: &ProjectSnapshot) -> Result<RecordingBytes, RecordingError> {
+    pin_bytes(snapshot)
+        .map(RecordingBytes::new)
+        .ok_or(RecordingError::Capacity("note snapshot pin arithmetic"))
 }
 
 impl CommitDraft {

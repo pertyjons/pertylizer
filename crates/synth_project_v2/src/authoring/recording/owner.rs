@@ -137,6 +137,8 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             .get()
             .checked_mul(size_of::<Slot<B>>())
             .and_then(|n| n.checked_add(size_of::<Self>()))
+            // The private owner Arc<()> has no payload, only two counters.
+            .and_then(|n| n.checked_add(size_of::<[std::sync::atomic::AtomicUsize; 2]>()))
             .and_then(|n| u64::try_from(n).ok())
             .and_then(|n| n.checked_add(backend.base_bytes().as_u64()));
         let invalid = if backend.retained_count().get() != 0 || backend.has_active_capture() {
@@ -162,6 +164,13 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         if slots.try_reserve_exact(limits.rows.get()).is_err() {
             return Err(Box::new(RecordingBuildError {
                 reason: RecordingError::Capacity("registry allocation"),
+                application,
+                backend,
+            }));
+        }
+        if slots.capacity() != limits.rows.get() {
+            return Err(Box::new(RecordingBuildError {
+                reason: RecordingError::Capacity("unexpected granted registry capacity"),
                 application,
                 backend,
             }));
@@ -221,11 +230,15 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             .last_generation
             .checked_add(1)
             .ok_or(RecordingError::CounterExhausted)?;
-        let pins = pin_bytes(context.base())
-            .and_then(|n| n.checked_mul(2))
-            .ok_or(RecordingError::Capacity("snapshot pin arithmetic"))?;
+        let pins = context
+            .arm_retained_bytes()?
+            .as_u64()
+            .checked_add(context.first_draft_retained_bytes()?.as_u64())
+            .ok_or(RecordingError::Capacity(
+                "arm and first-draft retention arithmetic",
+            ))?;
         if pins > self.limits.pinned_bytes.as_u64() {
-            return Err(RecordingError::Capacity("arm and first-base snapshot pins"));
+            return Err(RecordingError::Capacity("arm and first-draft retention"));
         }
         let prepared = self.backend.prepare_arm(&context, &current, input)?;
         let charge = self
@@ -625,16 +638,22 @@ fn draft_pins<B: CaptureBackend>(
     draft: &<B::Context as RecordingContext>::Draft,
     limit: RecordingBytes,
 ) -> Result<(), RecordingError> {
-    let pins = pin_bytes(row.arm.base())
-        .and_then(|n| n.checked_add(pin_bytes(B::Context::draft_base(draft))?))
-        .and_then(|n| {
-            row.draft.as_ref().map_or(Some(n), |old| {
-                n.checked_add(pin_bytes(B::Context::draft_base(old))?)
-            })
-        });
-    if pins.is_none_or(|n| n > limit.as_u64()) {
+    let mut pins = row
+        .arm
+        .arm_retained_bytes()?
+        .as_u64()
+        .checked_add(B::Context::draft_retained_bytes(draft)?.as_u64())
+        .ok_or(RecordingError::Capacity(
+            "arm and draft retention arithmetic",
+        ))?;
+    if let Some(old) = &row.draft {
+        pins = pins
+            .checked_add(B::Context::draft_retained_bytes(old)?.as_u64())
+            .ok_or(RecordingError::Capacity("successor retention arithmetic"))?;
+    }
+    if pins > limit.as_u64() {
         return Err(RecordingError::Capacity(
-            "retained arm/attempt snapshot pins",
+            "retained arm/old/new attempt snapshots and metadata",
         ));
     }
     Ok(())
@@ -644,3 +663,7 @@ mod commit;
 
 #[path = "runtime.rs"]
 mod runtime;
+
+#[cfg(test)]
+#[path = "retention_tests.rs"]
+mod retention_tests;

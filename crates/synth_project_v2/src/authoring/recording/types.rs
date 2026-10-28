@@ -88,6 +88,7 @@ pub struct RecordingLimits {
     pub projection_notes: RecordedNoteCount,
     pub projection_bytes: RecordingBytes,
     pub receipt_bytes: RecordingBytes,
+    /// Independent snapshot pins plus retained arm/attempt metadata backing.
     pub pinned_bytes: RecordingBytes,
     pub preparation_bytes: RecordingBytes,
 }

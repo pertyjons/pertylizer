@@ -79,8 +79,10 @@ those requirements.
 
 ## Required storage and preparation method
 
-Before admitting audio, extend common context/draft admission to charge all
-retained metadata capacities as well as independently pinned snapshots. Include
+The shared context/draft retention hooks are implemented under the
+[context retention component](reviews/phase-10b-context-retention.md). Its
+admitted context remains note-only. Before admitting an audio context, use those hooks to charge all its retained metadata capacities
+as well as independently pinned snapshots. Include
 String capacities, tag-vector capacity/strings and nested patch-author fields.
 Check arm plus first draft, and arm plus old/new successor drafts during
 replacement. Independently charge the captured installed-program source snapshot
@@ -614,6 +616,42 @@ storage, native plans and preparation owners still require counting and capacity
 coverage. This list is not exhaustive. It supplies neither a runtime storage
 grant nor PCM provenance. All M1–M5 and phase completion requirements remain open.
 A false accounting or behavioral claim blocks acceptance; optional detail does not.
+
+## Shared context retention construction and falsifiers
+
+The sealed RecordingContext supplies explicit arm, prospective first-draft and
+actual draft retention quotes. Each includes independent canonical snapshot pins
+and all owned metadata backing capacities; inline context/draft headers already
+belong to the fixed registry row. There is no default zero-metadata method for a
+new context to accidentally inherit. Quotes and intent validation must not
+allocate metadata. Existing note contexts explicitly quote
+their snapshots and have no additional metadata. The future audio context must
+use its actual native metadata capacities and separately account for the actual
+installed-program source snapshot held by its trusted backend.
+
+Before backend arm preparation, check arm plus prospective first-draft retention.
+Before retaining the first supplied draft, check arm plus that actual draft.
+Before replacing an acknowledged None attempt, check arm plus old and new drafts,
+including transient overlap. Checked arithmetic must refuse overflow. Failure
+must preserve the existing capture, attempt, acknowledgement and fixed input.
+Admitted first drafts move into custody; the owner does not clone them. Context
+Draft therefore needs equality, not Clone. Equal replays keep the original
+fixed owner rather than replacing it with the supplied replay value.
+
+Registry construction charges the private owner Arc header, checks the actual
+granted fixed-slot capacity before filling, and preserves both supplied owners
+on failure. Falsifiers are an admitted unquoted metadata capacity; backend arm
+preparation before arm-cost refusal; cloning an admitted draft; installing a
+successor above arm/old/new retention; losing the original result or metadata on
+refusal; wrapping a checked retention sum; or a successful registry whose measured
+allocation payload exceeds its fixed allocation charge. A synthetic non-Clone
+metadata context may witness these shared laws but grants no native source or
+audio projection authority.
+
+The audio context, pre-edit projection/material reservation, four-pin candidate/
+receipt law, native compiler/runtime quotas and mixed registry remain required.
+This is a shared admission prerequisite, not acceptance of M1–M5 or a phase exit.
+A false accounting/custody claim blocks acceptance; optional detail does not.
 
 ## Audio material construction falsifiers
 

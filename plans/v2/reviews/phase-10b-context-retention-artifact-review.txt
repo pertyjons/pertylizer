@@ -1,0 +1,28 @@
+I found two defects, neither of them blocking. Everything else in scope matches.
+
+### Defects
+
+**1. Medium (evidence integrity, not a coverage gap): the receipt shows the two gate runs overlapping, and neither the receipt nor the report says so.**
+- The complete gate ran from `11:12:09` to `11:31:44`. Its per-command `seconds` add up to about 1175 s, so it ran without a break.
+- The test-only repair run went from `11:24:08` to `11:27:30`. That is entirely inside the complete run, and it finished before the complete run did.
+- At `11:24:08` the complete run was on command 16 (`sampler_runtime_bridge`). Commands 16–32 therefore ran after `retention_tests.rs` changed from `3718…` to `36ea…`.
+- The 0.22 s for complete-run command 28 (`cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal`, around `11:30:43`) fits a cache hit from repair command 7, which ran at about `11:27:10`. That points to a shared worktree and target directory.
+
+So the complete run's single `source_hashes_at_start` doesn't describe the tree its last 17 commands ran on. The report's sequence at `phase-10b-context-retention.md:65-69` (all 32 pass, then the file gains the repairs, then seven commands "pass again") is the reverse of what the timestamps show. Coverage itself holds:
+- The five production hashes are the same at the start, in the repair run and in the final record.
+- The seven re-run commands are exactly the gate commands that compile `synth_project_v2`'s library unit-test targets.
+
+The receipt and report should disclose the overlap, and say which hash each complete-run command saw. Otherwise the complete run should be presented as covering production at five unchanged hashes, not as a run on one source state.
+
+**2. Low (literally false wording): `phase-10b-context-retention.md:62-63` says "Only the cfg(test) file changed after the read".**
+The report changed after the read too, since it now cites the review and the repairs. It should say "the only source file that changed" (`repair_explanation` in the receipt has the same wording). I can't tell from these files whether the frame section changed after the read. If it did, "contract remain unchanged" needs the same care.
+
+### Checked, no defect
+- **Partial scope:** the report, the frame section at `phase-10b-audio-custody-frame.md:620-654` and line 83, and `NOW.md:69-71` all describe a shared admission prerequisite. None claims an audio context, native source, full quote or phase exit.
+- **Gap 1 repair** (`retention_tests.rs:499`): with `new = MAX − arm`, arm + new equals `u64::MAX` exactly, and adding the old draft overflows at `owner.rs:651-652`. The test asserts the exact `"successor retention arithmetic"` message and that the attempt, draft pointer, result, acknowledgement, projection, retained count, charge and history are preserved.
+- **Gap 2 repair** (`retention_tests.rs:457`): the test asserts `ObservationUnavailable` and its diagnostic, the fixed pointer, and no preparation or result. A replay with a different capacity then keeps the original owner and publishes against the base revision. This reaches the replay branch the reviewer said was untested.
+- **Test count:** there are eight `#[test]` functions. The library run goes from 79 to 81 at the same position in the two receipts.
+- **Gate coverage:** the 32 commands match CLAUDE.md's core (19) plus complete (13) lists in order, all with exit code 0. The seven affected commands match the report's description.
+- **Hashes:** the five production hashes are identical in all three records, and the six final hashes match the repair run's start. I couldn't compute SHA-256 values with read-only tools, so the hashes are checked for consistency with each other, not against the files.
+- **Reviewer identity:** the reviewer is recorded as `claude-opus-5-5` from local metadata and the author as OpenAI Codex GPT-6, which are different model families. The reviewer's restrictions are stated consistently, and no waiver is claimed.
+- **Final documentation gate:** still `pending`, which you said isn't a defect on its own.

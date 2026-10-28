@@ -1,0 +1,28 @@
+I found no blocking defects. The production code and both documents match the construction and falsifier section. I found two low-severity gaps in the tests, where a falsifier the docs list as covered is not actually tested. I read the code only; I ran no tests or commands, as you asked.
+
+### What checks out
+
+- **Quotes are required:** `RecordingContext` (`context.rs:19-21`) has no default methods, so a new context can't inherit a zero-metadata quote. Both note quotes (`notes.rs:27-39` and `184-195`) list every field explicitly. Every `CommitDraft` and `ArmContext` field other than the snapshot is stored inline, including `RecoverySelection` (`types.rs:180-193`). Quoting and validation allocate nothing.
+- **Arm check order:** at `owner.rs:233-242` the check comes before `prepare_arm` at line 243. The sum is checked and fails cleanly, leaving `last_generation` and `charged` unchanged. For notes the total is the same as the old `pin_bytes*2`.
+- **First draft:**
+  - `commit.rs:29-31` checks arm plus the actual draft, then moves the draft in without `Clone`.
+  - A refusal leaves `row.draft` as `None` and the attempt unchanged.
+  - Expected revision now comes from the fixed draft (`commit.rs:51-58`). It can't differ from the old behaviour, because the `PayloadMismatch` check at `commit.rs:21` already requires equality, and `CommitDraft::eq` compares revision and lifetime (`types.rs:197-198`).
+  - Counter behaviour, minimum-refusal behaviour and early return when a result or preparation already exists are unchanged.
+- **Successor:** `owner.rs:458-459` validates and checks retention before any change to the row. It counts arm, old and new together (`owner.rs:641-653`), so the overlap is covered. A failure keeps the result, the acknowledgement, the attempt and the old draft.
+- **Registry:** the Arc header charge matches `Arc<()>`'s allocation and the same pattern in `audio_import/budget.rs:358`. A wrong granted capacity is refused before filling and both owners are returned (`owner.rs:171-177`). `Slot` contains a `u64`, so it can never be zero-sized and trip that check by accident.
+- **Consumers:** nothing outside `recording/` needs `Draft: Clone`, since `CommitDraft` still derives it. No test matches the renamed capacity messages.
+- **Test strength:** each one-byte-short, oversized and first-prepare pointer test would fail if its quote term were dropped. That includes using the prospective first-draft quote in place of the actual one, and omitting the header charge.
+
+### Defects
+
+1. **Low: the successor overflow path has no test.** The old-plus-new sum at `owner.rs:649-652` (`"successor retention arithmetic"`) is never driven to overflow. Overflow is only tested for the arm sum (`retention_tests.rs:358-368`) and the arm-plus-first-draft sum (`retention_tests.rs:338-341`). The "wrapping a checked retention sum" falsifier in the phase doc and the "overflow" claim in the review doc (`reviews/phase-10b-context-retention.md:36-37`) are therefore only partly tested. The code itself is correct.
+
+2. **Low: the replay test never reaches the changed branch.** In `non_clone_draft_moves_into_custody_and_replay_keeps_the_same_owner` (`retention_tests.rs:319-326`), the replay happens after a result is published. It returns early at `commit.rs:24-26`, before the new `drop(draft)` branch at `commit.rs:32-35`, and the old code would also pass this check. The new branch and the new expected-revision source are only reached by a retry while a fixed draft has neither a preparation nor a result. That happens after:
+   - an observation failure (`commit.rs:36`),
+   - a minimum-refusal (`commit.rs:40-46`),
+   - an application preparation error (`commit.rs:65-70`).
+
+   No test drives that retry, so "equal replays keep the original fixed owner" is only shown for the post-result case. The code is correct by inspection.
+
+Neither gap is a false claim or a contract hole someone implementing against it would be unable to fill, so neither blocks acceptance under the stopping rule. I found no false accounting or custody claim in either document, and nothing in the change goes beyond the stated limits: no audio context and no native-source claims.

@@ -1,0 +1,26 @@
+I'm done with the read-only checks and am writing up the findings. Both requested repairs are in place, but I found two remaining defects.
+
+**Verified as repaired:**
+- **The overlap is disclosed.** The report says so at `phase-10b-context-retention.md:67-72` and the receipt says so in `coverage_basis.overlap`.
+- **The complete run's coverage claim is limited correctly.** It is tied only to the five unchanged production hashes (`coverage_basis.production_source_hashes`), and the six start hashes are described as a start snapshot. The receipt script's assertions back this: `receipt.py:11` checks that only `retention_tests.rs` differs from the complete run's start, and `receipt.py:12` checks that the repair run's start hashes still match.
+- **Final test-file coverage comes from the seven final-hash checks.** No per-command hashes are invented; they are explicitly marked "Not recorded."
+- **The 79 → 81 claim holds.** The complete run's command 7 ran from about 11:15:10 to 11:20:10, and the per-command seconds add up exactly to the elapsed 1175.3 s. `/tmp/phase10-context-retention-repair-tests.log` shows 8 tests passed and 73 filtered out.
+- **The "only Rust source file" wording is fixed** and now mentions the documentation edits. It appears at report lines 62-63 and in `repair_explanation`.
+- **The declared coverage basis supports the same partial conclusion.**
+
+### Defects
+
+**1. Medium: the receipt shows a documentation gate that ran before the final documentation existed, labelled as final.**
+- `final_documentation_gate` ran from 11:32:27 to 11:32:43.
+- The artifact review cites the complete run's 11:31:44 finish and still showed this gate as `pending`. Its hash is in the receipt that `receipt.py` regenerated at 11:36:33.
+- So the report text that answers the artifact review was written after the gate ran. That covers lines 66-82 and 89-95.
+- `final_documentation_payload_hashes` is hashed at 11:36:33 (`receipt.py:38`), but the gate result comes from the earlier file (`receipt.py:40`). The receipt therefore pairs today's document hashes with a gate that never checked them.
+- Report line 83 ("Final documentation has its own fast gate") inherits the same problem.
+- **Fix:** rerun the fast documentation gate after the last documentation edit and regenerate the receipt. Otherwise, mark the recorded gate as pre-repair.
+
+**2. Low: the overlap disclosure leaves out other Cargo activity in the same target directory.**
+- The complete run's `09.log` (`gui::egui_backend::v2_flow::`, about 11:21:08 to 11:21:40) starts with "Blocking waiting for file lock on build directory". That is about three minutes before the repair run started at 11:24:08.
+- Ad hoc author builds in the same target directory account for it: `/tmp/phase10-context-retention-repair-tests.log` (a `test` profile compile of `synth_project_v2`) and `/tmp/phase10-context-retention-clippy.log`.
+- Both the report (lines 67-68) and `coverage_basis.overlap` name only the repair run as overlapping, and only repair-run cache reuse.
+- **Impact on coverage:** none. The five production hashes were checked at the complete run's start, at the repair run's start and at 11:36:33, and none of these processes edits source files.
+- **Fix:** say "other author Cargo invocations, including the test-only repair run".

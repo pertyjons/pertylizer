@@ -66,6 +66,9 @@ repaired afterwards and received a focused read. The actual backend, compiler
 counting/reservation pass, native ledger integration, private native evidence,
 recording-path pre-edit material reservation, four-pin candidate/receipt law and
 mixed-kind registry remain open. The
+[shared context retention](reviews/phase-10b-context-retention.md), verified
+under the recorded complete and affected gates, adds mandatory metadata/pin
+quotes and moves fixed drafts without cloning; its synthetic witness does not implement the audio context. The
 [typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
 complete gate under the recorded fresh-reader waiver; it does not establish
 the NativeProgram compiler's heap quote. The

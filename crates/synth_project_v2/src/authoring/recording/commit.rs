@@ -28,7 +28,10 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         // A subsequent call can only retry this same payload.
         if row.draft.is_none() {
             draft_pins(row, &draft, self.limits.pinned_bytes)?;
-            self.row_mut(index)?.draft = Some(draft.clone());
+            self.row_mut(index)?.draft = Some(draft);
+        } else {
+            // Equal replay inputs need no second retained metadata owner.
+            drop(draft);
         }
         self.refresh(index)?;
         // The minimum refusal itself pins the actual current document. Check
@@ -41,14 +44,20 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             self.row_mut(index)?.admission_refused = true;
             return Err(RecordingError::Capacity("minimum prepared refusal storage"));
         }
-        let candidate = self.prepare_edit(index, &draft).and_then(|edit| {
+        let candidate = self.prepare_edit(index).and_then(|edit| {
             B::Context::check_preparation(&current, &edit, self.limits)?;
             Ok(edit)
         });
+        let expected = {
+            let fixed = self
+                .row(index)?
+                .draft
+                .as_ref()
+                .ok_or(RecordingError::Unresolved)?;
+            B::Context::draft_base(fixed).revision().expected()
+        };
         let prepared = match candidate {
-            Ok(edit) => self
-                .application
-                .prepare(B::Context::draft_base(&draft).revision().expected(), edit),
+            Ok(edit) => self.application.prepare(expected, edit),
             Err(error) => self
                 .application
                 .prepare_refusal(recording_diagnostic(&error)),
@@ -92,12 +101,9 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         Ok(())
     }
 
-    fn prepare_edit(
-        &mut self,
-        index: usize,
-        draft: &<B::Context as RecordingContext>::Draft,
-    ) -> Result<AtomicEdit, RecordingError> {
+    fn prepare_edit(&mut self, index: usize) -> Result<AtomicEdit, RecordingError> {
         let row = self.row(index)?;
+        let draft = row.draft.as_ref().ok_or(RecordingError::Unresolved)?;
         validate_attempt(row, draft, row.attempt.ordinal == 1)?;
         if self.backend.has_active_capture() {
             return Err(RecordingError::ActiveCapture);
@@ -107,12 +113,11 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         }
         let take = row.take;
         let projection = self.backend.project(take, self.limits)?;
-        let edit = self
-            .row(index)?
-            .arm
-            .prepare_edit(draft, &projection, self.limits)?;
+        let row = self.row(index)?;
+        let draft = row.draft.as_ref().ok_or(RecordingError::Unresolved)?;
+        let edit = row.arm.prepare_edit(draft, &projection, self.limits)?;
         let tempo_differs = B::Context::draft_base(draft).document().data().transport
-            != self.row(index)?.arm.base().document().data().transport;
+            != row.arm.base().document().data().transport;
         let row = self.row_mut(index)?;
         row.projection = Some(projection);
         row.tempo_differs = tempo_differs;
