@@ -859,10 +859,18 @@ impl SampleMap {
         selection: ZoneSelection,
         zones: Vec<SampleZone>,
     ) -> Result<Self, SamplingError> {
-        let mut seen = BTreeSet::from([id.ordinal()]);
-        for zone in &zones {
-            if !seen.insert(zone.id.ordinal()) {
+        if zones.len() <= 1 {
+            if let Some(zone) = zones.first()
+                && zone.id.ordinal() == id.ordinal()
+            {
                 return Err(SamplingError::DuplicateIdentity(zone.id.ordinal()));
+            }
+        } else {
+            let mut seen = BTreeSet::from([id.ordinal()]);
+            for zone in &zones {
+                if !seen.insert(zone.id.ordinal()) {
+                    return Err(SamplingError::DuplicateIdentity(zone.id.ordinal()));
+                }
             }
         }
         Ok(Self {

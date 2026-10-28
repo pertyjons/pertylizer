@@ -8,8 +8,8 @@
 mod audio_import;
 mod audit;
 pub use audio_import::{
-    InsertRecordedSampler, RecordedAudioDraft, RecordedAudioTrigger, RecordedSampleDraft,
-    RecordedSamplerDraft, RecordedSamplerInsertionError,
+    InsertRecordedSampler, RecordedAudioDraft, RecordedAudioMaterialError, RecordedAudioTrigger,
+    RecordedSampleDraft, RecordedSamplerDraft, RecordedSamplerInsertionError,
 };
 mod editing;
 mod edits;
@@ -570,28 +570,40 @@ impl ApplicationCore {
                 "atomic edit exceeds the operation-count limit",
             ));
         }
-        let is_audio_import = matches!(
-            edit.0.as_slice(),
-            [ProjectOperation::InsertRecordedSampler(_)]
-        );
-        let edit = if is_audio_import {
-            let Some(ProjectOperation::InsertRecordedSampler(request)) = edit.0.into_iter().next()
-            else {
-                return Err(
-                    EditError::Invalid("missing recorded sampler insertion request")
-                        .at(DiagnosticPath::Candidate),
-                );
-            };
-            AtomicEdit(
-                audio_import::expand(before.document(), *request).map_err(|error| {
-                    error.at(DiagnosticPath::Operation(OperationPosition::new(0)))
-                })?,
-            )
+        let material_bytes = if let [ProjectOperation::InsertRecordedSampler(request)] =
+            edit.0.as_slice()
+        {
+            let required = request.insertion_preparation_bytes().map_err(|error| {
+                EditError::RecordedMaterial(error).at(DiagnosticPath::Candidate)
+            })?;
+            if required.as_u64() > self.limits.preparation_bytes.as_u64() {
+                return Err(diagnostic(
+                    DiagnosticCode::ResourceLimit,
+                    DiagnosticPath::Candidate,
+                    "recorded audio input and native material exceed the preparation-byte limit",
+                ));
+            }
+            // incoming_bytes already charges the one PCM payload below. Keep
+            // its header and other input/material storage in the extra charge.
+            required
+                .as_u64()
+                .checked_sub(
+                    u64::try_from(request.pcm().asset().bytes().len()).map_err(|_| {
+                        EditError::Invalid("recorded PCM length overflow")
+                            .at(DiagnosticPath::Candidate)
+                    })?,
+                )
+                .ok_or_else(|| {
+                    EditError::Invalid("invalid recorded material accounting")
+                        .at(DiagnosticPath::Candidate)
+                })?
         } else {
-            edit
+            0
         };
         let mut candidate = before.document().candidate();
         let mut state = OperationState::new(self.owner.admitted_assets().clone());
+        state.additional_preparation_bytes = material_bytes;
+        let sole_operation = edit.0.len() == 1;
         let operations = match edit.0.as_slice() {
             [ProjectOperation::ForkInstrument(request)] => {
                 candidate = fork::prepare(&self.owner, &before, request, self.limits, &mut state)?;
@@ -602,11 +614,13 @@ impl ApplicationCore {
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         for (position, operation) in operations.into_iter().enumerate() {
-            let path = DiagnosticPath::Operation(OperationPosition::new(if is_audio_import {
-                0
-            } else {
-                position
-            }));
+            let path = DiagnosticPath::Operation(OperationPosition::new(position));
+            if !sole_operation && matches!(operation, ProjectOperation::InsertRecordedSampler(_)) {
+                return Err(EditError::Invalid(
+                    "recorded sampler insertion must be the sole atomic operation",
+                )
+                .at(path));
+            }
             let new_track = apply_operation(
                 &mut candidate,
                 before.document(),
@@ -796,6 +810,8 @@ impl EditedEntity {
 
 #[derive(Debug, Error)]
 enum EditError {
+    #[error(transparent)]
+    RecordedMaterial(#[from] RecordedAudioMaterialError),
     #[error("cannot allocate a fresh domain identity: {0}")]
     Allocation(#[from] AllocationError),
     #[error("requested target kind, role or owner is unavailable: {0:?}")]
@@ -812,6 +828,14 @@ enum EditError {
 impl EditError {
     fn at(self, path: DiagnosticPath) -> OperationDiagnostic {
         let (code, path) = match &self {
+            Self::RecordedMaterial(error) => (
+                match error {
+                    RecordedAudioMaterialError::Definition(_)
+                    | RecordedAudioMaterialError::Encoding(_) => DiagnosticCode::InvalidOperation,
+                    _ => DiagnosticCode::ResourceLimit,
+                },
+                path,
+            ),
             Self::Allocation(AllocationError::Exhausted | AllocationError::AbortedBatch) => {
                 (DiagnosticCode::CounterExhausted, path)
             }
@@ -874,9 +898,10 @@ fn apply_operation(
         ..
     } = state;
     match operation {
-        ProjectOperation::InsertRecordedSampler(_) => Err(EditError::Invalid(
-            "recorded sampler insertion must be the sole atomic operation",
-        )),
+        ProjectOperation::InsertRecordedSampler(request) => {
+            audio_import::apply(candidate, base, batch, *request, state)?;
+            Ok(None)
+        }
         ProjectOperation::CommitNotes(commit) => {
             note_commit::apply(candidate, base, batch, commit, created, touched)?;
             Ok(None)

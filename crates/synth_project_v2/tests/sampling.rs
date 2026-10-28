@@ -662,3 +662,36 @@ fn duplicate_keys_invalid_numbers_and_old_id_encodings_refuse() {
         assert!(serde_json::from_str::<SampleOrigin>(invalid).is_err());
     }
 }
+
+#[test]
+fn empty_and_single_zone_map_checks_do_not_allocate_scratch_trees() {
+    let (data, _) = fixture();
+    let zone = data.maps()[0].zones()[0];
+    let mut one_zone = Some(vec![zone]);
+    let mut duplicate_zone = Some(vec![zone]);
+    let fresh = SampleMapId::try_from(400).unwrap();
+    let same_as_zone = SampleMapId::try_from(zone.id().as_u64()).unwrap();
+    let measured = allocation_counter::measure(|| {
+        let empty =
+            SampleMap::new(fresh, String::new(), ZoneSelection::FirstMatch, vec![]).unwrap();
+        let single = SampleMap::new(
+            fresh,
+            String::new(),
+            ZoneSelection::FirstMatch,
+            one_zone.take().unwrap(),
+        )
+        .unwrap();
+        assert!(empty.zones().is_empty());
+        assert_eq!(single.zones(), &[zone]);
+        assert!(matches!(
+            SampleMap::new(
+                same_as_zone,
+                String::new(),
+                ZoneSelection::FirstMatch,
+                duplicate_zone.take().unwrap()
+            ),
+            Err(SamplingError::DuplicateIdentity(_))
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+}

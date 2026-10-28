@@ -1,7 +1,7 @@
 //! Ordinary canonical insertion, independent of recorder/session authority.
 use super::*;
 use crate::{
-    assets::CanonicalAsset,
+    assets::{CanonicalAsset, CanonicalAssetLease},
     document::{ChannelMix, InstrumentCategory, PatchMetadata, PerformanceSettings},
     notes::{ClipTick, NoteVelocity},
     patterns::ClipLength,
@@ -59,17 +59,18 @@ pub struct RecordedSampleDraft {
     pub defaults: crate::sampling::SampleDefaults,
 }
 
-/// A verified canonical PCM payload and its complete insertion intent. This
-/// ordinary edit has no source/epoch authority; the reserved mapped recording
-/// transaction `ImportRecordedAudio` must establish that before using it.
+mod budget;
+mod material;
+pub use budget::RecordedAudioMaterialError;
+
+/// Verified PCM lease and insertion intent. The lease grants no source/epoch
+/// authority and owns no second asset store. Mapped recording must establish
+/// authority and resource admission before using this ordinary primitive.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct InsertRecordedSampler {
-    sample: PcmSampleImport,
-    root: synth_core::MidiNote,
-    sampler: RecordedSamplerDraft,
-    trigger: RecordedAudioTrigger,
-    track: TrackId,
+    pcm: CanonicalAssetLease,
+    draft: RecordedAudioDraft,
 }
 #[derive(Debug, Error)]
 pub enum RecordedSamplerInsertionError {
@@ -87,6 +88,29 @@ impl InsertRecordedSampler {
         pcm: CanonicalAsset,
         draft: RecordedAudioDraft,
     ) -> Result<Self, RecordedSamplerInsertionError> {
+        Self::validate(&draft)?;
+        if pcm.pcm_shape().is_none() {
+            return Err(SampleImportError::NotPcm.into());
+        }
+        Ok(Self {
+            pcm: pcm.into_lease(),
+            draft,
+        })
+    }
+    pub fn from_lease(
+        pcm: CanonicalAssetLease,
+        draft: RecordedAudioDraft,
+    ) -> Result<Self, RecordedSamplerInsertionError> {
+        Self::validate(&draft)?;
+        if pcm.asset().pcm_shape().is_none() {
+            return Err(SampleImportError::NotPcm.into());
+        }
+        Ok(Self { pcm, draft })
+    }
+    pub fn pcm(&self) -> &CanonicalAssetLease {
+        &self.pcm
+    }
+    fn validate(draft: &RecordedAudioDraft) -> Result<(), RecordedSamplerInsertionError> {
         if draft.mode != NoteCommitMode::Overdub {
             return Err(RecordedSamplerInsertionError::Replace);
         }
@@ -102,126 +126,56 @@ impl InsertRecordedSampler {
         {
             return Err(RecordedSamplerInsertionError::TriggerSelection);
         }
-        let sample = PcmSampleImport::new(
-            pcm,
-            None,
-            SampleImportMetadata {
-                name: draft.sample.name,
-                description: draft.sample.description,
-                defaults: draft.sample.defaults,
-                source: SampleSource::new(SampleOrigin::Recorded {}, None),
-            },
-            Some(draft.map),
-        )?;
-        Ok(Self {
-            sample,
-            root,
-            sampler: draft.sampler,
-            trigger: draft.trigger,
-            track: draft.track,
-        })
+        Ok(())
     }
 }
 
-pub(super) fn expand(
+pub(super) fn apply(
+    candidate: &mut ProjectCandidate,
     base: &ProjectDocument,
+    batch: &mut AllocationBatch,
     request: InsertRecordedSampler,
-) -> Result<Vec<ProjectOperation>, EditError> {
+    state: &mut OperationState,
+) -> Result<(), EditError> {
     let track = base
         .data()
         .tracks
         .iter()
-        .find(|t| t.id() == request.track)
-        .ok_or(EditError::Missing(EntityIdentity::of(request.track)))?;
+        .find(|t| t.id() == request.draft.track)
+        .ok_or(EditError::Missing(EntityIdentity::of(request.draft.track)))?;
     if !matches!(track, Track::Instrument(t) if t.instrument.is_none()) {
         return Err(EditError::Invalid(
             "recorded audio requires an explicitly unbound instrument track",
         ));
     }
-    request
-        .trigger
-        .start
-        .as_u64()
-        .checked_add(request.trigger.length.as_u64())
-        .ok_or(EditError::Invalid("recorded audio trigger end overflows"))?;
-    let root = request.root;
-    let import = request.sample;
-    let sampler = request.sampler;
-    let instrument = InstrumentDraft {
-        name: sampler.name,
-        description: sampler.description,
-        category: sampler.category,
-        color: sampler.color,
-        performance: sampler.performance,
-        trim: sampler.trim,
-        patch: PatchDraft {
-            metadata: sampler.patch,
-            output_trim: sampler.patch_trim,
-            graph: GraphDraft {
-                nodes: vec![NodeDraft {
-                    description: sampler.node_description,
-                    factory: NativeNodeFactory::Sampler {
-                        map: SampleMapTarget::CreatedBy(OperationPosition::new(0)),
-                        parameters: sampler.parameters,
-                    },
-                }],
-                connections: vec![],
-                output: Some(FactoryEndpoint {
-                    node: FactoryNodePosition::new(0),
-                    port: PortKey::try_from("out".to_owned())
-                        .map_err(|_| EditError::Invalid("invalid native sampler output port"))?,
-                }),
-            },
-        },
-        channel: ChannelDraft {
-            mix: sampler.channel,
-            graph: GraphDraft {
-                nodes: vec![],
-                connections: vec![],
-                output: None,
-            },
-            order: vec![],
-        },
-        track: None,
-    };
-    let trigger = request.trigger;
-    Ok(vec![
-        ProjectOperation::ImportPcmSample(import),
-        ProjectOperation::CreateInstrument(Box::new(instrument)),
-        ProjectOperation::BindInstrument {
-            track: TrackTarget::Existing(request.track),
-            instrument: Some(InstrumentTarget::CreatedBy(OperationPosition::new(1))),
-        },
-        ProjectOperation::CreatePattern(PatternDraft {
-            name: trigger.name,
-            description: trigger.description,
-            length: trigger.length,
-            note_graph: None,
-            notes: vec![NoteDraft {
-                start: ClipTick::new(0),
-                duration: Some(TickSpan::new(trigger.length.as_u64())),
-                pitch: root,
-                velocity: trigger.velocity,
-                legato: false,
-                glide: None,
-                expression: None,
-                ornament: None,
-                note_graph: None,
-            }],
-        }),
-        ProjectOperation::PlaceClip(PlaceClip {
-            source: ClipSource::LocalPattern {
-                pattern: OperationPosition::new(3),
-                transpose: Transpose::try_from(synth_core::Semitones::ZERO)
-                    .map_err(|_| EditError::Invalid("invalid neutral transpose"))?,
-                gain: LinearGain::try_from(synth_core::Gain::UNITY)
-                    .map_err(|_| EditError::Invalid("invalid neutral placement gain"))?,
-            },
-            track: TrackTarget::Existing(request.track),
-            start: trigger.start,
-            length_override: None,
-            loop_mode: LoopMode::Clip,
-            node_bindings: vec![],
-        }),
-    ])
+    let track_id = request.draft.track;
+    let ids = material::MaterialIds::allocate(batch)?;
+    let material = material::NativeMaterial::build(request.pcm.asset().id(), request.draft, ids)?;
+    state.samples.incoming_bytes = state
+        .samples
+        .incoming_bytes
+        .checked_add(
+            u64::try_from(request.pcm.asset().bytes().len())
+                .map_err(|_| EditError::Invalid("recorded PCM length overflow"))?,
+        )
+        .ok_or(EditError::Invalid("incoming asset byte length overflow"))?;
+    let _asset = state
+        .samples
+        .assets
+        .insert_lease(request.pcm)
+        .map_err(|_| EditError::Invalid("asset staging failed"))?;
+    material.append(candidate)?;
+    let track = candidate
+        .tracks
+        .iter_mut()
+        .find_map(|t| match t {
+            Track::Instrument(t) if t.id == track_id => Some(t),
+            _ => None,
+        })
+        .ok_or(EditError::Missing(EntityIdentity::of(track_id)))?;
+    track.instrument = Some(ids.instrument);
+    state.created.extend(ids.created());
+    state.touched.extend(ids.edited());
+    state.touched.insert(EditedEntity::Track(track_id));
+    Ok(())
 }

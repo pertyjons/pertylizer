@@ -1,0 +1,36 @@
+I found no defects. All four findings are repaired, and I found no false accounting or serialization claim. This was a read-only review: I didn't run anything, write anything, use MCP or delegate.
+
+**1. Insertion quote versus counting quote**
+- `insertion_preparation_bytes` (`budget.rs:357-384`) charges the PCM payload, the `Arc` header, the input headers and the native buffers. It charges the retained metadata once, by capacity, and charges no copy of it.
+- `material_preparation_bytes` (`budget.rs:387-398`) adds exactly one exact-length metadata copy on top. `candidate_growth_bound` checks that larger figure before `copy_draft`.
+- Ordinary preparation (`operations.rs:573-602`) checks only the insertion quote, before the candidate clone.
+- The repaired report and frame text describe this correctly.
+
+**2. PCM charged once**
+- `additional_preparation_bytes` is the insertion quote minus the PCM length (`operations.rs:588-599`). `apply` adds the PCM length to `incoming_bytes` once (`audio_import.rs:154-161`). The final sum at `operations.rs:661-664` therefore equals before + after + the insertion quote.
+- `checked_sub` can't underflow, because the quote includes the PCM length.
+- The test `ordinary_preparation_charges_one_pcm_owner_and_no_counting_copy` uses exactly that sum. At one byte short, it passes the prequote and is refused by the final check without publishing.
+
+**3. Measured heap equals a separate quote**
+- `counting_allocation_bytes` is one exact-length metadata copy plus `native_backing_bytes()`.
+- I checked that against each allocation in the counting pass:
+  - `copy_text` reserves exactly the string length; an empty string allocates nothing.
+  - The tag vector reserves `len × size_of::<String>()`.
+  - Each `budget::one` buffer is `GraphNode`, `Note`, `NoteId` or `SampleZone`, plus the 3-byte `"out"` string.
+  - `SampleAsset::new`, `SampleSource::new`, `SampleZone::new` and `PortKey::try_from` don't allocate.
+  - The one-zone `SampleMap::new` no longer builds a scratch tree.
+  - The `Count` writer and the ID serializers (`collect_str`) don't allocate.
+- So `assert_eq!(bytes_total, counting_bytes)` is a real equality witness, no longer just an upper bound.
+
+**4. Borrowed key serialization**
+- `serialize_str(&self.0)` writes the same string value that the old `into = "String"` path wrote, so the serialized output is unchanged.
+- Deserialization still goes through `try_from = "String"`. `From<$name> for String` is kept.
+- The test `semantic_keys_serialize_their_borrowed_text_without_cloning` checks zero allocations, the exact bytes, round-tripping and rejection, for both key types.
+
+**5. `new` versus `from_lease`**
+- The `into_lease` doc (`assets.rs:240-245`) no longer asks its caller for a reservation it doesn't make. It says the ordinary constructor admits no budget and that bounded callers reserve the header themselves.
+- `from_lease` only moves its arguments. That matches the report's statement (lines 67-70) that no header is allocated on that path.
+
+**Smaller items I also checked**
+- `insert_lease` now has the `Arc::ptr_eq` shortcut. On a collision or an encoding mismatch it leaves the existing entry in place, and the new asset test covers both cases.
+- The report's count of "Eleven audio-operation tests" matches the file.

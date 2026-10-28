@@ -1,23 +1,26 @@
 # Phase 10B canonical recorded-audio insertion primitive
 
-Status: verified canonical primitive, 2026-10-28, under the complete gate and
-independent review below. No end-to-end recording or phase exit is claimed.
+Status: original canonical primitive verified on 2026-10-28 under the gate and
+review below. Its five-step executor is superseded by the shared
+[material builder](phase-10b-audio-material.md), verified under its separate gate.
+No end-to-end recording or phase exit is claimed.
 
 `ProjectOperation::InsertRecordedSampler` is a sole ordinary atomic operation.
-Its checked payload retains canonical PCM through the existing immutable asset
-store and carries complete explicit sample defaults, one-zone map, sampler,
+Its original checked payload retained canonical PCM through an input asset bank.
+The current lease ownership is qualified separately in the material report.
+Both carry complete explicit sample defaults, one-zone map, sampler,
 instrument/patch/channel settings and finite trigger intent. The selected track
 must already exist as an unbound instrument track. A missing or wrong track
 role, an already bound track and overflowing trigger end refuse. The checked
 payload constructor refuses replace and a trigger outside the zone/instrument key or velocity
 selection, or nonzero instrument transpose, before application preparation.
 
-Preparation expands the single domain intent into five existing transaction
+The original preparation expanded the single domain intent into five transaction
 steps: import PCM/map, create an owned sampler instrument, bind the selected
 track, create a neutral root-key trigger pattern and place that pattern. The
 private dependency positions never escape the operation. One input operation
-counts against the ordinary intent limit; the expansion has a fixed five-step
-bound. Operation-path errors name the public operation at position zero; missing
+counts against the ordinary intent limit; that original expansion had a fixed
+five-step bound. Operation-path errors name the public operation at position zero; missing
 references retain their precise entity diagnostic path.
 All twelve new domain IDs, the asset bank and the resulting project document
 publish in one ordinary revision and one history unit. Existing track metadata,

@@ -1,0 +1,35 @@
+I found one blocking defect and two smaller stale statements. Everything else I was asked to check matches.
+
+## Defects
+
+**1. Blocking: the custody frame still says code that now exists does not exist.** `plans/v2/phase-10b-audio-custody-frame.md:468-471` says:
+
+> M3 still requires the actual lease-backed primitive and pre-edit reservation specified above. M4 requires the dedicated executor/shared native material builder; M5 requires the one mixed-kind registry. Their code, charges and witnesses do not exist.
+
+The same frame, updated in this change, says otherwise:
+- `:70-72`: the ordinary primitive "now owns one verified canonical PCM lease".
+- `:109-110` and `:117-119`: the ordinary component of the shared builder is verified, and `InsertRecordedSampler` "now has a dedicated executor using that one builder", replacing the five-step expansion.
+
+The material report (`phase-10b-audio-material.md:7-21`) and `NOW.md:54-56` agree with those later lines. So "do not exist" is now false for M4's executor and builder, and for M3's lease-backed primitive. Only M3's pre-edit (projection) reservation and M5 are still missing. This is an internal contradiction, so under the stopping rule it blocks acceptance. Lines 468-471 need to say which parts of M3/M4 now exist and which stay open (the recording-path pre-edit reservation and the four-pin law).
+
+**2. `NOW.md:64-66` is ambiguous next to `:54-56`.** It lists "lease-backed material preparation" among the open items, ten lines after saying the verified builder "retains one immutable PCM lease". If this means the recording consumer's projection reservation, it should say that, e.g. "recording-path pre-edit material reservation". As written it reads as a contradiction.
+
+**3. Stale present tense in `phase-10b-audio-insertion.md:8-9`.** "Its checked payload retains canonical PCM through the existing immutable asset store" still describes the old ownership. The material report says the operation now owns a `CanonicalAssetLease` "rather than an input asset bank". The status line (`:3-5`) marks only the five-step executor as superseded. Lines 16-21 were moved to past tense, but this sentence was not.
+
+## What checks out
+
+- **Partial scope:** Status, scope and author-annotation text all exclude the mapped transaction, native authority, the full runtime quote, the four-pin law, audio replace and phase exit. 10B/10C–10E stay open.
+- **32 commands:** Receipt entries 1–19 match the core gate and 20–32 match the complete-gate additions, in the same order. Exit codes are all 0. The per-command seconds add up to the 10:31:21–10:37:43 window.
+- **Logs:** No `warning:`, `error:`, `FAILED` or `panicked` lines in the r2 logs. Commands 31 and 32 share a log digest because both logs are the identical `Finished … in 0.07s` line, which is plausible.
+- **Nine paths:**
+  - The nine paths are the seven modified Rust files plus `budget.rs` and `material.rs`, which are the only files in the untracked `audio_import/` directory.
+  - The start and after-run hash maps are identical, and r1 is marked superseded.
+  - I could not recompute the SHA-256 values without a shell, so the hashes themselves remain author-attested.
+- **Tests:**
+  - `operation_recorded_audio.rs` has exactly 11 `#[test]`s, and the r2 log shows all 11 passing.
+  - The asset adversary (`assets.rs:550`), map witness (`tests/sampling.rs:667`) and semantic-key test (`values.rs:391`) exist and passed in r2.
+  - The report's test claims match the code: decimal-width transitions via high-water 99, 999 999 and `u64::MAX − 12`; the last twelve ordinals; 12 created and 13 affected; `assert_eq!` of measured bytes against `counting_allocation_bytes`; the exact ordinary threshold with a one-byte-short `ResourceLimit`.
+- **Review conclusions:**
+  - The initial read's four non-blocking findings are reported accurately, and the focused read reports no remaining defect. The repairs described match it.
+  - The rereview cites the report's "lines 67-70"; that text is now at `:70-73` after later edits. This is cosmetic.
+  - The different-family claim with no waiver holds if the author-recorded session and model metadata are accepted.

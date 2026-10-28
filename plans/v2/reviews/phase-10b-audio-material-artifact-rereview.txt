@@ -1,0 +1,15 @@
+All three findings are fixed, and I found no stale claim that blocks acceptance. One ambiguous sentence remains in `NOW.md`.
+
+**Verification of the three findings**
+
+1. **Ordinary lease and builder now shown as existing:** fixed. `phase-10b-audio-custody-frame.md:468-477` now says M3's ordinary lease-backed primitive exists. It also says M4's dedicated executor, shared native material builder and native-record counting exist. That matches `:70-72` and `:108-119`. The old "Their code, charges and witnesses do not exist" now covers only the remaining recording-path charges and witnesses.
+2. **Remaining recording-path work kept open:** fixed. The recording-path pre-edit projection/material reservation stays open at `phase-10b-audio-custody-frame.md:468-470` and `NOW.md:67`. So do the four-pin, twice-growth, four-PCM and three-receipt law and the granted-capacity checks (`phase-10b-audio-custody-frame.md:470-473`, `NOW.md:67`). The mixed-kind registry also stays open. `NOW.md:66-68` now replaces the old "lease-backed material preparation" label. This matches `phase-10b-audio-material.md:50-54` and `phase-10b-audio-custody-frame.md:645-647`.
+3. **Old asset-bank ownership shown as historical:** fixed. `phase-10b-audio-insertion.md:9-10` is now in past tense ("Its original checked payload retained canonical PCM through an input asset bank"). It refers to the material report for the current lease ownership. `:18-23` is also historical ("The original preparation expanded…", "that original expansion had a fixed five-step bound").
+
+**Search for equivalent stale claims**
+
+I searched the five documents for "do not exist", "not implemented", "input asset bank", "asset store" and "five-step/five-operation". The custody frame's mentions of an input asset store (`:73`, `:104`) are a current fact and a rule, not stale ownership. The remaining "five-step" text is historical or describes what was replaced. `phase-10b-audio-material.md:103-110` describes the artifact read and its repairs accurately.
+
+**Non-blocking ambiguity**
+
+- **`NOW.md:37-39`:** "Exact PCM capture/insertion, audio replace and concrete revision-pinned job consumers remain required 10B work." This appears a few lines before `:45` and `:51-57`. Those lines say the engine PCM source/capture component, the insertion primitive and the shared material builder exist. Read alone, it is the same kind of ambiguity as the old finding 2. It is true only if "exact PCM capture/insertion" means the end-to-end mapped recording path. Wording such as "Mapped exact PCM recording (capture through insertion)" would make that clear. The paragraph is about the note-only witness, and `:57-58` settles the meaning, so this does not block acceptance.

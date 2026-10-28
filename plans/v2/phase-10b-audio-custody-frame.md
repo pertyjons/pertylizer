@@ -67,12 +67,11 @@ canonical source bytes. Fractional/unrepresentable native source rates refuse
 before the exact integer canonical-rate bridge; truncating casts are forbidden.
 
 `ImportRecordedAudio` is the authorized recording transaction over the existing
-`InsertRecordedSampler` primitive. The current primitive accepts an owned `CanonicalAsset`, not a lease. Before
-audio uses it, extend it to own one verified canonical PCM lease without
-copying its bytes on retry; the owned-asset constructor can transfer its
-verified bytes into that same lease representation. This is a required future
-Rust API/implementation change, not existing functionality. No immutable lease
-is a resource-accounting credit.
+`InsertRecordedSampler` primitive. The ordinary primitive now owns one verified canonical PCM lease without
+copying its bytes on retry; its owned-asset constructor transfers verified bytes
+into that same lease representation. The shared material component is verified in the [material report](reviews/phase-10b-audio-material.md).
+It retains no second input asset store. This ownership API does not establish
+mapped source authority, and no immutable lease is a resource-accounting credit.
 Preparation/failure/result replay cannot discard original material or finalize
 it repeatedly. Incomplete recovery and audio replace still need their required
 implementation and qualification; an explicit initial refusal does not close
@@ -106,16 +105,17 @@ Do not retain a second input asset store: stage the one lease into the canonical
 candidate's asset bank only during candidate preparation. The candidate quote
 below is not permission to allocate the earlier operation/projection copies.
 
-For the audio candidate bound, propose one shared native material builder for
-both counting and ordinary insertion. It builds only the bounded new records,
+For the audio candidate bound, use the shared native material builder for
+both counting and ordinary insertion. Its ordinary component is verified in the
+[material report](reviews/phase-10b-audio-material.md). It builds only the bounded new records,
 not a clone of the full base document. Its temporary strings/collections must
 fit a checked projection reservation before copying them. Use the actual native
 record types and serializers, with twelve distinct maximum-width u64 ordinals
 for the counting pass; those temporary identities never enter the live allocator
 or a published document. This follows the existing note bound's use of maximal
 serialized IDs, rather than inventing a second persisted shape or guessing a
-per-node byte constant. Give `InsertRecordedSampler` a dedicated executor using that one builder for
-both counting and actual native material; replace its private five-operation
+per-node byte constant. `InsertRecordedSampler` now has a dedicated executor using that one builder for
+both counting and actual native material, replacing its private five-operation
 expansion. Leave the general-purpose individual executors available for their
 other callers. Actual insertion receives its identities from the ordinary
 allocation batch, stages the same built records/lease into the normal candidate,
@@ -465,11 +465,15 @@ is accepted by this method.
 
 ## Other implementation prerequisites and qualification witnesses
 
-M3 still requires the actual lease-backed primitive and pre-edit reservation
-specified above. M4 requires the dedicated executor/shared native material
-builder; M5 requires the one mixed-kind registry. Their code, charges and
-witnesses do not exist. The readonly identity and generic managed-runtime delivery components exist;
-the concrete native runtime/ledger and M2 evidence do not exist yet.
+M3's ordinary lease-backed primitive exists under the verified material
+component, but its recording-path pre-edit projection/material reservation is
+still required. M4's dedicated executor/shared native material builder and native
+record counting exist; integration of the four-base-pin/twice-growth/four-PCM/
+three-receipt law and actual granted-capacity checks into recording preparation
+remains required. M5's one mixed-kind registry is not implemented. These remaining
+recording-path charges and witnesses do not exist yet. The readonly identity,
+generic managed-runtime delivery and canonical cold storage ledger components
+exist; the concrete native runtime, its ledger integration and M2 evidence do not.
 
 Add falsifiers for two confirmed compiles of the same revision with different
 sequences; a manual confirmation bypass; foreign coordinators with matching
@@ -610,3 +614,35 @@ storage, native plans and preparation owners still require counting and capacity
 coverage. This list is not exhaustive. It supplies neither a runtime storage
 grant nor PCM provenance. All M1–M5 and phase completion requirements remain open.
 A false accounting or behavioral claim blocks acceptance; optional detail does not.
+
+## Audio material construction falsifiers
+
+The ordinary insertion and counting pass must build the same actual native
+sample, one-zone map, instrument closure, neutral pattern/note and placement.
+Counting uses twelve distinct maximum-width IDs without touching a live
+allocator or cloning a base document. Before temporary metadata copying, quote
+retained input String/tag-vector capacities and the counting copy's exact string
+lengths/tag count, including all optional patch metadata and all four Author fields. Include one full immutable PCM header/payload
+charge and native one-element vectors plus their headers and output-port string.
+A budget one byte short must refuse before any temporary material allocation.
+Check granted vector/string capacities before filling. Semantic-key serialization
+must borrow the same text without hidden string cloning. Ordinary insertion
+moves input metadata, does not charge a counting copy, and charges PCM once.
+The counting-only heap quote excludes retained inputs and stack headers; compare
+actual counted allocations against that separate quote. Zero/one-zone map
+validation must avoid a hidden scratch tree without weakening duplicate-ID checks.
+
+Falsifiers are a real encoded candidate growth above its bound; changing any
+explicit native setting; counting that consumes committed IDs; a quoted temporary
+copy allocating beyond its admitted payload/header bound; an uncharged metadata
+capacity; copying PCM on lease retry/staging; changing retained bank bytes on an
+asset collision; or dropping the sole-operation/ordinary final-validator rule.
+Tests must cover escaped/non-ASCII nested metadata, decimal-ID growth and the
+last twelve available ordinals, one-byte-short refusal, lease lifetime through
+publication, all twelve created and thirteen affected entities, and failure
+without canonical publication. A lease is no source or accounting capability.
+
+This shared builder does not implement the audio context, recorded-source seal,
+row/result reservations, four-pin/twice-growth candidate law, or audio replace.
+Those and native compiler/runtime quotas remain required. A false accounting
+claim or unfillable contract blocks acceptance; optional detail does not.

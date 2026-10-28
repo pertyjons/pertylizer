@@ -1,0 +1,34 @@
+I found no blocking defects. The encoded-growth bound holds, the new builder makes the same records as the old five-step expansion, and the one-zone map check still catches duplicate IDs. Four non-blocking defects follow: one accounting inconsistency, one weak test and two documentation inaccuracies. I only read code; nothing was executed.
+
+**What I verified**
+- **Growth bound** (`budget.rs:367-375`): the document hash is plain compact `serde_json::to_vec` (`revision.rs:358`), with no `skip_serializing_if` anywhere. The track's instrument field always serializes, as `null` or a quoted ID, so the 22-byte charge covers an actual 18-byte change. The allocation high-water mark is a quoted decimal, so 20 bytes is enough. Adding one element to each of the five arrays adds at most five commas. IDs, asset IDs and the namespace all serialize through `collect_str`, which writes without allocating. The counting IDs are 20-digit values, the widest a u64 can be, so the bound covers any real ID.
+- **Same records as before**: IDs are allocated in the same order (sample, map, zone, instrument, patch, channel, graph, node, inserts, pattern, note, placement). The created list also has the old order, and binding the track matches `locals::bind_track`. The old factory's early checks that a named tuning or sidechain exists are gone. The final validator still catches both (`document.rs:768-776`), and `document_diagnostic` still reports `ReferenceMissing` at the entity's path, so nothing is lost.
+- **One-zone map** (`sampling.rs:862-875`): for zero or one zone it gives the same result and the same error as the old scratch-set code.
+- **Lease staging**: a digest collision or encoding mismatch leaves the existing bank entry untouched. Any failure drops `state`, so nothing is published. The sole-operation rule and the final validator still apply.
+
+**Defects**
+
+1. **The ordinary path charges the PCM twice** (`operations.rs:573-592`, `audio_import.rs:154-161`).
+   - `material_preparation_bytes()` already includes the full PCM payload and its shared header (`budget.rs:333,342`), and that quote is stored in `additional_preparation_bytes`. `apply` then adds the PCM length to `incoming_bytes` as well, and the final check at `operations.rs:648-651` adds both.
+   - The quote also charges the metadata twice ("input plus temporary copy"), but ordinary insertion never makes that copy: it moves the draft into the records.
+   - This contradicts the frame's "one full immutable PCM header/payload charge" (`phase-10b-audio-custody-frame.md`, construction falsifiers). It also means insertions that fit before this change are now refused with `ResourceLimit`.
+   - It never under-counts, so it does not block. But either the double charge is documented as deliberate, or the ordinary path charges only the parts that path actually allocates.
+
+2. **The temporary-allocation test cannot detect over-allocation** (`tests/operation_recorded_audio.rs`, `material_quote_counts_capacity_and_refuses_before_any_temporary_copy`).
+   - It asserts `measured.bytes_total <= bytes`, but `bytes` includes a full copy of the input metadata (more than 130 kB in this test) and the PCM. Neither is allocated during the measured counting pass.
+   - A copy that allocated every string twice would still pass. So this witness cannot trip the falsifier "a quoted temporary copy allocating beyond its admitted payload/header bound". The report's "measured temporary allocation within its quote" is literally true but proves little.
+   - The comparison should be against the part the counting pass actually allocates: one metadata copy plus the native buffer headers.
+
+3. **The quote leaves out a serialization-time copy** (`budget.rs:338`, `values.rs:214`).
+   - `PortKey` uses `#[serde(into = "String")]`, so serializing it clones its string. The counting pass therefore allocates the output-port string twice (once in `copy_text`, once in `serialize`), but the quote lists it once.
+   - Unused headers in the quote (`size_of::<Self>()`, `NativeMaterial`, the `Arc` header) more than cover this, so the total still holds. The report's itemized claim that the quote covers "the actual shared output-port string" is incomplete, though.
+
+4. **`into_lease` asks for a reservation its only caller doesn't make** (`assets.rs:240-244` vs `audio_import.rs:96`).
+   - The doc comment says "Callers must reserve the shared header before this cold allocation." But `InsertRecordedSampler::new` calls `into_lease()` (an infallible `Arc::new`) with no reservation, before any quote is computed.
+   - Either the comment or the constructor's contract needs to change.
+
+**Low severity, not blocking**
+- `CanonicalAssets::insert_lease` (`assets.rs:437-455`) has no `Arc::ptr_eq` shortcut. Restaging a lease already in the bank compares every PCM byte, unlike `retain_admitted` and the new `PartialEq`.
+- `NativeMaterial::append` (`material.rs:268-272`) clones the candidate's whole sample and map lists a second time. The old import executor did the same, and the report excludes the general candidate builder's heap use. Still, it is uncounted work that grows with the size of the base project, on the path the report describes as building "only the bounded new records".
+
+Report accuracy: the "Ten audio-operation tests" count is correct. The status lines in NOW.md, the frame and the insertion report agree with each other.

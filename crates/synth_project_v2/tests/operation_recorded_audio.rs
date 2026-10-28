@@ -465,3 +465,199 @@ fn replace_and_nonselecting_root_triggers_refuse_before_application_preparation(
         assert!(core.history().is_empty());
     }
 }
+
+#[test]
+fn verified_lease_is_shared_through_request_retry_and_canonical_publication() {
+    let mut core = open(limits());
+    let lease = pcm().into_lease();
+    let pointer = lease.asset().bytes().as_ptr();
+    let id = lease.asset().id();
+    let mut copy = None;
+    let measured = allocation_counter::measure(|| {
+        copy = Some(lease.clone());
+    });
+    assert_eq!(measured.count_total, 0);
+    let request = InsertRecordedSampler::from_lease(copy.unwrap(), draft(&core)).unwrap();
+    let retry = request.clone();
+    assert_eq!(retry.pcm().asset().bytes().as_ptr(), pointer);
+    let result = execute(
+        &mut core,
+        AtomicEdit::single(ProjectOperation::InsertRecordedSampler(Box::new(request))),
+    );
+    assert_eq!(
+        result.effect(),
+        OperationEffect::Complete,
+        "{:?}",
+        result.diagnostics()
+    );
+    assert_eq!(result.created().len(), 12);
+    assert_eq!(result.affected().len(), 13);
+    let captured = core.snapshot();
+    assert_eq!(
+        captured
+            .assets()
+            .get(id, synth_project_v2::assets::AssetEncoding::PcmF32LeV1)
+            .unwrap()
+            .bytes()
+            .as_ptr(),
+        pointer
+    );
+    drop(core);
+    assert_eq!(lease.asset().bytes(), retry.pcm().asset().bytes());
+    assert_eq!(
+        captured
+            .assets()
+            .get(id, synth_project_v2::assets::AssetEncoding::PcmF32LeV1)
+            .unwrap()
+            .bytes(),
+        lease.asset().bytes()
+    );
+}
+
+#[test]
+fn material_quote_counts_capacity_and_refuses_before_any_temporary_copy() {
+    let core = open(limits());
+    let mut input = draft(&core);
+    input.sample.name.reserve_exact(100_000);
+    input.sampler.patch.tags.reserve_exact(200);
+    input.sampler.patch.tags[0].reserve_exact(20_000);
+    input.sampler.patch.author = Some(synth_project_v2::document::Author {
+        name: "Writer".into(),
+        email: "writer@example.invalid".into(),
+        website: "https://example.invalid/".into(),
+        license: "Original".into(),
+    });
+    input
+        .sampler
+        .patch
+        .author
+        .as_mut()
+        .unwrap()
+        .website
+        .reserve_exact(10_000);
+    let metadata = input.metadata_bytes().unwrap();
+    assert!(metadata.as_u64() > 130_000);
+    let request = InsertRecordedSampler::new(pcm(), input).unwrap();
+    let mut bytes = None;
+    let measured = allocation_counter::measure(|| {
+        bytes = Some(request.material_preparation_bytes().unwrap());
+    });
+    assert_eq!(measured.count_total, 0);
+    let bytes = bytes.unwrap();
+    let insertion_bytes = request.insertion_preparation_bytes().unwrap();
+    assert!(bytes.as_u64() >= insertion_bytes.as_u64());
+    assert!(insertion_bytes.as_u64() >= metadata.as_u64());
+    assert!(bytes.as_u64() - insertion_bytes.as_u64() < metadata.as_u64());
+    let before = core.snapshot();
+    let measured = allocation_counter::measure(|| {
+        assert!(matches!(
+            request.candidate_growth_bound(PreparationByteCount::new(bytes.as_u64() - 1)),
+            Err(RecordedAudioMaterialError::Capacity { .. })
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+    let counting_bytes = request.counting_allocation_bytes().unwrap();
+    let measured = allocation_counter::measure(|| {
+        assert!(request.candidate_growth_bound(bytes).is_ok());
+    });
+    assert_eq!(measured.bytes_total, counting_bytes.as_u64());
+    assert_unchanged(&core, &before);
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn maximum_width_native_count_bounds_real_growth_with_nested_and_escaped_metadata() {
+    for high_water in [99_u64, 999_999, u64::MAX - 12] {
+        let (mut data, assets) = canonical_fixture::fixture();
+        data.allocation = serde_json::from_value(serde_json::json!({
+            "namespace": data.allocation.namespace(), "high_water": high_water.to_string()
+        }))
+        .unwrap();
+        let mut core = ApplicationCore::new(
+            OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+                .open(data, assets)
+                .unwrap(),
+            limits(),
+        )
+        .unwrap();
+        let mut input = draft(&core);
+        input.sampler.patch.author = Some(synth_project_v2::document::Author {
+            name: "\"Author\"\n\t\\".repeat(50),
+            email: "mail@example.invalid".into(),
+            website: "https://example.invalid/音".into(),
+            license: "User-owned".into(),
+        });
+        input.sampler.patch.notes = Some("\u{0}\u{1f}音🎹".repeat(100));
+        input.sampler.patch.tags = vec!["\"quoted\"".into(), "".into(), "🎹".into()];
+        input.sample.description = "Original\n\t\\\"PCM".repeat(200);
+        let request = InsertRecordedSampler::new(pcm(), input).unwrap();
+        let before = core.snapshot();
+        let bound = request
+            .candidate_growth_bound(request.material_preparation_bytes().unwrap())
+            .unwrap();
+        assert_unchanged(&core, &before);
+        let result = execute(
+            &mut core,
+            AtomicEdit::single(ProjectOperation::InsertRecordedSampler(Box::new(request))),
+        );
+        assert_eq!(
+            result.effect(),
+            OperationEffect::Complete,
+            "{:?}",
+            result.diagnostics()
+        );
+        let after = core.snapshot();
+        let after_bytes = serde_json::to_vec(after.document()).unwrap().len();
+        let before_bytes = serde_json::to_vec(before.document()).unwrap().len();
+        assert!(after_bytes - before_bytes <= bound.get());
+        assert_eq!(result.created().len(), 12);
+        assert_eq!(result.affected().len(), 13);
+    }
+}
+
+#[test]
+fn ordinary_preparation_charges_one_pcm_owner_and_no_counting_copy() {
+    let mut probe = open(limits());
+    let before_bytes = serde_json::to_vec(probe.snapshot().document())
+        .unwrap()
+        .len();
+    let probe_draft = draft(&probe);
+    assert_eq!(
+        execute(&mut probe, edit(probe_draft)).effect(),
+        OperationEffect::Complete
+    );
+    let after_bytes = serde_json::to_vec(probe.snapshot().document())
+        .unwrap()
+        .len();
+    for one_byte_short in [false, true] {
+        let reference = open(limits());
+        let request = InsertRecordedSampler::new(pcm(), draft(&reference)).unwrap();
+        let material = request.insertion_preparation_bytes().unwrap().as_u64();
+        assert!(request.material_preparation_bytes().unwrap().as_u64() > material);
+        let required = u64::try_from(before_bytes + after_bytes).unwrap() + material;
+        let mut bound = limits();
+        bound.preparation_bytes = PreparationByteCount::new(required - u64::from(one_byte_short));
+        let mut core = open(bound);
+        let before = core.snapshot();
+        assert_eq!(
+            serde_json::to_vec(before.document()).unwrap().len(),
+            before_bytes
+        );
+        let result = execute(
+            &mut core,
+            AtomicEdit::single(ProjectOperation::InsertRecordedSampler(Box::new(request))),
+        );
+        if one_byte_short {
+            assert_eq!(result.effect(), OperationEffect::None);
+            assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+            assert_unchanged(&core, &before);
+        } else {
+            assert_eq!(
+                result.effect(),
+                OperationEffect::Complete,
+                "{:?}",
+                result.diagnostics()
+            );
+        }
+    }
+}

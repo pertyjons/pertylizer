@@ -237,6 +237,12 @@ impl fmt::Debug for CanonicalAsset {
 }
 
 impl CanonicalAsset {
+    /// Transfer verified bytes into immutable ownership without copying payload.
+    /// Like from_bytes, this ordinary constructor admits no resource budget.
+    /// Bounded recording callers reserve the shared header before using it.
+    pub fn into_lease(self) -> CanonicalAssetLease {
+        CanonicalAssetLease(Arc::new(self))
+    }
     /// Validate already-owned memory. External read limits must be applied
     /// before that memory is allocated; this is not a bounded archive reader.
     pub fn from_bytes(encoding: AssetEncoding, bytes: Box<[u8]>) -> Result<Self, AssetError> {
@@ -380,6 +386,15 @@ impl CanonicalAssetLease {
         &self.0
     }
 }
+impl PartialEq for CanonicalAssetLease {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+            || (self.0.id == other.0.id
+                && self.0.encoding == other.0.encoding
+                && self.0.bytes == other.0.bytes)
+    }
+}
+impl Eq for CanonicalAssetLease {}
 
 impl CanonicalAssets {
     /// Stage complete asset admission on a new snapshot. A failed item drops
@@ -415,6 +430,31 @@ impl CanonicalAssets {
             return Ok(id);
         }
         self.assets.insert(id, Arc::new(asset));
+        Ok(id)
+    }
+
+    /// Stage one verified immutable lease without copying its canonical bytes.
+    /// A lease is ownership, never a storage reservation or source authority.
+    pub fn insert_lease(&mut self, lease: CanonicalAssetLease) -> Result<AssetId, AssetError> {
+        let asset = lease.0;
+        let id = asset.id;
+        if let Some(existing) = self.assets.get(&id) {
+            if Arc::ptr_eq(existing, &asset) {
+                return Ok(id);
+            }
+            if existing.bytes != asset.bytes {
+                return Err(AssetError::DigestCollision(id));
+            }
+            if existing.encoding != asset.encoding {
+                return Err(AssetError::EncodingMismatch {
+                    id,
+                    expected: existing.encoding,
+                    actual: asset.encoding,
+                });
+            }
+            return Ok(id);
+        }
+        self.assets.insert(id, asset);
         Ok(id)
     }
 
@@ -505,6 +545,47 @@ impl CanonicalAssets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lease_insertion_preserves_existing_ownership_on_collision_or_encoding_mismatch() {
+        let original = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            b"original".to_vec().into_boxed_slice(),
+        )
+        .unwrap()
+        .into_lease();
+        let mut store = CanonicalAssets::default();
+        let id = store.insert_lease(original.clone()).unwrap();
+        for encoding_only in [false, true] {
+            let forged = CanonicalAsset {
+                id,
+                encoding: if encoding_only {
+                    AssetEncoding::PcmF32LeV1
+                } else {
+                    AssetEncoding::SourceBytesV1
+                },
+                bytes: if encoding_only {
+                    b"original".to_vec()
+                } else {
+                    b"collision".to_vec()
+                }
+                .into_boxed_slice(),
+                pcm_shape: None,
+            };
+            let result = store.insert_lease(forged.into_lease());
+            if encoding_only {
+                assert!(matches!(result, Err(AssetError::EncodingMismatch { .. })));
+            } else {
+                assert!(matches!(result, Err(AssetError::DigestCollision(found)) if found==id));
+            }
+            assert!(std::ptr::eq(
+                store.get(id, AssetEncoding::SourceBytesV1).unwrap(),
+                original.asset()
+            ));
+            assert_eq!(store.iter().count(), 1);
+        }
+        assert_eq!(store.insert_lease(original.clone()).unwrap(), id);
+    }
 
     #[test]
     fn lifetime_reconciliation_keeps_collision_evidence_after_reference_removal() {

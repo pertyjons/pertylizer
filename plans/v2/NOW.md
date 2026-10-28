@@ -34,9 +34,9 @@ any new shipping dependency or wire edge.
 
 The recovered note-custody implementation now exercises the existing exact
 recorder through canonical transactions, with replay/acknowledgement and final
-source-reservation tests. This is a note-only software witness. Exact PCM
-capture/insertion, audio replace and concrete revision-pinned job consumers
-remain required 10B work. The
+source-reservation tests. This is a note-only software witness. Mapped exact
+PCM recording from capture through insertion, audio replace and concrete
+revision-pinned job consumers remain required 10B work. The
 [restored implementation checkpoint](reviews/phase-10b-restored-review.md)
 records its complete gate, independent findings and bounded qualification;
 its remaining-delivery section retains the full scope of 10B and every 10C–10E
@@ -49,8 +49,12 @@ The [retained mathematical projection](reviews/phase-10b-pcm-mapping.md) now
 owns the original tempo/table before emission and reports original endpoints
 with signed residuals; its complete gate passes under the fresh-reader waiver.
 The [canonical audio insertion primitive](reviews/phase-10b-audio-insertion.md)
-now stages sample/map/sampler/trigger/placement through one ordinary transaction;
-its complete gate and independent review pass. The mapped Application consumer,
+stages sample/map/sampler/trigger/placement through one ordinary transaction;
+its original complete gate and independent review pass. The
+[shared native material builder](reviews/phase-10b-audio-material.md), verified
+under its complete gate and independent review, replaces its private expansion,
+retains one immutable PCM lease and supplies bounded native-record candidate
+counting. The mapped Application consumer,
 shared audio recording custody and audio replace remain outstanding. The
 [shared custody seam](reviews/phase-10b-shared-custody.md) extracts note intent
 from the common protocol; its core gate and independent code review pass.
@@ -60,7 +64,8 @@ host-evidence contracts passed focused construction consultation; dependent
 implementation can proceed under that method. Its narrower findings were
 repaired afterwards and received a focused read. The actual backend, compiler
 counting/reservation pass, native ledger integration, private native evidence,
-lease-backed material preparation and mixed-kind registry remain open. The
+recording-path pre-edit material reservation, four-pin candidate/receipt law and
+mixed-kind registry remain open. The
 [typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
 complete gate under the recorded fresh-reader waiver; it does not establish
 the NativeProgram compiler's heap quote. The
