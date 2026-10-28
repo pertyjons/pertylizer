@@ -1235,3 +1235,50 @@ cleanup and real physical-query counts vs W. Inject layout/allocator/grant/capac
 failures through real helpers. Existing physical/integer Arpeggiator, compiler,
 render and recording conformance remains required. A false bound, behavior change
 or contract hole blocks acceptance; optional implementation detail does not.
+
+## Portable Script lexer storage and resource-error conduit
+
+Begin bounding the real portable compiler at its first heap owner, the lexer.
+This does not qualify the remaining parser AST, compiler tables/diagnostics,
+compiled-program retention or the full native runtime grant. RegisterFile already
+owns fixed inline state; no replacement VM or changed Script math is needed.
+
+Use the same lexical state machine with two explicit storage policies. The Host
+policy preserves its existing growing allocations and infallible public lex/parse/
+compile APIs; the native portable policy reserves fixed fallible token/diagnostic
+arrays and creates each owned token/message string fallibly with exact capacity.
+An infallible policy error type keeps the Host path honest without ignored Results
+or a panic/fallback shim. Native allocation refusal propagates as a distinct typed
+Script storage error, through parse_bounded_note, compile_note_portable and the
+canonical NoteScriptError. Change the portable Rust return type cleanly and
+update all repository consumers; do not convert resource errors into syntax
+messages or partial accepted programs. Existing FP and oversize-source diagnostic
+precedence stays unchanged. No persisted grammar, diagnostic meaning, shipping
+manifest edge or unsafe code changes are authorized or needed.
+
+Quote from source byte length N (bounded by the existing MAX_SOURCE_LEN): at most
+N+1 Token slots including EOF, N Diagnostic slots, N total owned token-text bytes,
+and N times the longest existing lexical message in message bytes. Each token
+consumes at least one byte except EOF; errors consume at least one byte; token
+identifier/string slices are disjoint source ranges. String literals have no
+escape decoding in the existing grammar. All message spellings are fixed; guard
+the declared message maximum instead of silently clipping. Count the actual
+Token/Diagnostic Layouts and checked sums. Preserve token kinds, values, spans,
+EOF/separator behavior, UTF-8 advancement, all collected diagnostics and order.
+Check actual grants, every insertion and text copy; no listed backing may grow.
+The quote covers lexer construction/output, including headers and string backing,
+not subsequent parser mutations of the returned diagnostic vector.
+
+Falsifiers are allocating quotation, an unlisted lexical owner, accepted over-
+grant or insertion growth, text/message bytes above the quote, any old/new token,
+number bit, span or diagnostic difference, hidden failure or changed Host/native
+acceptance with successful allocations. Freeze the original lexer from d1b47aeb
+and compare complete results across all token/operator classes, comments and
+separators, numeric suffix/exponent edges, strings/unterminated strings, invalid
+characters/UTF-8 and maximum-sized valid/malformed sources. Measure real output
+backings and cleanup separately from the original oracle. Inject allocator,
+layout, grant and insertion failures through the real storage helpers; verify
+resource errors reach the portable compiler and canonical caller without becoming
+syntax failures. Existing Host/formatter and portable bytecode/evaluation tests,
+plus the core Rust gate, remain required. A false bound, behavior change or
+contract hole blocks acceptance; optional implementation detail does not.

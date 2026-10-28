@@ -15,6 +15,7 @@ use crate::ast::{
 use crate::diag::Diagnostic;
 use crate::lexer::DurationUnit;
 use crate::parser::{parse, parse_bounded_note};
+use crate::portable_storage::PortableScriptStorageError;
 use crate::span::Span;
 use crate::symbols::{
     self, Context, FnKind, Macro, Stateful, audio_in_channel, constant_value, context_from_name,
@@ -262,7 +263,8 @@ fn compile_with_note_params(
     opts: &CompileOptions,
     note_params: bool,
 ) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    compile_profile(src, opts, note_params, false)
+    let (program, diags) = parse(src);
+    compile_parsed(src, opts, note_params, false, program, diags)
 }
 
 /// Compile the bounded native note transform profile with software scalar math.
@@ -270,33 +272,32 @@ fn compile_with_note_params(
 /// subtree at 32 levels, including constants. No engine or parameter dialect
 /// is enabled. Evaluate through [`PortableNoteProgram::eval_note`], which also
 /// checks the required floating-point environment.
-#[must_use]
-pub fn compile_note_portable(src: &str) -> (Option<PortableNoteProgram>, Vec<Diagnostic>) {
+/// Lexical storage failures return `Err` separately from language diagnostics.
+/// Parser/AST/compiler allocations are not yet bounded by this entry point.
+pub fn compile_note_portable(
+    src: &str,
+) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
+    compile_note_portable_with_parser(src, parse_bounded_note)
+}
+fn compile_note_portable_with_parser(
+    src: &str,
+    parse: impl FnOnce(&str) -> Result<(Program, Vec<Diagnostic>), PortableScriptStorageError>,
+) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
     let opts = CompileOptions {
         note_event: true,
         ..CompileOptions::default()
     };
     if !portable_environment() {
-        return (
+        return Ok((
             None,
             vec![Diagnostic::error(
                 Span::new(0, 0),
                 PortableNoteEvaluationError::FloatingPointEnvironment.to_string(),
             )],
-        );
+        ));
     }
-    let (program, diagnostics) = compile_profile(src, &opts, false, true);
-    (program.map(PortableNoteProgram), diagnostics)
-}
-
-fn compile_profile(
-    src: &str,
-    opts: &CompileOptions,
-    note_params: bool,
-    portable: bool,
-) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    if portable && src.len() > MAX_SOURCE_LEN {
-        return (
+    if src.len() > MAX_SOURCE_LEN {
+        return Ok((
             None,
             vec![Diagnostic::error(
                 Span::new(0, 0),
@@ -305,13 +306,21 @@ fn compile_profile(
                     src.len()
                 ),
             )],
-        );
+        ));
     }
-    let (program, diags) = if portable {
-        parse_bounded_note(src)
-    } else {
-        parse(src)
-    };
+    let (program, diags) = parse(src)?;
+    let (program, diagnostics) = compile_parsed(src, &opts, false, true, program, diags);
+    Ok((program.map(PortableNoteProgram), diagnostics))
+}
+
+fn compile_parsed(
+    src: &str,
+    opts: &CompileOptions,
+    note_params: bool,
+    portable: bool,
+    program: Program,
+    diags: Vec<Diagnostic>,
+) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
     let mut compiler = Compiler {
         control_rate: opts.control_rate,
         audio_rate: opts.audio_rate,
@@ -2932,5 +2941,35 @@ mod tests {
                 .iter()
                 .any(|e| e.contains("too many params"))
         );
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+    #[test]
+    fn portable_entrypoint_keeps_resource_errors_distinct_from_compilation_diagnostics() {
+        let output = compile_note_portable_with_parser("out.vel = 1", |_| {
+            Err(PortableScriptStorageError::Allocation(
+                "injected parser input",
+            ))
+        });
+        assert!(matches!(
+            output,
+            Err(PortableScriptStorageError::Allocation(
+                "injected parser input"
+            ))
+        ));
+        let (program, diags) = compile_note_portable("out.vel = missing").unwrap();
+        assert!(program.is_none());
+        assert!(diags.iter().any(Diagnostic::is_error));
+        let (program, diags) =
+            compile_note_portable_with_parser(&" ".repeat(MAX_SOURCE_LEN + 1), |_| {
+                panic!("oversized source must not enter lexer")
+            })
+            .unwrap();
+        assert!(program.is_none());
+        assert_eq!(diags.len(), 1);
+        assert!(diags[0].message.starts_with("script is too long"));
     }
 }

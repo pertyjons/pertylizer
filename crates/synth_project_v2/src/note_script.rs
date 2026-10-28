@@ -20,6 +20,8 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteScriptError {
+    #[error("native note Script storage failed: {0}")]
+    Storage(#[from] synth_script::PortableScriptStorageError),
     #[error("native note Script compilation failed")]
     Compilation { diagnostics: Vec<Diagnostic> },
     #[error("native note Script has an unsupported or duplicate binding")]
@@ -63,7 +65,20 @@ impl<'a> PreparedScript<'a> {
         source: &str,
         controls: [Option<ControlSource<'a>>; 4],
     ) -> Result<Self, NoteScriptError> {
-        let (program, diagnostics) = synth_script::compile_note_portable(source);
+        Self::compile_with(graph, source, controls, synth_script::compile_note_portable)
+    }
+    fn compile_with(
+        graph: GraphId,
+        source: &str,
+        controls: [Option<ControlSource<'a>>; 4],
+        compile: impl FnOnce(
+            &str,
+        ) -> Result<
+            (Option<PortableNoteProgram>, Vec<Diagnostic>),
+            synth_script::PortableScriptStorageError,
+        >,
+    ) -> Result<Self, NoteScriptError> {
+        let (program, diagnostics) = compile(source)?;
         let Some(program) = program else {
             return Err(NoteScriptError::Compilation { diagnostics });
         };
@@ -176,3 +191,7 @@ impl<'a> PreparedScript<'a> {
         Ok(Some(note))
     }
 }
+
+#[cfg(test)]
+#[path = "note_script_storage_tests.rs"]
+mod storage_tests;

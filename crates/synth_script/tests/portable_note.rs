@@ -3,7 +3,7 @@ use synth_core::script::{Builtin, NoteField, RegisterFile};
 use synth_script::{CompileOptions, SourceInput, compile, compile_note_portable};
 
 fn evaluate(source: &str, inputs: &[f32]) -> u32 {
-    let (program, diagnostics) = compile_note_portable(source);
+    let (program, diagnostics) = compile_note_portable(source).unwrap();
     assert!(
         !diagnostics.iter().any(synth_script::Diagnostic::is_error),
         "{source}: {diagnostics:?}"
@@ -139,7 +139,7 @@ fn operators_and_lag_use_matching_portable_math() {
             evaluate(&format!("out.pitch = note_pitch {op} note_vel"), &[a, b])
         );
     }
-    let (program, diagnostics) = compile_note_portable("out.pitch = lag(note_pitch, 5ms)");
+    let (program, diagnostics) = compile_note_portable("out.pitch = lag(note_pitch, 5ms)").unwrap();
     assert!(!diagnostics.iter().any(synth_script::Diagnostic::is_error));
     let program = program.unwrap();
     assert_eq!(
@@ -188,7 +188,7 @@ fn portable_stack_child() {
                     ' ',
                     synth_core::script::MAX_SOURCE_LEN - source.len(),
                 ));
-                let (program, diagnostics) = compile_note_portable(&padded);
+                let (program, diagnostics) = compile_note_portable(&padded).unwrap();
                 assert!(
                     program.is_some(),
                     "accepted boundary {source}: {diagnostics:?}"
@@ -199,7 +199,7 @@ fn portable_stack_child() {
                 format!("out.pitch = {}1", "-".repeat(32)),
                 format!("out.pitch = {}1", "1+".repeat(32)),
             ] {
-                let (native, diagnostics) = compile_note_portable(&source);
+                let (native, diagnostics) = compile_note_portable(&source).unwrap();
                 assert!(native.is_none(), "native bound accepted {source}");
                 assert!(diagnostics.iter().any(synth_script::Diagnostic::is_error));
                 let opts = CompileOptions {
@@ -227,13 +227,13 @@ fn portable_stack_child() {
             ];
             for source in shapes {
                 assert!(source.len() <= synth_core::script::MAX_SOURCE_LEN);
-                let (program, diagnostics) = compile_note_portable(&source);
+                let (program, diagnostics) = compile_note_portable(&source).unwrap();
                 assert!(program.is_none(), "deep source was accepted");
                 assert!(diagnostics.iter().any(synth_script::Diagnostic::is_error));
             }
             for size in [4097, 100_000] {
                 let source = "(".repeat(size);
-                let (program, diagnostics) = compile_note_portable(&source);
+                let (program, diagnostics) = compile_note_portable(&source).unwrap();
                 assert!(program.is_none());
                 assert_eq!(diagnostics.len(), 1);
                 assert!(diagnostics[0].message.contains("too long"));
@@ -259,7 +259,7 @@ fn bounded_preparation_and_ast_drop_fit_two_megabyte_stack() {
 
 #[test]
 fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
-    let (program, diagnostics) = compile_note_portable("out.pitch = note_pitch * 0.5");
+    let (program, diagnostics) = compile_note_portable("out.pitch = note_pitch * 0.5").unwrap();
     assert!(!diagnostics.iter().any(synth_script::Diagnostic::is_error));
     let program = program.unwrap();
     let mut registers = RegisterFile::new(0, 42);
@@ -279,7 +279,7 @@ fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
             program.eval_note(&[f32::MIN_POSITIVE], &mut registers),
             Err(synth_script::PortableNoteEvaluationError::FloatingPointEnvironment)
         );
-        let (compiled, diagnostics) = compile_note_portable("out.pitch = 1");
+        let (compiled, diagnostics) = compile_note_portable("out.pitch = 1").unwrap();
         assert!(compiled.is_none());
         assert!(
             diagnostics

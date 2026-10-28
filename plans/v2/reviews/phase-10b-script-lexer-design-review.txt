@@ -1,0 +1,3 @@
+No blocking defects or unresolved asymmetries found in the scoped design. The lexer bounds and stated error precedence match the current implementation.
+
+This was a fresh same-family review under the requested waiver, not an independent different-family review.

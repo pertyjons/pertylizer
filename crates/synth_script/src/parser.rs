@@ -13,21 +13,29 @@ use crate::ast::{
     Output, ParamDecl, Program, StateDecl, UnaryOp,
 };
 use crate::diag::Diagnostic;
-use crate::lexer::{Token, TokenKind, lex};
+use crate::lexer::{Token, TokenKind, lex, lex_bounded_note};
+use crate::portable_storage::PortableScriptStorageError;
 use crate::span::Span;
 
 /// Parse YAMS source into a [`Program`] plus all diagnostics (lexer + parser).
 #[must_use]
 pub fn parse(src: &str) -> (Program, Vec<Diagnostic>) {
-    parse_profile(src, false)
-}
-
-pub(crate) fn parse_bounded_note(src: &str) -> (Program, Vec<Diagnostic>) {
-    parse_profile(src, true)
-}
-
-fn parse_profile(src: &str, bounded: bool) -> (Program, Vec<Diagnostic>) {
     let (tokens, diags) = lex(src);
+    parse_tokens(tokens, diags, false)
+}
+
+pub(crate) fn parse_bounded_note(
+    src: &str,
+) -> Result<(Program, Vec<Diagnostic>), PortableScriptStorageError> {
+    let (tokens, diags) = lex_bounded_note(src)?;
+    Ok(parse_tokens(tokens, diags, true))
+}
+
+fn parse_tokens(
+    tokens: Vec<Token>,
+    diags: Vec<Diagnostic>,
+    bounded: bool,
+) -> (Program, Vec<Diagnostic>) {
     let mut parser = Parser {
         tokens,
         pos: 0,

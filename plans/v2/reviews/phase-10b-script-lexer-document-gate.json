@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "616c24b5d8e3e1a95ce6af6b5d0697a81843f64d37a92180cf4c61da3caa8969",
+    "plans/v2/phase-10b-audio-custody-frame.md": "75c99c4472adc3503b540aa8eca1885cb38193880d755e6e8c8ae86b116a925a",
+    "plans/v2/reviews/phase-10b-script-lexer.md": "5e07232875f4af6ece3d5b69d0da3ede0fc68574402692b411e2d1de72876c19"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.152s\n\nOK\n"
+    }
+  ],
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "616c24b5d8e3e1a95ce6af6b5d0697a81843f64d37a92180cf4c61da3caa8969",
+    "plans/v2/phase-10b-audio-custody-frame.md": "75c99c4472adc3503b540aa8eca1885cb38193880d755e6e8c8ae86b116a925a",
+    "plans/v2/reviews/phase-10b-script-lexer.md": "5e07232875f4af6ece3d5b69d0da3ede0fc68574402692b411e2d1de72876c19"
+  },
+  "scope": "Exactly the three final Markdown documents listed; source core gate is retained separately."
+}

@@ -16,6 +16,7 @@ pub mod diag;
 pub mod fmt;
 pub mod lexer;
 pub mod parser;
+pub mod portable_storage;
 pub mod span;
 pub mod symbols;
 
@@ -26,6 +27,7 @@ pub use compile::{
 pub use diag::{Diagnostic, Severity};
 pub use fmt::format;
 pub use parser::parse;
+pub use portable_storage::{PortableLexStorageQuote, PortableScriptStorageError};
 pub use span::{LineCol, Span};
 
 /// The YAMS language reference (Markdown), embedded into the binary at compile

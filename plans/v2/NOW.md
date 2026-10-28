@@ -109,8 +109,12 @@ now bounds output/merge arrays, paths, rejection retention and held/tone scratch
 its core gate passes after completing the review-requested fan-out witnesses.
 The [note clock storage](reviews/phase-10b-note-clock-storage.md) now bounds
 prepared project/placement arrays and physical observation tables; its core gate
-and fresh-reader waiver pass. Script compilation/VM caches, diagnostics and the
-full compiler/native grant still need coverage. The
+and fresh-reader waiver pass. The
+[portable Script lexer](reviews/phase-10b-script-lexer.md) now bounds token/message
+storage and propagates distinct resource errors through the native compiler and
+canonical caller; its core gate and fresh-reader waiver pass. Parser/AST,
+compiler tables/diagnostics, program/cache retention and the full compiler/native
+grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.
