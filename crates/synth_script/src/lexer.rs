@@ -629,7 +629,7 @@ mod tests {
 
 #[cfg(test)]
 #[path = "lexer_original.rs"]
-mod original;
+pub(crate) mod original;
 #[cfg(test)]
 #[path = "lexer_storage_tests.rs"]
 mod storage_tests;

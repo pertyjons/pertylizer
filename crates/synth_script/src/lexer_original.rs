@@ -3,7 +3,7 @@ use super::*;
 /// Tokenize `src`, returning the tokens (always ending in [`TokenKind::Eof`])
 /// and any diagnostics collected along the way.
 #[must_use]
-pub(super) fn lex(src: &str) -> (Vec<Token>, Vec<Diagnostic>) {
+pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<Diagnostic>) {
     Lexer {
         src,
         bytes: src.as_bytes(),

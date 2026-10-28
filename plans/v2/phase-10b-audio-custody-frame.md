@@ -1282,3 +1282,74 @@ resource errors reach the portable compiler and canonical caller without becomin
 syntax failures. Existing Host/formatter and portable bytecode/evaluation tests,
 plus the core Rust gate, remain required. A false bound, behavior change or
 contract hole blocks acceptance; optional implementation detail does not.
+
+## Portable parser AST construction and resource stopping
+
+Replace the AST's Box<Expr> children with a private-field ExprChild containing
+one Expr in a vector. Host construction still uses its growing/infallible
+allocation policy; portable construction reserves one slot fallibly and checks
+its grant before moving the child. Deref exposes only the expression, preserving
+the visitor and formatter semantics; the Rust field type changes cleanly under
+the standing API approval. No persisted grammar or serialized meaning changes.
+Compiler tables/program/cache/native ownership remain separate later work.
+
+The parser uses one grammar with Host and portable storage policies. The portable
+policy latches the first typed resource failure, exposes virtual EOF immediately,
+performs no further allocations and returns that exact failure at its outer
+Result boundary. Empty vectors/strings and an internal failed-child sentinel
+allow stack unwinding/recovery only. On resource failure, no failed sentinel or
+partial Program may escape in Ok. Host errors are Infallible, discharged
+exhaustively. All allocation Results are propagated or explicitly retained, never
+ignored. Syntax/depth errors
+still collect the original diagnostics when allocations succeed; do not add work
+charges or silently treat a resource failure as syntax.
+
+Compute a readonly allocation-free parser quote before lexing from source byte
+length N within MAX_SOURCE_LEN, including the existing lexer quote separately.
+Root vector capacities conservatively count source substrings src/arr/state/param,
+'=' bytes for body statements and out substrings for outputs. Successful roots
+consume those exact spellings, so comments/strings may overcount without losing
+a real root. Include the actual Binding/ArrayDecl/StateDecl/ParamDecl/BodyStmt/
+Output Layouts. Copied AST name/label/member text has N aggregate bytes because
+consumed token slices are disjoint (keyword member spellings are source slices).
+
+Each child allocation belongs to a consumed unary/binary/ternary/index operator,
+with at most three children; reserve an aggregate upper bound of 3*(N+1) Expr
+slots. List pushes belong to a consumed comma or a newly opened argument/array
+list: at most 2*(N+1) total pushes. Lists grow fallibly by exact doubled grants,
+starting at one slot; capacity is at most twice accepted pushes. Charge
+8*(N+1) Expr slots to cover all list capacities and a reallocating old/new overlap.
+Check the aggregate child/list counters before allocation and every requested/
+granted capacity and insertion. Root arrays remain fixed. Count all capacities,
+including discarded recovery material, conservatively rather than recycling
+unproven credits. This bounded growth is explicit, not an uncounted Vec::push.
+
+Use a conservative diagnostic cap D=16*(N+1)+128: lexer errors consume bytes;
+parser errors are tied to consumed statements/operators/delimiters or the bounded
+64-frame recovery/unwind. This covers multiple messages at one token and EOF.
+Guard message length at the longest existing static parser message. Move lexer
+diagnostics into the D-slot parser array and compact the final diagnostics into
+one exact vector without cloning messages. Count two D-slot Diagnostic arrays
+for compaction overlap plus D maximum message strings. Resource failure during
+migration/compaction must also return Err and release the entire partial owner.
+AST text uses exact fallible copies and an aggregate N-byte guard. The former
+heap-backed depth traversal becomes a nonallocating walk stopping at depth 33;
+retain the same depth-32 and parser-descent-64 diagnostics and abort cursor.
+The existing portable two-megabyte stack tests remain required.
+
+Falsifiers are an allocating quote; any unlisted parser heap owner; a capacity,
+text, child, list or diagnostic count above its quote; continued allocation after
+latched failure; returned partial AST/sentinel after resource failure; changed
+complete AST/diagnostic, formatter/bytecode/evaluation result, precedence or
+depth/cursor behavior with
+successful grants; or unreleased failed construction. Freeze the old parser from
+d6495f71, adapting only its lexer import/child constructor to the original growing
+storage and current shared AST shape. Compare valid, malformed, deep, empty and
+maximum-sized inputs across declarations, all expression/list forms, source-text
+copies, diagnostics and boundary refusal. Measure real construction/retention,
+list reallocations and output compaction independently of the original. Inject
+allocator/layout/grant/aggregate and mid-parse resource faults through actual
+helpers and verify canonical propagation. Existing Host, formatter, portable
+math/FP/stack, compiler/render/recording and core gates remain required. A false
+bound, semantic difference or contract hole blocks acceptance; optional detail
+does not. No full native grant or phase exit is supplied.

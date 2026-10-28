@@ -65,3 +65,90 @@ fn canonical_script_compilation_preserves_typed_resource_refusal_without_a_parti
         ))
     ));
 }
+
+fn ast_expr_bytes(expr: &synth_script::ast::Expr) -> usize {
+    use synth_script::ast::Expr;
+    let child = |expr: &Expr| size_of::<Expr>() + ast_expr_bytes(expr);
+    match expr {
+        Expr::Number { .. } | Expr::Error { .. } => 0,
+        Expr::Var { name, .. } => name.capacity(),
+        Expr::Unary { rhs, .. } => child(rhs),
+        Expr::Binary { lhs, rhs, .. } => child(lhs) + child(rhs),
+        Expr::Ternary {
+            cond, then, els, ..
+        } => child(cond) + child(then) + child(els),
+        Expr::Call { name, args, .. } => {
+            name.capacity()
+                + args.capacity() * size_of::<Expr>()
+                + args.iter().map(ast_expr_bytes).sum::<usize>()
+        }
+        Expr::Index { name, index, .. } => name.capacity() + child(index),
+    }
+}
+fn ast_retained(program: &synth_script::ast::Program, diags: &Vec<Diagnostic>) -> usize {
+    use synth_script::ast::*;
+    let mut bytes = program.bindings.capacity() * size_of::<Binding>()
+        + program.arrays.capacity() * size_of::<ArrayDecl>()
+        + program.states.capacity() * size_of::<StateDecl>()
+        + program.params.capacity() * size_of::<ParamDecl>()
+        + program.body.capacity() * size_of::<BodyStmt>()
+        + program.outputs.capacity() * size_of::<Output>()
+        + diags.capacity() * size_of::<Diagnostic>();
+    for b in &program.bindings {
+        bytes +=
+            b.alias.name.capacity() + b.address.module.capacity() + b.address.member.capacity();
+    }
+    for a in &program.arrays {
+        bytes += a.name.name.capacity()
+            + a.elements.capacity() * size_of::<Expr>()
+            + a.elements.iter().map(ast_expr_bytes).sum::<usize>();
+    }
+    for s in &program.states {
+        bytes += s.name.name.capacity() + ast_expr_bytes(&s.init);
+    }
+    for p in &program.params {
+        bytes += p.name.name.capacity()
+            + ast_expr_bytes(&p.default)
+            + p.label.as_ref().map_or(0, String::capacity)
+            + p.tooltip.as_ref().map_or(0, String::capacity);
+        if let Some((min, max)) = &p.range {
+            bytes += ast_expr_bytes(min) + ast_expr_bytes(max);
+        }
+    }
+    for b in &program.body {
+        bytes += match b {
+            BodyStmt::Local(v) => v.name.name.capacity() + ast_expr_bytes(&v.expr),
+            BodyStmt::Assign(v) => v.name.name.capacity() + ast_expr_bytes(&v.expr),
+        };
+    }
+    for o in &program.outputs {
+        bytes += ast_expr_bytes(&o.expr);
+    }
+    bytes + diags.iter().map(|d| d.message.capacity()).sum::<usize>()
+}
+#[test]
+fn actual_portable_parser_construction_reallocation_and_compaction_fit_the_prelex_quote() {
+    for source in ["".to_owned(),"out.pitch = -1 + 2 * 3 ? 1 : 2".to_owned(),
+        "src a = lfo-1.out\narr b = [0,1,2]\nstate x = 0\nparam p = 1 [0,2] \"label\" \"tip\" unit hz\nlet z = b[0]+x\nx = z\nout.pitch = p".to_owned(),
+        "@".repeat(4096),"(".repeat(4096),"=".repeat(4096),
+        format!("out.pitch = f({})",vec!["0";512].join(",")),
+        format!("arr a = [{}]\nout.pitch = a[0]",vec!["0";512].join(","))]{
+        let mut quote=None;
+        let q=allocation_counter::measure(||{quote=Some(synth_script::PortableParserStorageQuote::for_source(&source).unwrap());});
+        assert_eq!(q.count_total,0);
+        let mut result=None;
+        let info=allocation_counter::measure(||{result=Some(synth_script::parse_note_portable(&source).unwrap());});
+        let (program,diags)=result.unwrap();
+        assert!(info.bytes_max<=quote.unwrap().construction_backing_bound().as_u64());
+        assert_eq!(u64::try_from(info.bytes_current).unwrap(),u64::try_from(ast_retained(&program,&diags)).unwrap());
+        assert_eq!(diags.capacity(),diags.len());
+    }
+    let source = " ".repeat(4097);
+    let info = allocation_counter::measure(|| {
+        assert!(matches!(
+            synth_script::parse_note_portable(&source),
+            Err(PortableScriptStorageError::SourceLength { .. })
+        ));
+    });
+    assert_eq!(info.count_total, 0);
+}

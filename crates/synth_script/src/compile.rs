@@ -14,7 +14,7 @@ use crate::ast::{
 };
 use crate::diag::Diagnostic;
 use crate::lexer::DurationUnit;
-use crate::parser::{parse, parse_bounded_note};
+use crate::parser::{parse, parse_note_portable};
 use crate::portable_storage::PortableScriptStorageError;
 use crate::span::Span;
 use crate::symbols::{
@@ -272,12 +272,12 @@ fn compile_with_note_params(
 /// subtree at 32 levels, including constants. No engine or parameter dialect
 /// is enabled. Evaluate through [`PortableNoteProgram::eval_note`], which also
 /// checks the required floating-point environment.
-/// Lexical storage failures return `Err` separately from language diagnostics.
-/// Parser/AST/compiler allocations are not yet bounded by this entry point.
+/// Lexer/parser storage failures return `Err` separately from language diagnostics.
+/// Parser/AST storage is bounded; compiler tables/program storage remain separate.
 pub fn compile_note_portable(
     src: &str,
 ) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
-    compile_note_portable_with_parser(src, parse_bounded_note)
+    compile_note_portable_with_parser(src, parse_note_portable)
 }
 fn compile_note_portable_with_parser(
     src: &str,

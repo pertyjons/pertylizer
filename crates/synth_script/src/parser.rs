@@ -14,6 +14,7 @@ use crate::ast::{
 };
 use crate::diag::Diagnostic;
 use crate::lexer::{Token, TokenKind, lex, lex_bounded_note};
+use crate::parser_storage::{Bounded, Host, ParserStorage, PortableParserStorageQuote, Root};
 use crate::portable_storage::PortableScriptStorageError;
 use crate::span::Span;
 
@@ -21,41 +22,51 @@ use crate::span::Span;
 #[must_use]
 pub fn parse(src: &str) -> (Program, Vec<Diagnostic>) {
     let (tokens, diags) = lex(src);
-    parse_tokens(tokens, diags, false)
+    match parse_tokens(tokens, diags, false, Host) {
+        Ok(output) => output,
+        Err(error) => match error {},
+    }
 }
 
-pub(crate) fn parse_bounded_note(
+/// Parse the portable Note profile with bounded AST storage. Syntax errors
+/// stay in diagnostics; resource failures return Err without a partial Program.
+pub fn parse_note_portable(
     src: &str,
 ) -> Result<(Program, Vec<Diagnostic>), PortableScriptStorageError> {
+    let quote = PortableParserStorageQuote::for_source(src)?;
     let (tokens, diags) = lex_bounded_note(src)?;
-    Ok(parse_tokens(tokens, diags, true))
+    let (storage, diags) = Bounded::new(quote, diags)?;
+    parse_tokens(tokens, diags, true, storage)
 }
-
-fn parse_tokens(
+fn parse_tokens<S: ParserStorage>(
     tokens: Vec<Token>,
     diags: Vec<Diagnostic>,
     bounded: bool,
-) -> (Program, Vec<Diagnostic>) {
+    storage: S,
+) -> Result<(Program, Vec<Diagnostic>), S::Error> {
     let mut parser = Parser {
         tokens,
         pos: 0,
         diags,
         bounded,
         descent: 0,
+        storage,
     };
     let program = parser.program();
-    (program, parser.diags)
+    let diags = parser.storage.compact(parser.diags);
+    parser.storage.finish()?;
+    Ok((program, diags))
 }
-
-struct Parser {
+struct Parser<S: ParserStorage> {
     tokens: Vec<Token>,
     pos: usize,
     diags: Vec<Diagnostic>,
     bounded: bool,
     descent: usize,
+    storage: S,
 }
 
-impl Parser {
+impl<S: ParserStorage> Parser<S> {
     // Only the new native note profile has these additional acceptance limits.
     // Bound every recursive expression cycle and every constructed subtree,
     // including operands discarded during recovery, before it can grow deeper.
@@ -68,7 +79,7 @@ impl Parser {
         true
     }
 
-    fn abort_bounded(&mut self, message: &str) {
+    fn abort_bounded(&mut self, message: &'static str) {
         self.error_here(message);
         self.pos = self.tokens.len().saturating_sub(1);
     }
@@ -77,30 +88,9 @@ impl Parser {
         if !self.bounded {
             return expr;
         }
-        let mut pending = vec![(&expr, 1usize)];
-        while let Some((node, depth)) = pending.pop() {
-            if depth > synth_core::script::MAX_NESTING_DEPTH {
-                self.abort_bounded("native note expression tree exceeds 32 levels");
-                return Expr::Error { span: expr.span() };
-            }
-            match node {
-                Expr::Unary { rhs, .. } | Expr::Index { index: rhs, .. } => {
-                    pending.push((rhs, depth + 1))
-                }
-                Expr::Binary { lhs, rhs, .. } => {
-                    pending.push((lhs, depth + 1));
-                    pending.push((rhs, depth + 1));
-                }
-                Expr::Ternary {
-                    cond, then, els, ..
-                } => {
-                    pending.push((cond, depth + 1));
-                    pending.push((then, depth + 1));
-                    pending.push((els, depth + 1));
-                }
-                Expr::Call { args, .. } => pending.extend(args.iter().map(|arg| (arg, depth + 1))),
-                Expr::Number { .. } | Expr::Var { .. } | Expr::Error { .. } => {}
-            }
+        if expression_exceeds_depth(&expr, 1) {
+            self.abort_bounded("native note expression tree exceeds 32 levels");
+            return Expr::Error { span: expr.span() };
         }
         expr
     }
@@ -108,6 +98,9 @@ impl Parser {
     // ---- cursor -----------------------------------------------------------
 
     fn cur_kind(&self) -> &TokenKind {
+        if self.storage.failed() {
+            return &TokenKind::Eof;
+        }
         &self.tokens[self.pos].kind
     }
 
@@ -139,11 +132,11 @@ impl Parser {
         }
     }
 
-    fn error(&mut self, span: Span, message: impl Into<String>) {
-        self.diags.push(Diagnostic::error(span, message));
+    fn error(&mut self, span: Span, message: &'static str) {
+        self.storage.diagnostic(&mut self.diags, span, message);
     }
 
-    fn error_here(&mut self, message: impl Into<String>) {
+    fn error_here(&mut self, message: &'static str) {
         let span = self.cur_span();
         self.error(span, message);
     }
@@ -175,9 +168,9 @@ impl Parser {
     }
 
     fn eat_ident(&mut self) -> Option<Ident> {
-        if let TokenKind::Ident(name) = self.cur_kind() {
+        if matches!(self.cur_kind(), TokenKind::Ident(_)) {
             let id = Ident {
-                name: name.clone(),
+                name: self.copy_current_text(),
                 span: self.cur_span(),
             };
             self.advance();
@@ -190,9 +183,9 @@ impl Parser {
     /// Like [`Self::eat_ident`] but also accepts keyword spellings (`out`,
     /// `src`, `let`) — used for member names so `lfo-1.out` works.
     fn eat_member(&mut self) -> Option<Ident> {
-        if let Some(text) = self.cur_kind().ident_text() {
+        if self.cur_kind().ident_text().is_some() {
             let id = Ident {
-                name: text.to_string(),
+                name: self.copy_current_text(),
                 span: self.cur_span(),
             };
             self.advance();
@@ -202,6 +195,27 @@ impl Parser {
         }
     }
 
+    fn copy_current_text(&mut self) -> String {
+        let kind = &self.tokens[self.pos].kind;
+        let source = match kind {
+            TokenKind::Str(value) => value.as_str(),
+            _ => kind.ident_text().unwrap_or(""),
+        };
+        self.storage.text(source)
+    }
+    fn binary(&mut self, op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
+        let span = lhs.span().to(rhs.span());
+        Expr::Binary {
+            op,
+            lhs: self.storage.child(lhs),
+            rhs: self.storage.child(rhs),
+            span,
+        }
+    }
+    fn bound_binary(&mut self, op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
+        let expr = self.binary(op, lhs, rhs);
+        self.bound_expression(expr)
+    }
     // ---- program / statements --------------------------------------------
 
     fn program(&mut self) -> Program {
@@ -230,26 +244,26 @@ impl Parser {
     /// until the body (`let` / assignment / `out`) begins.
     #[allow(clippy::type_complexity)]
     fn parse_header(&mut self) -> (Vec<Binding>, Vec<ArrayDecl>, Vec<StateDecl>, Vec<ParamDecl>) {
-        let mut bindings = Vec::new();
-        let mut arrays = Vec::new();
-        let mut states = Vec::new();
-        let mut params = Vec::new();
+        let mut bindings = self.storage.root(Root::Bindings);
+        let mut arrays = self.storage.root(Root::Arrays);
+        let mut states = self.storage.root(Root::States);
+        let mut params = self.storage.root(Root::Params);
         loop {
             match self.cur_kind() {
                 TokenKind::Src => match self.parse_binding() {
-                    Some(b) => bindings.push(b),
+                    Some(b) => self.storage.push_root(&mut bindings, b),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Arr => match self.parse_array_decl() {
-                    Some(a) => arrays.push(a),
+                    Some(a) => self.storage.push_root(&mut arrays, a),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::State => match self.parse_state_decl() {
-                    Some(s) => states.push(s),
+                    Some(s) => self.storage.push_root(&mut states, s),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Param => match self.parse_param_decl() {
-                    Some(p) => params.push(p),
+                    Some(p) => self.storage.push_root(&mut params, p),
                     None => self.recover_to_sep(),
                 },
                 _ => break,
@@ -326,8 +340,8 @@ impl Parser {
     /// Consume a string-literal token, returning its content (or `None` if the
     /// current token is not a string). Used for the optional `param` label/tooltip.
     fn eat_str(&mut self) -> Option<String> {
-        if let TokenKind::Str(s) = self.cur_kind() {
-            let s = s.clone();
+        if matches!(self.cur_kind(), TokenKind::Str(_)) {
+            let s = self.copy_current_text();
             self.advance();
             Some(s)
         } else {
@@ -371,7 +385,8 @@ impl Parser {
         let mut elements = Vec::new();
         if !self.is(&TokenKind::RBracket) {
             loop {
-                elements.push(self.expr());
+                let expr = self.expr();
+                self.storage.push_list(&mut elements, expr);
                 if self.eat(&TokenKind::Comma) {
                     continue;
                 }
@@ -457,7 +472,7 @@ impl Parser {
     /// mono `out`, or `out.left` / `out.right`). Order is preserved (it matters
     /// for state).
     fn parse_body(&mut self) -> (Vec<BodyStmt>, Vec<Output>) {
-        let mut body = Vec::new();
+        let mut body = self.storage.root(Root::Body);
         // Phase 1: body statements (`let` locals, `s = expr` state assigns), up to
         // the first output. A numbered-output identifier (`out1..out4`) ends the
         // body just like the `out` keyword does — both are handled by the output
@@ -465,14 +480,14 @@ impl Parser {
         loop {
             match self.cur_kind() {
                 TokenKind::Let => match self.parse_local() {
-                    Some(l) => body.push(BodyStmt::Local(l)),
+                    Some(l) => self.storage.push_root(&mut body, BodyStmt::Local(l)),
                     None => self.recover_to_sep(),
                 },
                 // A bare identifier is either a `state` assignment (`s = expr`) or
                 // a numbered CV output; the latter ends the body block.
                 TokenKind::Ident(_) if self.peek_numbered_output().is_none() => {
                     match self.parse_assign() {
-                        Some(a) => body.push(BodyStmt::Assign(a)),
+                        Some(a) => self.storage.push_root(&mut body, BodyStmt::Assign(a)),
                         None => self.recover_to_sep(),
                     }
                 }
@@ -484,16 +499,16 @@ impl Parser {
         // control-ports Script module), interleaved in any order. Numbered outputs
         // route here regardless of dialect; the compiler rejects them outside the
         // control-ports dialect (like `out.left` outside audio-rate).
-        let mut outputs = Vec::new();
+        let mut outputs = self.storage.root(Root::Outputs);
         loop {
             match self.cur_kind() {
                 TokenKind::Out => match self.parse_output() {
-                    Some(o) => outputs.push(o),
+                    Some(o) => self.storage.push_root(&mut outputs, o),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Ident(_) => match self.peek_numbered_output() {
                     Some(Ok(slot)) => match self.parse_numbered_output(OutChannel::Out(slot)) {
-                        Some(o) => outputs.push(o),
+                        Some(o) => self.storage.push_root(&mut outputs, o),
                         None => self.recover_to_sep(),
                     },
                     Some(Err(())) => {
@@ -645,9 +660,9 @@ impl Parser {
             let els = self.ternary();
             let span = cond.span().to(els.span());
             Expr::Ternary {
-                cond: Box::new(cond),
-                then: Box::new(then),
-                els: Box::new(els),
+                cond: self.storage.child(cond),
+                then: self.storage.child(then),
+                els: self.storage.child(els),
                 span,
             }
         } else {
@@ -661,7 +676,7 @@ impl Parser {
         let mut lhs = self.logic_and();
         while self.eat(&TokenKind::OrOr) {
             let rhs = self.logic_and();
-            lhs = self.bound_expression(binary(BinaryOp::Or, lhs, rhs));
+            lhs = self.bound_binary(BinaryOp::Or, lhs, rhs);
         }
         lhs
     }
@@ -670,7 +685,7 @@ impl Parser {
         let mut lhs = self.equality();
         while self.eat(&TokenKind::AndAnd) {
             let rhs = self.equality();
-            lhs = self.bound_expression(binary(BinaryOp::And, lhs, rhs));
+            lhs = self.bound_binary(BinaryOp::And, lhs, rhs);
         }
         lhs
     }
@@ -685,7 +700,7 @@ impl Parser {
         let Some(op) = op else { return lhs };
         self.advance();
         let rhs = self.relational();
-        let node = self.bound_expression(binary(op, lhs, rhs));
+        let node = self.bound_binary(op, lhs, rhs);
         if matches!(self.cur_kind(), TokenKind::EqEq | TokenKind::BangEq) {
             self.chained_comparison_error(|k| matches!(k, TokenKind::EqEq | TokenKind::BangEq));
         }
@@ -704,7 +719,7 @@ impl Parser {
         let Some(op) = op else { return lhs };
         self.advance();
         let rhs = self.additive();
-        let node = self.bound_expression(binary(op, lhs, rhs));
+        let node = self.bound_binary(op, lhs, rhs);
         if is_relational(self.cur_kind()) {
             self.chained_comparison_error(is_relational);
         }
@@ -732,7 +747,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.multiplicative();
-            lhs = self.bound_expression(binary(op, lhs, rhs));
+            lhs = self.bound_binary(op, lhs, rhs);
         }
         lhs
     }
@@ -748,7 +763,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.unary();
-            lhs = self.bound_expression(binary(op, lhs, rhs));
+            lhs = self.bound_binary(op, lhs, rhs);
         }
         lhs
     }
@@ -771,7 +786,7 @@ impl Parser {
             let span = start.to(rhs.span());
             Expr::Unary {
                 op,
-                rhs: Box::new(rhs),
+                rhs: self.storage.child(rhs),
                 span,
             }
         } else {
@@ -786,7 +801,7 @@ impl Parser {
         if self.eat(&TokenKind::Caret) {
             // Right-associative: the exponent is a full `unary`.
             let exp = self.unary();
-            return self.bound_expression(binary(BinaryOp::Pow, base, exp));
+            return self.bound_binary(BinaryOp::Pow, base, exp);
         }
         base
     }
@@ -799,8 +814,8 @@ impl Parser {
                 self.advance();
                 Expr::Number { value, unit, span }
             }
-            TokenKind::Ident(name) => {
-                let name = name.clone();
+            TokenKind::Ident(_) => {
+                let name = self.copy_current_text();
                 self.advance();
                 if self.eat(&TokenKind::LParen) {
                     let (args, end) = self.parse_args();
@@ -817,7 +832,7 @@ impl Parser {
                     }
                     Expr::Index {
                         name,
-                        index: Box::new(index),
+                        index: self.storage.child(index),
                         span: span.to(end),
                     }
                 } else {
@@ -846,7 +861,8 @@ impl Parser {
         let mut args = Vec::new();
         if !self.is(&TokenKind::RParen) {
             loop {
-                args.push(self.expr());
+                let expr = self.expr();
+                self.storage.push_list(&mut args, expr);
                 if self.eat(&TokenKind::Comma) {
                     continue;
                 }
@@ -861,13 +877,29 @@ impl Parser {
     }
 }
 
-fn binary(op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
-    let span = lhs.span().to(rhs.span());
-    Expr::Binary {
-        op,
-        lhs: Box::new(lhs),
-        rhs: Box::new(rhs),
-        span,
+fn expression_exceeds_depth(expr: &Expr, depth: usize) -> bool {
+    if depth > synth_core::script::MAX_NESTING_DEPTH {
+        return true;
+    }
+    match expr {
+        Expr::Unary { rhs, .. } | Expr::Index { index: rhs, .. } => {
+            expression_exceeds_depth(rhs, depth + 1)
+        }
+        Expr::Binary { lhs, rhs, .. } => {
+            expression_exceeds_depth(rhs, depth + 1) || expression_exceeds_depth(lhs, depth + 1)
+        }
+        Expr::Ternary {
+            cond, then, els, ..
+        } => {
+            expression_exceeds_depth(els, depth + 1)
+                || expression_exceeds_depth(then, depth + 1)
+                || expression_exceeds_depth(cond, depth + 1)
+        }
+        Expr::Call { args, .. } => args
+            .iter()
+            .rev()
+            .any(|arg| expression_exceeds_depth(arg, depth + 1)),
+        Expr::Number { .. } | Expr::Var { .. } | Expr::Error { .. } => false,
     }
 }
 
@@ -1160,3 +1192,10 @@ mod tests {
         assert!(matches!(out_expr(&p), Expr::Call { .. }));
     }
 }
+
+#[cfg(test)]
+#[path = "parser_original.rs"]
+mod original;
+#[cfg(test)]
+#[path = "parser_storage_tests.rs"]
+mod storage_tests;

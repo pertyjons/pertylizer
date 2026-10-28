@@ -16,6 +16,7 @@ pub mod diag;
 pub mod fmt;
 pub mod lexer;
 pub mod parser;
+pub mod parser_storage;
 pub mod portable_storage;
 pub mod span;
 pub mod symbols;
@@ -26,7 +27,8 @@ pub use compile::{
 };
 pub use diag::{Diagnostic, Severity};
 pub use fmt::format;
-pub use parser::parse;
+pub use parser::{parse, parse_note_portable};
+pub use parser_storage::PortableParserStorageQuote;
 pub use portable_storage::{PortableLexStorageQuote, PortableScriptStorageError};
 pub use span::{LineCol, Span};
 

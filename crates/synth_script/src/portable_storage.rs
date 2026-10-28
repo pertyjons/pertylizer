@@ -25,7 +25,7 @@ impl ScriptStorageBytes {
     pub const fn as_u64(self) -> u64 {
         self.0
     }
-    fn add(self, other: Self) -> Result<Self, PortableScriptStorageError> {
+    pub(crate) fn add(self, other: Self) -> Result<Self, PortableScriptStorageError> {
         self.0
             .checked_add(other.0)
             .map(Self)
@@ -119,7 +119,7 @@ fn reserve_with<T>(
     }
     Ok(out)
 }
-fn text(source: &str) -> Result<String, PortableScriptStorageError> {
+pub(crate) fn text(source: &str) -> Result<String, PortableScriptStorageError> {
     text_with(source, |out, n| out.try_reserve_exact(n))
 }
 fn text_with(
@@ -136,7 +136,7 @@ fn text_with(
     out.push_str(source);
     Ok(out)
 }
-fn push<T>(
+pub(crate) fn push<T>(
     out: &mut Vec<T>,
     value: T,
     name: &'static str,
