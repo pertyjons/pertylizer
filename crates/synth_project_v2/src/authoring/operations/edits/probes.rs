@@ -92,10 +92,27 @@ pub(in crate::authoring::operations) fn changed(
     new: &ProjectCandidate,
 ) -> bool {
     match entity {
-        EditedEntity::Layout(id) => {
-            old.editor.layouts.iter().find(|l| l.id == id)
-                != new.editor.layouts.iter().find(|l| l.id == id)
+        EditedEntity::ProjectEditor => {
+            old.editor.focused_instrument != new.editor.focused_instrument
+                || old.editor.row_grid != new.editor.row_grid
+                || old.editor.note_lanes != new.editor.note_lanes
         }
+        EditedEntity::Group(id) => group(old, id) != group(new, id),
+        EditedEntity::Layout(id) => optional_changed(
+            old.editor.layouts.iter().find(|l| l.id == id),
+            new.editor.layouts.iter().find(|l| l.id == id),
+            |a, b| {
+                a.version != b.version
+                    || a.scope != b.scope
+                    || a.nodes != b.nodes
+                    || a.viewport != b.viewport
+                    || !a
+                        .groups
+                        .iter()
+                        .map(|g| g.id)
+                        .eq(b.groups.iter().map(|g| g.id))
+            },
+        ),
         EditedEntity::Sample(id) => {
             old.sampling.samples().iter().find(|s| s.id() == id)
                 != new.sampling.samples().iter().find(|s| s.id() == id)
@@ -230,6 +247,8 @@ pub(in crate::authoring::operations) fn present(
     data: &ProjectCandidate,
 ) -> bool {
     match entity {
+        EditedEntity::ProjectEditor => true,
+        EditedEntity::Group(id) => group(data, id).is_some(),
         EditedEntity::Layout(id) => data.editor.layouts.iter().any(|l| l.id == id),
         EditedEntity::Sample(id) => data.sampling.samples().iter().any(|s| s.id() == id),
         EditedEntity::SampleMap(id) => data.sampling.maps().iter().any(|m| m.id() == id),
@@ -260,6 +279,7 @@ pub(in crate::authoring::operations) fn compile_impact(
     new: &ProjectCandidate,
 ) -> CompileImpact {
     match entity {
+        EditedEntity::ProjectEditor | EditedEntity::Group(_) => CompileImpact::None,
         EditedEntity::Layout(_) => CompileImpact::None,
         EditedEntity::Sample(_) | EditedEntity::SampleMap(_) | EditedEntity::SampleZone(_) => {
             CompileImpact::Plan
@@ -301,6 +321,7 @@ pub(in crate::authoring::operations) fn compile_impact(
             _ => CompileImpact::Plan,
         },
         EditedEntity::Node(id) => match (node(old, id), node(new, id)) {
+            (Some(a), Some(b)) if a.definition == b.definition => CompileImpact::None,
             (Some(a), Some(b)) => match (&a.definition, &b.definition) {
                 (NodeDefinition::Amplifier(a), NodeDefinition::Amplifier(b))
                     if a.cv_bipolar == b.cv_bipolar =>
@@ -385,4 +406,14 @@ fn note(data: &ProjectCandidate, id: NoteId) -> Option<(PatternId, &crate::notes
     data.patterns
         .iter()
         .find_map(|p| p.notes.iter().find(|n| n.id == id).map(|n| (p.id, n)))
+}
+
+fn group(
+    data: &ProjectCandidate,
+    id: crate::identity::GroupId,
+) -> Option<(crate::identity::EditorLayoutId, &crate::editor::ModuleGroup)> {
+    data.editor
+        .layouts
+        .iter()
+        .find_map(|l| l.groups.iter().find(|g| g.id == id).map(|g| (l.id, g)))
 }

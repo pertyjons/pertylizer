@@ -1,17 +1,15 @@
 //! Real compiler/exact-renderer witness for application revision telemetry.
 //!
-//! The development host owns one exact StreamControl/PreparedRenderer pair and
-//! confirms activation only after that renderer successfully produces a block
-//! containing the fixture's audible signal. This is a synchronous, exclusively
-//! owned harness acknowledgement, not an OS device/presentation acknowledgement.
-//! It proves no concurrent callback transfer, fade, device stop or live-plan
-//! retirement protocol. SessionControl currently accepts keyed streams; these
-//! original exact note references are never converted to keyed input. A shipping
-//! host still needs an exact-compatible owning transfer/retirement adapter and
-//! must pair its actual activation acknowledgement with the application token.
+//! The default witness owns an exact StreamControl/PreparedRenderer pair. With
+//! mixed-source-rehearsal, the same tests use the real SessionControl/SessionAudio
+//! owning packet, acknowledgement and retirement path with original exact input.
+//! The running-replacement test also exercises actual fade completion and cold
+//! collection before acknowledging the application token. These are software
+//! renderer acknowledgements, not OS device/presentation or hardware guarantees.
 
 use super::*;
 use owned_patch::NativeProgram;
+#[cfg(not(feature = "mixed-source-rehearsal"))]
 use synth_engine_v2::render::PreparedRenderer;
 use synth_project_v2::authoring::{
     application::ApplicationService,
@@ -26,6 +24,7 @@ use synth_project_v2::authoring::{
     },
 };
 
+#[cfg(not(feature = "mixed-source-rehearsal"))]
 struct ExactDevelopmentHost {
     program: NativeProgram,
     // Retain the original cold owner alongside its prepared exact scheduler.
@@ -34,6 +33,7 @@ struct ExactDevelopmentHost {
     scheduler: CompiledEventScheduler,
     arbiter: PublicationArbiter,
 }
+#[cfg(not(feature = "mixed-source-rehearsal"))]
 impl ExactDevelopmentHost {
     fn prepare(program: NativeProgram) -> Self {
         let (mut control, renderer) = StreamControl::open(
@@ -71,6 +71,73 @@ impl ExactDevelopmentHost {
             samples.iter().any(|s| s.abs() > 0.1),
             "fixture must remain audible"
         );
+        samples
+    }
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+use synth_engine_v2::host::session::{
+    PlaybackState, SessionCommandCapacity, SessionLimits, SessionOutcome,
+    transfer::{SessionAudio, SessionControl, SessionTransferLimits},
+};
+#[cfg(feature = "mixed-source-rehearsal")]
+fn transfer_limits() -> SessionTransferLimits {
+    SessionTransferLimits {
+        session: SessionLimits {
+            commands: SessionCommandCapacity::new(4).unwrap(),
+            command_bytes: synth_engine_v2::quantities::PreparedBytes::limit(64_000).unwrap(),
+        },
+        control_bytes: synth_engine_v2::quantities::PreparedBytes::limit(1_000_000).unwrap(),
+    }
+}
+#[cfg(feature = "mixed-source-rehearsal")]
+struct ExactDevelopmentHost {
+    program: NativeProgram,
+    control: SessionControl,
+    audio: SessionAudio,
+}
+#[cfg(feature = "mixed-source-rehearsal")]
+impl ExactDevelopmentHost {
+    fn prepare(program: NativeProgram) -> Self {
+        let (mut control, mut audio) = SessionControl::prepare_exact(
+            program.plan().clone(),
+            program.notes().stream().clone(),
+            profile(),
+            transfer_limits(),
+        )
+        .unwrap();
+        audio
+            .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+            .unwrap();
+        Self {
+            program,
+            control,
+            audio,
+        }
+    }
+    fn render(&mut self) -> Vec<f32> {
+        let mut samples = vec![0.0; 512];
+        let measured = allocation_counter::measure(|| {
+            self.audio
+                .render(AudioBlockMut::new(&mut samples, 256, ChannelLayout::Stereo).unwrap())
+                .unwrap();
+        });
+        assert_eq!(measured.count_total, 0);
+        assert_eq!(
+            measured.count_current, 0,
+            "actual callback reclaimed storage"
+        );
+        assert_eq!(measured.bytes_current, 0);
+        while let Some(command) = self.audio.take_completed() {
+            let receipt = self.control.collect(command).unwrap();
+            assert!(matches!(receipt.outcome, SessionOutcome::Applied { .. }));
+        }
+        assert!(matches!(
+            self.control.snapshot().playback,
+            PlaybackState::Playing(_)
+        ));
+        assert_eq!(self.control.epoch(), self.audio.epoch());
+        assert!(samples.iter().any(|sample| sample.abs() > 0.1));
         samples
     }
 }
@@ -291,4 +358,123 @@ fn queued_and_superseded_real_compiles_cannot_replace_current_exact_sound() {
     assert_eq!(host.program.plan().id(), plan);
     assert_eq!(host.program.snapshot().revision(), original.revision());
     assert_eq!(host.render(), control.render());
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+#[test]
+fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collection() {
+    use synth_engine_v2::{
+        host::session::transfer::replacement::{
+            PlanReplacementOutcome, RunningEditMode, RunningReplacementRequest,
+        },
+        quantities::EventCount,
+    };
+    use synth_project_v2::authoring::operations::{NoteDraft, PatternTarget};
+    let mut service = service();
+    let read = service.read();
+    let pattern = &read.snapshot().document().data().patterns[0];
+    let note = &pattern.notes[0];
+    let result = service
+        .execute(
+            read.snapshot().revision().expected(),
+            AtomicEdit::single(ProjectOperation::AddNote {
+                pattern: PatternTarget::Existing(pattern.id),
+                draft: NoteDraft {
+                    start: synth_project_v2::notes::ClipTick::new(24),
+                    duration: note.duration,
+                    pitch: note.pitch,
+                    velocity: note.velocity,
+                    legato: note.legato,
+                    glide: note.glide.clone(),
+                    expression: note.expression.clone(),
+                    ornament: note.ornament.clone(),
+                    note_graph: note.note_graph,
+                },
+            }),
+        )
+        .unwrap();
+    assert_eq!(result.operation().effect(), OperationEffect::Complete);
+    let (mut host, _reference) = initial(&mut service);
+    let original = service.read().runtime().audible().unwrap();
+    let previous_epoch = host.audio.epoch();
+    edit(&mut service, pan(0.5));
+    let ticket = service.begin_compilation().unwrap().unwrap();
+    let program = compile_captured(ticket.snapshot()).unwrap();
+    let new_revision = program.snapshot().revision();
+    assert!(matches!(
+        service.finish_compilation(ticket, Ok(program)).unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    let (program, token) = service.take_activation().unwrap().unwrap().into_parts();
+    let at = host.audio.clock();
+    let candidate = host
+        .control
+        .prepare_running_exact_replacement(
+            program.plan().clone(),
+            program.notes().stream().clone(),
+            RunningReplacementRequest {
+                profile: profile(),
+                transfer: transfer_limits(),
+                song_end: None,
+                maximum_timeline_events: EventCount::limit(100_000).unwrap(),
+                mode: RunningEditMode::Reset,
+            },
+            |_| Some(at),
+        )
+        .unwrap();
+    let publication = candidate.id();
+    assert_eq!(service.read().runtime().audible(), Some(original));
+    let mut begun = None;
+    let measured = allocation_counter::measure(|| {
+        begun = Some(host.audio.begin_running_replacement(candidate).unwrap());
+    });
+    assert_eq!(measured.count_total, 0);
+    assert_eq!(measured.count_current, 0);
+    let mut candidate = begun.unwrap();
+    assert!(candidate.outcome().is_none());
+    assert_eq!(service.read().runtime().audible(), Some(original));
+    let mut fade = [0.0; 128];
+    let measured = allocation_counter::measure(|| {
+        host.audio
+            .render_running_replacement(
+                &mut candidate,
+                AudioBlockMut::new(&mut fade, 64, ChannelLayout::Stereo).unwrap(),
+            )
+            .unwrap();
+    });
+    assert_eq!(measured.count_total, 0);
+    assert_eq!(measured.count_current, 0);
+    assert!(matches!(
+        candidate.outcome(),
+        Some(PlanReplacementOutcome::Installed(_))
+    ));
+    assert_eq!(service.read().runtime().audible(), Some(original));
+    let receipt = host.control.collect_replacement(candidate).unwrap();
+    assert_eq!(receipt.id, publication);
+    assert_eq!(receipt.plan, program.plan().id());
+    assert!(matches!(
+        receipt.outcome,
+        PlanReplacementOutcome::Installed(_)
+    ));
+    assert_ne!(host.audio.epoch(), previous_epoch);
+    assert_eq!(host.control.epoch(), host.audio.epoch());
+    host.program = program; // The old canonical/program retention ends cold.
+    service.confirm_activation(token).unwrap();
+    assert_eq!(service.read().runtime().audible(), Some(new_revision));
+    assert!(!host.control.has_replacements());
+    // Reset deliberately cuts crossing notes. A later authored onset must still
+    // execute through the successor's original exact list and new DSP state.
+    let mut future = [0.0; 1024];
+    for block in future.chunks_mut(512) {
+        let measured = allocation_counter::measure(|| {
+            host.audio
+                .render(AudioBlockMut::new(block, 256, ChannelLayout::Stereo).unwrap())
+                .unwrap();
+        });
+        assert_eq!(measured.count_total, 0);
+        assert_eq!(measured.count_current, 0);
+    }
+    assert!(future.iter().any(|sample| sample.abs() > 0.1));
+    assert!(future[..512].iter().all(|sample| *sample == 0.0));
+    assert!(future[512..].iter().any(|sample| sample.abs() > 0.1));
 }

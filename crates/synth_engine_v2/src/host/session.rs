@@ -3,6 +3,7 @@
 mod capture;
 mod hot;
 pub(crate) mod source;
+mod timeline;
 pub use capture::SessionCaptureControl;
 pub use source::*;
 #[cfg(test)]
@@ -23,12 +24,14 @@ use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler};
 use crate::stream::{ActivationRequest, StreamControl};
 use crate::time::{QUANTUM_FRAMES, SampleTime};
 use crate::transport::TransportActivation;
+use timeline::SessionTimeline;
 
 #[derive(Debug)]
 struct CommandEntry {
     boundary: SessionBoundary,
     activation: Option<Box<TransportActivation>>,
     timeline_witness: Option<Box<transfer::continuation::AdoptedTimelineWitness>>,
+    continuation_eligible: bool,
     outcome: Option<SessionOutcome>,
     capture_outcome: Option<SessionCaptureOutcome>,
     expected_position: Option<crate::time::PlanPosition>,
@@ -38,7 +41,7 @@ struct CommandEntry {
 pub(super) struct SessionRuntime {
     generation: ConnectionGeneration,
     sources: Option<source::SourceQueue>,
-    stream: Option<AdmittedCompiledStream>,
+    stream: Option<SessionTimeline>,
     scheduler: CompiledEventScheduler,
     arbiter: PublicationArbiter,
     slots: Box<[Option<Box<CommandEntry>>]>,
@@ -104,6 +107,7 @@ impl SessionRuntime {
         profile: &HostProfile,
         limits: SessionLimits,
     ) -> Result<Self, SessionError> {
+        let stream = SessionTimeline::Keyed(stream);
         let mut runtime = Self::prepare_detached(generation, control, &stream, profile, limits)?;
         runtime.stream = Some(stream);
         Ok(runtime)
@@ -112,7 +116,7 @@ impl SessionRuntime {
     fn prepare_detached(
         generation: ConnectionGeneration,
         control: &mut StreamControl,
-        stream: &AdmittedCompiledStream,
+        stream: &SessionTimeline,
         profile: &HostProfile,
         limits: SessionLimits,
     ) -> Result<Self, SessionError> {
@@ -140,7 +144,7 @@ impl SessionRuntime {
             .and_then(|count| count.checked_add(1))
             .ok_or(SessionError::Layout)?;
         // All other fallible preparation precedes the schedule's ownership latch.
-        let scheduler = CompiledEventScheduler::prepare(control, stream)?;
+        let scheduler = stream.prepare_scheduler(control)?;
         Ok(Self {
             generation,
             sources: None,
@@ -231,6 +235,10 @@ impl SessionRuntime {
             },
             activation,
             timeline_witness: None,
+            continuation_eligible: self
+                .stream
+                .as_ref()
+                .is_some_and(|stream| stream.keyed().is_some()),
             outcome: None,
             capture_outcome: None,
             expected_position: None,
@@ -257,8 +265,8 @@ impl SessionRuntime {
             return Err(SessionError::AlreadyPlaying);
         };
         let stream = self.stream.as_ref().ok_or(SessionError::NotEnabled)?;
-        let candidate = control.plan_activation(
-            stream,
+        let candidate = stream.plan_activation(
+            control,
             ActivationRequest {
                 at,
                 position,

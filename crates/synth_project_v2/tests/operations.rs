@@ -155,13 +155,20 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
             EntityIdentity::of(placement.id())
         ]
     );
-    let mut affected = vec![
+    let mut affected = [
         EntityIdentity::of(node),
         EntityIdentity::of(track.id()),
         EntityIdentity::of(placement.id()),
     ];
     affected.sort();
-    assert_eq!(result.affected(), affected);
+    assert_eq!(
+        result.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert_eq!(core.history().len(), 1);
     let history = &core.history()[0];
@@ -198,7 +205,10 @@ fn parameter_only_and_existing_track_placement_have_distinct_compile_impacts() {
         )
         .unwrap();
     assert_eq!(changed.compile_impact(), CompileImpact::Controls);
-    assert_eq!(changed.affected(), &[EntityIdentity::of(node)]);
+    assert_eq!(
+        changed.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(node))]
+    );
     assert!(changed.created().is_empty());
     let next = core.snapshot();
     let placed = core
@@ -553,7 +563,10 @@ fn repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids() 
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.affected(), &[EntityIdentity::of(node)]);
+    assert_eq!(
+        result.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(node))]
+    );
     assert_eq!(result.compile_impact(), CompileImpact::Controls);
     let after = core.snapshot();
     let NodeDefinition::Amplifier(config) =
@@ -937,7 +950,10 @@ fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() 
         .unwrap();
     assert_eq!(committed.effect(), OperationEffect::Complete);
     assert_eq!(committed.compile_impact(), CompileImpact::Controls);
-    assert_eq!(committed.affected(), &[EntityIdentity::of(oscillator)]);
+    assert_eq!(
+        committed.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(oscillator))]
+    );
     let after = core.snapshot();
     let NodeDefinition::Oscillator(config) =
         &after.document().data().returns[0].effects.nodes[0].definition

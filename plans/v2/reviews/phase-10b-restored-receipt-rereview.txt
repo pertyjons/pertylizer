@@ -1,0 +1,21 @@
+I found one remaining defect, and it's in `NOW.md`, not in the review or the receipt. Both of those now repair all seven findings.
+
+## Remaining defect
+
+**Repair 1 was only partly carried into `NOW.md` (low severity).** The original finding covered three places: the review, the receipt's `remaining_scope`, and `NOW.md:37-39`. The review and receipt are fixed. `NOW.md:37-39` still reads "Exact PCM capture/insertion, audio replace and concrete revision-pinned job consumers remain required 10B work" and names nothing else. The coexistence adapter, adapter conformance, rendered-audio compile, engine-command-free operations and symbolic-domain independence are all missing. Lines 27-28 ("Operations, compilation, recording and job streams are in progress") and the link to the review soften this, so it is not a false claim. It is still the same incomplete list the finding flagged. The fix is either a clause saying the review holds the full remaining scope, or the stream list itself.
+
+## The seven repairs
+
+1. **Remaining scope: repaired in the review and receipt.** `review.md:96-108` and `remaining_scope` keep all of 10B's work and all eight exits from `master-plan.md:2029-2105`. They name every stream in `phase-10b-completion-frame.md:18-25`, including coexistence, `ImportRecordedAudio`, the adapters and the symbolic domain. They also keep every 10C–10E item and exit.
+2. **Author family: repaired.** The receipt records `"author": {"agent": "Codex", "model_family": "GPT"}`, and `review.md:61` says the same. The GPT-6.1 Terra read is labelled supplemental, with no waiver claimed.
+3. **Source claim: repaired.** The receipt has `source_hashes_at_start`, separately stored `post_gate_source_hashes`, a `post_gate_source_comparison_utc` timestamp, an empty drift list and `match_start: true`. I compared the two maps and every path agrees. `NOW.md` appears only at the start and is declared as the post-gate follow-up. The wording at `review.md:44-45` now claims only an after-run comparison, not "unchanged throughout".
+4. **Focused run and documentation checks: repaired.**
+   - **Focused run:** it has a log, log hash, start and finish times, its own source-hash map (identical to the post-gate map), five summaries totalling 97, and its command.
+   - **Documentation checks:** all three have a log, log hash, start and finish times, and hashes for `NOW.md` and all six review artifacts. The `git diff --check` log hash is the SHA-256 of empty output, which is correct for a clean run.
+5. **Application-access wording: repaired.** "Runtime forwarding/immutable application access" at `review.md:78` matches `phase-10b-restored-recording-rereview.txt:39`, which records both `RecordingOwner::application()` returning `&ApplicationService` and the forwarded compile, activation and session calls.
+6. **Receipt retrieval: repaired.** `review.md:88-89` now says commit-replay receipts with bindings enumerated separately, which agrees with `review.md:28-31`.
+7. **Cancellation attribution: repaired.** `review.md:71-73` now says cancellation "required the later focused repair rounds described below". `review.md:80-81` (JOB-INV-007/008) and `review.md:86-88` (central cancellation checks) cover those rounds.
+
+## Not verified
+
+I only had Read, Grep and Glob, so I couldn't recompute any SHA-256. That means I didn't confirm that the current `review.md` and `NOW.md` match their recorded hashes (`855a1c78…` and `38261808…`), and I didn't check any log hash. I did confirm that the 32 command durations add up to about 334.4 s. That matches the gap between the receipt's `started` and `finished` times (334.5 s).

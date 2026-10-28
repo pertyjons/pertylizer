@@ -9,9 +9,9 @@ use synth_project_v2::{
         AllocationAuthority,
         application::ApplicationService,
         operations::{
-            ApplicationCore, ApplicationLimits, AtomicEdit, DiagnosticCode, DocumentByteCount,
-            HistoryUnitCount, OperationCount, OperationEffect, PreparationByteCount,
-            ProjectOperation, RetainedAssetByteCount,
+            AffectedReference, ApplicationCore, ApplicationLimits, AtomicEdit, DiagnosticCode,
+            DocumentByteCount, HistoryUnitCount, OperationCount, OperationEffect,
+            PreparationByteCount, ProjectOperation, RetainedAssetByteCount,
         },
         revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
         symbolic::{
@@ -236,7 +236,14 @@ fn transpose_proposal_commits_real_notes_as_one_revision_without_allocating_ids(
         .map(|id| EntityIdentity::of(*id))
         .collect();
     affected.sort();
-    assert_eq!(result.affected(), affected);
+    assert_eq!(
+        result.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     let after = core.read().snapshot().clone();
     let mut expected = before.document().candidate();
     for (note, pitch) in expected.patterns[0].notes.iter_mut().zip([67, 71, 74]) {

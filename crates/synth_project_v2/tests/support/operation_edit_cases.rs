@@ -1,5 +1,6 @@
 //! Cross-family conformance of the application-owned editing vocabulary.
 use super::*;
+use std::collections::BTreeSet;
 use synth_project_v2::{
     automation::{AbsoluteTarget, AutomationCurve, AutomationPoint, TargetOwner, TrackLaneTarget},
     graph::GraphEndpoint,
@@ -115,9 +116,16 @@ fn connection_preview_and_real_admission_share_structural_ownership_and_revision
     let edge = &after.document().data().master.effects.edges[0];
     assert_eq!(edge.from, intent.from);
     assert_eq!(edge.to, intent.to);
-    let mut affected = vec![EntityIdentity::of(graph), EntityIdentity::of(edge.id)];
+    let mut affected = [EntityIdentity::of(graph), EntityIdentity::of(edge.id)];
     affected.sort();
-    assert_eq!(committed.affected(), affected);
+    assert_eq!(
+        committed.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     let stale = core
         .preview_connection(before.revision().expected(), intent)
         .unwrap_err();
@@ -164,7 +172,10 @@ fn a_noop_graph_output_edit_does_not_hide_a_child_only_control_change() {
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.affected(), &[EntityIdentity::of(first)]);
+    assert_eq!(
+        result.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(first))]
+    );
     assert_eq!(result.compile_impact(), CompileImpact::Controls);
 }
 #[test]
@@ -238,13 +249,20 @@ fn node_deletion_refuses_retained_references_and_explicit_compound_cleanup_is_at
         after.document().data().allocation,
         before.document().data().allocation
     );
-    let mut affected = vec![
+    let mut affected = [
         EntityIdentity::of(graph),
         EntityIdentity::of(edge),
         EntityIdentity::of(second),
     ];
     affected.sort();
-    assert_eq!(result.affected(), affected);
+    assert_eq!(
+        result.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(core.history().len(), 2);
 }
 #[test]
@@ -286,6 +304,56 @@ fn ordinary_node_deletion_never_silently_discards_editor_memberships_or_exposed_
     assert_unchanged(&core, &before, &result);
     assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ReferenceInUse);
     assert!(core.history().is_empty());
+    let repaired = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Editor(EditorEdit::RemoveNodeReferences {
+                    layout,
+                    node: second,
+                }),
+                ProjectOperation::Graph(GraphEdit::SetEffectOrder {
+                    graph,
+                    order: vec![before.document().data().master.effects.nodes[0].id],
+                }),
+                ProjectOperation::Delete(DeleteEntity::Node {
+                    graph,
+                    node: second,
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(repaired.effect(), OperationEffect::Complete);
+    let after = core.snapshot();
+    let retained = after
+        .document()
+        .data()
+        .editor
+        .layouts
+        .iter()
+        .find(|l| l.id == layout)
+        .unwrap();
+    assert!(retained.nodes.is_empty());
+    assert_eq!(retained.groups.len(), 1);
+    assert_eq!(retained.groups[0].id, group);
+    assert_eq!(retained.groups[0].name, "Retained group");
+    assert!(retained.groups[0].members.is_empty());
+    assert!(retained.groups[0].inputs.is_empty());
+    assert!(
+        repaired
+            .affected()
+            .contains(&AffectedReference::Entity(EntityIdentity::of(group)))
+    );
+    assert!(
+        repaired
+            .affected()
+            .contains(&AffectedReference::Entity(EntityIdentity::of(layout)))
+    );
+    assert!(
+        !repaired
+            .affected()
+            .contains(&AffectedReference::ProjectEditor)
+    );
 }
 #[test]
 fn track_deletion_requires_explicit_placement_removal_and_never_lowers_the_id_floor() {
@@ -351,7 +419,10 @@ fn metadata_mix_and_master_volume_have_truthful_none_controls_and_noop_effects()
         .unwrap();
     assert_eq!(label.effect(), OperationEffect::Complete);
     assert_eq!(label.compile_impact(), CompileImpact::None);
-    assert_eq!(label.affected(), &[EntityIdentity::of(track)]);
+    assert_eq!(
+        label.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(track))]
+    );
     let current = core.snapshot();
     let mix = TrackPerformanceMix {
         volume: UnitValue::try_from(0.375).unwrap(),
@@ -420,9 +491,16 @@ fn automation_creation_update_and_deletion_share_history_and_truthful_affected_r
         panic!()
     };
     let lane = instrument_track.automation[0].id;
-    let mut affected = vec![EntityIdentity::of(track), EntityIdentity::of(lane)];
+    let mut affected = [EntityIdentity::of(track), EntityIdentity::of(lane)];
     affected.sort();
-    assert_eq!(created.affected(), affected);
+    assert_eq!(
+        created.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     let unchanged = core
         .execute(
             before.revision().expected(),
@@ -454,7 +532,10 @@ fn automation_creation_update_and_deletion_share_history_and_truthful_affected_r
         )
         .unwrap();
     assert_eq!(changed.effect(), OperationEffect::Complete);
-    assert_eq!(changed.affected(), &[EntityIdentity::of(lane)]);
+    assert_eq!(
+        changed.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(lane))]
+    );
     assert!(changed.created().is_empty());
     let before = core.snapshot();
     let refused = core
@@ -482,7 +563,14 @@ fn automation_creation_update_and_deletion_share_history_and_truthful_affected_r
         .unwrap();
     assert_eq!(deleted.effect(), OperationEffect::Complete);
     assert!(deleted.created().is_empty());
-    assert_eq!(deleted.affected(), affected);
+    assert_eq!(
+        deleted.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(core.history().len(), 3);
 }
 #[test]
@@ -735,7 +823,10 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
         .unwrap();
     assert_eq!(changed.effect(), OperationEffect::Complete);
     assert_eq!(changed.compile_impact(), CompileImpact::Plan);
-    assert_eq!(changed.affected(), &[EntityIdentity::of(note)]);
+    assert_eq!(
+        changed.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(note))]
+    );
     assert!(changed.created().is_empty());
     let after = core.snapshot();
     let mut restored = after.document().data().patterns[0].notes[0].clone();
@@ -940,7 +1031,7 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
             .iter()
             .find(|i| i.id == f.other_instrument)
     );
-    let mut affected = vec![
+    let mut affected = [
         EntityIdentity::of(track),
         EntityIdentity::of(f.instrument),
         EntityIdentity::of(f.patch),
@@ -948,7 +1039,14 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
         EntityIdentity::of(f.bus),
     ];
     affected.sort();
-    assert_eq!(result.affected(), affected);
+    assert_eq!(
+        result.affected(),
+        affected
+            .iter()
+            .copied()
+            .map(AffectedReference::Entity)
+            .collect::<Vec<_>>()
+    );
 }
 #[test]
 fn wrong_owned_channel_and_invalid_send_roles_refuse_the_whole_routing_edit() {
@@ -1034,7 +1132,10 @@ fn an_unchanged_instance_edit_does_not_claim_its_changed_child_channel() {
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.affected(), &[EntityIdentity::of(f.channel)]);
+    assert_eq!(
+        result.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(f.channel))]
+    );
     assert_eq!(result.compile_impact(), CompileImpact::Controls);
 }
 #[test]
@@ -1097,7 +1198,10 @@ fn unchanged_bus_control_does_not_claim_the_graphs_changed_effect_order() {
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.affected(), &[EntityIdentity::of(graph)]);
+    assert_eq!(
+        result.affected(),
+        &[AffectedReference::Entity(EntityIdentity::of(graph))]
+    );
     assert_eq!(result.compile_impact(), CompileImpact::Plan);
 }
 
@@ -1237,12 +1341,16 @@ fn instrument_fork_copies_owned_nodes_and_layouts_and_rebinds_selected_track_in_
     for id in result.created() {
         assert!(id.ordinal().as_u64() > before.document().data().allocation.high_water().as_u64());
     }
-    assert!(result.affected().contains(&EntityIdentity::of(track_id)));
+    assert!(
+        result
+            .affected()
+            .contains(&AffectedReference::Entity(EntityIdentity::of(track_id)))
+    );
     assert!(
         result
             .created()
             .iter()
-            .all(|id| result.affected().contains(id))
+            .all(|id| result.affected().contains(&AffectedReference::Entity(*id)))
     );
 }
 #[test]
@@ -1400,4 +1508,1078 @@ fn fork_host_budgets_and_stale_revision_refuse_the_complete_prepared_copy() {
         .unwrap();
     assert_unchanged(&core, &after, &denied);
     assert_eq!(denied.diagnostics()[0].code, DiagnosticCode::StaleRevision);
+}
+
+fn factory_graph(nodes: usize) -> GraphDraft {
+    GraphDraft {
+        nodes: (0..nodes)
+            .map(|_| NodeDraft {
+                description: "Factory amplifier".into(),
+                factory: NativeNodeFactory::Amplifier(AmplifierDefinition {
+                    level: LinearGain::try_from(Gain::from(0.75)).unwrap(),
+                    pan: Pan::CENTER,
+                    cv_bipolar: false,
+                }),
+            })
+            .collect(),
+        connections: if nodes > 1 {
+            vec![FactoryConnection {
+                from: FactoryEndpoint {
+                    node: FactoryNodePosition::new(0),
+                    port: port("out"),
+                },
+                to: FactoryEndpoint {
+                    node: FactoryNodePosition::new(1),
+                    port: port("in"),
+                },
+            }]
+        } else {
+            vec![]
+        },
+        output: if nodes > 0 {
+            Some(FactoryEndpoint {
+                node: FactoryNodePosition::new(nodes - 1),
+                port: port("out"),
+            })
+        } else {
+            None
+        },
+    }
+}
+fn instrument_factory(f: &RoutingFixture) -> InstrumentDraft {
+    let snapshot = f.core.snapshot();
+    let source = &snapshot.document().data().instruments[0];
+    let Track::Instrument(track) = &snapshot.document().data().tracks[0] else {
+        panic!()
+    };
+    InstrumentDraft {
+        name: "New independent instrument".into(),
+        description: "Complete authored native factory".into(),
+        category: source.category,
+        color: source.color,
+        performance: source.performance.clone(),
+        trim: source.trim,
+        patch: PatchDraft {
+            metadata: source.patch.metadata.clone(),
+            output_trim: source.patch.output_trim,
+            graph: factory_graph(2),
+        },
+        channel: ChannelDraft {
+            mix: source.channel.mix.clone(),
+            graph: factory_graph(1),
+            order: vec![FactoryNodePosition::new(0)],
+        },
+        track: Some(BoundTrackDraft {
+            metadata: track.metadata.clone(),
+            mix: track.mix.clone(),
+            sends: track.sends.clone(),
+        }),
+    }
+}
+fn note_factory(note: &synth_project_v2::notes::Note) -> NoteDraft {
+    NoteDraft {
+        start: note.start,
+        duration: note.duration,
+        pitch: note.pitch,
+        velocity: note.velocity,
+        legato: note.legato,
+        glide: note.glide.clone(),
+        expression: note.expression.clone(),
+        ornament: note.ornament.clone(),
+        note_graph: note.note_graph,
+    }
+}
+fn pattern_factory(snapshot: &ProjectSnapshot) -> PatternDraft {
+    let pattern = &snapshot.document().data().patterns[0];
+    PatternDraft {
+        name: "Factory pattern".into(),
+        description: "Retained complete notes".into(),
+        length: pattern.length,
+        note_graph: pattern.note_graph,
+        notes: vec![note_factory(&pattern.notes[0])],
+    }
+}
+#[test]
+fn instrument_pattern_notes_and_placement_factory_publish_one_complete_atomic_revision() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let instrument = instrument_factory(&f);
+    let note = before.document().data().patterns[0].notes[0].clone();
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateInstrument(Box::new(instrument.clone())),
+                ProjectOperation::CreatePattern(pattern_factory(&before)),
+                ProjectOperation::AddNote {
+                    pattern: PatternTarget::CreatedBy(OperationPosition::new(1)),
+                    draft: note_factory(&note),
+                },
+                ProjectOperation::PlaceClip(PlaceClip {
+                    source: ClipSource::LocalPattern {
+                        pattern: OperationPosition::new(1),
+                        transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+                        gain: LinearGain::try_from(Gain::UNITY).unwrap(),
+                    },
+                    track: TrackTarget::CreatedBy(OperationPosition::new(0)),
+                    start: SongTick::new(960),
+                    length_override: None,
+                    loop_mode: LoopMode::Clip,
+                    node_bindings: vec![],
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(f.core.history().len(), 1);
+    assert_eq!(result.compile_impact(), CompileImpact::Plan);
+    let after = f.core.snapshot();
+    let data = after.document().data();
+    let created = data
+        .instruments
+        .iter()
+        .find(|i| i.name == instrument.name)
+        .unwrap();
+    assert_eq!(created.description, instrument.description);
+    assert_eq!(created.performance, instrument.performance);
+    assert_eq!(created.patch.metadata, instrument.patch.metadata);
+    assert_eq!(created.channel.mix, instrument.channel.mix);
+    assert_eq!(created.patch.graph.nodes.len(), 2);
+    assert_eq!(created.patch.graph.edges.len(), 1);
+    assert_eq!(
+        created.patch.graph.edges[0].from.node,
+        created.patch.graph.nodes[0].id
+    );
+    assert_eq!(
+        created.patch.graph.edges[0].to.node,
+        created.patch.graph.nodes[1].id
+    );
+    assert_eq!(
+        created.channel.insert_order,
+        vec![created.channel.inserts.nodes[0].id]
+    );
+    let pattern = data
+        .patterns
+        .iter()
+        .find(|p| p.name == "Factory pattern")
+        .unwrap();
+    assert_eq!(pattern.notes.len(), 2);
+    assert_eq!(
+        pattern.note_order,
+        pattern.notes.iter().map(|n| n.id).collect::<Vec<_>>()
+    );
+    for actual in &pattern.notes {
+        let mut expected = note.clone();
+        expected.id = actual.id;
+        assert_eq!(&expected, actual);
+    }
+    let placement = data.placements.last().unwrap();
+    let synth_project_v2::timeline::Placement::Pattern(placement) = placement else {
+        panic!()
+    };
+    assert_eq!(placement.pattern, pattern.id);
+    let Track::Instrument(track) = data.tracks.last().unwrap() else {
+        panic!()
+    };
+    assert_eq!(track.instrument, Some(created.id));
+    assert_eq!(placement.track, track.id);
+    assert!(result.created().iter().all(
+        |id| id.ordinal().as_u64() > before.document().data().allocation.high_water().as_u64()
+    ));
+}
+#[test]
+fn final_invalid_factory_note_and_local_endpoint_roll_back_every_created_object() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let instrument = instrument_factory(&f);
+    let mut bad_note = note_factory(&before.document().data().patterns[0].notes[0]);
+    bad_note.start = synth_project_v2::notes::ClipTick::new(u64::MAX);
+    bad_note.duration = Some(synth_project_v2::notes::TickSpan::new(1));
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateInstrument(Box::new(instrument.clone())),
+                ProjectOperation::CreatePattern(pattern_factory(&before)),
+                ProjectOperation::AddNote {
+                    pattern: PatternTarget::CreatedBy(OperationPosition::new(1)),
+                    draft: bad_note,
+                },
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &before, &result);
+    assert_eq!(f.core.history().len(), 0);
+    let mut invalid = instrument;
+    invalid.patch.graph.output.as_mut().unwrap().node = FactoryNodePosition::new(100);
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CreateInstrument(Box::new(invalid))),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &before, &result);
+}
+#[test]
+fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let high = before.document().data().allocation.high_water().as_u64();
+    let graph = GraphId::try_from(high + 4).unwrap();
+    let node = NodeId::try_from(high + 5).unwrap();
+    for operation in [
+        ProjectOperation::AddNode {
+            graph: GraphTarget::Existing(graph),
+            draft: factory_graph(1).nodes.remove(0),
+        },
+        ProjectOperation::SetParameterBase {
+            graph,
+            node,
+            value: ParameterBaseValue::AmplifierPan(Pan::CENTER),
+        },
+    ] {
+        let result = f
+            .core
+            .execute(
+                before.revision().expected(),
+                AtomicEdit::new(vec![
+                    ProjectOperation::CreateInstrument(Box::new(instrument_factory(&f))),
+                    operation,
+                ]),
+            )
+            .unwrap();
+        assert_unchanged(&f.core, &before, &result);
+        assert_eq!(
+            result.diagnostics()[0].code,
+            DiagnosticCode::ReferenceMissing
+        );
+    }
+    let pattern = PatternId::try_from(high + 1).unwrap();
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreatePattern(pattern_factory(&before)),
+                ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern),
+                    draft: note_factory(&before.document().data().patterns[0].notes[0]),
+                },
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &before, &result);
+}
+#[test]
+fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_history() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let graph = before.document().data().master.effects.id;
+    let invalid = "syntax error { never compile";
+    let first = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::AddNode {
+                graph: GraphTarget::Existing(graph),
+                draft: NodeDraft {
+                    description: "Script authoring".into(),
+                    factory: NativeNodeFactory::Script {
+                        domain: synth_project_v2::scripts::ScriptDomain::AudioMono,
+                        source: invalid.to_owned().into(),
+                        reserve_names: vec![key("alpha")],
+                    },
+                },
+            }),
+        )
+        .unwrap();
+    assert_eq!(first.effect(), OperationEffect::Complete);
+    assert_eq!(first.created().len(), 2);
+    let after = core.snapshot();
+    let node = after
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Script(_)))
+        .unwrap();
+    let id = node.id;
+    let NodeDefinition::Script(original) = &node.definition else {
+        panic!()
+    };
+    assert_eq!(original.source().as_str(), invalid);
+    let changed = "also invalid source ???";
+    let operation = ProjectOperation::SetScriptSource {
+        graph: GraphTarget::Existing(graph),
+        node: NodeTarget::Existing(id),
+        source: changed.to_owned().into(),
+        reserve_names: vec![key("beta")],
+    };
+    let result = core
+        .execute(
+            after.revision().expected(),
+            AtomicEdit::single(operation.clone()),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(result.created().len(), 0);
+    let snapshot = core.snapshot();
+    let node = snapshot
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap();
+    let NodeDefinition::Script(actual) = &node.definition else {
+        panic!()
+    };
+    assert_eq!(actual.source().as_str(), changed);
+    assert_eq!(actual.state(), original.state());
+    assert_eq!(actual.bindings(), original.bindings());
+    assert_eq!(
+        actual.parameters().get(&key("alpha")),
+        original.parameters().get(&key("alpha"))
+    );
+    assert!(actual.parameters().get(&key("beta")).is_some());
+    let noop = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::single(operation),
+        )
+        .unwrap();
+    assert_unchanged(&core, &snapshot, &noop);
+    assert!(noop.diagnostics().is_empty());
+    let old_order = before.document().data().master.effect_order.clone();
+    let deleted = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Graph(GraphEdit::SetEffectOrder {
+                    graph,
+                    order: old_order,
+                }),
+                ProjectOperation::Delete(DeleteEntity::Node { graph, node: id }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(deleted.effect(), OperationEffect::Complete);
+    assert!(
+        deleted
+            .affected()
+            .contains(&AffectedReference::Entity(EntityIdentity::of(
+                actual.state()
+            )))
+    );
+}
+
+#[test]
+fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomically() {
+    let (mut core, graph, first, second) = pair();
+    let before = core.snapshot();
+    let config = AmplifierDefinition {
+        level: LinearGain::try_from(Gain::from(0.625)).unwrap(),
+        pan: Pan::try_from(0.375).unwrap(),
+        cv_bipolar: true,
+    };
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::AddNode {
+                    graph: GraphTarget::Existing(graph),
+                    draft: factory_graph(1).nodes.remove(0),
+                },
+                ProjectOperation::LocalGraph(LocalGraphEdit::Connect {
+                    graph: GraphTarget::Existing(graph),
+                    from: LocalEndpoint {
+                        node: NodeTarget::Existing(first),
+                        port: port("out"),
+                    },
+                    to: LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(0)),
+                        port: port("in"),
+                    },
+                }),
+                ProjectOperation::SetNodeConfiguration {
+                    graph: GraphTarget::Existing(graph),
+                    node: NodeTarget::AddedBy(OperationPosition::new(0)),
+                    configuration: NativeNodeFactory::Amplifier(config.clone()),
+                },
+                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                    graph: GraphTarget::Existing(graph),
+                    output: Some(LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(0)),
+                        port: port("out"),
+                    }),
+                }),
+                ProjectOperation::LocalGraph(LocalGraphEdit::SetEffectOrder {
+                    graph: GraphTarget::Existing(graph),
+                    order: vec![
+                        NodeTarget::Existing(second),
+                        NodeTarget::AddedBy(OperationPosition::new(0)),
+                        NodeTarget::Existing(first),
+                    ],
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(core.history().len(), 1);
+    let after = core.snapshot();
+    let node = after.document().data().master.effects.nodes.last().unwrap();
+    assert_eq!(node.definition, NodeDefinition::Amplifier(config));
+    assert_eq!(
+        after.document().data().master.effect_order,
+        vec![second, node.id, first]
+    );
+    assert_eq!(
+        after.document().data().master.effects.edges[0].to.node,
+        node.id
+    );
+    let changed = core
+        .execute(
+            after.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetNodeDescription {
+                graph: GraphTarget::Existing(graph),
+                node: NodeTarget::Existing(node.id),
+                description: "Presentation only".into(),
+            }),
+        )
+        .unwrap();
+    assert_eq!(changed.effect(), OperationEffect::Complete);
+    assert_eq!(changed.compile_impact(), CompileImpact::None);
+}
+#[test]
+fn instrument_local_outputs_bind_existing_track_and_editor_focus_without_guessed_ids() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let track = before.document().data().tracks[0].id();
+    let mut draft = instrument_factory(&f);
+    draft.track = None;
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateInstrument(Box::new(draft)),
+                ProjectOperation::BindInstrument {
+                    track: TrackTarget::Existing(track),
+                    instrument: Some(InstrumentTarget::CreatedBy(OperationPosition::new(0))),
+                },
+                ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(Some(
+                    InstrumentTarget::CreatedBy(OperationPosition::new(0)),
+                ))),
+                ProjectOperation::SetNodeDescription {
+                    graph: GraphTarget::Instrument {
+                        operation: OperationPosition::new(0),
+                        graph: InstrumentGraph::Patch,
+                    },
+                    node: NodeTarget::Instrument {
+                        operation: OperationPosition::new(0),
+                        graph: InstrumentGraph::Patch,
+                        node: FactoryNodePosition::new(1),
+                    },
+                    description: "Qualified factory node".into(),
+                },
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert!(
+        result
+            .affected()
+            .contains(&AffectedReference::ProjectEditor)
+    );
+    let after = f.core.snapshot();
+    let id = after.document().data().editor.focused_instrument.unwrap();
+    let copy = after
+        .document()
+        .data()
+        .instruments
+        .iter()
+        .find(|i| i.id == id)
+        .unwrap();
+    assert_eq!(
+        copy.patch.graph.nodes[1].description,
+        "Qualified factory node"
+    );
+    let Track::Instrument(bound) = &after.document().data().tracks[0] else {
+        panic!()
+    };
+    assert_eq!(bound.instrument, Some(id));
+    let refused = f
+        .core
+        .execute(
+            after.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetNodeDescription {
+                graph: GraphTarget::Existing(copy.channel.inserts.id),
+                node: NodeTarget::Existing(copy.patch.graph.nodes[0].id),
+                description: "Wrong owner".into(),
+            }),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &after, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+}
+#[test]
+fn note_replacement_pattern_shortening_and_explicit_editor_cleanup_preserve_authored_data() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let pattern = before.document().data().patterns[0].id;
+    let note = before.document().data().patterns[0].notes[0].id;
+    let lane = synth_project_v2::editor::VoiceLaneIndex::new(1);
+    let editor = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Editor(EditorEdit::SetNoteLane {
+                note,
+                lane: Some(lane),
+            })),
+        )
+        .unwrap();
+    assert_eq!(editor.effect(), OperationEffect::Complete);
+    assert_eq!(editor.compile_impact(), CompileImpact::None);
+    assert_eq!(editor.affected(), &[AffectedReference::ProjectEditor]);
+    let snapshot = core.snapshot();
+    let mut draft = note_factory(&snapshot.document().data().patterns[0].notes[0]);
+    draft.start = synth_project_v2::notes::ClipTick::new(4000);
+    draft.pitch = synth_core::MidiNote::from(79_u8);
+    let edited = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Musical(MusicalEdit::ReplaceNote {
+                    pattern: PatternTarget::Existing(pattern),
+                    note,
+                    draft: draft.clone(),
+                }),
+                ProjectOperation::Musical(MusicalEdit::SetPatternProperties {
+                    pattern: PatternTarget::Existing(pattern),
+                    properties: PatternProperties {
+                        name: "Shortened".into(),
+                        description: "Hidden onset retained".into(),
+                        length: synth_project_v2::patterns::ClipLength::try_from(32).unwrap(),
+                        note_graph: snapshot.document().data().patterns[0].note_graph,
+                    },
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(edited.effect(), OperationEffect::Complete);
+    let snapshot = core.snapshot();
+    let actual = &snapshot.document().data().patterns[0].notes[0];
+    assert_eq!(actual.start, draft.start);
+    assert_eq!(actual.pitch, draft.pitch);
+    assert_eq!(actual.glide, draft.glide);
+    assert_eq!(actual.expression, draft.expression);
+    assert_eq!(actual.ornament, draft.ornament);
+    let denied = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Delete(DeleteEntity::Note {
+                pattern,
+                note,
+            })),
+        )
+        .unwrap();
+    assert_unchanged(&core, &snapshot, &denied);
+    assert_eq!(denied.diagnostics()[0].code, DiagnosticCode::ReferenceInUse);
+    let deleted = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Delete(DeleteEntity::Note { pattern, note }),
+                ProjectOperation::Editor(EditorEdit::SetNoteLane { note, lane: None }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(deleted.effect(), OperationEffect::Complete);
+    assert!(
+        deleted
+            .affected()
+            .contains(&AffectedReference::ProjectEditor)
+    );
+    assert!(
+        core.snapshot().document().data().patterns[0]
+            .notes
+            .is_empty()
+    );
+    assert!(
+        core.snapshot().document().data().patterns[0]
+            .note_order
+            .is_empty()
+    );
+}
+#[test]
+fn instrument_deletion_refuses_editor_focus_until_explicit_clear() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let focused = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(
+                Some(InstrumentTarget::Existing(f.instrument)),
+            ))),
+        )
+        .unwrap();
+    assert_eq!(focused.effect(), OperationEffect::Complete);
+    assert_eq!(focused.compile_impact(), CompileImpact::None);
+    let snapshot = f.core.snapshot();
+    let denied = f
+        .core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Delete(DeleteEntity::Instrument(
+                f.instrument,
+            ))),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &snapshot, &denied);
+    assert_eq!(denied.diagnostics()[0].code, DiagnosticCode::ReferenceInUse);
+    let deleted = f
+        .core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(None)),
+                ProjectOperation::Delete(DeleteEntity::Instrument(f.instrument)),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(deleted.effect(), OperationEffect::Complete);
+    assert!(
+        deleted
+            .affected()
+            .contains(&AffectedReference::ProjectEditor)
+    );
+    assert_eq!(f.core.snapshot().document().data().instruments.len(), 1);
+}
+
+#[test]
+fn local_wrong_kind_forward_and_cross_graph_dependencies_refuse_the_entire_transaction() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let graph = before.document().data().master.effects.id;
+    let denied = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                    graph: GraphTarget::Existing(graph),
+                    output: Some(LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(1)),
+                        port: port("out"),
+                    }),
+                }),
+                ProjectOperation::AddNode {
+                    graph: GraphTarget::Existing(graph),
+                    draft: factory_graph(1).nodes.remove(0),
+                },
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &before, &denied);
+    let denied = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateInstrument(Box::new(instrument_factory(&f))),
+                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                    graph: GraphTarget::Instrument {
+                        operation: OperationPosition::new(0),
+                        graph: InstrumentGraph::Channel,
+                    },
+                    output: Some(LocalEndpoint {
+                        node: NodeTarget::Instrument {
+                            operation: OperationPosition::new(0),
+                            graph: InstrumentGraph::Patch,
+                            node: FactoryNodePosition::new(0),
+                        },
+                        port: port("out"),
+                    }),
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&f.core, &before, &denied);
+    assert_eq!(
+        denied.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+}
+#[test]
+fn named_script_values_require_explicit_reservations_and_never_replace_state_or_history() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let graph = before.document().data().master.effects.id;
+    let value = synth_project_v2::script_parameters::ScriptKnobValue::try_from(0.625).unwrap();
+    let create = ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(graph),
+        draft: NodeDraft {
+            description: "Named Script values".into(),
+            factory: NativeNodeFactory::Script {
+                domain: synth_project_v2::scripts::ScriptDomain::AudioMono,
+                source: "invalid text retained".to_owned().into(),
+                reserve_names: vec![key("gain")],
+            },
+        },
+    };
+    let denied = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create.clone(),
+                ProjectOperation::SetScriptValues {
+                    graph: GraphTarget::Existing(graph),
+                    node: NodeTarget::AddedBy(OperationPosition::new(0)),
+                    values: vec![ScriptValue {
+                        name: key("guessed"),
+                        value,
+                    }],
+                },
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &denied);
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                create,
+                ProjectOperation::SetScriptValues {
+                    graph: GraphTarget::Existing(graph),
+                    node: NodeTarget::AddedBy(OperationPosition::new(0)),
+                    values: vec![ScriptValue {
+                        name: key("gain"),
+                        value,
+                    }],
+                },
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(result.created().len(), 2);
+    let after = core.snapshot();
+    let definition = after
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find_map(|n| {
+            if let NodeDefinition::Script(s) = &n.definition {
+                Some(s)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(definition.source().as_str(), "invalid text retained");
+    assert_eq!(definition.parameters().entries().len(), 1);
+    assert_eq!(definition.parameter_state().values()[0].value, value);
+}
+#[test]
+fn pattern_deletion_requires_placement_cleanup_and_keeps_the_allocation_floor() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let pattern = before.document().data().patterns[0].id;
+    let denied = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Delete(DeleteEntity::Pattern(pattern))),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &denied);
+    assert_eq!(denied.diagnostics()[0].code, DiagnosticCode::ReferenceInUse);
+    let placement = before.document().data().placements[0].id();
+    let removed = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::Delete(DeleteEntity::Placement(placement)),
+                ProjectOperation::Delete(DeleteEntity::Pattern(pattern)),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(removed.effect(), OperationEffect::Complete);
+    assert!(core.snapshot().document().data().patterns.is_empty());
+    assert_eq!(
+        core.snapshot().document().data().allocation,
+        before.document().data().allocation
+    );
+}
+
+#[test]
+fn incremental_instrument_graph_factory_uses_only_qualified_local_outputs() {
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let mut draft = instrument_factory(&f);
+    draft.patch.graph = factory_graph(0);
+    draft.channel.graph = factory_graph(0);
+    draft.channel.order.clear();
+    draft.track = None;
+    let graph = GraphTarget::Instrument {
+        operation: OperationPosition::new(0),
+        graph: InstrumentGraph::Patch,
+    };
+    let result = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::CreateInstrument(Box::new(draft)),
+                ProjectOperation::AddNode {
+                    graph,
+                    draft: factory_graph(1).nodes.remove(0),
+                },
+                ProjectOperation::AddNode {
+                    graph,
+                    draft: factory_graph(1).nodes.remove(0),
+                },
+                ProjectOperation::LocalGraph(LocalGraphEdit::Connect {
+                    graph,
+                    from: LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(1)),
+                        port: port("out"),
+                    },
+                    to: LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(2)),
+                        port: port("in"),
+                    },
+                }),
+                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                    graph,
+                    output: Some(LocalEndpoint {
+                        node: NodeTarget::AddedBy(OperationPosition::new(2)),
+                        port: port("out"),
+                    }),
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(f.core.history().len(), 1);
+    let after = f.core.snapshot();
+    let created = after.document().data().instruments.last().unwrap();
+    assert_eq!(created.patch.graph.nodes.len(), 2);
+    assert_eq!(created.patch.graph.edges.len(), 1);
+    assert_eq!(
+        created.patch.graph.output.as_ref().unwrap().node,
+        created.patch.graph.nodes[1].id
+    );
+}
+
+#[test]
+fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_order() {
+    let (mut core, _, _) = core(limits());
+    let initial = core.snapshot();
+    let pattern = initial.document().data().patterns[0].id;
+    let original = initial.document().data().patterns[0].notes[0].clone();
+    let window = NoteCommitWindow::new(
+        synth_project_v2::notes::ClipTick::new(0),
+        synth_project_v2::notes::ClipTick::new(200),
+    )
+    .unwrap();
+    let drafts = [0, 25, 50, 100]
+        .into_iter()
+        .map(|start| RecordedNoteDraft {
+            start: synth_project_v2::notes::ClipTick::new(start),
+            duration: synth_project_v2::notes::TickSpan::new(150),
+            pitch: synth_core::MidiNote::from(60_u8),
+            velocity: original.velocity,
+        })
+        .collect();
+    let inserted = core
+        .execute(
+            initial.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CommitNotes(NoteCommit {
+                pattern,
+                window,
+                mode: NoteCommitMode::Overdub,
+                notes: drafts,
+            })),
+        )
+        .unwrap();
+    assert_eq!(inserted.effect(), OperationEffect::Complete);
+    assert_eq!(inserted.created().len(), 4);
+    let before = core.snapshot();
+    let keep: Vec<_> = before.document().data().patterns[0]
+        .notes
+        .iter()
+        .filter(|n| n.start.as_u64() < 25 || n.start.as_u64() >= 100)
+        .cloned()
+        .collect();
+    let mut expected_order = before.document().data().patterns[0].note_order.clone();
+    let removed: BTreeSet<_> = before.document().data().patterns[0]
+        .notes
+        .iter()
+        .filter(|n| n.start.as_u64() >= 25 && n.start.as_u64() < 100)
+        .map(|n| n.id)
+        .collect();
+    expected_order.retain(|id| !removed.contains(id));
+    let window = NoteCommitWindow::new(
+        synth_project_v2::notes::ClipTick::new(25),
+        synth_project_v2::notes::ClipTick::new(100),
+    )
+    .unwrap();
+    let draft = RecordedNoteDraft {
+        start: synth_project_v2::notes::ClipTick::new(50),
+        duration: synth_project_v2::notes::TickSpan::new(200),
+        pitch: synth_core::MidiNote::from(72_u8),
+        velocity: original.velocity,
+    };
+    let committed = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CommitNotes(NoteCommit {
+                pattern,
+                window,
+                mode: NoteCommitMode::Replace,
+                notes: vec![draft.clone(), draft],
+            })),
+        )
+        .unwrap();
+    assert_eq!(committed.effect(), OperationEffect::Complete);
+    assert_eq!(committed.created().len(), 2);
+    let after = core.snapshot();
+    let actual = &after.document().data().patterns[0];
+    for note in keep {
+        assert!(actual.notes.contains(&note));
+    }
+    assert!(actual.notes.iter().all(|n| !removed.contains(&n.id)));
+    assert_eq!(&actual.note_order[..expected_order.len()], expected_order);
+    assert_eq!(actual.note_order.len(), expected_order.len() + 2);
+    assert!(
+        actual
+            .notes
+            .iter()
+            .filter(|n| n.pitch == synth_core::MidiNote::from(72_u8))
+            .all(|n| !n.legato
+                && n.glide.is_none()
+                && n.expression.is_none()
+                && n.ornament.is_none()
+                && n.note_graph.is_none())
+    );
+}
+#[test]
+fn recorded_note_replace_retained_editor_references_and_invalid_insertions_refuse_atomically() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let pattern = before.document().data().patterns[0].id;
+    let note = before.document().data().patterns[0].notes[0].clone();
+    let pinned = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Editor(EditorEdit::SetNoteLane {
+                note: note.id,
+                lane: Some(synth_project_v2::editor::VoiceLaneIndex::new(0)),
+            })),
+        )
+        .unwrap();
+    assert_eq!(pinned.effect(), OperationEffect::Complete);
+    let before = core.snapshot();
+    let window = NoteCommitWindow::new(
+        note.start,
+        synth_project_v2::notes::ClipTick::new(note.start.as_u64() + 10),
+    )
+    .unwrap();
+    let commit = NoteCommit {
+        pattern,
+        window,
+        mode: NoteCommitMode::Replace,
+        notes: vec![RecordedNoteDraft {
+            start: note.start,
+            duration: synth_project_v2::notes::TickSpan::new(20),
+            pitch: note.pitch,
+            velocity: note.velocity,
+        }],
+    };
+    let denied = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CommitNotes(commit)),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &denied);
+    assert_eq!(denied.diagnostics()[0].code, DiagnosticCode::ReferenceInUse);
+    let denied = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CommitNotes(NoteCommit {
+                pattern,
+                window,
+                mode: NoteCommitMode::Overdub,
+                notes: vec![RecordedNoteDraft {
+                    start: window.end(),
+                    duration: synth_project_v2::notes::TickSpan::new(0),
+                    pitch: note.pitch,
+                    velocity: note.velocity,
+                }],
+            })),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &denied);
+    let empty = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::CommitNotes(NoteCommit {
+                pattern,
+                window,
+                mode: NoteCommitMode::Overdub,
+                notes: vec![],
+            })),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &empty);
+    assert!(empty.diagnostics().is_empty());
+}
+
+#[test]
+fn recorded_replace_refuses_to_discard_a_same_transaction_creation_as_an_invalid_intent() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let pattern = &before.document().data().patterns[0];
+    let note = &pattern.notes[0];
+    let window = NoteCommitWindow::new(
+        note.start,
+        synth_project_v2::notes::ClipTick::new(note.start.as_u64() + 1),
+    )
+    .unwrap();
+    let result = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern.id),
+                    draft: note_factory(note),
+                },
+                ProjectOperation::CommitNotes(NoteCommit {
+                    pattern: pattern.id,
+                    window,
+                    mode: NoteCommitMode::Replace,
+                    notes: vec![],
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_unchanged(&core, &before, &result);
+    assert_eq!(
+        result.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
+    assert!(core.history().is_empty());
 }

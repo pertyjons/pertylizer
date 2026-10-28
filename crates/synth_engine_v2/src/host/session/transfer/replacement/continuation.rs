@@ -82,7 +82,10 @@ impl SessionControl {
             Err(ContinuationError::Plan) => return Ok(None),
             Err(error) => return Err(error),
         }
-        match same_program(self.control.plan(), plan, &self.stream, stream, &proof) {
+        let Some(previous_stream) = self.stream.keyed() else {
+            return Ok(None);
+        };
+        match same_program(self.control.plan(), plan, previous_stream, stream, &proof) {
             Ok(()) => {}
             Err(ContinuationError::Timeline) => return Ok(None),
             Err(error) => return Err(error),

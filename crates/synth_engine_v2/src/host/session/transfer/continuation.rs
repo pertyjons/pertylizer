@@ -84,6 +84,7 @@ impl PreparedSessionCommand {
         limits: ContinuationLimits,
     ) -> Result<(), ContinuationError> {
         if self.entry.boundary.command != SessionCommand::Play
+            || !self.entry.continuation_eligible
             || self.entry.boundary.capture.is_some()
             || self.entry.timeline_witness.is_some()
         {

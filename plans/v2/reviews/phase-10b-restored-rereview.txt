@@ -1,0 +1,46 @@
+I found five defects in the current checkpoint. Four of the six earlier findings are fully repaired, one is only partly repaired, and the stale-base one now holds up.
+
+**The worktree changed while I was reviewing.** `base_bytes` was added to `NoteCaptureBackend` (`backend.rs:52`), to the charge in `RecordingOwner::new` (`owner.rs:113-115`) and to both test backends. I re-read those files, so the findings below are against the current state. If editing is still going on, these findings may not match the final source cut.
+
+## Defects
+
+**1. The new owner gives no way to drive compilation, activation or canonical jobs.** (`recording/owner.rs:72-80`, `158-170`)
+- `RecordingOwner` takes ownership of the `ApplicationService` and only exposes `read`, `history` and `edit`.
+- `close()` hands the service back only after every capture row is disposed (`owner.rs:460-480`).
+- **Scenario:** a capture is armed and a note commit, or any `edit`, schedules compile work. Until every row is resolved, the host cannot call `begin_compilation`, `finish_compilation`, `take_activation`, `confirm_activation` or `resume_scheduling`. It also cannot call `JobRegistry::admit_canonical`, which needs `&ApplicationService` (`jobs.rs:398`). The sound stays on the old revision for the whole recording session.
+- ADR-0103:73 and TAKE:405 say compilation follows the actual commit, and the host has no way to make that happen. If runtime integration is deliberately deferred, that should be stated.
+
+**2. `input()` can report failure after the input was already applied.** (`owner.rs:263-273`)
+- `backend.consume(take, input)?` succeeds, then `self.refresh(index)?` calls `backend.observe`. If that fails, the call returns `Err` and the receipt is dropped.
+- **Scenario:** a MIDI input or `Finish` (which consumes the fence) is applied and then observation fails. The host sees an error and retries, so the same source input is published twice.
+- This breaks the CLAUDE.md rule that a `Result` from a state change must not be discarded.
+
+**3. A late cancel can still turn a finished job into "Cancelled".** This is the earlier cancellation finding, only partly repaired. (`jobs/worker.rs:327-399`, `jobs.rs:636-641`)
+- `cancel` now returns `TooLate` only once `pending_terminal` is set. The worker reads `cancel_requested` at line 328, releases the lock for temporary-file cleanup (lines 359-369), then reads it again at line 399.
+- **Scenario:** a job with no outputs returns `Ok(result)`, and the host calls `cancel` while a temporary is being removed. `cancel` returns `Requested` and the job ends as `Cancelled`, with the payload dropped even though the task finished. The state also goes straight from `Running` to `Cancelled` without passing through `Discarding`.
+- The comment at `jobs.rs:636` treats the outcome as fixed once the worker has its result, which does not match the code.
+
+**4. Projection refusals don't say which note caused them.** (`recording/commit.rs:138-150`)
+- TAKE:335-337 requires a non-positive duration, or a quantized note outside the target interval, to block "with the affected occurrence named".
+- The code returns fixed strings with no note index or tick. With a grid, a late note that rounds up to `source.end` refuses the whole take, and retries cannot change quantization. The user cannot tell which note blocked it.
+
+**5. Retrying an old successor install returns an error instead of "expired".** (`owner.rs:386-398`)
+- **Scenario:** attempt 1→2 is installed, attempt 2 is refused and acknowledged, and 2→3 is installed. A delayed retry of the 1→2 install then returns `Err(Acknowledgement)`.
+- TAKE:449-453 says installation is idempotent and queryable and that older queries report expired. `result_acknowledgement` does return `Expired` in the matching case; the install path does not. Nothing unsafe happens, but a host has to treat the error as ambiguous.
+
+## Earlier findings
+- **Editor-only compile starvation:** fixed (`compilation.rs:363-365`). Editor-only edits keep the pending work, its revision and its failure record, and don't silently retry.
+- **Dropped scheduling handoff:** fixed. `observe_committed` at publish records the required impact, `scheduling_deferred` makes the gap visible, and `resume_scheduling` recovers it. A stale prepared plan is thrown away in `take_activation` and never activated.
+- **Worker output paths:** fixed. `WorkerContext::outputs()` returns the exact paths the registry admitted.
+- **`forget` with exported `Arc`s:** fixed (`jobs.rs:896-903`).
+- **Stale reservation base attribution:** now consistent. `base` keeps the revision the operation was prepared against and `result` shows the current one. The only odd one out, `preparation.rs:230` passing `before`, cannot be reached under the exclusive borrow.
+
+## The new repairs hold up
+- **Note size preflight:** the bound is sound. The stored document is compact JSON, each note is measured at the widest possible ID, and the order-entry and allocation growth are covered. The receipt bound counts removed notes, created notes and the pattern.
+- **Minimum refusal check:** sound. It is checked against the same current snapshot the refusal will hold, and `receipt_bytes ≥ 2048` covers a refusal produced at publish time.
+- **Bounded error writer:** never reallocates past 512 bytes, and its test proves it.
+- **Final source cut:** fine. Publication allocates nothing between `backend.reserve` and storing `row.result`, and scheduling happens after.
+- **Exact session transfers:** no defects. `continuation_eligible` stops exact Play from continuing, running exact replacement accepts only `Reset`, and a stopped or running replacement whose previous stream is exact never attempts continuation.
+
+## Gate mismatch
+CI runs `cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact` (`quality.yml:71`), but the new lines in the CLAUDE.md core gate (around lines 126-127) leave it out. CLAUDE.md says the complete gate mirrors CI, so the exact-source recording test does not run locally.

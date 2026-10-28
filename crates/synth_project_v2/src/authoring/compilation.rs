@@ -107,9 +107,13 @@ pub struct RuntimeObservation {
     prepared: Option<ProjectRevision>,
     installing: Option<ProjectRevision>,
     audible: Option<ProjectRevision>,
+    scheduling_deferred: bool,
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl RuntimeObservation {
+    pub const fn scheduling_deferred(&self) -> bool {
+        self.scheduling_deferred
+    }
     pub const fn session(&self) -> RuntimeSessionId {
         self.session
     }
@@ -263,6 +267,10 @@ pub struct CompilationCoordinator<P> {
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl<P> CompilationCoordinator<P> {
+    #[cfg(test)]
+    pub(super) fn exhaust_request_counter_for_test(&mut self) {
+        self.last_sequence = CompilationSequence(u64::MAX);
+    }
     pub fn new(snapshot: ProjectSnapshot) -> Self {
         let session = RuntimeSessionId {
             instance: snapshot.revision().instance(),
@@ -302,8 +310,27 @@ impl<P> CompilationCoordinator<P> {
                 .map(|prepared| prepared.work.revision),
             installing: self.installing.map(|work| work.revision),
             audible: self.audible,
+            scheduling_deferred: !self.ended
+                && self.required_impact != CompileImpact::None
+                && self.wanted.is_none(),
             last_failure: self.last_failure.clone(),
         }
+    }
+
+    /// Infallible observation of an actual same-owner canonical publication.
+    /// This path cannot mint counters, allocate or drop a user plan. Stale
+    /// prepared plans stay owned until a later cold scheduling/activation call.
+    pub(super) fn observe_committed(&mut self, snapshot: ProjectSnapshot, impact: CompileImpact) {
+        self.required_impact = self.required_impact.max(impact);
+        if impact != CompileImpact::None
+            && self.wanted.is_some_and(|work| {
+                work.revision != snapshot.revision() || work.impact < self.required_impact
+            })
+        {
+            self.wanted = None;
+            self.queued = None;
+        }
+        self.editing = snapshot;
     }
 
     /// Publish editing telemetry after the canonical commit, then schedule cold
@@ -320,19 +347,23 @@ impl<P> CompilationCoordinator<P> {
         if snapshot.revision().ordinal() < self.editing.revision().ordinal() {
             return Err(CoordinatorError::StaleSnapshot);
         }
-        self.editing = snapshot.clone();
+        self.observe_committed(snapshot.clone(), impact);
         // A retired runtime does not stop canonical editing. Its next session
         // starts from this latest capture instead of resurrecting old content.
         if self.ended {
             return Ok(());
         }
-        if impact == CompileImpact::None {
+        let required = self.required_impact;
+        if required == CompileImpact::None {
             return Ok(());
         }
-        let required = self.required_impact.max(impact);
-        let existing = self
-            .wanted
-            .filter(|work| work.revision == snapshot.revision() && work.impact >= required);
+        // Editor-only revisions carry the same runtime intent as the pending
+        // work. Keep its original revision and failure/activation attribution;
+        // repeated view edits must not starve it or implicitly retry a failure.
+        if impact == CompileImpact::None && self.wanted.is_some() {
+            return Ok(());
+        }
+        let existing = self.wanted.filter(|work| work.impact >= required);
         if let Some(work) = existing
             && (self.compiling == Some(work)
                 || self
@@ -369,6 +400,14 @@ impl<P> CompilationCoordinator<P> {
         self.required_impact = required;
         self.wanted = Some(work);
         self.queued = Some((work, snapshot));
+        Ok(())
+    }
+    /// Recover a dropped publication scheduling handoff without another edit.
+    /// Existing compilation, installation or failure remains explicitly named.
+    pub fn resume_scheduling(&mut self) -> Result<(), CoordinatorError> {
+        if self.wanted.is_none() && self.required_impact != CompileImpact::None {
+            self.request(self.editing.clone(), CompileImpact::None)?;
+        }
         Ok(())
     }
     pub fn begin_compilation(&mut self) -> Result<Option<CompilationTicket>, CoordinatorError> {
@@ -421,6 +460,14 @@ impl<P> CompilationCoordinator<P> {
         self.check_live()?;
         if self.installing.is_some() {
             return Err(CoordinatorError::ActivationInFlight);
+        }
+        if self
+            .prepared
+            .as_ref()
+            .is_some_and(|prepared| self.wanted != Some(prepared.work))
+        {
+            self.prepared = None; // stale plan disposal happens only on this cold path
+            return Ok(None);
         }
         let Some(prepared) = self.prepared.take() else {
             return Ok(None);

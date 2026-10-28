@@ -378,35 +378,36 @@ impl DocumentRevisionOwner {
             admitted_assets,
         })
     }
-    /// Serialized, no-fail state swap after the last precondition check. No I/O,
-    /// token minting, validation, encoding or allocation happens after that check.
-    pub fn commit(
+    /// Check private owner identity even when independently minted public revisions
+    /// happen to compare equal. No candidate authority comes from public counters.
+    pub(super) fn check_capture(&self, snapshot: &ProjectSnapshot) -> Result<(), RevisionError> {
+        if !Arc::ptr_eq(&self.current.owner, &snapshot.owner) {
+            return Err(RevisionError::ForeignPreparation);
+        }
+        self.check_expected(snapshot.revision.expected())
+    }
+
+    /// The exclusive borrow makes this final owner/base check stable through publish.
+    pub(super) fn reserve(
         &mut self,
-        prepared: PreparedDocumentSnapshot,
-    ) -> Result<RevisionPublication, RevisionError> {
+        prepared: Box<PreparedDocumentSnapshot>,
+    ) -> Result<ReservedDocumentSnapshot<'_>, RevisionError> {
         if !Arc::ptr_eq(&self.current.owner, &prepared.owner) {
             return Err(RevisionError::ForeignPreparation);
         }
         self.check_expected(prepared.base.expected())?;
-        let effect = if let Some(ordinal) = prepared.next {
-            self.current = ProjectSnapshot {
-                revision: ProjectRevision {
-                    instance: prepared.base.instance,
-                    ordinal,
-                },
-                content: prepared.content,
-                owner: prepared.owner,
-            };
-            self.script_floors = prepared.script_floors;
-            self.admitted_assets = prepared.admitted_assets;
-            SnapshotEffect::Published
-        } else {
-            SnapshotEffect::Unchanged
-        };
-        Ok(RevisionPublication {
-            snapshot: self.current.clone(),
-            effect,
+        Ok(ReservedDocumentSnapshot {
+            owner: self,
+            prepared,
         })
+    }
+
+    /// The ordinary primitive uses the same reservation and infallible swap.
+    pub fn commit(
+        &mut self,
+        prepared: PreparedDocumentSnapshot,
+    ) -> Result<RevisionPublication, RevisionError> {
+        Ok(self.reserve(Box::new(prepared))?.publish())
     }
 }
 fn collect_script_floors(
@@ -436,6 +437,16 @@ pub struct PreparedDocumentSnapshot {
     admitted_assets: CanonicalAssets,
 }
 impl PreparedDocumentSnapshot {
+    pub(super) fn publication_snapshot(&self) -> ProjectSnapshot {
+        ProjectSnapshot {
+            revision: ProjectRevision {
+                instance: self.base.instance,
+                ordinal: self.next.unwrap_or(self.base.ordinal),
+            },
+            content: Arc::clone(&self.content),
+            owner: Arc::clone(&self.owner),
+        }
+    }
     pub(super) fn admitted_assets(&self) -> &CanonicalAssets {
         &self.admitted_assets
     }
@@ -456,6 +467,38 @@ impl PreparedDocumentSnapshot {
         &self.content.document
     }
 }
+/// A private exclusive publication capability. Construction performs the last
+/// fallible check; consuming it moves preallocated ownership without failure.
+#[must_use]
+pub(super) struct ReservedDocumentSnapshot<'a> {
+    owner: &'a mut DocumentRevisionOwner,
+    prepared: Box<PreparedDocumentSnapshot>,
+}
+impl ReservedDocumentSnapshot<'_> {
+    pub(super) fn publish(self) -> RevisionPublication {
+        let Self { owner, prepared } = self;
+        let effect = if let Some(ordinal) = prepared.next {
+            owner.current = ProjectSnapshot {
+                revision: ProjectRevision {
+                    instance: prepared.base.instance,
+                    ordinal,
+                },
+                content: prepared.content,
+                owner: prepared.owner,
+            };
+            owner.script_floors = prepared.script_floors;
+            owner.admitted_assets = prepared.admitted_assets;
+            SnapshotEffect::Published
+        } else {
+            SnapshotEffect::Unchanged
+        };
+        RevisionPublication {
+            snapshot: owner.current.clone(),
+            effect,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapshotEffect {
     Published,

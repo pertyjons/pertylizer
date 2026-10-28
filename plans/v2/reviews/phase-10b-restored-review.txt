@@ -1,0 +1,52 @@
+I found 2 defects worth fixing before commit, 2 contract holes, and 2 low-severity inconsistencies. I only read code: I had read, grep and glob access and ran no build or tests. RecordingOwner and its preparation helpers were left out, as you asked.
+
+## Defects
+
+**1. Editor-only edits now cancel in-flight compiles — `compilation.rs:316-325`, `:341-389`**
+
+`observe_committed` clears `wanted` and `queued` whenever the new revision differs, whatever the edit's impact. Before this change, `request` returned early for a `CompileImpact::None` edit and left pending work alone. A `ProjectEditor`, `Group` or `Layout` edit is classified `None` (`probes.rs:282-283`). An `ApplicationService::execute` edit runs through `publish().schedule()`.
+- **Scenario:** Edit R1 (Plan) starts compiling. The user then drags a module or changes the editor focus, producing R2 with `None` impact.
+  - `observe_committed` drops W1.
+  - `request` sees `required_impact == Plan` (it is only cleared on confirm), drops `prepared`, and queues a full Plan compile of R2.
+  - `finish_compilation(W1)` returns `Superseded`.
+- If R1 is already installing, `confirm_activation` no longer clears `required_impact` because `wanted != token.work`, so a recompile is forced anyway.
+- With continuous layout drags, every compile is superseded before it finishes. The runtime can stay stale indefinitely, even though R2 needs no runtime change.
+
+**2. Job workers can't see the canonical output paths they must report — `jobs.rs:480-497`, `jobs/worker.rs:128-153, 156-250`**
+
+- `admit` stores `outputs` canonicalized as `canonicalize(parent).join(name)`.
+- `outputs_prepared`, `output_details` and `publication_started`/`observed` compare the worker's paths to that list exactly.
+- `WorkerContext` has no accessor for the admitted outputs. `create_temporary` canonicalizes its argument, but `outputs_prepared` does not.
+- **Scenario:** A host requests `out.wav` (relative), or a path under a symlinked directory such as macOS `/tmp`. The worker's options carry the path as given, so `outputs_prepared` always returns `JobError::State` and every publishing job fails.
+- `tests/jobs.rs:201` canonicalizes `Directory` first, which hides this.
+
+## Contract holes
+
+**3. A dropped scheduling token leaves the runtime stale with no recovery — `application.rs:195-260`**
+
+- `publish()` clears `wanted`/`queued` through `observe_committed`.
+- If the host drops `PublishedApplicationOperation` or `OperationScheduling` without calling `schedule()`, nothing is queued, and `ApplicationService` has no method to request it again.
+- The doc says dropping "only defers enqueueing", but only another canonical edit re-triggers it.
+- `RuntimeObservation` can't show the gap: `editing != audible` with no queued work also happens legitimately after editor-only edits.
+
+**4. Job byte budgets are released while payloads may still be held — `jobs.rs:881-931`**
+
+`forget` subtracts `capture_bytes` and `result_bytes`, but `result()` and `captured()` hand out `Arc<R>`, `Arc<JobCapture>` and `Arc<O>` clones the host can keep. Repeated admit → `result()` → `forget` cycles can therefore exceed `captured_bytes` and `result_bytes` while the registry reports headroom.
+
+## Low severity
+
+**5. Successful jobs can be reported as `Cancelled` while keeping a success payload — `jobs.rs:743-749`**
+
+- A job with no outputs finishes successfully: `run` sets `pending_terminal = Succeeded` and stores `r.result`.
+- Then `cancel()` arrives before `poll` joins the thread. `cancel` returns `Requested`, because `observation.state` is still `Running`.
+- `poll` rewrites the state to `Cancelled`, but the success payload stays in `r.result`. `result()` then returns `Cancelled` together with that payload.
+
+**6. Stale reservations report the wrong base revision — `preparation.rs:205-207` vs `:230`**
+
+When the captured `before` is stale, the refusal sets `base` to `self.owner.snapshot()`, a newer revision the operation was never evaluated against. The defensive `owner.reserve` error path uses `before`. The same refusal therefore reports a different `base` depending on which path rejects it.
+
+## Checked, no defect found
+- **Exact session timeline and transfers:** continuation is gated by `continuation_eligible`, keyed-only `same_program`, and the running exact path refuses anything but Reset. The exact stopped and running replacement routing is correct.
+- **Operation factories:** local, editing and note-commit code, the audit census (including `remainder.editor`), and the `ProjectEditor` and `Group` probes.
+- **Gate commands:** the CLAUDE.md additions match `quality.yml`, and `owned_patch_application.rs` runs through `sampler_runtime_bridge`.
+- **Frontend adapters:** `application_operation_adapters.rs` covers every `SequencerTrack` and `PatternPlacement` field.

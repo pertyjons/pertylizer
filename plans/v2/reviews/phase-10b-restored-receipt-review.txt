@@ -1,0 +1,51 @@
+I found one defect that blocks the evidence, plus three smaller evidence gaps and three wording errors. The gate itself holds up: all 32 commands ran, every one passed, and there are no warnings. The focused test count of 97 is also correct.
+
+## Blocking
+
+**1. The remaining-work lists leave out whole-phase work that is still open.** This affects `phase-10b-restored-review.md:89-95`, the receipt's `remaining_scope`, and `NOW.md:37-39`.
+- All three name only these as remaining:
+  - PCM capture and audio insertion
+  - audio replace
+  - the concrete job consumers
+  - the final 10B audit
+  - all of 10C, 10D and 10E
+- The master plan's 10B work and exits (`master-plan.md:2029-2105`) and `phase-10b-completion-frame.md:18-25` also require:
+  - the coexistence (narrow V1) runtime adapter;
+  - the same document and diagnostics through the direct, MCP, CLI/import and test adapters (exit 2);
+  - the symbolic-domain import exit (exit 8);
+  - the broader operation vocabulary (connect nodes, edit automation, import asset, change routing, fork patch);
+  - compile host integration on rendered audio (exit 3);
+  - `ImportRecordedAudio`.
+- The 10B-1 receipt still carried "Broader operation vocabulary and frontend adapters", "Compile coordination and audible revision tracking" and "Coexistence runtime adapter" (`phase-10b-1-quality-results.json:558-565`).
+- No later artifact closes any of them. `phase-10b-checkpoint-review.md:25-26` says that checkpoint closed no 10B exit, and its coexistence witness was explicitly not to count toward that stream.
+- `NOW.md:27-28` says "Operations, compilation, recording and job streams are in progress", yet no operations or compilation item appears in any remaining list. Read as a remaining-scope list, this silently drops open obligations.
+
+## Evidence gaps (low)
+
+**2. The model family of whoever wrote the change is never recorded.** The receipt marks every reader as `Claude`, and the review says no same-family waiver was used. Neither file names the author's family. CLAUDE.md requires the reader to be a different family from the author, so independence can't be confirmed from these artifacts. The earlier `phase-10b-checkpoint-review.md:6` did state "different from the Codex author family".
+
+**3. "The source cut stayed unchanged throughout that run" (`review.md:44`) has no record behind it.**
+- The raw `/tmp/phase10-checkpoint-gate-r3/results.json` keeps only `source_hashes_at_start`, and the harness records no end-of-run hashes. The r2 run has the same shape.
+- The receipt's `post_gate_documentation_hashes` cover only the documents, not the source files.
+- So `source_cut_unchanged_during_complete_gate: true` is asserted, not measured. Either record the source hashes after the run, or narrow the claim to what was actually compared.
+- I couldn't recompute the hashes myself because I had no shell.
+
+**4. The documentation checks after the gate and the focused 97-test run have no log path or timestamp.** Their source state isn't recorded either: the `documentation_checks` entries have no NOW.md hash, and the focused run has only a log hash. The focused counts do agree with the gate run: 54, 8, 22 and 12 in `07.log`, and 1 in `17.log`.
+
+## Wording errors (low)
+
+**5. "Runtime forwarding/immutable capture access" (`review.md:75`) names the wrong repair.** The rereview's defect was that the host couldn't reach the `ApplicationService`. The reader verified the repair as *immutable application access* through `RecordingOwner::application()`.
+
+**6. "Independently readable historical receipts" (`review.md:84`) brings back the overstatement the final reread corrected.** That reread found enumeration shows only the binding, and the historical result comes back only through commit replay. `review.md:29-30` already says this correctly, so the two passages contradict each other.
+
+**7. "Those were repaired with regression witnesses and checked by the following reads" (`review.md:68-69`) covers all six initial findings at once.** The rereview found the cancellation repair only partial. It was then settled by reference to the spec plus another repair round, which line 76 describes. Listing it among the plainly repaired findings overstates the first round.
+
+## Checked and consistent
+- The 32 commands are exactly the complete gate in CLAUDE.md, in order. The receipt matches the raw results file's exit codes, durations and log paths.
+- No log has a line starting with `warning` or `error`.
+- `07.log` has 179 `test result:` lines, the same as the receipt.
+- Logs 22 and 23 share a hash because both are the same one-line "Finished" output.
+- 54 + 8 + 22 + 12 + 1 = 97 across five targets.
+- The exact recording witness is enabled through the feature in `quality.yml:71` and in CLAUDE.md, and the default-feature target runs 0 tests (`07.log:6205`).
+- Every repair the review claims matches what the four reader reports say. The final reread's test gaps (quality acknowledgement or dispose during an outage, and `TooLate` with outputs) count as optional.
+- The note that budgets are logical, not allocator, RSS or OOM limits, and the non-acceptance status (`phase_10b_accepted: false`) are consistent across the review, the receipt and NOW.md.

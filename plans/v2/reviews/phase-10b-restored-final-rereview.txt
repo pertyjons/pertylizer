@@ -1,0 +1,23 @@
+I found no remaining concrete defects in either repair. Both are in place, and their regression tests exercise the paths they're meant to cover. I did not run any tests or gates, since this was a read-only check.
+
+**1. Cancellation now returns `Cancelled` instead of `State`**
+- `cancel()` only sets the request flag and leaves the job `Running` (`jobs.rs:642`). If the worker outcome is already fixed, cancel returns `TooLate` (`jobs.rs:639`), and it also returns `TooLate` while `Publishing` (`jobs.rs:630`).
+- `check_cancellation` runs before the state test in `checkpoint`, `progress`, `create_temporary`, `outputs_prepared`, `output_details`, `begin_publication` and `retain_failure_result` (`worker.rs:36,43,83,138,172,191,429`). Once a call moves the job to `Discarding`, every later call returns `Cancelled` again, never `State`. The publication-observation calls are skipped by design, because they require `Publishing`, where cancel is `TooLate`.
+- When the task returns, `run()` moves to `Discarding` before cleanup and again at the final lock (`worker.rs:325,396`). The result is `Cancelled` only if cleanup fully succeeded and there are no diagnostics; otherwise it is `Failed`. This matches JOB-INV-007/008 in `spec-long-running-jobs.md:105-119`.
+- A cancel that arrives while cleanup is running returns `Requested` and the job ends `Cancelled`. It cannot happen during publishing, so this never produces "Cancelled with new output". The discarded payload is dropped on the worker thread after the lock is released, and after `pending_terminal` is set.
+- The test `tests/jobs.rs:373` covers the progress, outputs_prepared, retain_failure_result and output_details boundaries. Each one asserts the job stays `Running` after cancel, ends `Cancelled` with no diagnostics, has its temporaries removed and leaves the older output intact.
+
+**2. A failed observation after commit no longer hides the result**
+- `refresh` records a bounded diagnostic when the backend can't be observed, and clears it on the next successful read (`owner.rs:528-543`). On failure it does not bump the version or clear `quality_ack`, so replies show the last successful quality.
+- `refresh_for_reply` swallows only `ObservationUnavailable` (`owner.rs:546`). That error is produced only by `refresh` itself, because backend errors are converted to `Backend` and recorded as the diagnostic.
+- `enumerate` shows the `ResultBinding` and the failure. The commit reply shows the binding, the stored historical result and the failure (`commit.rs:277-293`).
+- A replay with a stored result skips the pre-publication fresh read in both `prepare_commit` (`commit.rs:30`) and `publish_commit` (`commit.rs:213`).
+- The pre-publication refresh is still required, and if it fails, the prepared operation stays in place (`commit.rs:214`, before the `take()`).
+- Acknowledging the result and installing a successor do not need a fresh read. Acknowledging quality, checking quality acknowledgement and dispose all still need one (`owner.rs:359,376,464`).
+- The receipt-size check adds the cost of the stored failure note (`commit.rs:74,86`). That note is capped at 512 message bytes plus the struct (`commit.rs:364-376`), matching the 512-byte cap in `BoundedDiagnostic`.
+- The test `tests/recording.rs:419` covers: commit during an outage, enumerate showing the binding, three replays, acknowledging the result, then recovery, acknowledging quality, dispose and close.
+
+**Notes (not defects)**
+- Two inputs are still checked before cancellation, so a cancelled job can still return a non-`Cancelled` error: malformed progress (completed greater than total, which returns `State` at `worker.rs:39`), and a failing `retained_bytes()` in `retain_failure_result` (`worker.rs:426`). Both are worker or host input faults, and ending `Failed` is defensible.
+- The repair summary overstates one detail: `enumerate` shows the binding but not the historical `OperationResult`. The result itself comes only through the commit reply or replay. That's enough to recover from a lost reply, but the summary should say so.
+- There are two test gaps. Nothing asserts that `acknowledge_quality` or `dispose` refuse while the backend can't be observed. Nothing tests that a cancel arriving after the worker's outcome is fixed returns `TooLate` when there are output paths (the existing unit test `jobs.rs:1038` has none).

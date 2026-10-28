@@ -6,14 +6,32 @@
 //! conformance definitions. Compilation/activation and undo/redo are separate.
 
 mod audit;
+mod editing;
 mod edits;
+pub use editing::{EditorEdit, MusicalEdit, PatternProperties, ScriptValue};
+mod factories;
 mod fork;
+mod locals;
+mod note_commit;
+pub use locals::{
+    GraphTarget, InstrumentGraph, InstrumentTarget, LocalEndpoint, LocalGraphEdit, NodeTarget,
+};
+pub use note_commit::{
+    NoteCommit, NoteCommitMode, NoteCommitWindow, NoteCommitWindowError, RecordedNoteDraft,
+};
+mod preparation;
+pub use factories::{
+    BoundTrackDraft, ChannelDraft, FactoryConnection, FactoryEndpoint, GraphDraft, InstrumentDraft,
+    NativeNodeFactory, NodeDraft, NoteDraft, PatchDraft, PatternDraft, PatternTarget,
+    SamplerParameters,
+};
 mod samples;
 pub use edits::{
     AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
     GraphConnection, GraphEdit, RoutingEdit, TrackEdit,
 };
 pub use fork::ForkInstrument;
+pub use preparation::{OperationReservation, PreparedOperation, ReservedOperation};
 pub use samples::{
     OneZoneMapDraft, PcmSampleImport, SampleImportError, SampleImportMetadata, SampleMapTarget,
 };
@@ -64,6 +82,7 @@ count!(OperationCount);
 count!(HistoryUnitCount);
 count!(DocumentByteCount);
 count!(OperationPosition);
+count!(FactoryNodePosition);
 
 macro_rules! byte_count {
     ($name:ident) => {
@@ -85,8 +104,8 @@ byte_count!(PreparationByteCount);
 
 /// Logical payload limits, not allocator/RSS or OS-OOM guarantees. Retained
 /// assets include all owner-lifetime admitted payloads, including history-only
-/// assets. Preparation counts encoded before/candidate documents and incoming
-/// request payload bytes; forks additionally count their source capture and
+/// assets. Preparation counts encoded before/candidate documents and
+/// incoming asset payload bytes; forks additionally count their source capture and
 /// intermediate copy document. History retains at most `history_units` captures.
 #[derive(Debug, Clone, Copy)]
 pub struct ApplicationLimits {
@@ -142,8 +161,8 @@ pub enum CreateTrack {
     },
 }
 
-/// A dependency on an earlier CreateTrack in this same atomic edit. Forward,
-/// self and non-creation references refuse; positions are not persisted IDs.
+/// An earlier CreateTrack or instrument factory with an explicit bound track.
+/// Forward, self and non-track outputs refuse; positions are not persisted IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackTarget {
     Existing(TrackId),
@@ -152,6 +171,11 @@ pub enum TrackTarget {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipSource {
+    LocalPattern {
+        pattern: OperationPosition,
+        transpose: Transpose,
+        gain: LinearGain,
+    },
     Pattern {
         pattern: PatternId,
         transpose: Transpose,
@@ -182,6 +206,48 @@ pub enum ParameterBaseValue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectOperation {
+    CommitNotes(NoteCommit),
+    LocalGraph(LocalGraphEdit),
+    BindInstrument {
+        track: TrackTarget,
+        instrument: Option<InstrumentTarget>,
+    },
+    Editor(EditorEdit),
+    Musical(MusicalEdit),
+    /// Replace the complete native configuration without changing node identity or description.
+    SetNodeConfiguration {
+        graph: GraphTarget,
+        node: NodeTarget,
+        configuration: NativeNodeFactory,
+    },
+    SetNodeDescription {
+        graph: GraphTarget,
+        node: NodeTarget,
+        description: String,
+    },
+    /// Replace sparse overrides by explicitly reserved names; omitted values are removed,
+    /// while state identity and the complete name history remain retained.
+    SetScriptValues {
+        graph: GraphTarget,
+        node: NodeTarget,
+        values: Vec<ScriptValue>,
+    },
+    CreateInstrument(Box<InstrumentDraft>),
+    AddNode {
+        graph: GraphTarget,
+        draft: NodeDraft,
+    },
+    CreatePattern(PatternDraft),
+    AddNote {
+        pattern: PatternTarget,
+        draft: NoteDraft,
+    },
+    SetScriptSource {
+        graph: GraphTarget,
+        node: NodeTarget,
+        source: crate::scripts::ScriptSourceText,
+        reserve_names: Vec<crate::values::ParameterKey>,
+    },
     CreateTrack(CreateTrack),
     SetParameterBase {
         graph: GraphId,
@@ -213,6 +279,9 @@ pub enum ProjectOperation {
 #[must_use]
 pub struct AtomicEdit(Vec<ProjectOperation>);
 impl AtomicEdit {
+    pub(in crate::authoring) fn operations(&self) -> &[ProjectOperation] {
+        &self.0
+    }
     pub fn new(operations: Vec<ProjectOperation>) -> Self {
         Self(operations)
     }
@@ -250,9 +319,17 @@ pub enum DiagnosticCode {
     CounterExhausted,
     InternalFailure,
 }
+/// Authored locations that can change without inventing a persisted entity ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AffectedReference {
+    Entity(EntityIdentity),
+    ProjectEditor,
+}
+
 /// Stable structural paths; never display names or inferred persistent identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticPath {
+    ProjectEditor,
     ExpectedRevision,
     Operation(OperationPosition),
     Entity(EntityIdentity),
@@ -277,7 +354,7 @@ pub struct OperationResult {
     effect: OperationEffect,
     diagnostics: Vec<OperationDiagnostic>,
     created: Vec<EntityIdentity>,
-    affected: Vec<EntityIdentity>,
+    affected: Vec<AffectedReference>,
     compile_impact: CompileImpact,
 }
 impl OperationResult {
@@ -299,7 +376,7 @@ impl OperationResult {
     pub fn created(&self) -> &[EntityIdentity] {
         &self.created
     }
-    pub fn affected(&self) -> &[EntityIdentity] {
+    pub fn affected(&self) -> &[AffectedReference] {
         &self.affected
     }
     pub const fn compile_impact(&self) -> CompileImpact {
@@ -315,7 +392,7 @@ pub struct CommittedChange {
     operation: OperationId,
     before: ProjectSnapshot,
     after: ProjectSnapshot,
-    affected: Vec<EntityIdentity>,
+    affected: Vec<AffectedReference>,
     compile_impact: CompileImpact,
 }
 impl CommittedChange {
@@ -328,7 +405,7 @@ impl CommittedChange {
     pub fn after(&self) -> &ProjectSnapshot {
         &self.after
     }
-    pub fn affected(&self) -> &[EntityIdentity] {
+    pub fn affected(&self) -> &[AffectedReference] {
         &self.affected
     }
     pub const fn compile_impact(&self) -> CompileImpact {
@@ -340,6 +417,8 @@ impl CommittedChange {
 pub enum OperationAdmissionError {
     #[error("the operation counter is exhausted; no request was admitted")]
     CounterExhausted,
+    #[error("prepared capability belongs to another owner; no receiving operation was admitted")]
+    ForeignPreparation(Box<PreparedOperation>),
     #[error("initial snapshot exceeds the application document-byte limit")]
     InitialDocumentLimit,
     #[error("initial owner assets exceed the application retained-asset limit")]
@@ -390,17 +469,59 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<OperationResult, OperationAdmissionError> {
-        self.execute_with_reservation(expected, edit, |history| history.try_reserve(1))
+        let prepared = self.prepare(expected, edit)?;
+        self.finish_preparation(prepared)
     }
 
-    // Private cold preparation strategy: tests induce real reservation failure
-    // through the complete transaction path; no host or runtime fault switch.
+    /// Perform all fallible candidate, result and history preparation without
+    /// publishing. The host owns the returned candidate and must bound how many
+    /// it retains: logical preparation limits apply per request, not as a queue.
+    /// Admission consumes one OperationId even when the candidate is dropped.
+    pub fn prepare(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.prepare_with_reservation(expected, edit, |history| history.try_reserve(1))
+    }
+
+    // Private cold strategy preserves deterministic reservation-failure coverage.
+    #[cfg(test)]
     fn execute_with_reservation(
         &mut self,
         expected: ExpectedRevision,
         edit: AtomicEdit,
         reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
     ) -> Result<OperationResult, OperationAdmissionError> {
+        let prepared = self.prepare_with_reservation(expected, edit, reserve)?;
+        self.finish_preparation(prepared)
+    }
+
+    fn prepare_with_reservation(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        let (before, mut result) = self.admit_preparation()?;
+        let change = match self.prepare_change(expected, edit, before.clone(), &mut result, reserve)
+        {
+            Ok(change) => change,
+            Err(error) => {
+                result.diagnostics.push(error);
+                None
+            }
+        };
+        Ok(PreparedOperation {
+            before,
+            result,
+            change,
+        })
+    }
+
+    fn admit_preparation(
+        &mut self,
+    ) -> Result<(ProjectSnapshot, OperationResult), OperationAdmissionError> {
         let ordinal = self
             .last_operation
             .0
@@ -412,7 +533,7 @@ impl ApplicationCore {
             instance: before.revision().instance(),
             ordinal: self.last_operation,
         };
-        let mut result = OperationResult {
+        let result = OperationResult {
             id,
             base: before.revision(),
             result: before.revision(),
@@ -422,20 +543,17 @@ impl ApplicationCore {
             affected: vec![],
             compile_impact: CompileImpact::None,
         };
-        if let Err(error) = self.apply(expected, edit, before, &mut result, reserve) {
-            result.diagnostics.push(error);
-        }
-        Ok(result)
+        Ok((before, result))
     }
 
-    fn apply(
+    fn prepare_change(
         &mut self,
         expected: ExpectedRevision,
         edit: AtomicEdit,
         before: ProjectSnapshot,
         result: &mut OperationResult,
         reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
-    ) -> Result<(), OperationDiagnostic> {
+    ) -> Result<Option<preparation::PreparedChange>, OperationDiagnostic> {
         self.owner
             .check_expected(expected)
             .map_err(revision_diagnostic)?;
@@ -447,13 +565,7 @@ impl ApplicationCore {
             ));
         }
         let mut candidate = before.document().candidate();
-        let mut state = OperationState {
-            created: vec![],
-            touched: BTreeSet::new(),
-            tracks: vec![],
-            samples: samples::SampleState::new(self.owner.admitted_assets().clone()),
-            additional_preparation_bytes: 0,
-        };
+        let mut state = OperationState::new(self.owner.admitted_assets().clone());
         let operations = match edit.0.as_slice() {
             [ProjectOperation::ForkInstrument(request)] => {
                 candidate = fork::prepare(&self.owner, &before, request, self.limits, &mut state)?;
@@ -473,8 +585,7 @@ impl ApplicationCore {
                 &mut state,
             )
             .map_err(|error| error.at(path))?;
-            state.tracks.push(new_track);
-            state.samples.finish_step();
+            state.finish_step(new_track);
         }
         candidate.allocation = batch
             .candidate_snapshot(&authority)
@@ -483,7 +594,7 @@ impl ApplicationCore {
             .touched
             .iter()
             .filter(|entity| entity.removed(&candidate))
-            .map(|entity| entity.identity())
+            .filter_map(|entity| entity.entity())
             .collect();
         let prepared = self
             .owner
@@ -533,7 +644,7 @@ impl ApplicationCore {
         // semantic diff. Disagreement is an internal refusal, never a false
         // success or a silently dropped canonical change in release builds.
         match (prepared.effect(), affected.is_empty()) {
-            (SnapshotEffect::Unchanged, true) => return Ok(()),
+            (SnapshotEffect::Unchanged, true) => return Ok(None),
             (SnapshotEffect::Published, false) => {}
             _ => {
                 return Err(diagnostic(
@@ -565,30 +676,25 @@ impl ApplicationCore {
         if !state.created.is_empty() {
             compile_impact = CompileImpact::Plan;
         }
-        // Stage history and every result allocation before the publication point.
-        let mut change = CommittedChange {
+        // Finish every history/result allocation and capture the exact future
+        // snapshot before a final reservation can authorize publication.
+        let after = prepared.publication_snapshot();
+        let change = CommittedChange {
             operation: result.id,
             before,
-            after: self.owner.snapshot(),
+            after,
             affected: affected.clone(),
             compile_impact,
         };
-        let publication = self.owner.commit(prepared).map_err(revision_diagnostic)?;
-        if publication.effect() == SnapshotEffect::Unchanged {
-            return Err(diagnostic(
-                DiagnosticCode::InternalFailure,
-                DiagnosticPath::Candidate,
-                "a prepared change was not published",
-            ));
-        }
-        change.after = publication.snapshot().clone();
         result.result = change.after.revision();
         result.effect = OperationEffect::Complete;
         result.created = state.created;
         result.affected = affected;
         result.compile_impact = compile_impact;
-        self.history.push(change); // capacity reserved before publication
-        Ok(())
+        Ok(Some(preparation::PreparedChange {
+            document: Box::new(prepared),
+            history: Box::new(change),
+        }))
     }
 }
 
@@ -597,6 +703,8 @@ impl ApplicationCore {
 // through a catch-all that can silently discard a real edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum EditedEntity {
+    ProjectEditor,
+    Group(crate::identity::GroupId),
     Track(TrackId),
     Placement(PlacementId),
     Node(NodeId),
@@ -616,8 +724,16 @@ enum EditedEntity {
     SampleZone(crate::identity::SampleZoneId),
 }
 impl EditedEntity {
-    fn identity(self) -> EntityIdentity {
-        match self {
+    fn reference(self) -> AffectedReference {
+        match self.entity() {
+            Some(entity) => AffectedReference::Entity(entity),
+            None => AffectedReference::ProjectEditor,
+        }
+    }
+    fn entity(self) -> Option<EntityIdentity> {
+        Some(match self {
+            Self::ProjectEditor => return None,
+            Self::Group(id) => EntityIdentity::of(id),
             Self::Track(id) => EntityIdentity::of(id),
             Self::Placement(id) => EntityIdentity::of(id),
             Self::Node(id) => EntityIdentity::of(id),
@@ -635,7 +751,7 @@ impl EditedEntity {
             Self::Sample(id) => EntityIdentity::of(id),
             Self::SampleMap(id) => EntityIdentity::of(id),
             Self::SampleZone(id) => EntityIdentity::of(id),
-        }
+        })
     }
     fn changed(self, old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
         edits::changed(self, old, new)
@@ -658,6 +774,8 @@ enum EditError {
     ParameterKind,
     #[error("track dependency must name an earlier CreateTrack in this atomic edit")]
     TrackDependency,
+    #[error("Script parameter reservation failed: {0}")]
+    Script(#[from] crate::script_parameters::ScriptParameterStateError),
     #[error("{0}")]
     Invalid(&'static str),
 }
@@ -676,7 +794,7 @@ impl EditError {
                 DiagnosticCode::ReferenceMissing,
                 DiagnosticPath::Entity(*id),
             ),
-            Self::ParameterKind | Self::TrackDependency | Self::Invalid(_) => {
+            Self::ParameterKind | Self::TrackDependency | Self::Invalid(_) | Self::Script(_) => {
                 (DiagnosticCode::InvalidOperation, path)
             }
         };
@@ -690,6 +808,24 @@ struct OperationState {
     tracks: Vec<Option<TrackId>>,
     samples: samples::SampleState,
     additional_preparation_bytes: u64,
+    factories: factories::FactoryState,
+}
+impl OperationState {
+    fn new(assets: crate::assets::CanonicalAssets) -> Self {
+        Self {
+            created: vec![],
+            touched: BTreeSet::new(),
+            tracks: vec![],
+            samples: samples::SampleState::new(assets),
+            additional_preparation_bytes: 0,
+            factories: factories::FactoryState::new(),
+        }
+    }
+    fn finish_step(&mut self, track: Option<TrackId>) {
+        self.tracks.push(track);
+        self.samples.finish_step();
+        self.factories.finish_step();
+    }
 }
 
 fn apply_operation(
@@ -704,9 +840,167 @@ fn apply_operation(
         touched,
         tracks,
         samples,
+        factories,
         ..
     } = state;
     match operation {
+        ProjectOperation::CommitNotes(commit) => {
+            note_commit::apply(candidate, base, batch, commit, created, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::LocalGraph(edit) => {
+            locals::edit(
+                candidate,
+                base,
+                factories,
+                batch,
+                edit,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            Ok(None)
+        }
+        ProjectOperation::BindInstrument { track, instrument } => {
+            locals::bind_track(
+                candidate, base, factories, tracks, track, instrument, touched,
+            )?;
+            Ok(None)
+        }
+        ProjectOperation::Editor(edit) => {
+            editing::editor(candidate, base, factories, edit, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Musical(edit) => {
+            editing::musical(candidate, base, factories, edit, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::SetNodeConfiguration {
+            graph,
+            node,
+            configuration,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, node)?;
+            editing::configuration(
+                candidate,
+                base,
+                batch,
+                graph,
+                node,
+                configuration,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            Ok(None)
+        }
+        ProjectOperation::SetNodeDescription {
+            graph,
+            node,
+            description,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, node)?;
+            let target = candidate
+                .dsp_graphs_mut()
+                .find(|g| g.id == graph)
+                .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+            target.description = description;
+            touched.insert(EditedEntity::Node(node));
+            Ok(None)
+        }
+        ProjectOperation::SetScriptValues {
+            graph,
+            node,
+            values,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, node)?;
+            editing::script_values(candidate, graph, node, values, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::CreateInstrument(draft) => {
+            let track = factories::instrument(
+                candidate,
+                base,
+                batch,
+                *draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            let instrument = candidate.instruments.last().ok_or(EditError::Invalid(
+                "instrument factory produced no instrument",
+            ))?;
+            factories.pending_instrument = Some(factories::InstrumentOutput::capture(instrument));
+            Ok(track)
+        }
+        ProjectOperation::AddNode { graph, draft } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = factories::add_node(
+                candidate,
+                base,
+                batch,
+                graph,
+                draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            factories.pending_node = Some((graph, node));
+            Ok(None)
+        }
+        ProjectOperation::CreatePattern(draft) => {
+            factories.create_pattern(
+                candidate,
+                base,
+                batch,
+                draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            Ok(None)
+        }
+        ProjectOperation::AddNote { pattern, draft } => {
+            let pattern = factories.pattern(base, pattern)?;
+            factories::add_note(
+                candidate,
+                base,
+                batch,
+                pattern,
+                draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            Ok(None)
+        }
+        ProjectOperation::SetScriptSource {
+            graph,
+            node,
+            source,
+            reserve_names,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, node)?;
+            factories::script_source(candidate, graph, node, source, reserve_names, touched)?;
+            Ok(None)
+        }
         ProjectOperation::ForkInstrument(_) => Err(EditError::Invalid(
             "instrument fork must be the sole atomic operation",
         )),
@@ -781,6 +1075,12 @@ fn apply_operation(
             Ok(Some(id))
         }
         ProjectOperation::SetParameterBase { graph, node, value } => {
+            let original = base
+                .dsp_graph(graph)
+                .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
+            if !original.nodes.iter().any(|n| n.id == node) {
+                return Err(EditError::Missing(EntityIdentity::of(node)));
+            }
             let graph = candidate
                 .dsp_graphs_mut()
                 .find(|g| g.id == graph)
@@ -806,7 +1106,40 @@ fn apply_operation(
             touched.insert(EditedEntity::Node(node));
             Ok(None)
         }
-        ProjectOperation::PlaceClip(draft) => {
+        ProjectOperation::PlaceClip(mut draft) => {
+            draft.source = match draft.source {
+                ClipSource::LocalPattern {
+                    pattern,
+                    transpose,
+                    gain,
+                } => ClipSource::Pattern {
+                    pattern: factories.pattern(base, PatternTarget::CreatedBy(pattern))?,
+                    transpose,
+                    gain,
+                },
+                ClipSource::Pattern {
+                    pattern,
+                    transpose,
+                    gain,
+                } => ClipSource::Pattern {
+                    pattern: factories.pattern(base, PatternTarget::Existing(pattern))?,
+                    transpose,
+                    gain,
+                },
+                ClipSource::Automation(clip) => {
+                    if !base.data().automation_clips.iter().any(|c| c.id == clip) {
+                        return Err(EditError::Missing(EntityIdentity::of(clip)));
+                    }
+                    ClipSource::Automation(clip)
+                }
+            };
+            for binding in &draft.node_bindings {
+                if let Some(node) = binding.node
+                    && !base.data().dsp_nodes().any(|n| n.id == node)
+                {
+                    return Err(EditError::Missing(EntityIdentity::of(node)));
+                }
+            }
             let track = match draft.track {
                 TrackTarget::Existing(id) => {
                     if !base.data().tracks.iter().any(|track| track.id() == id) {
@@ -828,6 +1161,9 @@ fn apply_operation(
             }
             let id: PlacementId = batch.allocate()?;
             let placement = match draft.source {
+                ClipSource::LocalPattern { .. } => {
+                    return Err(EditError::Invalid("unresolved local pattern dependency"));
+                }
                 ClipSource::Pattern {
                     pattern,
                     transpose,
@@ -984,7 +1320,7 @@ fn identity_error_target(error: &IdentityTableError) -> EntityIdentity {
 
 #[cfg(test)]
 #[path = "operations_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<u64> {
     assets.iter().try_fold(0_u64, |total, asset| {

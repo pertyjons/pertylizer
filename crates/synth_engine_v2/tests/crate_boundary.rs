@@ -435,7 +435,9 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
         named_sources,
         vec![
             PROJECT_CONFORMANCE_SOURCE.to_owned(),
+            "tests/recording_exact.rs".to_owned(),
             "tests/sampler_runtime_bridge.rs".to_owned(),
+            "tests/support/exact_recording_backend.rs".to_owned(),
             "tests/support/owned_patch.rs".to_owned(),
             "tests/support/owned_patch_application.rs".to_owned(),
             "tests/support/owned_patch_cases.rs".to_owned(),
@@ -1347,6 +1349,7 @@ fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_
         sources,
         [
             "tests/native_project_parameters.rs",
+            "tests/support/application_operation_adapters.rs",
             "tests/support/application_v2_coexistence.rs",
             "tests/support/fresh_legacy_open.rs",
             "tests/support/legacy_editor_groups.rs",
@@ -1355,6 +1358,7 @@ fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_
         ]
     );
     for support in [
+        "application_operation_adapters.rs",
         "application_v2_coexistence.rs",
         "fresh_legacy_open.rs",
         "mod_grid_reference_import.rs",

@@ -1,0 +1,46 @@
+I found two remaining defects. The other repairs you listed hold up against the current files. I edited nothing and ran nothing; this comes from reading the code and the JOB specification.
+
+## Remaining defects
+
+**1. An accepted cancellation can end as `Failed` when cleanup succeeded.** Files: `jobs.rs:643` and `jobs/worker.rs:47-51, 140, 173, 438-441, 342-343, 411`.
+
+`cancel()` now sets the state to `Discarding` as soon as it accepts a cancellation, while the host task may still be running. Several worker functions only accept `Running` and return `JobError::State` otherwise:
+- `progress`
+- `outputs_prepared`
+- `output_details`
+- `retain_failure_result`
+
+`checkpoint`, `create_temporary` and `begin_publication` return `Cancelled` instead. In `run()`, only `JobError::Cancelled` is excused (`worker.rs:342`). A `State` error therefore adds a WorkerFailure diagnostic, and a job only becomes `Cancelled` when it has no diagnostics (`worker.rs:411`). The final state then depends on which worker call happens to run next after the cancel.
+
+A worker that calls `progress()` or `outputs_prepared()` right after a cancellation, with no outputs published and all temporaries removed, ends `Failed` ("job operation is invalid in its current state"). JOB-INV-007 requires that case to become `Cancelled`.
+
+Immediate `Discarding` also goes beyond the specification's wording:
+- JOB-INV-007: "Running cancellation reports Requested until observed between bounded work units".
+- Lifecycle table: `Discarding` means "Explicit cleanup in progress". The new code reports that while rendering may still be under way.
+
+What the specification does require is already met: cancellation during pre-publication cleanup is accepted, the successful payload is discarded on the worker thread, and a fixed `pending_terminal` returns `TooLate`. Two ways to fix it:
+- keep the state `Running` with `cancel_requested` set, and let the worker select `Discarding` when it observes the cancellation (`checkpoint`, `begin_publication`, or task return in `run()`); or
+- make every worker call return `Cancelled` while `cancel_requested && state != Publishing`.
+
+The tests miss this because `tests/jobs.rs:133-188` only pauses directly before `checkpoint()` or `begin_publication()`. Neither pause reaches the calls that return `State`.
+
+**2. `publish_commit` still has a fallible read after the irreversible step.** File: `recording/commit.rs:275`.
+
+This is the same kind of fault as the `input` finding. After the canonical publish and the final source cut, `self.refresh(index)?` calls `backend.observe` and can return `Err`. That error discards the `CommitReply`, which is the only place the caller gets the `ResultBinding` (the `OperationId`). A retry calls `refresh` again at `:211` before the `result.is_some()` replay path, and `enumerate` also refreshes and does not list an operation ID anyway.
+
+If `observe` keeps failing, the following are all blocked:
+- `acknowledge_result`
+- `dispose`, which requires `result_ack` (`owner.rs:452`)
+- `can_close` and `begin_session`
+
+The fix is to reply from stored state when `observe` fails after publication, rather than returning `Err`. The binding and historical result should not depend on a fresh quality read.
+
+## Verified as repaired
+- **Immutable application access:** `RecordingOwner::application()` returns `&ApplicationService<P>` (`runtime.rs:11`). Runtime preparation and acknowledgements are forwarded: begin/finish compilation, take/confirm/refuse activation, resume scheduling, session ended, and `begin_session` gated by `can_close`. Covered by `recording.rs:342-414`.
+- **Input receipt:** `input` returns the backend receipt with no second observation (`owner.rs:263-274`). Covered by `recording.rs:294`.
+- **Projection diagnostics:** `RecordingError::Projection` carries `RecordedOccurrence` (source generation plus ordinal, `types.rs:69-83`). The duplicate check compares both parts.
+- **Obsolete successor installs:** these return `Expired` (`owner.rs:396`), after the idempotent-replay check. Covered by `recording.rs:309`.
+- **Arc/Weak retention in `forget`:** `Arc::get_mut` on the capture, options and payload correctly refuses while any strong or weak handle exists. `&mut self` stops new handles being issued between that check and `remove`.
+- **`base_bytes` accounting:** charged once in `new` (`owner.rs:115`). `dispose` subtracts only the row's own charge.
+- **Source and canonical reservation:** a `Foreign` result restores `prepared`. A backend reservation failure produces a refusal without a cut. The source loan is held until `row.result` is stored, and scheduling runs only after the loan is dropped.
+- **Gate files:** `recording_exact` appears in both CLAUDE.md and `quality.yml:71`. The clippy and `sampler_runtime_bridge` commands match, and the MSRV check is at `quality.yml:102`. The test file is gated by `#![cfg(feature = "mixed-source-rehearsal")]`. The earlier mismatch is no longer there.

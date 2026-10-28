@@ -220,7 +220,13 @@ impl SessionControl {
         profile: HostProfile,
         limits: SessionTransferLimits,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        self.prepare_replacement_with_state(plan, stream, profile, limits, false)
+        self.prepare_replacement_with_state(
+            plan,
+            super::SessionTimeline::Keyed(stream),
+            profile,
+            limits,
+            false,
+        )
     }
 
     /// Preserve eligible unchanged authored non-voice DSP state at a stopped boundary. Voice,
@@ -233,13 +239,37 @@ impl SessionControl {
         profile: HostProfile,
         limits: SessionTransferLimits,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        self.prepare_replacement_with_state(plan, stream, profile, limits, true)
+        self.prepare_replacement_with_state(
+            plan,
+            super::SessionTimeline::Keyed(stream),
+            profile,
+            limits,
+            true,
+        )
+    }
+
+    /// Prepare a stopped reset using the original admitted exact references.
+    /// The same replacement credits, acknowledgement and cold collection apply.
+    pub fn prepare_exact_replacement(
+        &mut self,
+        plan: CompiledPlan,
+        stream: crate::schedule::exact::AdmittedExactCompiledStream,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        self.prepare_replacement_with_state(
+            plan,
+            super::SessionTimeline::Exact(stream),
+            profile,
+            limits,
+            false,
+        )
     }
 
     fn prepare_replacement_with_state(
         &mut self,
         plan: CompiledPlan,
-        stream: AdmittedCompiledStream,
+        stream: super::SessionTimeline,
         profile: HostProfile,
         limits: SessionTransferLimits,
         compatible: bool,

@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) struct ObservedChanges {
     pub changes: Vec<EditedEntity>,
-    pub affected: Vec<EntityIdentity>,
+    pub affected: Vec<AffectedReference>,
 }
 fn failure() -> OperationDiagnostic {
     diagnostic(
@@ -48,9 +48,14 @@ pub(super) fn detect(
     }
     // Nested declarations (Script states and editor groups) are covered by
     // their complete typed node/layout records, and independently by the census.
-    let mut affected: BTreeSet<_> = changes.iter().map(|e| e.identity()).collect();
-    affected.extend(additions);
-    affected.extend(old_ids.difference(&new_ids).copied());
+    let mut affected: BTreeSet<_> = changes.iter().map(|e| e.reference()).collect();
+    affected.extend(additions.into_iter().map(AffectedReference::Entity));
+    affected.extend(
+        old_ids
+            .difference(&new_ids)
+            .copied()
+            .map(AffectedReference::Entity),
+    );
     Ok(ObservedChanges {
         changes: changes.into_iter().collect(),
         affected: affected.into_iter().collect(),
@@ -58,7 +63,7 @@ pub(super) fn detect(
 }
 
 pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
-    let mut all = BTreeSet::new();
+    let mut all = BTreeSet::from([EditedEntity::ProjectEditor]);
     for capture in data.dsp_graph_captures() {
         let graph = capture.graph();
         all.insert(EditedEntity::Graph(graph.id));
@@ -113,6 +118,12 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
             .iter()
             .map(|l| EditedEntity::Layout(l.id)),
     );
+    all.extend(
+        data.editor
+            .layouts
+            .iter()
+            .flat_map(|l| l.groups.iter().map(|g| EditedEntity::Group(g.id))),
+    );
     all
 }
 
@@ -164,7 +175,7 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
     remainder.master = old.master.clone();
     remainder.returns = old.returns.clone();
     remainder.automation = old.automation.clone();
-    remainder.editor.layouts = old.editor.layouts.clone();
+    remainder.editor = old.editor.clone();
     remainder == *old
 }
 fn stable_order<I: Ord + Copy>(old: impl Iterator<Item = I>, new: impl Iterator<Item = I>) -> bool {

@@ -192,6 +192,12 @@ pub mod compilation;
 /// Serialized canonical mutations plus separately observed runtime preparation.
 pub mod application;
 
+/// Bounded cold jobs with immutable captures and supervised worker custody.
+pub mod jobs;
+
+/// Serial capture custody and atomic canonical recording transactions.
+pub mod recording;
+
 /// Canonical symbolic analysis and composition proposals below frontend DTOs.
 pub mod symbolic;
 

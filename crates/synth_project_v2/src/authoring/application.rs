@@ -8,7 +8,7 @@ use super::{
     },
     operations::{
         ApplicationCore, AtomicEdit, CommittedChange, OperationAdmissionError, OperationEffect,
-        OperationResult,
+        OperationReservation, OperationResult, PreparedOperation, ReservedOperation,
     },
     revision::{ExpectedRevision, ProjectSnapshot},
 };
@@ -65,6 +65,12 @@ pub struct ApplicationService<P> {
     compilation: CompilationCoordinator<P>,
 }
 impl<P> ApplicationService<P> {
+    pub(in crate::authoring) fn prepare_refusal(
+        &mut self,
+        diagnostic: super::operations::OperationDiagnostic,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core.prepare_refusal(diagnostic)
+    }
     pub fn new(core: ApplicationCore) -> Self {
         let compilation = CompilationCoordinator::new(core.snapshot());
         Self { core, compilation }
@@ -78,27 +84,52 @@ impl<P> ApplicationService<P> {
     pub fn history(&self) -> &[CommittedChange] {
         self.core.history()
     }
+    /// Build an opaque candidate without changing the editing/runtime revision.
+    /// Hosts must bound the number of these owned preparations they retain.
+    pub fn prepare(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core.prepare(expected, edit)
+    }
+    pub fn reserve(&mut self, prepared: PreparedOperation) -> ApplicationReservation<'_, P> {
+        match self.core.reserve(prepared) {
+            OperationReservation::Ready(canonical) => {
+                ApplicationReservation::Ready(ReservedApplicationOperation {
+                    canonical,
+                    compilation: &mut self.compilation,
+                })
+            }
+            OperationReservation::Foreign(prepared) => ApplicationReservation::Foreign(prepared),
+            OperationReservation::Refused(operation) => {
+                ApplicationReservation::Refused(ApplicationOperationResult {
+                    operation,
+                    runtime: self.compilation.observation(),
+                    scheduling_failure: None,
+                })
+            }
+        }
+    }
     pub fn execute(
         &mut self,
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
-        let operation = self.core.execute(expected, edit)?;
-        let scheduling_failure = if operation.effect() == OperationEffect::Complete {
-            self.compilation
-                .request(self.core.snapshot(), operation.compile_impact())
-                .err()
-        } else {
-            None
-        };
-        Ok(ApplicationOperationResult {
-            operation,
-            runtime: self.compilation.observation(),
-            scheduling_failure,
-        })
+        let prepared = self.prepare(expected, edit)?;
+        match self.reserve(prepared) {
+            ApplicationReservation::Ready(reserved) => Ok(reserved.publish().schedule()),
+            ApplicationReservation::Refused(result) => Ok(result),
+            ApplicationReservation::Foreign(prepared) => Err(
+                OperationAdmissionError::ForeignPreparation(Box::new(prepared)),
+            ),
+        }
     }
     pub fn begin_compilation(&mut self) -> Result<Option<CompilationTicket>, CoordinatorError> {
         self.compilation.begin_compilation()
+    }
+    pub fn resume_scheduling(&mut self) -> Result<(), CoordinatorError> {
+        self.compilation.resume_scheduling()
     }
     pub fn finish_compilation(
         &mut self,
@@ -127,3 +158,127 @@ impl<P> ApplicationService<P> {
         self.compilation.begin_session()
     }
 }
+
+/// Refusal does not schedule compilation or mint another operation identity.
+#[must_use]
+pub enum ApplicationReservation<'a, P> {
+    Ready(ReservedApplicationOperation<'a, P>),
+    Refused(ApplicationOperationResult),
+    Foreign(PreparedOperation),
+}
+
+/// Canonical reservation only. No coordinator work occurs until after publish.
+#[must_use]
+pub struct ReservedApplicationOperation<'a, P> {
+    canonical: ReservedOperation<'a>,
+    compilation: &'a mut CompilationCoordinator<P>,
+}
+impl<'a, P> ReservedApplicationOperation<'a, P> {
+    pub(in crate::authoring) fn refuse(
+        self,
+        diagnostic: super::operations::OperationDiagnostic,
+    ) -> ApplicationOperationResult {
+        ApplicationOperationResult {
+            operation: self.canonical.refuse(diagnostic),
+            runtime: self.compilation.observation(),
+            scheduling_failure: None,
+        }
+    }
+    /// Infallible canonical movement, with runtime scheduling deliberately deferred.
+    pub fn publish(self) -> PublishedApplicationOperation<'a, P> {
+        let (operation, snapshot) = self.canonical.publish_captured();
+        if operation.effect() == OperationEffect::Complete {
+            self.compilation
+                .observe_committed(snapshot.clone(), operation.compile_impact());
+        }
+        let scheduling = OperationScheduling {
+            compilation: self.compilation,
+            snapshot,
+            effect: operation.effect(),
+            impact: operation.compile_impact(),
+        };
+        PublishedApplicationOperation {
+            operation,
+            scheduling,
+        }
+    }
+}
+
+/// The canonical result is already true and may be retained before any runtime
+/// scheduling/public notification. Dropping this owner does not undo that effect.
+#[must_use]
+pub struct PublishedApplicationOperation<'a, P> {
+    operation: OperationResult,
+    scheduling: OperationScheduling<'a, P>,
+}
+impl<'a, P> PublishedApplicationOperation<'a, P> {
+    pub fn operation(&self) -> &OperationResult {
+        &self.operation
+    }
+    /// Move the historical result to reserved custody first, then schedule using
+    /// the independent token. This introduces no retry or receipt-ledger policy.
+    pub fn into_parts(self) -> (OperationResult, OperationScheduling<'a, P>) {
+        (self.operation, self.scheduling)
+    }
+    pub fn schedule(self) -> ApplicationOperationResult {
+        let (operation, scheduling) = self.into_parts();
+        let outcome = scheduling.schedule();
+        ApplicationOperationResult {
+            operation,
+            runtime: outcome.runtime,
+            scheduling_failure: outcome.scheduling_failure,
+        }
+    }
+}
+
+/// Still exclusively borrows the service's coordinator, so no newer operation
+/// can overtake this scheduling handoff. Canonical publication already records
+/// editing telemetry and the required impact. Dropping the token only defers
+/// enqueueing: later edits retain that requirement and cannot activate stale work.
+#[must_use]
+pub struct OperationScheduling<'a, P> {
+    compilation: &'a mut CompilationCoordinator<P>,
+    snapshot: ProjectSnapshot,
+    effect: OperationEffect,
+    impact: super::operations::CompileImpact,
+}
+impl<P> OperationScheduling<'_, P> {
+    /// Current coordinator observation before consuming this deferred handoff.
+    pub fn observation(&self) -> RuntimeObservation {
+        self.compilation.observation()
+    }
+    /// Runtime preparation may refuse after a truthful canonical Complete. The
+    /// refusal is returned separately and never changes the historical result.
+    pub fn schedule(self) -> ApplicationSchedulingOutcome {
+        let scheduling_failure = if self.effect == OperationEffect::Complete {
+            self.compilation.request(self.snapshot, self.impact).err()
+        } else {
+            None
+        };
+        ApplicationSchedulingOutcome {
+            runtime: self.compilation.observation(),
+            scheduling_failure,
+        }
+    }
+}
+#[derive(Debug)]
+#[must_use]
+pub struct ApplicationSchedulingOutcome {
+    runtime: RuntimeObservation,
+    scheduling_failure: Option<CoordinatorError>,
+}
+impl ApplicationSchedulingOutcome {
+    pub fn into_parts(self) -> (RuntimeObservation, Option<CoordinatorError>) {
+        (self.runtime, self.scheduling_failure)
+    }
+    pub fn runtime(&self) -> &RuntimeObservation {
+        &self.runtime
+    }
+    pub fn scheduling_failure(&self) -> Option<&CoordinatorError> {
+        self.scheduling_failure.as_ref()
+    }
+}
+
+#[cfg(test)]
+#[path = "application_tests.rs"]
+mod tests;

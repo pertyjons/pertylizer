@@ -183,6 +183,28 @@ impl SampleState {
             .map_err(|_| EditError::Invalid("invalid sampling edit"))?;
         Ok(())
     }
+    pub fn resolve_map(
+        &self,
+        base: &ProjectDocument,
+        map: SampleMapTarget,
+    ) -> Result<SampleMapId, EditError> {
+        match map {
+            SampleMapTarget::Existing(id) => {
+                if !base.data().sampling.maps().iter().any(|map| map.id() == id) {
+                    return Err(EditError::Missing(EntityIdentity::of(id)));
+                }
+                Ok(id)
+            }
+            SampleMapTarget::CreatedBy(position) => self
+                .maps
+                .get(position.get())
+                .copied()
+                .flatten()
+                .ok_or(EditError::Invalid(
+                    "map dependency must name an earlier mapped sample import",
+                )),
+        }
+    }
     pub fn bind(
         &self,
         candidate: &mut ProjectCandidate,
@@ -192,22 +214,7 @@ impl SampleState {
         map: SampleMapTarget,
         touched: &mut BTreeSet<EditedEntity>,
     ) -> Result<(), EditError> {
-        let map = match map {
-            SampleMapTarget::Existing(id) => {
-                if !base.data().sampling.maps().iter().any(|map| map.id() == id) {
-                    return Err(EditError::Missing(EntityIdentity::of(id)));
-                }
-                id
-            }
-            SampleMapTarget::CreatedBy(position) => self
-                .maps
-                .get(position.get())
-                .copied()
-                .flatten()
-                .ok_or(EditError::Invalid(
-                    "map dependency must name an earlier mapped sample import",
-                ))?,
-        };
+        let map = self.resolve_map(base, map)?;
         if !base
             .data()
             .dsp_graph_captures()

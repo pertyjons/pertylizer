@@ -4,6 +4,8 @@
 pub(crate) mod continuation;
 mod hot;
 pub use continuation::ContinuationLimits;
+#[cfg(test)]
+mod exact_tests;
 pub mod replacement;
 #[cfg(test)]
 mod tests;
@@ -109,7 +111,7 @@ impl CompletedSessionCommand {
 #[must_use]
 pub struct SessionControl {
     control: StreamControl,
-    stream: AdmittedCompiledStream,
+    stream: SessionTimeline,
     origin: Origin,
     credits: Box<[Option<SessionBoundary>]>,
     held: usize,
@@ -151,12 +153,24 @@ impl SessionControl {
         profile: HostProfile,
         limits: SessionTransferLimits,
     ) -> Result<(Self, SessionAudio), HostError> {
-        Self::prepare_pair(plan, stream, profile, limits, None)
+        Self::prepare_pair(plan, SessionTimeline::Keyed(stream), profile, limits, None)
+    }
+
+    /// Prepare the same owning session with the original exact note references.
+    /// Exact input supports ordered Play/Stop and reset replacement, but cannot
+    /// authorize keyed-program continuation.
+    pub fn prepare_exact(
+        plan: CompiledPlan,
+        stream: crate::schedule::exact::AdmittedExactCompiledStream,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> Result<(Self, SessionAudio), HostError> {
+        Self::prepare_pair(plan, SessionTimeline::Exact(stream), profile, limits, None)
     }
 
     fn prepare_pair(
         plan: CompiledPlan,
-        stream: AdmittedCompiledStream,
+        stream: SessionTimeline,
         profile: HostProfile,
         limits: SessionTransferLimits,
         previous: Option<&Self>,
@@ -365,6 +379,7 @@ impl SessionControl {
                 boundary,
                 activation,
                 timeline_witness: None,
+                continuation_eligible: self.stream.keyed().is_some(),
                 outcome: None,
                 capture_outcome: None,
                 expected_position,
@@ -384,8 +399,8 @@ impl SessionControl {
         let PlaybackState::Stopped(position) = self.acknowledged.playback else {
             return Err(SessionError::AlreadyPlaying);
         };
-        let candidate = self.control.plan_activation(
-            &self.stream,
+        let candidate = self.stream.plan_activation(
+            &mut self.control,
             ActivationRequest {
                 at,
                 position,

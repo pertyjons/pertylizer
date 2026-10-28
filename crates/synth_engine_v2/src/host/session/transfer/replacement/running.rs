@@ -199,6 +199,42 @@ impl SessionControl {
         request: RunningReplacementRequest,
         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        self.prepare_running_timeline_replacement(
+            plan,
+            crate::host::session::SessionTimeline::Keyed(stream),
+            request,
+            choose_boundary,
+        )
+    }
+
+    /// Prepare a fresh exact-reference owner through the same acknowledged
+    /// crossfade and cold retirement path. Only Reset is accepted: exact
+    /// reference equivalence is not a keyed continuation proof.
+    pub fn prepare_running_exact_replacement(
+        &mut self,
+        plan: CompiledPlan,
+        stream: crate::schedule::exact::AdmittedExactCompiledStream,
+        request: RunningReplacementRequest,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        if !matches!(request.mode, RunningEditMode::Reset) {
+            return Err(crate::plan::ContinuationError::Unavailable.into());
+        }
+        self.prepare_running_timeline_replacement(
+            plan,
+            crate::host::session::SessionTimeline::Exact(stream),
+            request,
+            choose_boundary,
+        )
+    }
+
+    fn prepare_running_timeline_replacement(
+        &mut self,
+        plan: CompiledPlan,
+        stream: crate::host::session::SessionTimeline,
+        request: RunningReplacementRequest,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
         let PlaybackState::Playing(expected_anchor) = self.acknowledged.playback else {
             return Err(PlanReplacementError::RunningTransport);
         };
@@ -213,7 +249,7 @@ impl SessionControl {
                 limit: request.maximum_timeline_events,
             }
         })?;
-        if maximum == 0 || stream.events().len() > maximum {
+        if maximum == 0 || stream.event_count() > maximum {
             return Err(PlanReplacementError::RunningTimeline {
                 limit: request.maximum_timeline_events,
             });
@@ -246,7 +282,11 @@ impl SessionControl {
                     && u32::try_from(self.credits.len()).ok()
                         == Some(request.transfer.session.commands.as_u32()) =>
             {
-                self.try_continuation(&plan, &stream, limits)?
+                if let Some(stream) = stream.keyed() {
+                    self.try_continuation(&plan, stream, limits)?
+                } else {
+                    None
+                }
             }
             RunningEditMode::ContinueOrReset(_) => None,
             RunningEditMode::Reset | RunningEditMode::ResetWithWitness(_) => None,

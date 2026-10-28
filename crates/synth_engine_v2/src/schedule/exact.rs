@@ -64,6 +64,10 @@
 //! position before its anchor; use exact activation for a seek after preparing the existing
 //! schedule. Keyed and exact activations can replace either running schedule; ADR-0050's
 //! boundary release ends old notes, and the candidate retains its own address family.
+//! With `simulated-ingress`, `SessionControl::prepare_exact` retains that family through
+//! the existing owning Play/Stop handoff and stopped/running reset replacement. Running
+//! exact replacement requires `Reset`; it cannot acquire a keyed continuation witness.
+//! Its fade acknowledgement and cold collector retain the actual outgoing owners.
 //! Ordinary activation loop requests are still refused by the runtime offer under ADR-0055;
 //! use the separate exclusive loop owner for wrapping. Pass-varying authored content remains
 //! outside this fixed admitted list.

@@ -253,7 +253,10 @@ fn deleted_payloads_still_count_against_retained_budget_but_identical_bytes_can_
         AtomicEdit::single(ProjectOperation::ImportPcmSample(import(0.25))),
     );
     assert_eq!(reattached.effect(), OperationEffect::Complete);
-    assert_ne!(reattached.created()[0], removed.affected()[0]);
+    assert_ne!(
+        AffectedReference::Entity(reattached.created()[0]),
+        removed.affected()[0]
+    );
 }
 #[test]
 fn source_payload_is_preserved_and_unreferenced_payloads_are_rejected_before_submission() {
@@ -559,4 +562,185 @@ fn map_dependencies_reject_guessed_ids_and_forward_references_without_publishing
         );
         assert_eq!(core.history().len(), 0);
     }
+}
+
+#[test]
+fn sampler_factory_consumes_explicit_created_map_and_retains_every_voice_parameter() {
+    let (candidate, assets) = sampling_fixture::fixture();
+    let graph = candidate.master.effects.id;
+    let settings = candidate.sampling.maps()[0].zones()[0].settings();
+    let mut voice = candidate
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find_map(|n| {
+            if let NodeDefinition::Sampler(s) = &n.definition {
+                Some(s.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let parameters = SamplerParameters {
+        pitch_tracking: voice.pitch_tracking,
+        level: voice.level,
+        play_mode: voice.play_mode,
+        direction: voice.direction,
+        velocity_sensitivity: voice.velocity_sensitivity,
+        fine_tune: voice.fine_tune,
+        start_offset: voice.start_offset,
+    };
+    let import = PcmSampleImport::new(
+        pcm(0.75),
+        None,
+        metadata(),
+        Some(OneZoneMapDraft {
+            name: "Factory map".into(),
+            selection: synth_project_v2::sampling::ZoneSelection::FirstMatch,
+            settings,
+        }),
+    )
+    .unwrap();
+    let mut core = open(candidate, assets, limits());
+    let before = core.snapshot();
+    let guessed = synth_project_v2::identity::SampleMapId::try_from(
+        before.document().data().allocation.high_water().as_u64() + 2,
+    )
+    .unwrap();
+    let denied = execute(
+        &mut core,
+        AtomicEdit::new(vec![
+            ProjectOperation::ImportPcmSample(import.clone()),
+            ProjectOperation::AddNode {
+                graph: GraphTarget::Existing(graph),
+                draft: NodeDraft {
+                    description: "Denied guessed map".into(),
+                    factory: NativeNodeFactory::Sampler {
+                        map: SampleMapTarget::Existing(guessed),
+                        parameters: parameters.clone(),
+                    },
+                },
+            },
+        ]),
+    );
+    assert_eq!(denied.effect(), OperationEffect::None);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    let result = execute(
+        &mut core,
+        AtomicEdit::new(vec![
+            ProjectOperation::ImportPcmSample(import),
+            ProjectOperation::AddNode {
+                graph: GraphTarget::Existing(graph),
+                draft: NodeDraft {
+                    description: "New sampler".into(),
+                    factory: NativeNodeFactory::Sampler {
+                        map: SampleMapTarget::CreatedBy(OperationPosition::new(0)),
+                        parameters,
+                    },
+                },
+            },
+        ]),
+    );
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(core.history().len(), 1);
+    assert_eq!(result.created().len(), 4);
+    let snapshot = core.snapshot();
+    let sampler = snapshot
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|n| n.description == "New sampler")
+        .unwrap();
+    let NodeDefinition::Sampler(actual) = &sampler.definition else {
+        panic!()
+    };
+    assert_ne!(actual.map, voice.map);
+    voice.map = actual.map;
+    assert_eq!(actual, &voice);
+}
+
+#[test]
+fn sampler_configuration_replacement_retains_all_fields_and_preserves_node_identity() {
+    let (candidate, assets) = sampling_fixture::fixture();
+    let graph = candidate.master.effects.id;
+    let node = candidate
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
+        .unwrap();
+    let id = node.id;
+    let description = node.description.clone();
+    let NodeDefinition::Sampler(mut voice) = node.definition.clone() else {
+        panic!()
+    };
+    voice.pitch_tracking = false;
+    voice.level =
+        synth_project_v2::values::LinearGain::try_from(synth_core::Gain::from(0.5)).unwrap();
+    voice.direction = synth_core::params::PlayDirection::Reverse;
+    voice.velocity_sensitivity = synth_project_v2::sampling::UnitValue::try_from(0.75).unwrap();
+    voice.fine_tune =
+        synth_project_v2::values::AuthoredCents::try_from(synth_core::Cents::from(17.0)).unwrap();
+    voice.start_offset = synth_project_v2::sampling::UnitValue::try_from(0.25).unwrap();
+    let parameters = SamplerParameters {
+        pitch_tracking: voice.pitch_tracking,
+        level: voice.level,
+        play_mode: voice.play_mode,
+        direction: voice.direction,
+        velocity_sensitivity: voice.velocity_sensitivity,
+        fine_tune: voice.fine_tune,
+        start_offset: voice.start_offset,
+    };
+    let mut core = open(candidate, assets, limits());
+    let result = execute(
+        &mut core,
+        AtomicEdit::single(ProjectOperation::SetNodeConfiguration {
+            graph: GraphTarget::Existing(graph),
+            node: NodeTarget::Existing(id),
+            configuration: NativeNodeFactory::Sampler {
+                map: SampleMapTarget::Existing(voice.map),
+                parameters,
+            },
+        }),
+    );
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert!(result.created().is_empty());
+    let after = core.snapshot();
+    let actual = after
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap();
+    assert_eq!(actual.description, description);
+    assert_eq!(actual.definition, NodeDefinition::Sampler(voice));
+    let denied = execute(
+        &mut core,
+        AtomicEdit::single(ProjectOperation::SetNodeConfiguration {
+            graph: GraphTarget::Existing(graph),
+            node: NodeTarget::Existing(id),
+            configuration: NativeNodeFactory::Amplifier(
+                synth_project_v2::graph::AmplifierDefinition {
+                    level: synth_project_v2::values::LinearGain::try_from(synth_core::Gain::UNITY)
+                        .unwrap(),
+                    pan: synth_project_v2::values::Pan::CENTER,
+                    cv_bipolar: false,
+                },
+            ),
+        }),
+    );
+    assert_eq!(denied.effect(), OperationEffect::None);
+    assert_eq!(core.snapshot().revision(), after.revision());
+    assert_eq!(
+        denied.diagnostics()[0].code,
+        DiagnosticCode::InvalidOperation
+    );
 }

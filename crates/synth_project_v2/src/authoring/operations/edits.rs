@@ -178,6 +178,13 @@ pub enum AutomationEdit {
 /// full final-candidate validation otherwise refuses the entire edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeleteEntity {
+    Instrument(InstrumentId),
+    Pattern(PatternId),
+    Note {
+        pattern: PatternId,
+        note: NoteId,
+    },
+    EditorLayout(crate::identity::EditorLayoutId),
     Sample(crate::identity::SampleId),
     SampleMap(crate::identity::SampleMapId),
     Track(TrackId),
@@ -262,12 +269,23 @@ pub(super) fn graph(
     Ok(())
 }
 
-fn validate_connection(
+pub(super) fn validate_connection(
     data: &ProjectCandidate,
     connection: &GraphConnection,
 ) -> Result<(), EditError> {
-    require_node(data, connection.graph, connection.from.node)?;
-    require_node(data, connection.graph, connection.to.node)?;
+    let graph = require_graph(data, connection.graph)?;
+    validate_graph_connection(graph, &connection.from, &connection.to)
+}
+pub(super) fn validate_graph_connection(
+    graph: &GraphDefinition,
+    from: &GraphEndpoint,
+    to: &GraphEndpoint,
+) -> Result<(), EditError> {
+    for endpoint in [from, to] {
+        if !graph.nodes.iter().any(|n| n.id == endpoint.node) {
+            return Err(EditError::Missing(EntityIdentity::of(endpoint.node)));
+        }
+    }
     Ok(())
 }
 pub(super) fn graph_ref(data: &ProjectCandidate, graph: GraphId) -> Option<&GraphDefinition> {
@@ -306,7 +324,7 @@ fn require_edge(data: &ProjectCandidate, graph: GraphId, edge: EdgeId) -> Result
     }
     Ok(())
 }
-fn set_order(
+pub(super) fn set_order(
     data: &mut ProjectCandidate,
     graph: GraphId,
     order: Vec<NodeId>,
@@ -364,6 +382,77 @@ pub(super) fn delete(
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
     match edit {
+        DeleteEntity::Instrument(id) => {
+            if !base.data().instruments.iter().any(|i| i.id == id) {
+                return Err(EditError::Missing(EntityIdentity::of(id)));
+            }
+            let instrument = candidate
+                .instruments
+                .iter()
+                .find(|i| i.id == id)
+                .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+            touched.extend([
+                EditedEntity::Instrument(id),
+                EditedEntity::Patch(instrument.patch.id),
+                EditedEntity::Channel(instrument.channel.id),
+            ]);
+            for graph in [&instrument.patch.graph, &instrument.channel.inserts] {
+                touched.insert(EditedEntity::Graph(graph.id));
+                touched.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
+                touched.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+            }
+            candidate.instruments.retain(|i| i.id != id);
+        }
+        DeleteEntity::Pattern(id) => {
+            if !base.data().patterns.iter().any(|p| p.id == id) {
+                return Err(EditError::Missing(EntityIdentity::of(id)));
+            }
+            let pattern = candidate
+                .patterns
+                .iter()
+                .find(|p| p.id == id)
+                .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+            touched.insert(EditedEntity::Pattern(id));
+            touched.extend(pattern.notes.iter().map(|n| EditedEntity::Note(n.id)));
+            touched.extend(pattern.automation.iter().map(|l| EditedEntity::Lane(l.id)));
+            candidate.patterns.retain(|p| p.id != id);
+        }
+        DeleteEntity::Note { pattern, note } => {
+            if !base
+                .data()
+                .patterns
+                .iter()
+                .any(|p| p.id == pattern && p.notes.iter().any(|n| n.id == note))
+            {
+                return Err(EditError::Missing(EntityIdentity::of(note)));
+            }
+            let pattern = candidate
+                .patterns
+                .iter_mut()
+                .find(|p| p.id == pattern)
+                .ok_or(EditError::Missing(EntityIdentity::of(pattern)))?;
+            if !pattern.notes.iter().any(|n| n.id == note) {
+                return Err(EditError::Missing(EntityIdentity::of(note)));
+            }
+            pattern.notes.retain(|n| n.id != note);
+            pattern.note_order.retain(|id| *id != note);
+            touched.extend([EditedEntity::Note(note), EditedEntity::Pattern(pattern.id)]);
+        }
+        DeleteEntity::EditorLayout(id) => {
+            if !base.data().editor.layouts.iter().any(|l| l.id == id) {
+                return Err(EditError::Missing(EntityIdentity::of(id)));
+            }
+            let layout = candidate
+                .editor
+                .layouts
+                .iter()
+                .find(|l| l.id == id)
+                .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+            touched.insert(EditedEntity::Layout(id));
+            touched.extend(layout.groups.iter().map(|g| EditedEntity::Group(g.id)));
+            candidate.editor.layouts.retain(|l| l.id != id);
+        }
+
         DeleteEntity::Sample(id) => {
             if !base.data().sampling.samples().iter().any(|s| s.id() == id)
                 || !candidate.sampling.samples().iter().any(|s| s.id() == id)

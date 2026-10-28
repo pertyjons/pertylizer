@@ -123,6 +123,9 @@ cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-re
 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
 cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
 cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
 cargo doc --workspace --no-deps
 ```
@@ -138,6 +141,7 @@ cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mix
 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
 cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
 cargo +1.98.0 check --workspace
+cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
 cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
@@ -156,6 +160,9 @@ commands do not compile or execute; V2's switch tests already run under
 integration, library, documentation, and Clippy commands above because the
 default workspace build does not enable it. Changes to its admission, identity,
 concurrency, or real-time path use the core Rust gate.
+The exact project source feature also needs its explicit integration tests and
+Clippy command: it exercises canonical exact notes through the real mixed and
+owning session paths. The complete gate checks that feature at MSRV as CI does.
 
 The complete gate mirrors `.github/workflows/quality.yml`: the core gate plus
 the configuration, mixed application and MSRV commands above. The `v2-lowering` and `v2-mixed-app` checks cover their respective

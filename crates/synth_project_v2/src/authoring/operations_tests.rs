@@ -7,7 +7,7 @@ use crate::{
     sampling::UnitValue,
     values::ProjectColor,
 };
-fn core() -> ApplicationCore {
+pub(in crate::authoring) fn core() -> ApplicationCore {
     let (candidate, assets) = canonical_fixture::fixture();
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
@@ -349,4 +349,27 @@ fn fork_effect_audit_requires_complete_copied_closure_and_rejects_existing_sourc
         .push_str(" wrong existing mutation");
     let corrupted = candidate.validate(after.assets()).unwrap();
     assert!(audit::detect(before.document(), &corrupted, result.created(), &touched).is_err());
+}
+
+#[test]
+fn editor_root_changes_require_an_explicit_root_effect_and_do_not_hide_other_mutation() {
+    let core = core();
+    let before = core.snapshot();
+    let mut candidate = before.document().candidate();
+    let note = candidate.patterns[0].notes[0].id;
+    candidate
+        .editor
+        .note_lanes
+        .push(crate::editor::NoteLaneIntent {
+            note,
+            lane: crate::editor::VoiceLaneIndex::new(2),
+        });
+    let document = candidate.clone().validate(before.assets()).unwrap();
+    assert!(audit::detect(before.document(), &document, &[], &BTreeSet::new()).is_err());
+    let explicit = BTreeSet::from([EditedEntity::ProjectEditor]);
+    let changes = audit::detect(before.document(), &document, &[], &explicit).unwrap();
+    assert_eq!(changes.affected, vec![AffectedReference::ProjectEditor]);
+    candidate.metadata.name.push_str(" unrelated mutation");
+    let document = candidate.validate(before.assets()).unwrap();
+    assert!(audit::detect(before.document(), &document, &[], &explicit).is_err());
 }

@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-10-27
+Last updated: 2026-10-28
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -22,12 +22,25 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
 [10B-1 transaction core](phase-10b-work.md) is complete under the
 [verified receipt](reviews/phase-10b-1-quality-results.json).
-Active goal: finish the entire phase under the
+Active session goal: finish all of Phase 10, including 10B, 10C, 10D and 10E.
+The current implementation checkpoint remains 10B under its
 [completion frame](phase-10b-completion-frame.md). Operations, compilation,
-recording and job streams are in progress. [ADR-0028](decisions/ADR-0028-long-running-job-contract.md)
+recording and job streams are in progress. 10C–10E remain unaccepted and have
+not begun implementation. [ADR-0028](decisions/ADR-0028-long-running-job-contract.md)
 is accepted under [EVD-0028](evidence/phase-10b/EVD-0028-external-mcp-client.md);
-the shared job implementation may begin. Specific approval remains required for
+the shared job custody protocol is implemented in the restored checkpoint.
+Specific approval remains required for
 any new shipping dependency or wire edge.
+
+The recovered note-custody implementation now exercises the existing exact
+recorder through canonical transactions, with replay/acknowledgement and final
+source-reservation tests. This is a note-only software witness. Exact PCM
+capture/insertion, audio replace and concrete revision-pinned job consumers
+remain required 10B work. The
+[restored implementation checkpoint](reviews/phase-10b-restored-review.md)
+records its complete gate, independent findings and bounded qualification;
+its remaining-delivery section retains the full scope of 10B and every 10C–10E
+obligation. No whole-phase exit is claimed.
 
 ## Phase 10A — complete
 

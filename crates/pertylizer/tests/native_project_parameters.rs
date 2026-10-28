@@ -13730,5 +13730,7 @@ mod saved_mod_pool {
         }
     }
 }
+#[path = "support/application_operation_adapters.rs"]
+mod application_operation_adapters;
 #[path = "support/application_v2_coexistence.rs"]
 mod application_v2_coexistence;
