@@ -70,7 +70,8 @@ impl Backend {
         }
     }
 }
-impl NoteCaptureBackend for Backend {
+impl CaptureBackend for Backend {
+    type Context = ArmContext;
     type Take = TakeReservation;
     type Quality = CaptureQuality;
     type ArmInput = ();
@@ -86,10 +87,15 @@ impl NoteCaptureBackend for Backend {
     fn has_active_capture(&self) -> bool {
         self.recorder.is_active()
     }
-    fn retained_count(&self) -> usize {
-        self.recorder.retained_results().count()
+    fn retained_count(&self) -> CaptureRowCount {
+        CaptureRowCount::new(self.recorder.retained_results().count())
     }
-    fn prepare_arm(&self, context: &ArmContext, (): ()) -> Result<NoteArmContext, BackendError> {
+    fn prepare_arm(
+        &self,
+        context: &ArmContext,
+        _: &synth_project_v2::authoring::application::ApplicationRead,
+        (): (),
+    ) -> Result<NoteArmContext, BackendError> {
         if self.end.is_some() {
             return Err(BackendError("this witness admits one exact capture".into()));
         }
@@ -203,9 +209,10 @@ impl NoteCaptureBackend for Backend {
     fn project(
         &mut self,
         take: TakeReservation,
-        notes: RecordedNoteCount,
-        bytes: RecordingBytes,
+        limits: RecordingLimits,
     ) -> Result<OwnedNoteProjection, BackendError> {
+        let notes = limits.projection_notes;
+        let bytes = limits.projection_bytes;
         let native = checked(self.recorder.project_notes(take))?;
         let count = native.notes().len();
         if count > notes.get()

@@ -51,8 +51,14 @@ with signed residuals; its complete gate passes under the fresh-reader waiver.
 The [canonical audio insertion primitive](reviews/phase-10b-audio-insertion.md)
 now stages sample/map/sampler/trigger/placement through one ordinary transaction;
 its complete gate and independent review pass. The mapped Application consumer,
-shared audio recording custody and audio replace remain outstanding.
-Its prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
+shared audio recording custody and audio replace remain outstanding. The
+[shared custody seam](reviews/phase-10b-shared-custody.md) extracts note intent
+from the common protocol; its core gate and independent code review pass.
+The [audio custody method](phase-10b-audio-custody-frame.md) has been
+independently read and is blocked by authority contracts M1/M2. No dependent
+audio implementation may rely on it until those contracts are resolved and
+independently reread.
+The PCM mapping's prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
 now uses one table for linear and loop note consumers, with the core Rust gate
 and independent repair review complete. This supplies no PCM source provenance.
 

@@ -48,10 +48,12 @@ fn exact_recorder_pairs_overlaps_maps_original_ticks_and_keeps_signed_native_err
         .unwrap();
     let reply = owner.commit(&attempt, draft.clone()).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::Complete);
-    assert_eq!(reply.native_projection.len(), 2);
+    assert_eq!(reply.projection.unwrap().notes.len(), 2);
     assert!(
         reply
-            .native_projection
+            .projection
+            .unwrap()
+            .notes
             .iter()
             .all(|n| n.onset_error.as_i64() == -1 && n.release_error.as_i64() == -1)
     );

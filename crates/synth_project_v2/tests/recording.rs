@@ -19,7 +19,7 @@ fn lost_arm_commit_and_disposal_responses_are_recoverable_without_duplicate_effe
     owner.input(attempt.capture(), Input::Seal).unwrap();
     let reply = owner.commit(&attempt, draft.clone()).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::Complete);
-    assert_eq!(reply.native_projection[0].onset_error.as_i64(), -1);
+    assert_eq!(reply.projection.unwrap().notes[0].onset_error.as_i64(), -1);
     let (binding, revision, quality) = (
         reply.binding.clone(),
         reply.historical.result_revision(),
@@ -456,4 +456,22 @@ fn post_commit_observation_outage_cannot_hide_receipt_replay_or_acknowledgement(
         .unwrap();
     owner.can_close().unwrap();
     assert_eq!(owner.history().len(), 1);
+}
+
+#[test]
+fn excess_owned_projection_capacity_refuses_before_allocating_note_drafts() {
+    let owner = owner();
+    let arm = context(owner.read().snapshot().clone(), NoteCommitMode::Overdub);
+    let mut notes = Vec::with_capacity(1024);
+    notes.push(note(120, 240));
+    let projection = OwnedNoteProjection { notes };
+    let mut outcome = None;
+    let allocations = allocation_counter::measure(|| {
+        outcome = Some(arm.prepare_edit(&arm.first_draft(), &projection, fixture::limits()));
+    });
+    assert!(matches!(
+        outcome.unwrap(),
+        Err(RecordingError::Capacity("owned projection and note drafts"))
+    ));
+    assert_eq!(allocations.count_total, 0);
 }

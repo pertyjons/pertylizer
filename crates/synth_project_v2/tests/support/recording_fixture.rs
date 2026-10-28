@@ -52,7 +52,8 @@ impl Backend {
             .ok_or_else(|| BackendError("unknown take".into()))
     }
 }
-impl NoteCaptureBackend for Backend {
+impl CaptureBackend for Backend {
+    type Context = ArmContext;
     type Take = usize;
     type Quality = u64;
     type ArmInput = Vec<ProjectedRecordedNote>;
@@ -69,14 +70,26 @@ impl NoteCaptureBackend for Backend {
             .flatten()
             .any(|c| c.observation.state == CaptureState::ArmedOrActive)
     }
-    fn retained_count(&self) -> usize {
-        self.captures.iter().flatten().count()
+    fn retained_count(&self) -> CaptureRowCount {
+        CaptureRowCount::new(self.captures.iter().flatten().count())
     }
+
     fn prepare_arm(
         &self,
-        _: &ArmContext,
+        context: &ArmContext,
+        current: &synth_project_v2::authoring::application::ApplicationRead,
         mut input: Self::ArmInput,
     ) -> Result<Self::PreparedArm, BackendError> {
+        assert!(std::ptr::eq(
+            current.snapshot().document(),
+            context.base.document()
+        ));
+        assert_eq!(current.snapshot().revision(), context.base.revision());
+        assert_eq!(current.runtime().editing(), context.base.revision());
+        assert_eq!(
+            current.runtime().session().instance(),
+            context.base.revision().instance()
+        );
         for (index, note) in input.iter_mut().enumerate() {
             note.occurrence = RecordedOccurrence::new(
                 RecordedSourceGeneration::try_new(1).unwrap(),
@@ -145,9 +158,10 @@ impl NoteCaptureBackend for Backend {
     fn project(
         &mut self,
         take: usize,
-        notes: RecordedNoteCount,
-        bytes: RecordingBytes,
+        limits: RecordingLimits,
     ) -> Result<OwnedNoteProjection, BackendError> {
+        let notes = limits.projection_notes;
+        let bytes = limits.projection_bytes;
         let c = self.capture(take)?;
         if c.notes.len() > notes.get()
             || u64::try_from(c.notes.len() * size_of::<ProjectedRecordedNote>()).unwrap()

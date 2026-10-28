@@ -1,5 +1,5 @@
 //! Bounded serial registry; no callback owns this cold service.
-use super::{backend::*, types::*};
+use super::{backend::*, context::RecordingContext, types::*};
 use crate::authoring::{
     application::{ApplicationOperationResult, ApplicationRead, ApplicationService},
     compilation::{CoordinatorError, RuntimeObservation},
@@ -30,21 +30,21 @@ pub struct CurrentQuality<Q> {
     pub version: QualityVersion,
     pub observation: BackendObservation<Q>,
 }
-pub struct CaptureListing<'a, Q> {
+pub struct CaptureListing<'a, B: CaptureBackend> {
     pub capture: CaptureCapability,
     pub attempt: AttemptCapability,
-    pub arm: &'a ArmContext,
+    pub arm: &'a B::Context,
     pub status: RetainedStatus,
-    pub quality: CurrentQuality<Q>,
+    pub quality: CurrentQuality<B::Quality>,
     pub admission_refused: bool,
     pub result_binding: Option<ResultBinding>,
     pub quality_observation_failure: Option<&'a OperationDiagnostic>,
 }
-pub struct CommitReply<'a, Q> {
+pub struct CommitReply<'a, B: CaptureBackend> {
     pub binding: ResultBinding,
     pub historical: &'a OperationResult,
-    pub quality: CurrentQuality<Q>,
-    pub native_projection: &'a [ProjectedRecordedNote],
+    pub quality: CurrentQuality<B::Quality>,
+    pub projection: Option<&'a <B::Context as RecordingContext>::Projection>,
     pub original_tempo_differs: bool,
     pub scheduling_failure: Option<&'a CoordinatorError>,
     pub runtime: RuntimeObservation,
@@ -52,8 +52,8 @@ pub struct CommitReply<'a, Q> {
     /// results remain readable and independently acknowledgeable.
     pub quality_observation_failure: Option<&'a OperationDiagnostic>,
 }
-struct Row<B: NoteCaptureBackend> {
-    arm: ArmContext,
+struct Row<B: CaptureBackend> {
+    arm: B::Context,
     take: B::Take,
     charge: u64,
     observation: BackendObservation<B::Quality>,
@@ -61,24 +61,24 @@ struct Row<B: NoteCaptureBackend> {
     version: QualityVersion,
     quality_ack: Option<QualityVersion>,
     attempt: AttemptCapability,
-    draft: Option<CommitDraft>,
+    draft: Option<<B::Context as RecordingContext>::Draft>,
     prepared: Option<PreparedOperation>,
     prepared_quality: Option<QualityVersion>,
     result: Option<OperationResult>,
     result_ack: bool,
     transition: Option<ResultBinding>,
-    projection: Option<OwnedNoteProjection>,
+    projection: Option<<B::Context as RecordingContext>::Projection>,
     tempo_differs: bool,
     admission_refused: bool,
     scheduling_failure: Option<CoordinatorError>,
 }
-struct Slot<B: NoteCaptureBackend> {
+struct Slot<B: CaptureBackend> {
     generation: u64,
     row: Option<Row<B>>,
     disposed: Option<DisposalIdentity>,
 }
 #[must_use]
-pub struct RecordingOwner<P, B: NoteCaptureBackend> {
+pub struct RecordingOwner<P, B: CaptureBackend> {
     application: ApplicationService<P>,
     backend: B,
     owner: Arc<()>,
@@ -89,26 +89,26 @@ pub struct RecordingOwner<P, B: NoteCaptureBackend> {
 }
 #[derive(thiserror::Error)]
 #[error("recording owner preparation refused: {reason}")]
-pub struct RecordingBuildError<P, B: NoteCaptureBackend> {
+pub struct RecordingBuildError<P, B: CaptureBackend> {
     pub reason: RecordingError,
     pub application: ApplicationService<P>,
     pub backend: B,
 }
-impl<P, B: NoteCaptureBackend> std::fmt::Debug for RecordingBuildError<P, B> {
+impl<P, B: CaptureBackend> std::fmt::Debug for RecordingBuildError<P, B> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RecordingBuildError")
             .field("reason", &self.reason)
             .finish_non_exhaustive()
     }
 }
-pub enum RecordingClose<P, B: NoteCaptureBackend> {
+pub enum RecordingClose<P, B: CaptureBackend> {
     Closed {
         application: ApplicationService<P>,
         backend: B,
     },
     Retained(RecordingOwner<P, B>),
 }
-impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
+impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Failure returns both owners; it cannot silently destroy existing custody.
     pub fn new(
         application: ApplicationService<P>,
@@ -122,7 +122,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
             .and_then(|n| n.checked_add(size_of::<Self>()))
             .and_then(|n| u64::try_from(n).ok())
             .and_then(|n| n.checked_add(backend.base_bytes().as_u64()));
-        let invalid = if backend.retained_count() != 0 || backend.has_active_capture() {
+        let invalid = if backend.retained_count().get() != 0 || backend.has_active_capture() {
             Some(RecordingError::Unresolved)
         } else if limits.rows.get() == 0
             || limits.receipt_bytes.as_u64() < 2048
@@ -182,13 +182,13 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
     }
     pub fn arm(
         &mut self,
-        context: ArmContext,
+        context: B::Context,
         input: B::ArmInput,
     ) -> Result<AttemptCapability, RecordingError> {
-        let _window = context.validate()?;
+        context.validate_arm()?;
         let current = self.application.read();
-        if !current.snapshot().shares_lifetime(&context.base)
-            || current.snapshot().revision() != context.base.revision()
+        if !current.snapshot().shares_lifetime(context.base())
+            || current.snapshot().revision() != context.base().revision()
         {
             return Err(RecordingError::Intent(
                 "arm base is not the actual current capture",
@@ -203,13 +203,13 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
             .last_generation
             .checked_add(1)
             .ok_or(RecordingError::CounterExhausted)?;
-        let pins = pin_bytes(&context.base)
+        let pins = pin_bytes(context.base())
             .and_then(|n| n.checked_mul(2))
             .ok_or(RecordingError::Capacity("snapshot pin arithmetic"))?;
         if pins > self.limits.pinned_bytes.as_u64() {
             return Err(RecordingError::Capacity("arm and first-base snapshot pins"));
         }
-        let prepared = self.backend.prepare_arm(&context, input)?;
+        let prepared = self.backend.prepare_arm(&context, &current, input)?;
         let charge = self
             .backend
             .arm_bytes(&prepared)
@@ -284,7 +284,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
     }
     /// Authorized in-process enumeration recovers lost Arm responses and capabilities.
     /// It only borrows payload/context; no extra take or snapshot is admitted.
-    pub fn enumerate(&mut self) -> Result<Vec<CaptureListing<'_, B::Quality>>, RecordingError> {
+    pub fn enumerate(&mut self) -> Result<Vec<CaptureListing<'_, B>>, RecordingError> {
         for index in 0..self.slots.len() {
             if self.slots[index].row.is_some() {
                 self.refresh_for_reply(index)?;
@@ -387,7 +387,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
         &mut self,
         previous: &ResultBinding,
         next: AttemptCapability,
-        draft: CommitDraft,
+        draft: <B::Context as RecordingContext>::Draft,
     ) -> Result<AttemptCapability, RecordingError> {
         let index = self.index(previous.attempt.capture())?;
         let row = self.row(index)?;
@@ -480,7 +480,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
     }
     pub fn can_close(&self) -> Result<(), RecordingError> {
         if self.slots.iter().any(|slot| slot.row.is_some())
-            || self.backend.retained_count() != 0
+            || self.backend.retained_count().get() != 0
             || self.backend.has_active_capture()
         {
             Err(RecordingError::Unresolved)
@@ -548,7 +548,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
         }
     }
 }
-fn refresh<B: NoteCaptureBackend>(row: &mut Row<B>, observation: BackendObservation<B::Quality>) {
+fn refresh<B: CaptureBackend>(row: &mut Row<B>, observation: BackendObservation<B::Quality>) {
     if row.observation.state != observation.state
         || row.observation.quality != observation.quality
         || row.observation.saturated != observation.saturated
@@ -562,13 +562,13 @@ fn refresh<B: NoteCaptureBackend>(row: &mut Row<B>, observation: BackendObservat
     }
     row.observation = observation;
 }
-fn quality<B: NoteCaptureBackend>(row: &Row<B>) -> CurrentQuality<B::Quality> {
+fn quality<B: CaptureBackend>(row: &Row<B>) -> CurrentQuality<B::Quality> {
     CurrentQuality {
         version: row.version,
         observation: row.observation,
     }
 }
-fn status<B: NoteCaptureBackend>(row: &Row<B>) -> RetainedStatus {
+fn status<B: CaptureBackend>(row: &Row<B>) -> RetainedStatus {
     if row.result.is_some() {
         RetainedStatus::Finished
     } else if row.prepared.is_some() {
@@ -577,61 +577,39 @@ fn status<B: NoteCaptureBackend>(row: &Row<B>) -> RetainedStatus {
         RetainedStatus::Unattempted
     }
 }
-fn validate_attempt<B: NoteCaptureBackend>(
+fn validate_attempt<B: CaptureBackend>(
     row: &Row<B>,
-    draft: &CommitDraft,
+    draft: &<B::Context as RecordingContext>::Draft,
     first: bool,
 ) -> Result<(), RecordingError> {
-    if !row.arm.base.shares_lifetime(&draft.base) {
+    let base = B::Context::draft_base(draft);
+    if !row.arm.base().shares_lifetime(base) {
         return Err(RecordingError::Intent(
             "attempt base belongs to another actual open lifetime",
         ));
     }
-    if draft.source != row.arm.source
-        || draft.mode != row.arm.mode
-        || draft.quantization != row.arm.quantization
-    {
-        return Err(RecordingError::Intent(
-            "retry cannot change armed source interval, mode or quantization",
-        ));
-    }
-    if first && *draft != row.arm.first_draft() {
-        return Err(RecordingError::Intent(
-            "first attempt must exactly match its armed intent and base",
-        ));
-    }
-    let _window = validate_mapping(
-        &draft.base,
-        draft.pattern,
-        draft.source,
-        draft.destination,
-        draft.quantization,
-    )?;
-    if draft.base.document().data().transport != row.arm.base.document().data().transport
-        && !draft.acknowledge_original_tempo
+    row.arm.validate_draft(draft, first)?;
+    if base.document().data().transport != row.arm.base().document().data().transport
+        && !B::Context::acknowledges_original_tempo(draft)
     {
         return Err(RecordingError::Intent(
             "CaptureTempoDiffersFromBase requires explicit original-map acknowledgement",
         ));
     }
-    if draft.recovery.is_some() {
-        return Err(RecordingError::Intent(
-            "explicit incomplete recovery projection is not implemented",
-        ));
-    }
-    Ok(())
+    B::Context::validate_recovery(draft)
 }
-fn draft_pins<B: NoteCaptureBackend>(
+
+fn draft_pins<B: CaptureBackend>(
     row: &Row<B>,
-    draft: &CommitDraft,
+    draft: &<B::Context as RecordingContext>::Draft,
     limit: RecordingBytes,
 ) -> Result<(), RecordingError> {
-    let pins = pin_bytes(&row.arm.base)
-        .and_then(|n| n.checked_add(pin_bytes(&draft.base)?))
+    let pins = pin_bytes(row.arm.base())
+        .and_then(|n| n.checked_add(pin_bytes(B::Context::draft_base(draft))?))
         .and_then(|n| {
-            row.draft
-                .as_ref()
-                .map_or(Some(n), |old| n.checked_add(pin_bytes(&old.base)?))
+            row.draft.as_ref().map_or(Some(n), |old| {
+                n.checked_add(pin_bytes(B::Context::draft_base(old))?)
+            })
         });
     if pins.is_none_or(|n| n > limit.as_u64()) {
         return Err(RecordingError::Capacity(

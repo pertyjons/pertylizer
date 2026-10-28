@@ -5,7 +5,7 @@ use crate::authoring::compilation::{
     RuntimeDiagnostics, RuntimeSessionId,
 };
 
-impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
+impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Immutable application access permits canonical job capture. It exposes no
     /// mutable revision authority or bypass around recording serialization.
     pub fn application(&self) -> &ApplicationService<P> {

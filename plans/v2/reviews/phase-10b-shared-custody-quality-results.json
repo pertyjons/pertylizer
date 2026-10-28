@@ -1,0 +1,500 @@
+{
+  "source_hashes_at_start": {
+    "crates/synth_project_v2/src/authoring/recording.rs": "446faf4c1dbde819160757a9ed7f17842269d4cca357667f1f62baddbbc11b0d",
+    "crates/synth_project_v2/src/authoring/recording/backend.rs": "1f235e9bf353c4bd20cbcd3ae703044232fe6235c2a84a878c7790e6329d033b",
+    "crates/synth_project_v2/src/authoring/recording/commit.rs": "de55a456bbb10709c92138c34e4bee55fda3beef70ebcf041853ae272bb3bf1a",
+    "crates/synth_project_v2/src/authoring/recording/context.rs": "b707f63a5baaceac4d3aaef97847bc12d4da0d79050bf0a61071d3ba6cec0f26",
+    "crates/synth_project_v2/src/authoring/recording/notes.rs": "e41ee02f9e0e90a2e104ed2400eb261aea168b3a280283b41bb3a6e51cca1f21",
+    "crates/synth_project_v2/src/authoring/recording/owner.rs": "fba98230602843e1d3270e25391991370d5537fd7c485e62c3b8a9b7aba34ea4",
+    "crates/synth_project_v2/src/authoring/recording/runtime.rs": "16cc55181e16a34945bd91b83125b41ff068917fd776a8ed9107cd77e3b02c64",
+    "crates/synth_project_v2/tests/recording.rs": "416b029336352df1b1b23bd490fcea68fe70bf056b7ca1fd352f38e09ba9ef6a",
+    "crates/synth_project_v2/tests/recording_exact.rs": "d58a236aeccc2ac95a16dbbc0b851cf899266beae0df7f8a5b932305a6e224e6",
+    "crates/synth_project_v2/tests/support/exact_recording_backend.rs": "9c6f83f10b9c29b1ef233862295f55c0bd2e99d4801e2dcede3ad5df638b7c13",
+    "crates/synth_project_v2/tests/support/recording_fixture.rs": "c7049bffd9c04d2701d87756fcb098e00525ed6e134ee9ed2d5d5c3967d3a668"
+  },
+  "scope": "Shared bounded custody refactor with sealed note context, current ApplicationRead at backend preparation, typed retained count and checked note-draft capacity. No audio context/consumer is implemented; audio custody method consultation and all phase exits remain required. Changed-source hashes only (the 11 modified Rust source/test paths); documentation has a separate final gate.",
+  "started": "2026-10-28T04:10:44.266415+00:00",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 17.042,
+      "log": "/tmp/phase10-shared-recording-core-r3/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+      "test_summaries": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.257,
+      "log": "/tmp/phase10-shared-recording-core-r3/02.log",
+      "log_sha256": "bfc2a30bf2a47ee32dc4da9357af1c49fb52f31f3635746a7fee3b204b3546ad",
+      "test_summaries": [
+        "Ran 52 tests in 0.147s"
+      ]
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 5.999,
+      "log": "/tmp/phase10-shared-recording-core-r3/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 0.284,
+      "log": "/tmp/phase10-shared-recording-core-r3/04.log",
+      "log_sha256": "2d9dfb9d56ffc93d0ef2a0db0569a11426a3ec6922488a0836936ad37a31e972",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 1.669,
+      "log": "/tmp/phase10-shared-recording-core-r3/05.log",
+      "log_sha256": "dbcb79e7c8f1fadd36c9e1ca1d6cf89bf55d279c1ffbdf496846db0231b887f8",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 4.931,
+      "log": "/tmp/phase10-shared-recording-core-r3/06.log",
+      "log_sha256": "4714a24366ea0dd2e69a9d0341e41650c68068cc981b5596de4bb1327018d10f",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 90.914,
+      "log": "/tmp/phase10-shared-recording-core-r3/07.log",
+      "log_sha256": "67b5b5f28e4ded8ccb48e956df2f8b2df53d6d6427cfd07f188015e4c22030e1",
+      "test_summaries": [
+        "test result: ok. 995 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 2.08s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s",
+        "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+        "test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 259 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 1127 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.26s",
+        "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.20s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s",
+        "test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 367 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s",
+        "test result: ok. 164 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s",
+        "test result: ok. 331 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.85s",
+        "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 152 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 283 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 2.691,
+      "log": "/tmp/phase10-shared-recording-core-r3/08.log",
+      "log_sha256": "9b4548b02320fa35c4d51312b3b2b653b21db5609a17008c01f1f7c184ee9bd9",
+      "test_summaries": [
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 3.774,
+      "log": "/tmp/phase10-shared-recording-core-r3/09.log",
+      "log_sha256": "df1bcbf9a0b8029ac7c2e2ff9ae8b2c2c2bb9b68cc3585568b5ab810d6a3e408",
+      "test_summaries": [
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.133,
+      "log": "/tmp/phase10-shared-recording-core-r3/10.log",
+      "log_sha256": "259d4d45ae80266a8d80e991a6014e30993fe1382a5d9e89204548129c55a783",
+      "test_summaries": [
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.642,
+      "log": "/tmp/phase10-shared-recording-core-r3/11.log",
+      "log_sha256": "33ab9e85c14a4176f1d15ca8405f8ead2e89f0e57850c1f0d2f673b3419e6e0a",
+      "test_summaries": [
+        "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.50s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 7.484,
+      "log": "/tmp/phase10-shared-recording-core-r3/12.log",
+      "log_sha256": "172bb649d334f5af875c40e5542090093c161ce2ef90cabc7124c807da0ae93b",
+      "test_summaries": [
+        "test result: ok. 1272 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 7.33s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.286,
+      "log": "/tmp/phase10-shared-recording-core-r3/13.log",
+      "log_sha256": "7b12a2c84262e5464eacc0ac2625c357c6597ef37e5b010443484bd210d95a3f",
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.207,
+      "log": "/tmp/phase10-shared-recording-core-r3/14.log",
+      "log_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 5.375,
+      "log": "/tmp/phase10-shared-recording-core-r3/15.log",
+      "log_sha256": "b2ccdd1a6033a0a2836c6aae99e00190c7acdfd275e8c51eb9d36e78428f602a",
+      "test_summaries": []
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_code": 0,
+      "seconds": 13.364,
+      "log": "/tmp/phase10-shared-recording-core-r3/16.log",
+      "log_sha256": "0078313f1a2d1d475a93c0b9990831a7c4d5503afdea239d77a1c4023303c866",
+      "test_summaries": [
+        "test result: ok. 94 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.94s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_code": 0,
+      "seconds": 0.132,
+      "log": "/tmp/phase10-shared-recording-core-r3/17.log",
+      "log_sha256": "aea02f5e11b06b544a5930f7853beef6d4c86637f143d75ff0c9c1605c624fb3",
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.344,
+      "log": "/tmp/phase10-shared-recording-core-r3/18.log",
+      "log_sha256": "bc9df68941d6302e6265d6c5bb31d37e273ad73a48e7308bea614b82f40ddcb2",
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 14.714,
+      "log": "/tmp/phase10-shared-recording-core-r3/19.log",
+      "log_sha256": "2a7b277d62549ebf5f755fe0c780e6be8b0ea78d4762d25b61bc265a9efbf58a",
+      "test_summaries": []
+    }
+  ],
+  "finished": "2026-10-28T04:14:00.511903+00:00",
+  "record_kind": "Author-annotated terminal runner record; scope wording clarified, original preserved in terminal_scope. Hashes cover changed Rust source/test paths only. Unchanged tracked content rests on base_commit; separately gated documentation and generated receipts are excluded. No independent hash recomputation or process attestation is implied.",
+  "runner_record_sha256": "9e0b010c889648058c05e66c78c4b02b7b911ba2bf5acdffbe1eac793e4bc111",
+  "base_commit": "150089b733edd81d13e9cedf652c19d44db3da39",
+  "source_hashes_after_run": {
+    "crates/synth_project_v2/src/authoring/recording.rs": "446faf4c1dbde819160757a9ed7f17842269d4cca357667f1f62baddbbc11b0d",
+    "crates/synth_project_v2/src/authoring/recording/backend.rs": "1f235e9bf353c4bd20cbcd3ae703044232fe6235c2a84a878c7790e6329d033b",
+    "crates/synth_project_v2/src/authoring/recording/commit.rs": "de55a456bbb10709c92138c34e4bee55fda3beef70ebcf041853ae272bb3bf1a",
+    "crates/synth_project_v2/src/authoring/recording/context.rs": "b707f63a5baaceac4d3aaef97847bc12d4da0d79050bf0a61071d3ba6cec0f26",
+    "crates/synth_project_v2/src/authoring/recording/notes.rs": "e41ee02f9e0e90a2e104ed2400eb261aea168b3a280283b41bb3a6e51cca1f21",
+    "crates/synth_project_v2/src/authoring/recording/owner.rs": "fba98230602843e1d3270e25391991370d5537fd7c485e62c3b8a9b7aba34ea4",
+    "crates/synth_project_v2/src/authoring/recording/runtime.rs": "16cc55181e16a34945bd91b83125b41ff068917fd776a8ed9107cd77e3b02c64",
+    "crates/synth_project_v2/tests/recording.rs": "416b029336352df1b1b23bd490fcea68fe70bf056b7ca1fd352f38e09ba9ef6a",
+    "crates/synth_project_v2/tests/recording_exact.rs": "d58a236aeccc2ac95a16dbbc0b851cf899266beae0df7f8a5b932305a6e224e6",
+    "crates/synth_project_v2/tests/support/exact_recording_backend.rs": "9c6f83f10b9c29b1ef233862295f55c0bd2e99d4801e2dcede3ad5df638b7c13",
+    "crates/synth_project_v2/tests/support/recording_fixture.rs": "c7049bffd9c04d2701d87756fcb098e00525ed6e134ee9ed2d5d5c3967d3a668"
+  },
+  "source_hash_comparison": "All gate-start hashes match after completion; author recomputed SHA-256 with Python hashlib.",
+  "gate_selection": "Core Rust gate for one-package admission/API refactor. No new feature, dependency, configuration, native format, supported wire contract, merge or release. The core includes the evidence and fast documentation commands.",
+  "review": {
+    "kind": "Independent Claude uncommitted read and focused rereads",
+    "reader": "Claude Code CLI",
+    "exit_codes": [
+      0,
+      0,
+      0
+    ],
+    "reports": [
+      "phase-10b-shared-custody-review.txt",
+      "phase-10b-shared-custody-rereview.txt",
+      "phase-10b-shared-custody-final-rereview.txt"
+    ],
+    "restrictions": {
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "disable_slash_commands": true,
+      "strict_mcp_config": true,
+      "mcp_config": {
+        "mcpServers": {}
+      },
+      "collection": [
+        "git status --short --untracked-files=all",
+        "git diff --cached",
+        "git diff"
+      ],
+      "guards": [
+        "set -o pipefail",
+        "set -e"
+      ],
+      "basis": "Actual root tool invocation arguments, recorded by author; not an independent process attestation."
+    },
+    "disposition": "No blocking code refactor defects. Restored unsnapped note-backend obligation, accurately bounded direct capacity-witness claim, and asserted the actual current read in fixture. A private helper compile failure was repaired without exposing it; the final read confirms public document identity/revision/editing/session-instance checks and truthful blocked-method statuses. Final minor NOW antecedent repaired by author self-audit.",
+    "author": {
+      "agent": "Codex",
+      "model_family": "GPT",
+      "basis": "Session identity, recorded by author"
+    },
+    "reader_model_family": "Claude",
+    "reader_statement_path": "phase-10b-shared-custody-final-rereview.txt"
+  },
+  "audio_method": {
+    "status": "Not accepted for dependent implementation",
+    "blocking": [
+      "M1: actual activation/program delivery and confirmed compilation identity contract",
+      "M2: concrete unforgeable projection evidence/type/crate boundary"
+    ],
+    "prerequisites": [
+      "M3: actual lease-backed primitive and pre-edit projection/metadata reservation",
+      "M4: one shared native material builder in dedicated recorded-sampler executor",
+      "M5: one mixed note/audio registry with immutable row kind"
+    ],
+    "scope": "This receipt qualifies the current note-only shared custody refactor, not an audio context or producer/consumer. All Phase10 obligations remain required."
+  },
+  "superseded_runs": [
+    {
+      "directory": "/tmp/phase10-shared-recording-core-r1",
+      "disposition": "All19 commands passed before C1 backend documentation, C2 direct policy test and C3 fixture review repairs; not final source qualification."
+    },
+    {
+      "directory": "/tmp/phase10-shared-recording-core-r2",
+      "disposition": "Stopped with exit101 at command5: fixture incorrectly called private shares_lifetime. Repaired with public immutable document pointer comparison plus revision/runtime assertions. No private lifetime API was exposed."
+    }
+  ],
+  "documentation_gate": {
+    "scope": "Final documentation payloads; generated receipts and raw reviewer reports excluded from these hashes",
+    "payload_hashes": {
+      "plans/v2/NOW.md": "417985403a0c99f51d6ad4541214d20aeaca2afe61067254e74a77e8fbd1eaff",
+      "plans/v2/phase-10b-pcm-producer-frame.md": "c3fc36e1886b03342c2164df0417e6649c98b947056ca29d87ed1c7e3c64269e",
+      "plans/v2/phase-10b-audio-custody-frame.md": "f757aff89eb3550fa6dad2bd316536cf50d66b5ff4cfc18353d26db4718aaf37",
+      "plans/v2/reviews/phase-10b-shared-custody.md": "a54cface6c164475df61a7fba0cdaab310a78f496fe140c479cd304f991526f7"
+    },
+    "commands": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py",
+        "exit_code": 0,
+        "output": "Core V2 documentation checks passed.\n"
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "exit_code": 0,
+        "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.153s\n\nOK\n"
+      }
+    ],
+    "finished": "2026-10-28T04:15:23.698992+00:00"
+  },
+  "terminal_scope": "Shared bounded custody refactor with sealed note context, current ApplicationRead at backend preparation, typed retained count and checked note-draft capacity. No audio context/consumer is implemented; audio custody method consultation and all phase exits remain required. Code/config/process hashes only; documentation has a separate final gate.",
+  "receipt_review": {
+    "reader": "Claude Code CLI",
+    "exit_code": 0,
+    "path": "phase-10b-shared-custody-receipt-review.txt",
+    "result": "No blocking defects. Three minor records clarified by author self-audit: changed-source hash scope, full r1 repair disposition and author/family identity.",
+    "limits": "Read-only reader compared terminal records/logs and statuses but did not recompute source/log/documentation hashes or prove chronology. Invocation flags and chronology/source associations are author-recorded; reader no-authorship/no-delegation statement is in the final reread report."
+  },
+  "author_recorded_worktree_status": {
+    "captured": "2026-10-28T04:19:40.514422+00:00",
+    "command": "git status --short --untracked-files=all",
+    "output": " M crates/synth_project_v2/src/authoring/recording.rs\n M crates/synth_project_v2/src/authoring/recording/backend.rs\n M crates/synth_project_v2/src/authoring/recording/commit.rs\n M crates/synth_project_v2/src/authoring/recording/owner.rs\n M crates/synth_project_v2/src/authoring/recording/runtime.rs\n M crates/synth_project_v2/tests/recording.rs\n M crates/synth_project_v2/tests/recording_exact.rs\n M crates/synth_project_v2/tests/support/exact_recording_backend.rs\n M crates/synth_project_v2/tests/support/recording_fixture.rs\n M plans/v2/NOW.md\n M plans/v2/phase-10b-pcm-producer-frame.md\n?? crates/synth_project_v2/src/authoring/recording/context.rs\n?? crates/synth_project_v2/src/authoring/recording/notes.rs\n?? plans/v2/phase-10b-audio-custody-frame.md\n?? plans/v2/reviews/phase-10b-shared-custody-final-rereview.txt\n?? plans/v2/reviews/phase-10b-shared-custody-quality-results.json\n?? plans/v2/reviews/phase-10b-shared-custody-receipt-review.txt\n?? plans/v2/reviews/phase-10b-shared-custody-rereview.txt\n?? plans/v2/reviews/phase-10b-shared-custody-review.txt\n?? plans/v2/reviews/phase-10b-shared-custody.md\n"
+  },
+  "record_repairs": "Minor JSON record clarifications only; no source, contract, boundary, evidence method or documentation payload changed. Author recomputed all final source/log/documentation hashes unchanged.",
+  "record_repair_structural_check": {
+    "command": "python3 -B scripts/check_v2_docs.py",
+    "exit_code": 0,
+    "output": "Core V2 documentation checks passed.\n"
+  }
+}

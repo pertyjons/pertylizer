@@ -1,0 +1,37 @@
+The three code repairs (C1–C3) are fixed and I found no remaining defect in the refactor. The status text still has three blocking defects: it is stale in the shared-custody review, `NOW.md` and the producer frame. The audio frame itself correctly keeps M1 and M2 open. I read files only; the core19 gate result is still yours to report.
+
+## Code repairs C1–C3: all fixed
+
+- **C1 (no pre-snapping):** fixed. `backend.rs` puts the "Unsnapped song ticks … the Application applies the selected quantization once; a backend must not pre-snap either endpoint" doc back on `OwnedNoteProjection`. The `project` doc now points to the context's projection entitlement, which is consistent.
+- **C2 (sparse-capacity witness):** fixed. The test at `tests/recording.rs:461` calls `ArmContext::prepare_edit` directly, has no history assertion, and refuses at the requested-budget branch (`notes.rs:71-75`). The review describes it accurately: "directly calls the sealed note policy … does not inject allocator over-grants." The granted-capacity guard (`notes.rs:80-96`) is correctly described as only code-reviewed.
+  - One small inaccuracy: "thirteen serial-custody tests" (`reviews/phase-10b-shared-custody.md:35-37`) counts this direct policy witness. That test exercises none of the listed custody behaviours. Writing "twelve … plus a direct note-policy capacity witness" would be exact.
+- **C3 (fixture checks the real read):** fixed. `recording_fixture.rs` `prepare_arm` asserts the shared lifetime, `snapshot().revision()`, `runtime().editing()` and `runtime().session().instance()` against `context.base`. All of these accessors exist with matching types (`compilation.rs:34,117,123`). `exact_recording_backend.rs` still ignores the read, which is acceptable because only the fixture is claimed.
+
+## Status documents: three blocking defects
+
+All three describe the audio method as waiting for its first consultation. That consultation has happened, and its authority blockers are missing from the summaries.
+
+1. **`reviews/phase-10b-shared-custody.md:41-44`**
+   - It says the audio frame "proposes the dependent actual-program authority" and that consultation "must resolve its counting/construction asymmetry before audio implementation relies on it."
+   - That is false now. The frame states that the authority contracts M1 and M2 are not defined and are blocking.
+   - Fix: say the frame was independently read, M1/M2 are open blockers, and dependent audio implementation is forbidden until they are framed and reread.
+2. **`NOW.md:57-58`**
+   - "is proposed for consultation before a second context is admitted" leaves out that the read happened and found blockers. A reader of `NOW.md` would think the method is merely awaiting its first look.
+   - Fix: mention the M1/M2 blockers and that no dependent implementation is allowed.
+3. **`phase-10b-pcm-producer-frame.md:10-14`**
+   - It has the same stale "proposed for independent consultation" wording.
+   - It is also immediately followed by "The consultation below permits dependent implementation." Placed there, that sentence reads as if it covers the supplemental method.
+   - Fix: say the supplemental method is blocked by M1/M2, and scope the following sentence explicitly to this producer frame's own consultation.
+
+## Audio frame: open contracts retained as intended
+
+These are not defects.
+
+- **Status and blockers:** line 3 records the independent read and the blocking M1/M2 issues, and says the frame is not ready for dependent implementation. Lines 137-156 restate my M1 findings: the activation request and token path, `input()` needing an existing row, `confirm_activation` updating no backend, the sequence-versus-(session, revision) question, and no shortcut that hands out a mutable backend. They also restate M2: name the evidence type, the crate and the constructor visibility, note there is only a dev dependency, and say no shipping edge is authorized. Neither is answered.
+- **M3:** lines 65-70 say outright that the current primitive takes an owned `CanonicalAsset` and that lease ownership is a required future change, "not existing functionality." Lines 95-102 require a projection and metadata reservation to be checked before `prepare_edit` builds anything or clones metadata, using granted capacities. That matches the current seam, where `prepare_edit` gets `limits`.
+- **M4:** lines 112-117 pick a dedicated executor with one shared builder. They replace the private expansion (`audio_import::expand`, which has its only caller at `operations.rs:586`) and leave the individual executors in place for their other callers.
+- **M5:** lines 17-20 require one closed note/audio context and projection enum in the same registry, fixed row kind across retries, refusal on a kind mismatch, and no separate owners. A falsifier at line 171 matches this.
+- **Nothing overclaimed:** lines 158-164 say the code, charges and witnesses for M3–M5 don't exist yet and that no whole-method acceptance is claimed. I found no claim that a lease, activation-host, runtime or sequence capability exists today.
+- **Requirement wording:** the authority requirements at lines 22-39 are written as "must", but M1 governs how they would be achieved. I don't count that as a contradiction.
+
+**In short:** the refactor has no remaining defects. The three stale status passages above block acceptance of the documentation. M1 and M2 are correctly open blockers, and M3–M5 are correctly recorded as future work.

@@ -1,0 +1,54 @@
+I found no blocking defects in the code refactor. The proposed audio method is blocked: it is missing authority and resource terms, and one of its claims is false against the current code. I couldn't run builds or tests with the tools I had, so the code verdict comes from reading the files against `HEAD`, and compile, Clippy and test results are left to the gate you're running.
+
+## Code: the note-only refactor
+
+**What stayed the same as `HEAD`:**
+- **Note projection and preparation:** the note loop moved into `notes.rs:97-154` unchanged. That covers duplicate-occurrence refusal, source-interval checks, quantizing once (`quantize` moved verbatim), mapping with overflow checks, `validate_window` after the loop, and the order of errors. `check_note_preparation` and `note_preparation_bound` (`notes.rs:201-286`) match the removed code byte for byte.
+- **Attempt validation:** `validate_attempt` (`owner.rs:580-600`) keeps the original order: lifetime, then source/mode/quantization, first-draft equality, window, tempo acknowledgement, recovery refusal.
+- **Common laws:** the final source reservation through stored historical result (`commit.rs:157-192`) is unchanged, and no `RecordingContext` method runs inside `publish_commit`. Retry and fixed-payload rules, quality versions, disposal, `can_close` and `runtime.rs` change only in the generic bound.
+- **Read passed to `prepare_arm`:** the owner gets `current` from `self.application.read()` at `owner.rs:189`, checks lifetime and revision, and passes that same value at `owner.rs:212`. Nothing changes the application in between.
+- **Capacity checks:** the requested check (`notes.rs:58-75`) matches the old formula. The granted check runs after `try_reserve_exact` and before the vector is filled. Using `try_reserve_exact` instead of `with_capacity` is stricter.
+- **Sealed trait:** `sealed::Context` is a `pub` trait inside a `pub(super)` module, so nothing outside the crate can implement `RecordingContext`. `ArmContext` keeps only its snapshot plus `Copy` fields, which matches the "retains only its charged snapshots" doc. `CommitDraft.recovery` holds only `Copy` data.
+- **Consumers:** all local ones are updated. Searching the repo for `NoteCaptureBackend`, `native_projection` and `retained_count` finds only updated code and historical review text. `CaptureRowCount` already existed in `types.rs:31`.
+
+**Non-blocking code findings:**
+1. **A backend rule was dropped from the docs.** The removed `project` doc said: "Return unsnapped song ticks… the application applies the selected quantization once." No replacement states it, yet `notes.rs:116` still quantizes whatever the backend returns. A backend that snaps ticks first would also change `duration = end - start`. Restore the sentence on `OwnedNoteProjection` or the trait.
+2. **The new test is weaker than described.**
+   - It calls `ArmContext::prepare_edit` directly, not through a backend's `project()`. `phase-10b-shared-custody.md` says the witness "returns" a projection.
+   - It only reaches the requested-capacity branch. The granted branch is never tested, and with std `Vec`, `try_reserve_exact` reports exactly the requested capacity, so in practice it can't be reached.
+   - `assert!(owner.history().is_empty())` proves nothing, because the owner is never used.
+3. **Nothing tests the new `current` parameter.** Both test backends ignore it, so no test shows the backend receives the owner's real read. A small assertion in the fixture would cover it. Also, `ApplicationRead` is a `Clone` observation value, not a capability: the guarantee holds only because `RecordingOwner` is the only caller.
+
+## Proposed audio method (`phase-10b-audio-custody-frame.md`)
+
+**Blocking:**
+
+- **M1: No path delivers the confirmed program to the backend (missing authority term).**
+  - `RecordingOwner` gives no access to its backend. `input()` needs an existing capture row (`owner.rs:278`).
+  - `take_activation` hands the plan `P` to the caller, and `confirm_activation(token)` takes the token by value (`runtime.rs:24-29`). The coordinator keeps no `P`.
+  - `ApplicationRead` exposes only `RuntimeSessionId` and `audible: Option<ProjectRevision>` (`compilation.rs:101-112`). It has no `CompilationSequence`, plan identity or token.
+  - The frame says the backend must keep "the real compiler's immutable program … actual owning `SessionControl`/`SessionAudio`". It doesn't say how a newly confirmed program reaches a backend already inside the owner. It also doesn't say how the activation host installs plans into, or renders through, session halves that the backend owns.
+  - The only channels left are `ArmInput`, which is supplied by the caller and which the frame itself rules out, or shared state outside the owner, whose ordering against the serial `confirm_activation` is unspecified.
+  - The frame also needs to state why (session, audible revision) names exactly one confirmed compile, or add the sequence number.
+
+- **M2: Nothing makes the mapped audio projection unforgeable.**
+  - `CaptureBackend` is an open public trait; only `RecordingContext` is sealed.
+  - `synth_project_v2` reaches `synth_engine_v2` only as a dev-dependency (`Cargo.toml:29-35`: "canonical authoring has no normal Sound Core dependency"), so a real audio backend has to live in another crate.
+  - Any constructor that crate needs for the sealed audio `Projection` or context must therefore be public. Any external implementation could then label arbitrary PCM or tempo maps as mapped, which meets the frame's own first falsifier.
+  - "Private to that real compiler/activation host" names neither the unforgeable type nor the crate that creates it. If the fix is a normal `synth_project_v2 → synth_engine_v2` dependency, that is a shipping dependency edge and needs specific approval under CLAUDE.md.
+
+- **M3: The lease-sharing claim is false against the existing primitive.**
+  - `InsertRecordedSampler::new(pcm: CanonicalAsset, …)` (`audio_import.rs:86-115`) takes an owned asset. `CanonicalAsset` holds `Box<[u8]>` and doesn't implement `Clone` (`assets.rs:220-225`). `admit_batch` wraps it in a fresh `Arc`.
+  - No constructor accepts a `CanonicalAssetLease`, and `RecordingContext::prepare_edit` only borrows `&Projection`.
+  - So "over the existing `InsertRecordedSampler` primitive … sharing a verified canonical lease avoids copying finalized bytes on retry" can't happen as written: every attempt would copy the full PCM.
+  - The seam also builds the edit in `prepare_edit` before `check_preparation` runs (`commit.rs:44-47`). Any PCM copy or metadata clone therefore happens before the candidate bound is checked. The "four PCM charges" in the preparation bound can't cover it, because "reserve before construction" fails for anything built in `prepare_edit`.
+  - The frame needs to name either the primitive change that accepts a lease, or a PCM/metadata term charged before `prepare_edit` builds anything.
+
+**Checked and holding:**
+- The insertion creates twelve identities (`operation_recorded_audio.rs:103` asserts `created().len() == 12`).
+- Exactly five root collections grow: `sampling.samples`, `sampling.maps`, `instruments`, `patterns` and `placements`. `CreateInstrument` doesn't touch `editor.layouts`.
+- `AllocationState` has a single high-water counter, so the 20-byte growth term fits. The pattern's `note_order` is inside the new record, so serializing that record counts it.
+
+**Non-blocking concreteness gaps:**
+- **M4: Shared builder placement.** Ordinary insertion today runs through `audio_import::expand`, then the generic `ImportPcmSample`, `CreateInstrument`, `BindInstrument`, `CreatePattern` and `PlaceClip` executors, which other callers share. The frame should say whether those executors switch to the shared builder or whether the audio import gets its own executor. Otherwise the counted and built records come from different code. The falsifier about long escaped metadata still catches a mismatch.
+- **M5: Mixed note/audio rows.** Each backend has a single `type Context`, and `RecordingOwner` owns the `ApplicationService` outright, so there is one registry per application. Note and audio captures together need a combined sealed context. `phase-10b-shared-custody.md` mentions "eventual mixed note/audio row kinds", but the frame doesn't cover it.

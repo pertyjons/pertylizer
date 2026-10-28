@@ -1,5 +1,8 @@
 //! Serial recording/application custody under ADR-0103. Runtime-only, no wire schema.
 mod backend;
+mod context;
+mod notes;
+pub use context::RecordingContext;
 mod owner;
 mod types;
 pub use backend::*;

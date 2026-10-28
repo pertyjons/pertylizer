@@ -1,0 +1,32 @@
+I found one minor defect, and it was introduced by the NOW.md repair. Everything else you asked me to check holds up. I made no edits and delegated nothing. Core19 is still yours to report.
+
+## Fixture repair (`tests/support/recording_fixture.rs` `prepare_arm`)
+
+- **Visibility is fine.** The fixture only uses public items:
+  - `ProjectSnapshot::document()` is `pub` (`revision.rs:237`).
+  - `revision()` is `pub const` (`revision.rs:234`).
+  - `ArmContext::base` is a `pub` field (`types.rs:134`).
+  - `shares_lifetime` is still `pub(super)` (`revision.rs:228`), so it was right to stop calling it.
+- **The claim is accurate.** `document()` returns `&self.content.document`, and `content` is an `Arc<SnapshotContent>`. So `ptr::eq` shows both values share one immutable content allocation.
+  - Content Arcs are only reused within a single owner, for no-op revisions (`revision.rs:363-370`). Each open creates fresh content, so pointer equality cannot match across two open projects.
+  - Pointer equality alone does not prove the same lifetime or revision. The fixture covers that with separate checks on revision, `runtime().editing()` and `runtime().session().instance()`.
+  - The review says "shared frozen document identity, revision, current editing revision and runtime session instance". That matches what the code asserts, and it doesn't claim a lifetime check.
+
+## Documentation repairs
+
+- **Test count is accurate.** `tests/recording.rs` has 13 `#[test]`s. Twelve are custody/protocol tests, and the 13th (`excess_owned_projection_capacity_refuses_before_allocating_note_drafts`, line 462) is the direct policy witness. `recording_exact.rs` adds the one native witness. That matches "twelve … plus a direct note-policy test" and your targeted13+native1.
+- **The ApplicationRead wording is accurate.** It derives `Clone` (`application.rs:45-47`), so "cloneable observation, not itself a source capability" is correct. The doc also correctly limits the origin guarantee to calls made through the owner. It is consistent with the `prepare_arm` doc in `backend.rs`.
+- **The shared-custody review, lines 42-53, is fixed.** It now says the frame was read, M1/M2 are unresolved, and dependent audio work is forbidden until they are framed and reread. M3–M5 are listed as future prerequisites, not as built.
+- **The producer frame, lines 7-15, is fixed.** It says the supplemental method is blocked. The consultation now explicitly permits "this producer frame only" and "does not accept the supplemental audio method".
+- **NOW.md, lines 54-61, is fixed** on the status of the custody seam and the audio method.
+- **The audio frame is unchanged.** M1/M2 are still open, M3–M5 are still unimplemented, and it asks for no approval.
+- **No stale "proposed for consultation" text is left** for this method. The only remaining match is `phase-10b-jobs-design.md:231`, which is about something else.
+
+## Remaining defect (minor; not an acceptance blocker)
+
+- **`NOW.md:62`: the inserted sentences changed what "Its" refers to.** The line "Its prerequisite [shared finite projection]…" now directly follows the blocked audio-custody-method sentence (lines 58-61). It reads as if the blocked M1/M2 method has a completed prerequisite.
+  - The shared projection review (`reviews/phase-10b-shared-projection.md:3-4`) ties that component to PCM source and mapping work, not to the custody method.
+  - No claim of acceptance is affected, but the sentence now misstates what the projection was a prerequisite for.
+  - Fix: name the subject, e.g. "The PCM mapping's prerequisite …", or move lines 62-64 back above the shared-custody and audio-method sentences.
+
+The status documents now keep the accepted note-custody refactor (core gate pending) clearly separate from the blocked audio method.

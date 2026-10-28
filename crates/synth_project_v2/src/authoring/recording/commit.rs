@@ -1,23 +1,17 @@
 //! All fallible work precedes the backend's final exclusive source reservation.
 use super::*;
-use crate::{
-    authoring::{
-        application::ApplicationReservation,
-        operations::{
-            DiagnosticCode, DiagnosticPath, DiagnosticSeverity, NoteCommit, OperationDiagnostic,
-            ProjectOperation, RecordedNoteDraft,
-        },
-    },
-    notes::{ClipTick, TickSpan},
+use crate::authoring::{
+    application::ApplicationReservation,
+    operations::{DiagnosticCode, DiagnosticPath, DiagnosticSeverity, OperationDiagnostic},
 };
 
-impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
+impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Fix one exact attempt input and stage its complete canonical candidate.
     /// This call is cold. It retains refusals as well as successful preparations.
     pub fn prepare_commit(
         &mut self,
         attempt: &AttemptCapability,
-        draft: CommitDraft,
+        draft: <B::Context as RecordingContext>::Draft,
     ) -> Result<(), RecordingError> {
         let index = self.index(attempt.capture())?;
         let row = self.row(index)?;
@@ -47,14 +41,14 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
             self.row_mut(index)?.admission_refused = true;
             return Err(RecordingError::Capacity("minimum prepared refusal storage"));
         }
-        let candidate = self.prepare_notes(index, &draft).and_then(|edit| {
-            check_note_preparation(&current, &edit, self.limits)?;
+        let candidate = self.prepare_edit(index, &draft).and_then(|edit| {
+            B::Context::check_preparation(&current, &edit, self.limits)?;
             Ok(edit)
         });
         let prepared = match candidate {
             Ok(edit) => self
                 .application
-                .prepare(draft.base.revision().expected(), edit),
+                .prepare(B::Context::draft_base(&draft).revision().expected(), edit),
             Err(error) => self
                 .application
                 .prepare_refusal(recording_diagnostic(&error)),
@@ -98,10 +92,10 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
         Ok(())
     }
 
-    fn prepare_notes(
+    fn prepare_edit(
         &mut self,
         index: usize,
-        draft: &CommitDraft,
+        draft: &<B::Context as RecordingContext>::Draft,
     ) -> Result<AtomicEdit, RecordingError> {
         let row = self.row(index)?;
         validate_attempt(row, draft, row.attempt.ordinal == 1)?;
@@ -112,92 +106,17 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
             return Err(RecordingError::Unresolved);
         }
         let take = row.take;
-        let projection = self.backend.project(
-            take,
-            self.limits.projection_notes,
-            self.limits.projection_bytes,
-        )?;
-        let bytes = projection
-            .notes
-            .capacity()
-            .checked_mul(size_of::<ProjectedRecordedNote>())
-            .and_then(|n| {
-                n.checked_add(
-                    projection
-                        .notes
-                        .len()
-                        .checked_mul(size_of::<RecordedNoteDraft>())?,
-                )
-            })
-            .and_then(|n| u64::try_from(n).ok());
-        if projection.notes.len() > self.limits.projection_notes.get()
-            || bytes.is_none_or(|n| n > self.limits.projection_bytes.as_u64())
-        {
-            return Err(RecordingError::Capacity("owned projection and note drafts"));
-        }
-        let mut notes = Vec::with_capacity(projection.notes.len());
-        for (index, note) in projection.notes.iter().enumerate() {
-            if projection.notes[..index]
-                .iter()
-                .any(|earlier| earlier.occurrence == note.occurrence)
-            {
-                return Err(RecordingError::Projection {
-                    occurrence: note.occurrence,
-                    reason: "duplicate performed occurrence",
-                });
-            }
-            if note.start < draft.source.start()
-                || note.start >= draft.source.end()
-                || note.end <= note.start
-            {
-                return Err(RecordingError::Projection {
-                    occurrence: note.occurrence,
-                    reason: "projected note is outside the selected source or has no duration",
-                });
-            }
-            let snapped = quantize(note.start.as_u64(), draft.quantization).map_err(|_| {
-                RecordingError::Projection {
-                    occurrence: note.occurrence,
-                    reason: "quantized onset overflows",
-                }
-            })?;
-            if snapped < draft.source.start().as_u64() || snapped >= draft.source.end().as_u64() {
-                return Err(RecordingError::Projection {
-                    occurrence: note.occurrence,
-                    reason: "quantized onset is outside the selected source interval",
-                });
-            }
-            let relative = snapped - draft.source.start().as_u64();
-            let local = draft
-                .destination
-                .origin
-                .as_u64()
-                .checked_add(relative)
-                .ok_or(RecordingError::Projection {
-                    occurrence: note.occurrence,
-                    reason: "mapped onset overflows",
-                })?;
-            notes.push(RecordedNoteDraft {
-                start: ClipTick::new(local),
-                duration: TickSpan::new(note.end.as_u64() - note.start.as_u64()),
-                pitch: note.pitch,
-                velocity: note.velocity,
-            });
-        }
-        let window = draft.validate_window()?;
-        let tempo_differs = draft.base.document().data().transport
-            != self.row(index)?.arm.base.document().data().transport;
+        let projection = self.backend.project(take, self.limits)?;
+        let edit = self
+            .row(index)?
+            .arm
+            .prepare_edit(draft, &projection, self.limits)?;
+        let tempo_differs = B::Context::draft_base(draft).document().data().transport
+            != self.row(index)?.arm.base().document().data().transport;
         let row = self.row_mut(index)?;
         row.projection = Some(projection);
         row.tempo_differs = tempo_differs;
-        Ok(AtomicEdit::single(ProjectOperation::CommitNotes(
-            NoteCommit {
-                pattern: draft.pattern,
-                window,
-                mode: draft.mode,
-                notes,
-            },
-        )))
+        Ok(edit)
     }
 
     /// Recheck canonical ownership and source quality, then publish exactly once.
@@ -205,7 +124,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
     pub fn publish_commit(
         &mut self,
         attempt: &AttemptCapability,
-    ) -> Result<CommitReply<'_, B::Quality>, RecordingError> {
+    ) -> Result<CommitReply<'_, B>, RecordingError> {
         let index = self.index(attempt.capture())?;
         if self.row(index)?.attempt != *attempt {
             return Err(RecordingError::Expired);
@@ -285,7 +204,7 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
             },
             historical,
             quality: quality(row),
-            native_projection: row.projection.as_ref().map_or(&[], |p| p.notes.as_slice()),
+            projection: row.projection.as_ref(),
             original_tempo_differs: row.tempo_differs,
             scheduling_failure: row.scheduling_failure.as_ref(),
             runtime,
@@ -296,42 +215,10 @@ impl<P, B: NoteCaptureBackend> RecordingOwner<P, B> {
     pub fn commit(
         &mut self,
         attempt: &AttemptCapability,
-        draft: CommitDraft,
-    ) -> Result<CommitReply<'_, B::Quality>, RecordingError> {
+        draft: <B::Context as RecordingContext>::Draft,
+    ) -> Result<CommitReply<'_, B>, RecordingError> {
         self.prepare_commit(attempt, draft)?;
         self.publish_commit(attempt)
-    }
-}
-
-impl CommitDraft {
-    fn validate_window(
-        &self,
-    ) -> Result<crate::authoring::operations::NoteCommitWindow, RecordingError> {
-        validate_mapping(
-            &self.base,
-            self.pattern,
-            self.source,
-            self.destination,
-            self.quantization,
-        )
-    }
-}
-
-fn quantize(tick: u64, quantization: RecordingQuantization) -> Result<u64, RecordingError> {
-    let RecordingQuantization::Grid(grid) = quantization else {
-        return Ok(tick);
-    };
-    let grid = grid.as_u64();
-    if grid == 0 {
-        return Err(RecordingError::Intent("quantization grid must be positive"));
-    }
-    let lower = tick / grid * grid;
-    if tick - lower <= grid / 2 {
-        Ok(lower)
-    } else {
-        lower
-            .checked_add(grid)
-            .ok_or(RecordingError::Intent("quantized onset overflows"))
     }
 }
 
@@ -373,97 +260,6 @@ impl std::fmt::Write for BoundedDiagnostic {
         self.0.push_str(&value[..end]);
         Ok(())
     }
-}
-
-/// Admit the logical encoded candidate and result budgets before the ordinary
-/// application preparation allocates them. Only CommitNotes enters this seam.
-/// The bound uses the actual maximum-width serialized Note shape, not a guessed
-/// per-note constant; replacement can only reduce the encoded document size.
-fn check_note_preparation(
-    snapshot: &crate::authoring::revision::ProjectSnapshot,
-    edit: &AtomicEdit,
-    limits: RecordingLimits,
-) -> Result<(), RecordingError> {
-    let [ProjectOperation::CommitNotes(commit)] = edit.operations() else {
-        return Err(RecordingError::Intent(
-            "recording preparation requires one note commit",
-        ));
-    };
-    let existing = snapshot
-        .document()
-        .data()
-        .patterns
-        .iter()
-        .find(|p| p.id == commit.pattern)
-        .map_or(0, |p| p.notes.len());
-    let bound = note_preparation_bound(snapshot, &commit.notes, existing);
-    let Some((preparation, receipt)) = bound else {
-        return Err(RecordingError::Capacity("note preparation arithmetic"));
-    };
-    if preparation > limits.preparation_bytes.as_u64() || receipt > limits.receipt_bytes.as_u64() {
-        return Err(RecordingError::Capacity(
-            "note candidate or receipt entitlement",
-        ));
-    }
-    Ok(())
-}
-
-fn note_preparation_bound(
-    snapshot: &crate::authoring::revision::ProjectSnapshot,
-    notes: &[RecordedNoteDraft],
-    existing: usize,
-) -> Option<(u64, u64)> {
-    use crate::{identity::NoteId, notes::Note};
-    struct Count(u64);
-    impl std::io::Write for Count {
-        fn write(&mut self, value: &[u8]) -> std::io::Result<usize> {
-            self.0 = self
-                .0
-                .checked_add(u64::try_from(value.len()).map_err(std::io::Error::other)?)
-                .ok_or_else(|| std::io::Error::other("encoded note size overflow"))?;
-            Ok(value.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut growth = Count(20); // possible allocation high-water decimal growth
-    for draft in notes {
-        let note = Note {
-            id: NoteId::try_from(u64::MAX).ok()?,
-            start: draft.start,
-            duration: Some(draft.duration),
-            pitch: draft.pitch,
-            velocity: draft.velocity,
-            legato: false,
-            glide: None,
-            expression: None,
-            ornament: None,
-            note_graph: None,
-        };
-        serde_json::to_writer(&mut growth, &note).ok()?;
-        growth.0 = growth.0.checked_add(22)?; // order ID and both array separators
-    }
-    // Created IDs, affected IDs and history's affected IDs may each grow a Vec
-    // to twice the number of entries. A fixed minimum covers result/diagnostics.
-    let entities = u64::try_from(existing.checked_add(notes.len())?.checked_add(1)?).ok()?;
-    let receipt = entities
-        .checked_mul(
-            u64::try_from(
-                size_of::<crate::identity_table::EntityIdentity>()
-                    .checked_add(size_of::<crate::authoring::operations::AffectedReference>())?
-                    .checked_mul(2)?,
-            )
-            .ok()?,
-        )?
-        .checked_add(2048)?;
-    // Include before/after captures and independently charged source asset pins,
-    // plus temporary encoded construction and history/result metadata.
-    let preparation = pin_bytes(snapshot)?
-        .checked_mul(4)?
-        .checked_add(growth.0.checked_mul(2)?)?
-        .checked_add(receipt.checked_mul(3)?)?;
-    Some((preparation, receipt))
 }
 
 #[cfg(test)]
