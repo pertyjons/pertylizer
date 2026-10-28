@@ -9,7 +9,7 @@ use synth_project_v2::{
     notes::ClipTick,
 };
 
-pub fn service(history: usize) -> ApplicationService<()> {
+pub fn service<P>(history: usize) -> ApplicationService<P> {
     let (candidate, assets) = canonical::fixture();
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)

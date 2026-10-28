@@ -1,0 +1,24 @@
+I found no defects in the close/rebuild repair, and no regressions at the construction, close or session-rebuild boundaries. I made no edits and delegated nothing. I didn't run anything; the complete32 r4 gate run on the frozen source is still the test evidence.
+
+**The repair**
+- **One shared check:** `RuntimeObservation::has_runtime_claims` (`compilation.rs:133`) looks at the coordinator's compiling, prepared, installing and audible claims. Managed construction (`owner.rs:119`) and managed `can_close` (`owner.rs:501`) now both use it, so close can no longer return a pair that the constructor then refuses.
+- **Ended sessions:** `observe_session_ended` (`compilation.rs:693-702`) clears all four claims. An ended coordinator therefore passes both checks, and nothing can add a claim afterwards because every path into those states refuses once the session has ended.
+- **Legacy hosts:** they are unaffected because the claims term only applies when `managed_runtime()` is true.
+- **`begin_session`:** it calls `can_close` first. It already needed an ended coordinator, which has no claims, so the stricter check changes nothing there.
+
+**The new test**
+- `managed_close_requires_retirement_of_a_manual_audible_claim_before_rebuild` (`recording_runtime.rs:1067`) sets up the exact case from the review: a manual confirmation in a session with no open native family and an empty backend.
+- In that state the backend's release check (`recording_runtime.rs:193-195`) passes, so the first `Retained` can only come from the new claims check. The test really does exercise the repair.
+- It then covers the rest of the path: the managed `observe_session_ended` succeeds, close returns `Closed`, construction succeeds on the ended pair, and `begin_session` succeeds.
+
+**Earlier close tests still hold**
+- `closed_pair_reconstructs_ended_binding_then_begins_a_fresh_session` (`recording_runtime.rs:661`) ends the session before closing, so no claims remain when it closes.
+- The other close and `can_close` call sites in that file either expect a refusal or close only after the session has ended.
+
+**The manual-bypass recovery test**
+- The rejected-after-adoption case (`recording_runtime.rs:1039`) clears the audible claim, so the old notice no longer matches. The later plan request then binds a fresh notice that is fully qualified.
+- That closes the earlier "traced but not tested" note.
+
+**Documentation**
+- The frame's wording (one shared check for close and construction, covering a manual audible claim; rebuilding keeps the ended state) matches the code.
+- The generic native backend, byte ledger and PCM are still described as unimplemented and unaccepted.

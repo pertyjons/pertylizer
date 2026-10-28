@@ -253,7 +253,7 @@ fn full_ledger_still_commits_existing_row_and_expired_generation_cannot_alias_re
 fn insufficient_preparation_entitlement_never_retains_an_oversized_refusal() {
     let mut limits = limits();
     limits.preparation_bytes = RecordingBytes::new(1);
-    let mut owner = RecordingOwner::new(service(8), Backend::default(), limits).unwrap();
+    let mut owner = RecordingOwner::new(service::<()>(8), Backend::default(), limits).unwrap();
     let arm = context(owner.read().snapshot().clone(), NoteCommitMode::Overdub);
     let draft = arm.first_draft();
     let attempt = owner.arm(arm, vec![note(120, 240)]).unwrap();
@@ -274,7 +274,7 @@ fn insufficient_preparation_entitlement_never_retains_an_oversized_refusal() {
 fn candidate_budget_refuses_before_building_but_keeps_a_replayable_bounded_result() {
     let mut limits = limits();
     limits.preparation_bytes = RecordingBytes::new(16384);
-    let mut owner = RecordingOwner::new(service(8), Backend::default(), limits).unwrap();
+    let mut owner = RecordingOwner::new(service::<()>(8), Backend::default(), limits).unwrap();
     let arm = context(owner.read().snapshot().clone(), NoteCommitMode::Overdub);
     let draft = arm.first_draft();
     let attempt = owner.arm(arm, vec![note(120, 240); 64]).unwrap();
@@ -309,7 +309,7 @@ fn applied_input_retains_its_success_receipt_even_if_later_observation_is_unavai
 
 #[test]
 fn delayed_successor_install_reports_expired_after_a_newer_successor_replaces_it() {
-    let mut owner = RecordingOwner::new(service(0), Backend::default(), limits()).unwrap();
+    let mut owner = RecordingOwner::new(service::<()>(0), Backend::default(), limits()).unwrap();
     let arm = context(owner.read().snapshot().clone(), NoteCommitMode::Overdub);
     let draft = arm.first_draft();
     let first = owner.arm(arm, vec![note(120, 240)]).unwrap();
@@ -474,4 +474,19 @@ fn excess_owned_projection_capacity_refuses_before_allocating_note_drafts() {
         Err(RecordingError::Capacity("owned projection and note drafts"))
     ));
     assert_eq!(allocations.count_total, 0);
+}
+
+#[test]
+fn legacy_external_note_host_can_observe_retirement_after_losing_manual_token() {
+    use synth_project_v2::authoring::compilation::CompilationCompletion;
+    let mut o = owner();
+    let ticket = o.begin_compilation().unwrap().unwrap();
+    assert!(matches!(
+        o.finish_compilation(ticket, Ok(())).unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    drop(o.take_activation().unwrap().unwrap());
+    o.observe_session_ended().unwrap();
+    assert!(o.read().runtime().is_ended());
+    o.can_close().unwrap();
 }

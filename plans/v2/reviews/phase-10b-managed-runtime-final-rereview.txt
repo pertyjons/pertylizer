@@ -1,0 +1,35 @@
+I re-checked gaps A, B and C, the two wording overstatements, and the new code and tests. All five are resolved. I found no blocking defect. One small inconsistency remains in the managed close and rebuild path. I made no edits and delegated nothing. I couldn't run the gate here, so the frozen-source run is still the evidence.
+
+## The five items
+
+- **A. A managed backend bound to claims it doesn't own: fixed.**
+  - `RecordingOwner::new` (`owner.rs:118-131`) now refuses a coordinator that is compiling, has a prepared program, is installing, or has an audible claim. It returns both owners and never calls `bind_runtime`.
+  - The check never wrongly refuses an ended coordinator, because `observe_session_ended` clears all four (`compilation.rs:687-697`). The message "idle or ended" is therefore accurate.
+  - A legacy owner can still recover: the bare `ApplicationService::observe_session_ended` is public.
+  - The four-case test checks the reason, that no binding happened, and that `editing` is unchanged.
+- **B. Manual `reject_adopted_activation`: now documented** (frame lines 235-241).
+  - I traced the recovery. After the manual reject, `wanted` is cleared and `required_impact` becomes Plan. `request_runtime_plan` then creates new work, and compile, prepare and collect bind a new notice.
+  - The old notice fails `matches` because `audible` is now `None`.
+  - This path is correct by trace but not tested; the only recovery test is the confirm bypass (`recording_runtime.rs:1016`).
+- **C. Stale read: fixed.** `discard_stale_runtime_prepared` now runs before the read handed to `reserve_activation`. Folding it into `take_activation` doesn't change behaviour: a stale candidate still ends in `Ok(None)`.
+- **Seal wording: now backed by a test.**
+  - `private_program_sequence_mismatch_refuses_before_taking_activation` recompiles the same revision under a new sequence, and the program keeps the old sequence.
+  - Only the sequence term in `reserve_activation` fails. If that term were removed, the second check in `prepare_runtime` would return `Ok(false)`, not `Err(Backend)`, so the test really does exercise the first comparison.
+  - "Checked again at preparation" is true. That second check can't be reached in this fixture, which matches the doc's wording that it is only a witness.
+- **Owner-comparison wording: fixed.**
+  - The foreign-owner test changes only `p.owner`, using a different `Arc`. Both owner terms in `runtime_confirmed` then fail through `Arc::ptr_eq`. The deny flag stays false, so Unqualified comes from the real comparison.
+  - The review doc now says "predicate".
+  - It also says 23 tests, which matches the file.
+
+## Remaining inconsistency (non-blocking)
+
+**Managed close can return a pair that managed construction then refuses.**
+- **How it happens:**
+  1. In a session where no native family has opened yet (`bind_runtime` resets `ever_opened`), a caller uses the manual bypass on a managed owner: `take_activation`, drop the program, then `confirm_activation`.
+  2. `audible` is now set and the coordinator has not ended. Managed `can_close` (`owner.rs:506-507`) only checks `installing` and the backend's release readiness. The fixture's readiness passes because it is empty and never opened.
+  3. `close()` returns `Closed`, and `RecordingOwner::new` on that same pair fails with "requires an idle or ended coordinator".
+- **Why it's minor:** it fails closed, and calling `observe_session_ended` on the bare service fixes it.
+- **The conflict:** frame lines 303-306 say a legitimate close returns a pair that can be bound again. Here the owner's own close output fails the owner's own constructor.
+- **Fix:** either make managed `can_close` refuse a non-ended coordinator that still holds an audible claim, or state in the frame that closing after a manual bypass needs end observation before the pair can be rebuilt.
+
+No new manifest, dependency, persisted-format, wire-contract or `unsafe` change. The new public getters (`CompilationTicket::owner_identity`, `ActivationRequest::program`) don't let anyone create a notice. The native renderer, byte ledger and PCM work are still correctly described as not implemented.

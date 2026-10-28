@@ -507,3 +507,42 @@ fn actual_project_lifetime_predicate_crosses_edits_but_not_equal_foreign_labels(
     assert!(current.same_project_lifetime(&original));
     assert!(!current.same_project_lifetime(&foreign));
 }
+
+#[test]
+fn post_adoption_refusal_supersedes_controls_but_preserves_newer_plan_work() {
+    for newer_impact in [CompileImpact::Controls, CompileImpact::Plan] {
+        let mut core = core();
+        let mut c = CompilationCoordinator::new(core.snapshot());
+        install_initial(&mut c);
+        c.request(advance(&mut core), CompileImpact::Controls)
+            .unwrap();
+        let ticket = c.begin_compilation().unwrap().unwrap();
+        assert!(matches!(
+            c.finish_compilation(ticket, Ok("failed adopted")).unwrap(),
+            CompilationCompletion::Prepared
+        ));
+        let (_, token) = c.take_activation().unwrap().unwrap().into_parts();
+        let newer = advance(&mut core);
+        c.request(newer.clone(), newer_impact).unwrap();
+        c.reject_adopted_activation(token, diagnostic(RuntimeDiagnosticCode::AdmissionRefused))
+            .unwrap();
+        assert!(c.observation().audible().is_none());
+        assert!(c.observation().audible_sequence().is_none());
+        assert!(c.observation().installing().is_none());
+        if newer_impact == CompileImpact::Controls {
+            assert!(c.observation().queued().is_none());
+        }
+        c.resume_scheduling().unwrap();
+        let ticket = c.begin_compilation().unwrap().unwrap();
+        assert_eq!(ticket.snapshot().revision(), newer.revision());
+        assert_eq!(ticket.compile_impact(), CompileImpact::Plan);
+        assert!(matches!(
+            c.finish_compilation(ticket, Ok("full replacement"))
+                .unwrap(),
+            CompilationCompletion::Prepared
+        ));
+        let (_, token) = c.take_activation().unwrap().unwrap().into_parts();
+        c.confirm_activation(token).unwrap();
+        assert_eq!(c.observation().audible(), Some(newer.revision()));
+    }
+}

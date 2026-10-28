@@ -1,0 +1,64 @@
+I found four defects and one documentation gap that block acceptance in the declared scope. The two items you asked about specifically look correct within the generic seam. I reviewed only; I didn't edit or run anything.
+
+## Blocking
+
+**1. The backend can't check a confirmation notice against its own pending activation.**
+- `ConfirmedActivation` (`compilation.rs:282-295`) has no accessors for owner, session, sequence or revision. Its only check is `matches(&RuntimeObservation)`.
+- `CaptureRuntimeBackend::runtime_confirmed(notice)` (`backend.rs:174`) gets no observation to compare against.
+- An observation saved during preparation can't stand in either. It still shows the previous audible work, so `matches` is false.
+- Two frame requirements therefore can't be built:
+  - Step 5 (frame lines 184-189): the backend compares the expected owner/session/sequence/revision with its retained pending program and receipt, and a mismatch gives Unqualified.
+  - Lines 219-221: the backend uses the identity kept from preparation to reject a moved backend that belongs to a different coordinator.
+- The fixture returns `Qualified` without checking anything; its comment admits this (`recording_runtime.rs:256`).
+- The "foreign-owner notice mismatch" case calls `matches` from the test body. It never exercises the backend's qualification decision. The review doc's coverage list and the trait doc's "Total binding to the actual retained native receipt/program" both overstate what exists.
+
+**2. Rebuilding an owner from a closed pair can get stuck for good.**
+- Frame lines 287-290 allow binding a closed backend to a later service. With the fixture, this sequence wedges:
+  1. End the session, then `close()`, which returns `Closed { application, backend }`.
+  2. Call `RecordingOwner::new(application, backend, ..)`.
+  3. `preflight_runtime_bind` passes, because the backend recorded `ended`.
+  4. `bind_runtime` resets the status to `ended = false`, even though `current.runtime().is_ended()` is true.
+  5. `begin_session` then fails preflight ("not retired for binding").
+  6. `observe_session_ended` fails with `SessionEnded`, as does the automatic end check inside `collect_runtime`.
+- Nothing can recover from this.
+- On the generic side, `new()` (`owner.rs:118`, `owner.rs:164`) binds to an already-ended coordinator. The hook contract doesn't say whether binding should carry the ended state or be refused.
+- No test covers close followed by reconstruction.
+
+**3. The new `installing` gate changes behaviour for existing note hosts, contradicting the docs.**
+- `observe_session_ended` (`runtime.rs:53`) and `can_close` (`owner.rs:491`) now refuse whenever `installing` is set, for every `CaptureBackend`, including hosts that use the default hooks.
+- This contradicts frame lines 240-243 ("Default hooks retain legacy external-host behavior") and the review doc ("Existing external note hosts retain their trusted-observer defaults").
+- `ActivationToken` can be dropped without being returned. For such hosts, a lost token now permanently blocks session end, close and `begin_session`. Previously `observe_session_ended` was the way to recover.
+- Either make the gate a backend hook that managed hosts override, or document this as an intended break along with its recovery path.
+
+**4. `collect_runtime` can report an error after it has already committed the outcome.**
+- By line 146, the coordinator has already confirmed, refused or rejected, and on Applied the notice has been delivered.
+- Lines 153-154 can still return `Err`:
+  - from `runtime_end_ready()?`;
+  - from `observe_session_ended()?`, which returns `Unresolved` while a separately held manual token is installing.
+- In that case the `Applied`/`Refused` status is thrown away, and the caller is told the call failed even though it succeeded.
+- During Ending with an outstanding manual token, every poll, even a Pending one, returns `Err(Unresolved)`.
+- Separately, `request_runtime_end` doesn't check that the coordinator is still live. If a backend accepts an end request after the session has already ended, every later collect returns `Err(SessionEnded)`.
+
+## Gaps (non-blocking)
+
+**5. The managed owner still exposes the manual coordinator calls.**
+- `begin_compilation`, `finish_compilation` and `take_activation` are still public for `B: CaptureRuntimeBackend`.
+- An unreserved ticket can therefore be finished with a reused managed `P`, for example one returned as `Superseded` or one taken manually, against a different Work. The ledger still balances, because each `P` carries its own grant, but the prepared program no longer matches its Work.
+- Neither `reserve_activation` nor `prepare_runtime` is required to check that the program matches the token's sequence.
+- Frame step 1 checks only lifetime and revision. A recompile of the same revision with a different sequence passes.
+- Frame lines 224-231 cover manual take and confirm only, not this compile path.
+
+**6. Minor: `prepare_runtime_activation` hands the backend a stale read.**
+`current` (`runtime.rs:90`) is read before stale candidates are discarded and before `take_activation`. `prepare_runtime` therefore sees a view from before the take, not "the owner's actual ApplicationRead". It's harmless for the lifetime check, but it isn't what the doc says.
+
+## Missing meaningful cases
+- `RefusedBeforeAdoption` through `collect_runtime` after an earlier confirmation. It should show that the audible state is kept and the old notice still matches. Test 7 starts with nothing audible, so it proves nothing about preservation.
+- The `runtime_confirmation_failed` path, such as a foreign or mismatched token returned from collect. `Status::confirmation_failed` is never asserted, and no test produces an `Unqualified` outcome.
+- Close followed by `RecordingOwner::new` on the same pair (finding 2).
+- Owner-level refusal after adoption while newer work is queued or prepared. Only the coordinator test covers newer *queued* work; a newer *prepared* Plan is untested.
+- An edit during Ending, after cancellation has run, that queues new work, followed by end observation.
+- `begin_session` failing preflight or the coordinator refusing admission, with the backend binding left unchanged (frame lines 271-272).
+
+## The two items you asked about
+- **Cold cancellation after an accepted end:** `cancel_queued_for_runtime_end` drops only queued work and any prepared program not yet handed to the host. It clears `wanted` and requires Plan, and it leaves `installing`, `audible` and `compiling` untouched. A manual ticket still in flight then finishes as `Superseded`, so its program goes back to the caller. This removes the coordinator-held program reservation that end readiness would otherwise wait on.
+- **Refusal after adoption with newer work:** the `wanted == token.work || wanted.impact < Plan` condition replaces newer Controls-only work and keeps newer Plan work. The required impact stays Plan until a Plan confirmation, which matches frame lines 200-206.

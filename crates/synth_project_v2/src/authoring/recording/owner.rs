@@ -112,9 +112,26 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Failure returns both owners; it cannot silently destroy existing custody.
     pub fn new(
         application: ApplicationService<P>,
-        backend: B,
+        mut backend: B,
         limits: RecordingLimits,
     ) -> Result<Self, Box<RecordingBuildError<P, B>>> {
+        let current = application.read();
+        if backend.managed_runtime() && current.runtime().has_runtime_claims() {
+            return Err(Box::new(RecordingBuildError {
+                reason: RecordingError::Intent(
+                    "managed construction requires an idle or ended coordinator",
+                ),
+                application,
+                backend,
+            }));
+        }
+        if let Err(error) = backend.preflight_runtime_bind(&current) {
+            return Err(Box::new(RecordingBuildError {
+                reason: error.into(),
+                application,
+                backend,
+            }));
+        }
         let bytes = limits
             .rows
             .get()
@@ -154,6 +171,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             row: None,
             disposed: None,
         });
+        backend.bind_runtime(&application.read());
         Ok(Self {
             application,
             backend,
@@ -479,7 +497,10 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         Ok(RetainedStatus::Resolved)
     }
     pub fn can_close(&self) -> Result<(), RecordingError> {
-        if self.slots.iter().any(|slot| slot.row.is_some())
+        let current = self.application.read();
+        if (self.backend.managed_runtime() && current.runtime().has_runtime_claims())
+            || !self.backend.runtime_release_ready(&current)?
+            || self.slots.iter().any(|slot| slot.row.is_some())
             || self.backend.retained_count().get() != 0
             || self.backend.has_active_capture()
         {

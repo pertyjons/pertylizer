@@ -1,0 +1,39 @@
+I re-checked all six findings in the current source and tests. All four blockers are repaired. Finding 6 is fixed for the read the brief names, and finding 5 is closed for manual compilation. Nothing I found blocks acceptance within the declared owner control-protocol scope. Three non-blocking gaps and two wording overstatements remain. I made no edits, ran nothing and delegated nothing.
+
+## The original findings
+
+1. **Notice access: fixed.** `ConfirmedActivation` now has read-only getters for owner, session, sequence and revision (`compilation.rs:291-302`). The fixture's `runtime_confirmed` compares them with its retained live program and its bound owner (`recording_runtime.rs:303-322`). No public constructor exists; the notice is only created in `confirm_bound_activation`.
+2. **Rebuilding from a closed pair: fixed.** `bind_runtime` now carries over `is_ended()`, and the trait doc requires it (`backend.rs:58-61`). I traced the test at `recording_runtime.rs:627`: close, then `new`, keeps the ended state; `begin_session` then succeeds and binds a fresh session.
+3. **The `installing` gate: fixed.** In both `can_close` (`owner.rs:491`) and `observe_session_ended` (`runtime.rs:63-64`), the gate now applies only when `managed_runtime()` is true. Legacy note hosts keep their default hooks. The lost-token test in `recording.rs:480` covers recovery, and `can_close` for legacy hosts is unchanged from HEAD.
+4. **Errors after a committed outcome: fixed.** End-progress failures now go into `RuntimeEndProgress::Refused` and no longer replace the activation status. The only remaining `Err` comes from a coordinator error before anything is committed (`check_activation` runs first). A real backend token can't hit it while `installing` is set, and `RuntimeDiagnostics::new` already validates, so `reject_adopted_activation` can't fail after consuming a valid token. `request_runtime_end` now refuses an ended coordinator before touching the backend (`runtime.rs:142-144`). Tests at `recording_runtime.rs:731` and `:758` cover both.
+5. **Manual compilation on managed hosts: closed.** `begin_compilation` and `finish_compilation` refuse on managed hosts; the refused `P` is dropped and its grant released (test at `:862`). Relabelling an old `P` through a bare service after close is also blocked, because close requires `grants == 0` while a caller holds that `P`.
+6. **Stale read: fixed for `prepare_runtime`,** which now gets a fresh read after the take (`runtime.rs:115`). A small leftover is listed below as gap C.
+
+The test file has 19 tests, which matches the count in the review doc.
+
+## Remaining gaps (non-blocking)
+
+**A. A managed backend can be bound to a coordinator whose `installing` or audible state it doesn't own.**
+- Neither `preflight_runtime_bind`'s trait docs nor the fixture check the coordinator's state; the fixture ignores the read (`recording_runtime.rs:154`).
+- Concrete path: a legacy owner closes while something is audible (legacy `can_close` doesn't check this). `RecordingOwner::new` then binds a managed backend to that coordinator. The coordinator now claims old audible work that this backend never installed, and a pre-adoption refusal will "preserve" it.
+- Worse path: a token taken from the bare `ApplicationService` before construction leaves `installing` set. If that token is lost, the managed gates block end and close for good. The legacy recovery from finding 3 isn't available to a managed host, so the owner can't recover.
+- Fix: make preflight refuse a live coordinator that has `installing` or `audible` set when the backend didn't produce it, or document what such a binding means.
+
+**B. Managed owners still expose `reject_adopted_activation` for manually taken tokens.**
+- Frame lines 230-237 describe only the manual take-and-confirm bypass for managed hosts.
+- With this forwarder (`runtime.rs:51`), a manual caller can clear the coordinator's audible claim while the managed backend still holds a live, Qualified program.
+- After that, the notice no longer matches, so new arms are refused, which is the fail-closed outcome. But the frame doesn't name this path or its recovery.
+
+**C. `reserve_activation` still gets a read taken before stale candidates are disposed** (`runtime.rs:107-109`). Its `prepared()` may name a candidate that `prepared_runtime_input` has just dropped. It's harmless for the lifetime, seal and session checks, but it isn't fully "the actual read".
+
+## Wording that claims more than the tests show
+
+- **"Actual private program seal checks":**
+  - The fixture checks the seal with `assert!` in `reserve_activation` (`recording_runtime.rs:240-244`), not as a refusal in `prepare_runtime`, which is where the trait doc puts the check (`backend.rs:169-172`). Its `prepare_runtime` only checks the installing revision.
+  - No test produces a seal mismatch. Same-revision recompilation is only shown indirectly, by the new-session recompile at `:651`.
+  - This is acceptable as an invariant witness, but it isn't a refusal falsifier.
+- **Backend qualification comparison:**
+  - Every `Unqualified` in the tests comes from the injected `deny_qualification` flag (`:657`). No test makes the backend's own owner/session/sequence/revision comparison return false.
+  - The "foreign-owner notice mismatch" item in the review doc's coverage list (`phase-10b-managed-runtime.md:48`) still describes only the predicate check in the test body (`:388-394`). The original review called out that wording; it should say "predicate".
+
+No change to manifests, dependencies, persisted formats or wire contracts, and no `unsafe` code. The return-type change from `CoordinatorError` to `RecordingError` is allowed under the standing API-break approval. The native byte ledger, renderer and evidence are correctly still described as not implemented in `NOW.md`, the frame and the review doc.

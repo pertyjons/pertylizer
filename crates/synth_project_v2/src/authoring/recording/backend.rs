@@ -37,11 +37,52 @@ pub struct OwnedNoteProjection {
 
 /// Implementations own the actual capture publisher and raw payload. This is a
 /// trusted in-process adapter contract, not an externally implementable protocol
-/// promise. No source mutation may happen behind &self or outside consume/arm.
-/// Input must not arm/discard/replace an unregistered take. All storage, including
+/// promise. Source mutation requires exclusive owner calls through
+/// arm/consume/reserve/discard or managed runtime paths. Only `reserve` consumes
+/// the finite source fence and makes the FINAL cut through publication.
+/// Mutation must not happen behind `&self` or through frontend input/status
+/// handles. Managed rendering/end/replacement may interrupt registered captures
+/// only through the existing actual native transitions (with their witnesses)
+/// and must retain their raw owners until explicit disposal. Input must not arm/discard/replace an unregistered take.
+/// All storage, including
 /// temporary projection views plus their owned conversion, must fit charged
 /// reservations. Partial recovery is refused until the backend certifies it.
 pub trait CaptureBackend {
+    /// Lifecycle defaults retain the existing external-host contract. Managed
+    /// hosts override these checks, including outstanding compilation grants.
+    /// Immutable host role. Managed implementations must return true: manual
+    /// compilation is then closed and tokens must be collected before end/close.
+    /// External legacy hosts retain their trusted-observer recovery path.
+    fn managed_runtime(&self) -> bool {
+        false
+    }
+    fn preflight_runtime_bind(
+        &self,
+        _current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<(), BackendError> {
+        Ok(())
+    }
+    /// Total transition after successful preflight and owner/session admission.
+    /// Preserve current.runtime().is_ended() when reconstructing a closed owner;
+    /// binding itself neither starts a session nor opens a native family.
+    fn bind_runtime(&mut self, _current: &crate::authoring::application::ApplicationRead) {}
+    fn runtime_admission_ready(&self) -> Result<(), BackendError> {
+        Ok(())
+    }
+    fn runtime_end_ready(&self) -> Result<bool, BackendError> {
+        Ok(true)
+    }
+    fn runtime_ending(&self) -> bool {
+        false
+    }
+    fn runtime_session_ended(&mut self, _current: &crate::authoring::application::ApplicationRead) {
+    }
+    fn runtime_release_ready(
+        &self,
+        _current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<bool, BackendError> {
+        Ok(true)
+    }
     type Context: RecordingContext;
     type Take: Copy + Eq + std::fmt::Debug;
     type Quality: Copy + Eq + std::fmt::Debug;
@@ -98,4 +139,107 @@ pub trait CaptureBackend {
         take: Self::Take,
         expected: BackendObservation<Self::Quality>,
     ) -> Result<(), BackendError>;
+}
+
+/// Trusted managed cold/hot host seam. Generic signatures do not certify a
+/// renderer: each concrete host must qualify native adoption, storage and PCM.
+/// Implementations must return true from CaptureBackend::managed_runtime.
+/// Programs/grants must retain their shared runtime-ledger entitlement through
+/// actual cold destruction, including coordinator and caller-held ownership.
+pub trait CaptureRuntimeBackend<P>: CaptureBackend {
+    type CompilationGrant;
+    type ActivationGrant;
+    type RenderInput<'a>
+    where
+        Self: 'a;
+    type RenderReceipt;
+    type RuntimeStatus;
+    /// Reserve actual queued-program bytes/slot before any compilation buffers.
+    fn reserve_compilation(
+        &mut self,
+        input: crate::authoring::compilation::RuntimeCompilationInput<'_>,
+    ) -> Result<Self::CompilationGrant, BackendError>;
+    /// The selected host's private compiler consumes the grant into its P.
+    /// Every managed P must be a full plan even for a Controls impact request.
+    fn compile_runtime(
+        &mut self,
+        ticket: &crate::authoring::compilation::CompilationTicket,
+        grant: Self::CompilationGrant,
+    ) -> Result<P, crate::authoring::compilation::RuntimeDiagnostics>;
+    /// Reserve native preparation bytes and check all slots BEFORE taking token.
+    fn reserve_activation(
+        &mut self,
+        input: crate::authoring::compilation::RuntimePreparedInput<'_, P>,
+        current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<Self::ActivationGrant, BackendError>;
+    /// Verify the private program seal matches actual owner/session/sequence/
+    /// revision, including same-revision recompilations; grant balance alone is
+    /// not program authority. Err returns the original request, before physical adoption. Success keeps
+    /// its token privately until an actual collected native outcome.
+    fn prepare_runtime(
+        &mut self,
+        request: crate::authoring::compilation::ActivationRequest<P>,
+        grant: Self::ActivationGrant,
+        current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<(), RuntimePreparationRefusal<P>>;
+    /// Real-time path: no allocation, owner destruction, collection, canonical
+    /// reads, lifecycle transition or proof minting. Input only borrows output.
+    fn render_runtime(&mut self, input: Self::RenderInput<'_>) -> Self::RenderReceipt;
+    fn collect_runtime(&mut self) -> RuntimeCollection;
+    /// Total binding to the actual retained native receipt/program. A mismatch
+    /// retains the physical installation Unqualified and a readable diagnostic.
+    fn runtime_confirmed(
+        &mut self,
+        notice: crate::authoring::compilation::ConfirmedActivation,
+    ) -> RuntimeQualification;
+    fn runtime_confirmation_failed(
+        &mut self,
+        error: &crate::authoring::compilation::CoordinatorError,
+    );
+    fn request_runtime_end(&mut self) -> Result<(), BackendError>;
+    fn runtime_status(&self) -> &Self::RuntimeStatus;
+}
+#[must_use]
+pub struct RuntimePreparationRefusal<P> {
+    pub request: crate::authoring::compilation::ActivationRequest<P>,
+    pub diagnostics: crate::authoring::compilation::RuntimeDiagnostics,
+}
+#[must_use]
+pub enum RuntimeCollection {
+    Pending,
+    Applied(crate::authoring::compilation::ActivationToken),
+    RefusedBeforeAdoption(
+        crate::authoring::compilation::ActivationToken,
+        crate::authoring::compilation::RuntimeDiagnostics,
+    ),
+    RefusedAfterAdoption(
+        crate::authoring::compilation::ActivationToken,
+        crate::authoring::compilation::RuntimeDiagnostics,
+    ),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeQualification {
+    Qualified,
+    Unqualified,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeCollectionStatus {
+    Pending,
+    Applied(RuntimeQualification),
+    Refused,
+}
+
+/// A completed activation outcome is never erased by a later end-observation
+/// failure. Inspect the two parts independently; backend status remains readable.
+#[must_use]
+pub struct RuntimeCollectionReply {
+    pub activation: RuntimeCollectionStatus,
+    pub end: RuntimeEndProgress,
+}
+#[derive(Debug)]
+pub enum RuntimeEndProgress {
+    NotRequested,
+    Pending,
+    Ended,
+    Refused(RecordingError),
 }

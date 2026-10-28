@@ -130,6 +130,12 @@ pub struct RuntimeObservation {
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl RuntimeObservation {
+    pub(in crate::authoring) fn has_runtime_claims(&self) -> bool {
+        self.compiling.is_some()
+            || self.prepared.is_some()
+            || self.installing.is_some()
+            || self.audible.is_some()
+    }
     pub const fn owner_identity(&self) -> &RuntimeOwnerIdentity {
         &self.owner
     }
@@ -210,6 +216,9 @@ pub struct CompilationTicket {
     snapshot: ProjectSnapshot,
 }
 impl CompilationTicket {
+    pub fn owner_identity(&self) -> RuntimeOwnerIdentity {
+        RuntimeOwnerIdentity(Arc::clone(&self.owner))
+    }
     pub const fn session(&self) -> RuntimeSessionId {
         self.session
     }
@@ -265,6 +274,9 @@ pub struct ActivationRequest<P> {
     plan: P,
 }
 impl<P> ActivationRequest<P> {
+    pub const fn program(&self) -> &P {
+        &self.plan
+    }
     pub fn token(&self) -> &ActivationToken {
         &self.token
     }
@@ -272,6 +284,72 @@ impl<P> ActivationRequest<P> {
     /// Keep the token until actual acknowledgement or explicit host refusal.
     pub fn into_parts(self) -> (P, ActivationToken) {
         (self.plan, self.token)
+    }
+}
+
+/// A checked coordinator confirmation delivered only through the managed owner.
+/// It records host acknowledgement, not independently verified native rendering.
+#[derive(Debug)]
+#[must_use]
+pub struct ConfirmedActivation {
+    owner: RuntimeOwnerIdentity,
+    session: RuntimeSessionId,
+    work: Work,
+}
+impl ConfirmedActivation {
+    pub const fn owner_identity(&self) -> &RuntimeOwnerIdentity {
+        &self.owner
+    }
+    pub const fn session(&self) -> RuntimeSessionId {
+        self.session
+    }
+    pub const fn sequence(&self) -> CompilationSequence {
+        self.work.sequence
+    }
+    pub const fn revision(&self) -> ProjectRevision {
+        self.work.revision
+    }
+    pub fn matches(&self, observation: &RuntimeObservation) -> bool {
+        !observation.ended
+            && self.owner == observation.owner
+            && self.session == observation.session
+            && Some(self.work.sequence) == observation.audible_sequence
+            && Some(self.work.revision) == observation.audible
+    }
+}
+
+/// Borrowed actual queued compilation input, never the latest editing snapshot.
+#[must_use]
+pub struct RuntimeCompilationInput<'a> {
+    work: &'a Work,
+    snapshot: &'a ProjectSnapshot,
+}
+impl RuntimeCompilationInput<'_> {
+    pub const fn snapshot(&self) -> &ProjectSnapshot {
+        self.snapshot
+    }
+    pub const fn sequence(&self) -> CompilationSequence {
+        self.work.sequence
+    }
+    pub const fn compile_impact(&self) -> CompileImpact {
+        self.work.impact
+    }
+}
+/// Borrowed prepared program for storage preflight before taking its token.
+#[must_use]
+pub struct RuntimePreparedInput<'a, P> {
+    work: &'a Work,
+    program: &'a P,
+}
+impl<P> RuntimePreparedInput<'_, P> {
+    pub const fn program(&self) -> &P {
+        self.program
+    }
+    pub const fn sequence(&self) -> CompilationSequence {
+        self.work.sequence
+    }
+    pub const fn revision(&self) -> ProjectRevision {
+        self.work.revision
     }
 }
 
@@ -440,6 +518,58 @@ impl<P> CompilationCoordinator<P> {
         }
         Ok(())
     }
+    /// Cold stop admission drops only programs that have not entered a host
+    /// transfer. Installing tokens and audible truth remain until collection.
+    pub(in crate::authoring) fn cancel_queued_for_runtime_end(&mut self) {
+        self.queued = None;
+        self.prepared = None;
+        self.wanted = None;
+        self.required_impact = CompileImpact::Plan;
+    }
+    pub(in crate::authoring) fn queued_runtime_input(
+        &self,
+    ) -> Result<Option<RuntimeCompilationInput<'_>>, CoordinatorError> {
+        self.check_live()?;
+        if self.compiling.is_some() {
+            return Err(CoordinatorError::CompilationInFlight);
+        }
+        Ok(self
+            .queued
+            .as_ref()
+            .map(|(work, snapshot)| RuntimeCompilationInput { work, snapshot }))
+    }
+    pub(in crate::authoring) fn discard_stale_runtime_prepared(
+        &mut self,
+    ) -> Result<(), CoordinatorError> {
+        self.check_live()?;
+        if self.installing.is_some() {
+            return Err(CoordinatorError::ActivationInFlight);
+        }
+        if self
+            .prepared
+            .as_ref()
+            .is_some_and(|p| self.wanted != Some(p.work))
+        {
+            self.prepared = None;
+        }
+        Ok(())
+    }
+    pub(in crate::authoring) fn prepared_runtime_input(
+        &self,
+    ) -> Result<Option<RuntimePreparedInput<'_, P>>, CoordinatorError> {
+        self.check_live()?;
+        if self.installing.is_some() {
+            return Err(CoordinatorError::ActivationInFlight);
+        }
+        Ok(self
+            .prepared
+            .as_ref()
+            .filter(|p| self.wanted == Some(p.work))
+            .map(|p| RuntimePreparedInput {
+                work: &p.work,
+                program: &p.plan,
+            }))
+    }
     pub fn begin_compilation(&mut self) -> Result<Option<CompilationTicket>, CoordinatorError> {
         self.check_live()?;
         if self.compiling.is_some() {
@@ -487,18 +617,7 @@ impl<P> CompilationCoordinator<P> {
         }
     }
     pub fn take_activation(&mut self) -> Result<Option<ActivationRequest<P>>, CoordinatorError> {
-        self.check_live()?;
-        if self.installing.is_some() {
-            return Err(CoordinatorError::ActivationInFlight);
-        }
-        if self
-            .prepared
-            .as_ref()
-            .is_some_and(|prepared| self.wanted != Some(prepared.work))
-        {
-            self.prepared = None; // stale plan disposal happens only on this cold path
-            return Ok(None);
-        }
+        self.discard_stale_runtime_prepared()?;
         let Some(prepared) = self.prepared.take() else {
             return Ok(None);
         };
@@ -521,6 +640,42 @@ impl<P> CompilationCoordinator<P> {
         if self.wanted == Some(token.work) {
             self.required_impact = CompileImpact::None;
         }
+        Ok(())
+    }
+    pub(in crate::authoring) fn confirm_bound_activation(
+        &mut self,
+        token: ActivationToken,
+    ) -> Result<ConfirmedActivation, CoordinatorError> {
+        let work = token.work;
+        let session = token.session;
+        self.confirm_activation(token)?;
+        Ok(ConfirmedActivation {
+            owner: RuntimeOwnerIdentity(Arc::clone(&self.owner)),
+            session,
+            work,
+        })
+    }
+    /// Physical adoption invalidated the old sound. Unlike a pre-adoption
+    /// refusal, this clears the audible claim and requires a full new plan.
+    pub fn reject_adopted_activation(
+        &mut self,
+        token: ActivationToken,
+        diagnostics: RuntimeDiagnostics,
+    ) -> Result<(), CoordinatorError> {
+        self.check_activation(&token)?;
+        validate_diagnostics(diagnostics.as_slice())?;
+        self.installing = None;
+        self.audible = None;
+        self.required_impact = CompileImpact::Plan;
+        if self
+            .wanted
+            .is_some_and(|work| work == token.work || work.impact < CompileImpact::Plan)
+        {
+            self.wanted = None;
+            self.queued = None;
+            self.prepared = None;
+        }
+        self.record_failure(token.work.revision, diagnostics);
         Ok(())
     }
     /// Host admission or delivery failure never clears the old audible revision.

@@ -16,7 +16,7 @@ use synth_project_v2::{
 #[test]
 fn exact_recorder_pairs_overlaps_maps_original_ticks_and_keeps_signed_native_errors() {
     let mut owner = RecordingOwner::new(
-        fixture::service(8),
+        fixture::service::<()>(8),
         exact::Backend::new(),
         fixture::limits(),
     )

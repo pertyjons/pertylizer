@@ -59,10 +59,11 @@ read with blocking authority findings M1/M2. The revised runtime-delivery and
 host-evidence contracts passed focused construction consultation; dependent
 implementation can proceed under that method. Its narrower findings were
 repaired afterwards and received a focused read. The actual backend, runtime
-ledger, compiler counting/reservation pass, coordinator preflight/bound
-confirmation/adopted-refusal paths, owner prepare/render/collect entry points,
-lifecycle readiness/binding hooks, private native evidence, lease-backed material
-preparation and mixed-kind registry remain open.
+ledger, compiler counting/reservation pass, private native evidence, lease-backed
+material preparation and mixed-kind registry remain open. The
+[managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
+compile/prepare/render/collect and lifecycle paths with checked confirmation.
+Its synthetic control tests do not qualify a native backend or runtime ledger.
 The [readonly runtime identity component](reviews/phase-10b-runtime-identity.md)
 adds actual project-lifetime comparison and owner/confirmed-compilation identity;
 it supplies no native-source authority.

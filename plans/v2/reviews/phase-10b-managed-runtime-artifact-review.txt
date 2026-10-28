@@ -1,0 +1,21 @@
+I found **no blocking defects**. The artifact's conclusions are supported, and the gate coverage matches CLAUDE.md. There are two wording issues in the new Rustdoc paragraph, both minor.
+
+## Gate coverage and receipt
+- **Commands match:** the 32 commands in `quality-results.json` match the core plus complete gates in CLAUDE.md exactly, in the same order and with no omissions. This change touches admission, scheduling and real-time boundaries, so it needs the core gate; the complete gate covers more than that.
+- **Logs:** all 32 logs exist under `/tmp/phase10-managed-runtime-gate-r4/`. None contains a `warning:`, `warning[`, `error:` or `error[` line; every hit for "warning" is a test name. The only real warnings are in the superseded r1 log (`gate-r1/28.log`), as the receipt says.
+- **Post-doc checks:** the follow-up formatting, Clippy and Rustdoc logs, and the final docs-gate logs, are also clean. `post-doc-2.log` shows `synth_project_v2` being rechecked.
+- **Before/after:** `/tmp/phase10-managed-runtime-backend-before-doc.rs:38-43` matches the "before" side of the recorded patch. The current `backend.rs:38-48` matches the "after" side.
+- **Re-running only those checks after the doc edit is enough.** The new paragraph has no code block, so no doctest appears, and its doc lints don't depend on feature flags.
+- **Claims I checked:** `recording_runtime.rs` has 24 `#[test]` functions, matching "Twenty-four" and the 24-pass line in the summary. Every caller of the generic `service` fixture is updated. The diff changes no manifest, dependency, persisted format, wire contract or `unsafe` code.
+- **Not checked:** as you noted, I couldn't recompute the hashes or confirm the timeline with read-only tools.
+
+## The Rustdoc clarification against the frame
+It matches the frame's binding text (`phase-10b-audio-custody-frame.md:242-244`) and the producer frame's interruption rules (`phase-10b-pcm-producer-frame.md:108-118`). It still forbids mutation behind `&self` or through frontend handles, and still requires raw custody until explicit disposal. It also fixes the stale "outside consume/arm" wording: `reserve` and `discard` already took `&mut self` and changed source state.
+
+Saying "raw owners" rather than the frame's "raw/context owner" is fine: `RecordingOwner` slots hold the contexts (`owner.rs:56`), not the backend.
+
+Two minor wording issues, neither blocking:
+
+1. **"Finite-fence consumption" is grouped with "managed runtime paths"** (`backend.rs:40-41`). Read as a requirement, it doesn't contradict anything. But it could be read as letting rendering, collection or end consume the finite source fence. `reserve` (`backend.rs:126-129`) says it alone makes the FINAL cut and holds the source loan through publication, and the frame says the same (`audio-custody-frame.md:441-442`). Splitting the sentence would remove the ambiguity, e.g. "source mutation through arm/consume/discard/reserve or managed runtime paths; finite-fence consumption only through `reserve`".
+
+2. **"Only through actual native witnesses"** (`backend.rs:43-44`) loosens the frame's "only through the existing actual native transitions". It drops "existing", and in the frame "witness" means qualification evidence, not the thing that interrupts a capture. As written, a new kind of interruption that comes with some evidence would seem to comply. "Only through the existing actual native transitions (with their witnesses)" would keep the frame's limit.
