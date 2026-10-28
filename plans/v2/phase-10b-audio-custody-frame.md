@@ -326,8 +326,9 @@ remain required separately; hot rendering performs no lifecycle collection.
 Runtime programs/session memory live under a separate immutable runtime-storage
 limit supplied explicitly by the concrete host's constructor: typed
 `RuntimeStorageLimits`, runtime bytes and program-slot count, with at most three
-slots. That type and ledger are required new implementation, not existing
-functionality. The recording rows' once-read `base_bytes` includes the fixed
+slots. The [typed ledger component](reviews/phase-10b-runtime-storage.md) is
+implemented under its complete gate and recorded fresh-reader waiver; native
+compiler quotes and host integration remain required new implementation. The recording rows' once-read `base_bytes` includes the fixed
 runtime ledger/slot headers only. Logical slots are one live, one pending and
 one retiring. Pending includes compilation grants and compiled programs still
 outside the backend in the coordinator. New compilation/preparation refuses
@@ -531,3 +532,43 @@ identified the missing preflight borrow paths and stale status wording. The
 paths and corrected component/remaining-work status are now explicit. M3–M5
 and every implementation falsifier remain mandatory; consultation
 does not qualify the future reference backend or production integration.
+
+## Runtime ledger construction and falsifiers
+
+Implement the shared cold ledger in the canonical recording module without an
+engine dependency. The limits are immutable typed bytes and a one-to-three
+program bound. There is at most one Pending, Live and Retiring role. Private
+slot generations identify reservation lifetimes; roles and array positions are
+not source or project identities. Reserving a program requires Pending to be
+free. Promotion atomically moves Pending to Live and the previous Live to
+Retiring; an occupied Retiring role refuses before any transition.
+
+A non-cloneable typed program reservation includes the actual inline retained
+wrapper header and a caller's independently established heap quote. Its retained
+wrapper declares the payload before the reservation, exposes no owned-payload
+extraction or mutable payload access, and returns credit after payload
+destruction. The qualified private host keeps that wrapper inline: wrapping it
+in a separate allocation requires charging and retaining that allocation too.
+This ledger counts owned Rust headers and payload/capacity, not allocator
+bookkeeping or physical process residency.
+
+Supplementary native-memory reservations use the same slot generation and total
+byte limit, and include their own reservation header. A slot stays occupied
+until its program and every supplementary owner have been destroyed cold.
+Dropping only the program cannot free a role still held by native memory.
+These cold reservations may cross worker ownership boundaries but may not lock,
+mutate or be destroyed on the real-time path. A poisoned or inconsistent ledger
+refuses new admission and reports its health; it must not reset to empty.
+
+Falsifiers are: admitting a second Pending owner; retaining two Live or Retiring
+roles; partial promotion on refusal; returning bytes before payload destruction;
+freeing a slot while supplementary native ownership remains; accepting a quote
+one byte above the aggregate limit; losing existing credit on failed growth;
+reusing a live generation; or allowing poisoned-state admission. The constructor
+and inline-wrapper header arithmetic must be checked, including overflow.
+
+A ledger passing these witnesses does not qualify a NativeProgram heap quote,
+compiler allocation, native preparation, rendering or source evidence. The
+actual compiler/counting path, native host and all existing M1–M5 obligations
+remain required. A false claim or unfillable custody/resource contract blocks
+acceptance; optional implementation detail does not.

@@ -58,9 +58,12 @@ The [audio custody method](phase-10b-audio-custody-frame.md) was independently
 read with blocking authority findings M1/M2. The revised runtime-delivery and
 host-evidence contracts passed focused construction consultation; dependent
 implementation can proceed under that method. Its narrower findings were
-repaired afterwards and received a focused read. The actual backend, runtime
-ledger, compiler counting/reservation pass, private native evidence, lease-backed
-material preparation and mixed-kind registry remain open. The
+repaired afterwards and received a focused read. The actual backend, compiler
+counting/reservation pass, native ledger integration, private native evidence,
+lease-backed material preparation and mixed-kind registry remain open. The
+[typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
+complete gate under the recorded fresh-reader waiver; it does not establish
+the NativeProgram compiler's heap quote. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.
