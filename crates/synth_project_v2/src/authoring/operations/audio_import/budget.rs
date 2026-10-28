@@ -239,8 +239,24 @@ impl Bytes {
     }
 }
 impl RecordedAudioDraft {
-    /// Retained metadata backing, excluding this value's inline header and PCM.
-    /// Useful for arm/draft/successor reservations before cloning an input.
+    /// Exact backing for a fallible metadata copy, excluding inline header/PCM.
+    pub(in crate::authoring) fn metadata_copy_bytes(&self) -> Result<PreparationByteCount> {
+        self.measured_metadata(MetadataMeasure::ExactCopy)
+    }
+    pub(in crate::authoring) fn copy_within(&self, limit: PreparationByteCount) -> Result<Self> {
+        let metadata = self.metadata_copy_bytes()?.as_u64();
+        let bytes = u64::try_from(size_of::<Self>())
+            .ok()
+            .and_then(|n| n.checked_add(metadata))
+            .ok_or(RecordedAudioMaterialError::Arithmetic)?;
+        let required = PreparationByteCount::new(bytes);
+        if bytes > limit.as_u64() {
+            return Err(RecordedAudioMaterialError::Capacity { required, limit });
+        }
+        copy_draft(self)
+    }
+    /// Retained metadata capacities, excluding this value's inline header/PCM.
+    /// Used for arm/draft/successor reservations without copying an input.
     pub fn metadata_bytes(&self) -> Result<PreparationByteCount> {
         self.measured_metadata(MetadataMeasure::RetainedCapacity)
     }
@@ -355,32 +371,70 @@ impl InsertRecordedSampler {
     /// Includes that one retained metadata owner, PCM, native backing and headers;
     /// excludes the full base/candidate and receipt, which need separate grants.
     pub fn insertion_preparation_bytes(&self) -> Result<PreparationByteCount> {
-        let arc = Layout::new::<[AtomicUsize; 2]>()
-            .extend(Layout::new::<CanonicalAsset>())
-            .map_err(|_| RecordedAudioMaterialError::Arithmetic)?
-            .0
-            .pad_to_align()
-            .size();
-        let mut bytes = Bytes::default();
-        for header in [
-            size_of::<Self>(),
-            size_of::<ProjectOperation>(),
-            size_of::<AtomicEdit>(),
-            size_of::<RecordedAudioDraft>(),
-            size_of::<NativeMaterial>(),
-            arc,
-            native_backing_bytes()?,
-        ] {
-            bytes.add(header)?;
-        }
-        bytes.add(self.pcm.asset().bytes().len())?;
-        let fixed =
-            u64::try_from(bytes.value).map_err(|_| RecordedAudioMaterialError::Arithmetic)?;
+        let fixed = input_fixed_bytes(&self.pcm)?;
         Ok(PreparationByteCount::new(
             fixed
                 .checked_add(self.draft.metadata_bytes()?.as_u64())
                 .ok_or(RecordedAudioMaterialError::Arithmetic)?,
         ))
+    }
+    /// Complete operation/counting peak when metadata is copied exactly from a
+    /// separately charged recording draft. This performs no allocation.
+    pub(in crate::authoring) fn preparation_bytes_for_copy(
+        pcm: &CanonicalAssetLease,
+        draft: &RecordedAudioDraft,
+    ) -> Result<PreparationByteCount> {
+        let copies = draft
+            .metadata_copy_bytes()?
+            .as_u64()
+            .checked_mul(2)
+            .ok_or(RecordedAudioMaterialError::Arithmetic)?;
+        Ok(PreparationByteCount::new(
+            input_fixed_bytes(pcm)?
+                .checked_add(copies)
+                .ok_or(RecordedAudioMaterialError::Arithmetic)?,
+        ))
+    }
+    pub(in crate::authoring) fn copy_from_lease(
+        pcm: &CanonicalAssetLease,
+        draft: &RecordedAudioDraft,
+        limit: PreparationByteCount,
+    ) -> Result<Self> {
+        Self::validate(draft).map_err(|_| {
+            RecordedAudioMaterialError::Definition("invalid recorded sampler intent")
+        })?;
+        if pcm.asset().pcm_shape().is_none() {
+            return Err(RecordedAudioMaterialError::Definition(
+                "recorded source is not canonical PCM",
+            ));
+        }
+        let required = Self::preparation_bytes_for_copy(pcm, draft)?;
+        if required.as_u64() > limit.as_u64() {
+            return Err(RecordedAudioMaterialError::Capacity { required, limit });
+        }
+        let result = Self {
+            pcm: pcm.clone(),
+            draft: copy_draft(draft)?,
+        };
+        if result.material_preparation_bytes()?.as_u64() > required.as_u64() {
+            return Err(RecordedAudioMaterialError::GrantedCapacity);
+        }
+        Ok(result)
+    }
+    pub(in crate::authoring) fn canonical_lease_bytes(
+        pcm: &CanonicalAssetLease,
+    ) -> Result<PreparationByteCount> {
+        let header = Layout::new::<[AtomicUsize; 2]>()
+            .extend(Layout::new::<CanonicalAsset>())
+            .map_err(|_| RecordedAudioMaterialError::Arithmetic)?
+            .0
+            .pad_to_align()
+            .size();
+        let size = header
+            .checked_add(pcm.asset().bytes().len())
+            .and_then(|n| u64::try_from(n).ok())
+            .ok_or(RecordedAudioMaterialError::Arithmetic)?;
+        Ok(PreparationByteCount::new(size))
     }
     /// Conservative input-plus-counting-material peak, before making any copy.
     /// Adds exactly one metadata copy to the ordinary input/material quote.
@@ -417,6 +471,29 @@ impl InsertRecordedSampler {
         serde_json::to_writer(&mut count, &material.placement)?;
         Ok(DocumentByteCount::new(count.0))
     }
+}
+fn input_fixed_bytes(pcm: &CanonicalAssetLease) -> Result<u64> {
+    let arc = Layout::new::<[AtomicUsize; 2]>()
+        .extend(Layout::new::<CanonicalAsset>())
+        .map_err(|_| RecordedAudioMaterialError::Arithmetic)?
+        .0
+        .pad_to_align()
+        .size();
+    let mut bytes = Bytes::default();
+    for header in [
+        size_of::<InsertRecordedSampler>(),
+        size_of::<ProjectOperation>(),
+        size_of::<AtomicEdit>(),
+        size_of::<RecordedAudioDraft>(),
+        size_of::<NativeMaterial>(),
+        arc,
+        native_backing_bytes()?,
+    ] {
+        bytes.add(header)?;
+    }
+    bytes.add(pcm.asset().bytes().len())?;
+    let fixed = u64::try_from(bytes.value).map_err(|_| RecordedAudioMaterialError::Arithmetic)?;
+    Ok(fixed)
 }
 fn native_backing_bytes() -> Result<usize> {
     use crate::{graph::GraphNode, notes::Note, sampling::SampleZone};

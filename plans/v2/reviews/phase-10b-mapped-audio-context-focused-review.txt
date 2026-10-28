@@ -1,0 +1,25 @@
+I found one remaining defect, which is another stale status phrase. Everything else you asked me to check holds. I ran nothing, edited nothing and delegated nothing.
+
+## Remaining defect
+
+**The plan still calls the audio context "future", and the review record says all stale passages were fixed.**
+- `plans/v2/phase-10b-audio-custody-frame.md:628-630` reads "The future audio context must use its actual native metadata capacities…". Line 20 ("generic AudioArmContext<E> policies now exist"), line 85 ("The generic audio context now uses those hooks") and line 651 ("now implemented") all say it exists. This is the same kind of contradiction the first read blocked on.
+- Because of it, `plans/v2/reviews/phase-10b-mapped-audio-context.md:51` ("The author updated all stale status passages") is not yet true.
+- Line 53 ("A sealed audio context would retain…") has the same stale tense, but it reads as a description of the design rather than a claim that the code doesn't exist. Fixing it is optional.
+
+Under the stopping rule this still blocks, because it is a contradiction. The fix is mechanical: drop "future" at line 628. The requirement in that sentence is still correct and should stay.
+
+## Repairs that hold
+
+- **Other stale status lines:** lines 8–9, 20, 471–478 and 651–655 now say that the consumer and its preparation bounds exist. The genuinely open work is still marked open: the mixed-kind registry, native runtime and evidence, replace/recovery, and phase exit.
+- **Confirmation-revision adversary** (`audio_tests.rs:256`, case 6): the evidence's confirmation is minted over `original`, and its source is swapped for the post-`SetNotePitch` snapshot. The lifetime is the same, the transport is unchanged, and the selection, shape, frame window and endpoints all pass. Only the check at `audio.rs:356` refuses it, so deleting that check now fails the test. The test name's claims (minimum, foreign, shape, window, revision) now match cases 0–6.
+- **Same-lifetime transport adversary** (`audio_tests.rs:422-464`): the test asserts that the two snapshots share a lifetime and have different transports, and that the confirmation revision equals the source revision. The first draft passes `validate_draft`, and every other condition at `audio.rs:357-361` is satisfied. Only line 355 refuses it, with zero allocations.
+- **Audio `RecordingOwner` witness** (`audio_tests.rs:568-604`): the test drives `AudioArmContext<Evidence>` through `arm`, `input`, `prepare_commit`, `publish_commit` and `commit`.
+  - Preparation leaves the revision unchanged.
+  - Publication completes.
+  - The replay returns the same binding, with no new revision and one history entry.
+  - The source loan is taken exactly once (`reserve_calls == 1`), and an unacknowledged owner stays `Retained`.
+
+  The review record claims preparation, final source loan and historical exactly-once replay. It doesn't claim audio-specific coverage of tempo acknowledgement or drop-before-rebuild, so there is no overclaim. One optional gap: the test records `project_calls` but never asserts it.
+- **Quote doc comments** (`budget.rs:242`, `:258-259`): `metadata_copy_bytes` now has its own exact-copy comment, and the public `metadata_bytes` has its retained-capacity comment back.
+- **Review record scope** (`phase-10b-mapped-audio-context.md`): it calls these synthetic canonical-consumer tests, not native source qualification. It claims no phase exit and leaves gate results for later. Each test claimed in lines 56–62 exists.

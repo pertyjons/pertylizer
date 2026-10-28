@@ -175,6 +175,7 @@ impl RecordingContext for ArmContext {
     fn check_preparation(
         snapshot: &ProjectSnapshot,
         edit: &AtomicEdit,
+        _projection: &OwnedNoteProjection,
         limits: RecordingLimits,
     ) -> Result<(), RecordingError> {
         check_note_preparation(snapshot, edit, limits)
@@ -213,7 +214,10 @@ impl CommitDraft {
     }
 }
 
-fn quantize(tick: u64, quantization: RecordingQuantization) -> Result<u64, RecordingError> {
+pub(super) fn quantize(
+    tick: u64,
+    quantization: RecordingQuantization,
+) -> Result<u64, RecordingError> {
     let RecordingQuantization::Grid(grid) = quantization else {
         return Ok(tick);
     };

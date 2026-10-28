@@ -268,6 +268,8 @@ pub enum AcknowledgementStatus {
 }
 #[derive(Debug, Error)]
 pub enum RecordingError {
+    #[error(transparent)]
+    AudioMaterial(#[from] crate::authoring::operations::RecordedAudioMaterialError),
     #[error("capture quality observation is unavailable; consult its retained diagnostic")]
     ObservationUnavailable,
     #[error("recorded occurrence {occurrence:?} projection refused: {reason}")]

@@ -45,7 +45,12 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             return Err(RecordingError::Capacity("minimum prepared refusal storage"));
         }
         let candidate = self.prepare_edit(index).and_then(|edit| {
-            B::Context::check_preparation(&current, &edit, self.limits)?;
+            let projection = self
+                .row(index)?
+                .projection
+                .as_ref()
+                .ok_or(RecordingError::Unresolved)?;
+            B::Context::check_preparation(&current, &edit, projection, self.limits)?;
             Ok(edit)
         });
         let expected = {
@@ -112,6 +117,10 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             return Err(RecordingError::Unresolved);
         }
         let take = row.take;
+        // A failed ordinary admission can leave a projection without a prepared
+        // result. Release that owner before constructing a replacement: the row
+        // reserves one projection peak, including during same-payload retries.
+        drop(self.row_mut(index)?.projection.take());
         let projection = self.backend.project(take, self.limits)?;
         let row = self.row(index)?;
         let draft = row.draft.as_ref().ok_or(RecordingError::Unresolved)?;
@@ -229,7 +238,13 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
 
 pub(super) fn recording_diagnostic(error: &RecordingError) -> OperationDiagnostic {
     let code = match error {
-        RecordingError::Capacity(_) => DiagnosticCode::ResourceLimit,
+        RecordingError::Capacity(_)
+        | RecordingError::AudioMaterial(
+            crate::authoring::operations::RecordedAudioMaterialError::Capacity { .. }
+            | crate::authoring::operations::RecordedAudioMaterialError::Allocation(_)
+            | crate::authoring::operations::RecordedAudioMaterialError::GrantedCapacity
+            | crate::authoring::operations::RecordedAudioMaterialError::Arithmetic,
+        ) => DiagnosticCode::ResourceLimit,
         RecordingError::CounterExhausted => DiagnosticCode::CounterExhausted,
         _ => DiagnosticCode::InvalidOperation,
     };

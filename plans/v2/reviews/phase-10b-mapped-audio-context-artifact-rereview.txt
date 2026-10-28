@@ -1,0 +1,20 @@
+I found no blocking defects. The four repairs hold, with two minor gaps described below.
+
+**Defects remaining**
+
+1. **The receipt has no model metadata for the artifact reader.** Your repair added the artifact review as a fourth `reviews` entry (`receipt.py:23`, session 28272). But `review_metadata` is loaded from `/tmp/phase10-mapped-audio-review-models.json`, which lists only three session logs: focused, uncommitted and construction. The record's line 93 says "Local per-message reader metadata identifies claude-opus-5-5", and the receipt's `reader` field says the same. Neither is backed for the fourth reader, so the claim that no waiver is needed is unbacked for that read. Add its session log, or narrow the wording. The same will apply to this reread once it is recorded.
+
+2. **"The first read" is ambiguous in the record.** Lines 58–59 say the revision adversary "was added while the first read was in flight", and line 109 says it "predated the first read's completion". In the record's order, the first reader is the design consultation (line 40), not the uncommitted code read. Read that way, "the transport and owner witnesses were added in response to its findings" points to the wrong review. The receipt avoids this because its sentence sits inside the "Code read:" item. Saying "the uncommitted read" in both record sentences would remove the ambiguity. This is wording only; the chronology itself is now consistent.
+
+**Checked, no defect**
+
+- **Chronology:** the receipt's `findings_and_dispositions[2]` and record lines 47–59 now agree. The revision adversary came first; transport and owner witnesses came in response.
+- **Exit status basis:** record lines 97–98 and each review's `exit_code_basis` both say the zero exit codes were author-transcribed and not measured. The old "All three reader processes exited successfully" sentence is gone.
+- **Source-state scope:** record line 83 limits coverage to the ten recorded paths at command boundaries. The receipt's `source_state_basis` refers only to "these ten hashes", so it doesn't overclaim.
+- **`validate_doc_gate` (`receipt.py:47-55`):**
+  - It requires the exact two-path set in both `hashes_before` and `hashes_after`, and that the two match.
+  - It requires the exact ordered two-command list, which rules out an empty or wrong list.
+  - Every command must have `exit_code == 0`; a missing key raises an error and refuses.
+  - The current file hashes must equal `hashes_before`.
+
+  This matches record lines 100–102 and 111–114.

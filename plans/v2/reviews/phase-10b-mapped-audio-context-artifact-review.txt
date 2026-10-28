@@ -1,0 +1,28 @@
+I found no blocking defects. The stale phrase from the focused read has been repaired, and the scope, the 32 commands, the ten sources and the boundary between synthetic witnesses and native qualification are all consistent. I ran nothing, edited nothing and delegated nothing.
+
+## Checked, no defect
+
+- **Stale-phrase repair:** `phase-10b-audio-custody-frame.md:628-630` now reads "The audio context must use its actual native metadata capacities…", with "future" removed. The optional line-53 wording is also fixed ("The sealed audio context retains…"). The two remaining "future" uses (`:28` for the PCM backend, `:540` for the reference backend) refer to native work that is still open, which is correct. No other passage says the audio consumer is missing; `:8`, `:20-21`, `:85`, `:471-478`, `:651-655` and `:685-686` all agree it exists.
+- **32 commands:** they are the 19 core-gate commands plus the 13 complete-gate commands, in the order and wording of CLAUDE.md. The runner reads them from the two CLAUDE.md blocks, and the generator asserts there are exactly 32, each with exit 0 and no `^warning:` lines.
+- **Ten sources:** the hashed set is the 8 modified `.rs` files plus the 2 untracked ones (`audio.rs`, `audio_tests.rs`), which matches git status. The runner checks these hashes before and after every command (`gate-final-runner.py:17-27`), and the generator re-checks them against the current files.
+- **Test counts:** the "91 canonical library tests" figure checks out. There are 86 `#[test]` functions under `synth_project_v2/src`, plus the 5 in `owned_patch_matrix_contract.rs`, which `matrix.rs:529` pulls in through `#[path]`. `audio_tests.rs` has exactly nine tests. The projection-lifetime adversary is at `retention_tests.rs:571`: two refusals, peak of one live projection, `project_calls == 3`, and zero live after the owner drops.
+- **Code claims in the record:** each one matches `audio.rs`:
+  - The draft has no `Clone`.
+  - Lifetime, transport, revision, selection, shape, frame-count and endpoint checks happen before the copy (`:354-366`).
+  - Ties round down to the nearest grid line once, and the snapped onset must lie inside the closed selection (`:367-372`).
+  - Origin arithmetic is checked (`:373-382`).
+  - The candidate bound is 4 pins + 2 × growth + 4 leases + 3 receipts (`:511-516`).
+  - Recovery is refused (`:338-343`).
+  - Drop-before-rebuild is at `commit.rs:123`.
+- **Findings and dispositions:** every finding from the three raw reviews is dispositioned in both the record and the receipt. The one item not dispositioned is the focused reader's optional note that `project_calls` is recorded but never asserted, and optional items don't need one. The copies in `/tmp` match the committed review texts.
+- **Synthetic vs native boundary:** the record (`:3-5`, `:20-22`, `:67-70`, `:72-77`), the receipt's `scope` and `limits`, and the plan (`:8-9`, `:476-478`, `:699`, `:720-721`) all limit the claim to a generic consumer tested with synthetic evidence. None of them claims native producer, adoption, mixed registry, replace/recovery, production integration or phase exit.
+- **Reader controls:** in all three session logs, the only `mcp__`/`Bash`/`Task`/`Agent` strings come from the CLAUDE.md text quoted in the prompt; none is a tool call. The models are `claude-opus-5-5` and the author is Codex, so the reader is independent and no waiver is needed.
+
+## Non-blocking defects
+
+1. **The record and the receipt disagree on when the revision adversary was added.** The record (`phase-10b-mapped-audio-context.md:58-59`) says it "was added while the first read was in flight", and that only the transport and owner witnesses responded to that read. The receipt (`findings_and_dispositions[2]`) lists "Added same-lifetime revision/transport adversaries" as the response to the code read's finding. The first read saw only six cases, so the record's account fits. Both describe the final tests correctly, so this is a wording mismatch, not a false claim about the tests.
+2. **The review exit codes are typed in, not measured.** `phase10-mapped-audio-receipt.py:25` writes `'exit_code':0` for every review, so the receipt doesn't support "All three reader processes exited successfully" (`.md:97`). The record does call the receipt "author-annotated", but the JSON doesn't mark which fields were entered by hand and which were measured.
+3. **"Source files were not edited during this final run" (`.md:83`) says more than the evidence shows.** The runner only watches files that were changed or untracked at its start (`runner.py:11-12`). The ten-hash statement at `:79-82` is accurate; this sentence goes further.
+4. **The generator doesn't itself require both Markdown files in the docs-gate record.** `receipt.py:47-52` checks only the paths that appear in the record, and it accepts an empty `commands` list. `phase10-mapped-audio-final-doc-gate.py:4` does record both paths and both commands, so the binding holds as long as that script is the one that runs. It isn't something the generator enforces, which is weaker than "The generator refuses stale document results".
+
+The final documentation gate is still pending as intended. Its receipt binding is valid only if neither Markdown file changes between that gate run and the commit.

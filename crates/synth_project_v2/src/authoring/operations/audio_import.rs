@@ -107,10 +107,15 @@ impl InsertRecordedSampler {
         }
         Ok(Self { pcm, draft })
     }
+    pub(in crate::authoring) fn set_recorded_origin(&mut self, origin: SongTick) {
+        self.draft.trigger.start = origin;
+    }
     pub fn pcm(&self) -> &CanonicalAssetLease {
         &self.pcm
     }
-    fn validate(draft: &RecordedAudioDraft) -> Result<(), RecordedSamplerInsertionError> {
+    pub(in crate::authoring) fn validate(
+        draft: &RecordedAudioDraft,
+    ) -> Result<(), RecordedSamplerInsertionError> {
         if draft.mode != NoteCommitMode::Overdub {
             return Err(RecordedSamplerInsertionError::Replace);
         }

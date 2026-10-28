@@ -1,0 +1,25 @@
+I found one blocking accounting hole. I read the plan, the producer frame, the recording owner/commit/context/notes code, the audio material builder, the PCM projection table and the receipt accounting. I ran no tests or shell commands and made no edits.
+
+## Blocking finding
+
+**B1. A retry within the same attempt keeps two evidence objects alive, but only one is charged.** (`plans/v2/phase-10b-audio-custody-frame.md:721-729`)
+
+The section says the projection reservation covers "the projection's full declared evidence charge plus input operation/material peak". It also says passing the retained projection to the preparation check means counting "cannot forget the evidence still live alongside its edit/temporary". Both statements assume only one evidence object (E) is alive. The current custody path doesn't guarantee that:
+
+- `commit.rs:66-71` and `commit.rs:95-96` set `admission_refused` and return `Err`. They leave `row.projection` holding the earlier E, and `prepared` stays `None`.
+- A same-payload replay is explicitly allowed (`commit.rs:21-35`; "A subsequent call can only retry this same payload"). It gets past `commit.rs:24-26` and reaches `prepare_edit`.
+- `commit.rs:116` calls `backend.project` and builds a second E. The old one is only dropped when `commit.rs:123` replaces it, which happens after `row.arm.prepare_edit` (`commit.rs:119`) has done the metadata copying and counting.
+
+So for the whole construction, the old E, the new E and the edit/temporary material are all alive at once. Under the frame's own rule (lines 91, 96-98, "equal/shared leases give no accounting credit"), each E carries a full PCM header/payload charge and a pinned source snapshot. The peak is therefore at least one extra E above the single reservation that lines 721-729 describe. The backend-side "reserve that before building E" check (lines 725-726) only covers one E, so it doesn't close the gap either. This holds whenever ordinary admission refuses and the same attempt is replayed. The falsifier "counting above projection capacity while E is retained" would catch it, but the construction as written would fail it. That makes it a false accounting claim, not optional detail.
+
+## Checked with no blocking finding
+
+- **Closed PCM endpoint vs half-open note onset.** These are consistent with the projection itself. `ProjectionTable::count` covers ticks `[start, end]` inclusive, and `lookup` refuses frames outside it (`synth_engine_v2/src/recording/projection/table.rs:11-30, 96-100`). Because the PCM frame window and the tick interval are separate inputs (`pcm/projection.rs:51-91`), both endpoints can collapse onto the closed end tick. The note half-open check (`notes.rs:126-146`) is a separate, deliberately different rule.
+- **Quantization.** It matches `notes.rs:216-232`: a tie at `grid/2` goes to the lower grid line, odd grids have no ties, and the upper step is overflow-checked.
+- **Destination mapping.** `origin + snapped - selection_start` cannot go negative once a snapped onset below the selection start is refused. The trigger-end overflow check already exists in `audio_import/material.rs:121-127`.
+- **Draft over `InsertRecordedSampler`.** This agrees with lines 69-72 and with the `CommitNotes` pattern in `notes.rs:166-173`. The master plan's "ordinary atomic application transaction" (`master-plan.md:2074`) is still satisfied, because the prepared edit goes through ordinary Application preparation.
+- **Trusted fixed E boundary.** Consistent with the existing M2 boundary (lines 416-458).
+- **Successor and tempo rules.** They match lines 52-58 and the existing transport check in `owner.rs:626-627`.
+- **Receipt bound.** "Twelve created / thirteen affected ×2 plus headers" covers what `receipt_bytes` actually counts: created, affected and diagnostics capacities (`operations/preparation.rs:96-121`). The post-build checks are still at `commit.rs:73-97`.
+
+**Note:** the code changed while I was reading it. `notes.rs` `check_preparation` first read with three parameters, then showed the fourth `_projection` parameter (line 178), matching `context.rs:32-37`. B1 doesn't depend on that change; it comes from the code in `commit.rs`.

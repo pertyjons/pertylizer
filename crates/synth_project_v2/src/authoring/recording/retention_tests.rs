@@ -5,7 +5,7 @@ use crate::authoring::{
     recording::{ArmContext, CommitDraft, OwnedNoteProjection, ProjectedRecordedNote},
     revision::ProjectSnapshot,
 };
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 fn service() -> ApplicationService<()> {
     ApplicationService::new(crate::authoring::operations::tests::core())
 }
@@ -58,10 +58,19 @@ fn text(capacity: usize) -> String {
 fn retention(base: &ProjectSnapshot, backing: usize) -> RecordingBytes {
     RecordingBytes::new(pin_bytes(base).unwrap() + u64::try_from(backing).unwrap())
 }
+struct TrackedProjection {
+    notes: OwnedNoteProjection,
+    live: Rc<Cell<usize>>,
+}
+impl Drop for TrackedProjection {
+    fn drop(&mut self) {
+        self.live.set(self.live.get() - 1);
+    }
+}
 impl super::super::context::sealed::Context for MetadataContext {}
 impl RecordingContext for MetadataContext {
     type Draft = MetadataDraft;
-    type Projection = OwnedNoteProjection;
+    type Projection = TrackedProjection;
     fn base(&self) -> &ProjectSnapshot {
         &self.notes.base
     }
@@ -99,23 +108,27 @@ impl RecordingContext for MetadataContext {
     fn prepare_edit(
         &self,
         draft: &MetadataDraft,
-        projection: &OwnedNoteProjection,
+        projection: &TrackedProjection,
         limits: RecordingLimits,
     ) -> Result<AtomicEdit, RecordingError> {
-        self.notes.prepare_edit(&draft.notes, projection, limits)
+        self.notes
+            .prepare_edit(&draft.notes, &projection.notes, limits)
     }
     fn check_preparation(
         snapshot: &ProjectSnapshot,
         edit: &AtomicEdit,
+        projection: &TrackedProjection,
         limits: RecordingLimits,
     ) -> Result<(), RecordingError> {
-        ArmContext::check_preparation(snapshot, edit, limits)
+        ArmContext::check_preparation(snapshot, edit, &projection.notes, limits)
     }
 }
 #[derive(Default)]
 struct Backend {
     prepare_calls: Cell<usize>,
     project_calls: usize,
+    live_projections: Rc<Cell<usize>>,
+    peak_projections: usize,
     observation: Option<BackendObservation<u64>>,
     refuse_observation: bool,
 }
@@ -184,7 +197,7 @@ impl CaptureBackend for Backend {
         &mut self,
         (): (),
         limits: RecordingLimits,
-    ) -> Result<OwnedNoteProjection, BackendError> {
+    ) -> Result<TrackedProjection, BackendError> {
         self.project_calls += 1;
         if limits.projection_notes.get() < 1
             || limits.projection_bytes.as_u64()
@@ -192,19 +205,24 @@ impl CaptureBackend for Backend {
         {
             return Err(BackendError("synthetic projection capacity".into()));
         }
-        Ok(OwnedNoteProjection {
-            notes: vec![ProjectedRecordedNote {
-                occurrence: RecordedOccurrence::new(
-                    RecordedSourceGeneration::try_new(1).unwrap(),
-                    RecordedOccurrenceOrdinal::try_new(1).unwrap(),
-                ),
-                start: crate::automation::SongTick::new(120),
-                end: crate::automation::SongTick::new(240),
-                pitch: synth_core::MidiNote::from(64),
-                velocity: crate::notes::NoteVelocity::new(crate::sampling::UnitValue::MAX),
-                onset_error: NativeFrameError::new(0),
-                release_error: NativeFrameError::new(0),
-            }],
+        self.live_projections.set(self.live_projections.get() + 1);
+        self.peak_projections = self.peak_projections.max(self.live_projections.get());
+        Ok(TrackedProjection {
+            live: self.live_projections.clone(),
+            notes: OwnedNoteProjection {
+                notes: vec![ProjectedRecordedNote {
+                    occurrence: RecordedOccurrence::new(
+                        RecordedSourceGeneration::try_new(1).unwrap(),
+                        RecordedOccurrenceOrdinal::try_new(1).unwrap(),
+                    ),
+                    start: crate::automation::SongTick::new(120),
+                    end: crate::automation::SongTick::new(240),
+                    pitch: synth_core::MidiNote::from(64),
+                    velocity: crate::notes::NoteVelocity::new(crate::sampling::UnitValue::MAX),
+                    onset_error: NativeFrameError::new(0),
+                    release_error: NativeFrameError::new(0),
+                }],
+            },
         })
     }
     fn reserve(
@@ -547,4 +565,46 @@ fn old_draft_addition_overflow_preserves_the_acknowledged_successor_source() {
     assert_eq!(owner.backend.retained_count(), CaptureRowCount::new(1));
     assert_eq!(owner.charged_bytes(), charge);
     assert_eq!(owner.history().len(), 1);
+}
+
+#[test]
+fn failed_admission_retry_releases_previous_projection_before_rebuilding() {
+    let mut owner = owner(RecordingBytes::new(1_000_000));
+    let base = owner.read().snapshot().clone();
+    let attempt = owner.arm(context(base.clone(), 4), ()).unwrap();
+    owner.input(attempt.capture(), ()).unwrap();
+    let charged = owner.charged_bytes();
+    let receipt_limit = owner.limits.receipt_bytes;
+    // Fault injection exercises the defensive post-build refusal path: even
+    // its minimum refusal cannot fit, so no prepared result can be retained.
+    owner.limits.receipt_bytes = RecordingBytes::new(0);
+    for _ in 0..2 {
+        assert!(matches!(
+            owner.prepare_commit(&attempt, draft(base.clone(), 4)),
+            Err(RecordingError::Capacity("prepared refusal storage"))
+        ));
+        let row = owner.row(0).unwrap();
+        assert!(row.admission_refused && row.prepared.is_none() && row.result.is_none());
+        assert!(row.projection.is_some());
+        assert_eq!(owner.backend.live_projections.get(), 1);
+        assert_eq!(owner.backend.peak_projections, 1);
+        assert_eq!(owner.charged_bytes(), charged);
+        assert!(owner.history().is_empty());
+        assert_eq!(owner.read().snapshot().revision(), base.revision());
+    }
+    owner.limits.receipt_bytes = receipt_limit;
+    assert_eq!(
+        owner
+            .commit(&attempt, draft(base, 4))
+            .unwrap()
+            .historical
+            .effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(owner.backend.project_calls, 3);
+    assert_eq!(owner.backend.peak_projections, 1);
+    assert_eq!(owner.history().len(), 1);
+    let live = owner.backend.live_projections.clone();
+    drop(owner);
+    assert_eq!(live.get(), 0);
 }

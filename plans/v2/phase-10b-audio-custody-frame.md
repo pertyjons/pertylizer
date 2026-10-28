@@ -5,8 +5,8 @@ consultation blocked M1/M2. The final focused reread resolves those blockers
 and permits dependent implementation under the concrete contracts below.
 Its four narrower findings are incorporated here. Remaining native construction
 contracts are required new work; the generic readonly and managed-runtime
-components are implemented below without accepting a native backend. No audio backend, mapped
-transaction, audio replace or phase exit is accepted. ADR-0103, APP, TAKE and the
+components are implemented below without accepting a native backend. The mapped canonical consumer and its preparation bounds now exist; no native
+audio backend, complete recording transaction, audio replace or phase exit is accepted. ADR-0103, APP, TAKE and the
 [producer frame](phase-10b-pcm-producer-frame.md) remain binding.
 
 ## Shared protocol and actual authority
@@ -17,7 +17,8 @@ crate: a backend may choose a supported context, but cannot implement an
 alternate canonical intent policy. Context callbacks finish before final source
 reservation. Open-lifetime identity, original-tempo acknowledgement, quality
 versions, result storage, successor admission and disposal remain common laws.
-The current implemented context is note-only; audio needs the additions below.
+The sealed note and generic AudioArmContext<E> policies now exist. The audio
+policy consumes fixed host evidence without qualifying its native producer.
 The eventual combined backend must use one closed note/audio context and
 projection enum per row in this same registry. Separate owners or switching
 Application services while notes remain retained are not substitutes. Row kind
@@ -49,7 +50,7 @@ projection alone do not satisfy this host boundary.
 
 ## Immutable material and explicit attempts
 
-A sealed audio context would retain one actual arm base, finite song selection,
+The sealed audio context retains one actual arm base, finite song selection,
 explicit destination origin and existing unbound instrument track, sampler/map/
 metadata settings, mode and quantization choice. Its first attempt exactly
 matches that context. An acknowledged known-no-effect result permits a successor
@@ -81,8 +82,8 @@ those requirements.
 
 The shared context/draft retention hooks are implemented under the
 [context retention component](reviews/phase-10b-context-retention.md). Its
-admitted context remains note-only. Before admitting an audio context, use those hooks to charge all its retained metadata capacities
-as well as independently pinned snapshots. Include
+original witness was note-only. The generic audio context now uses those hooks
+to charge retained metadata capacities and independently pinned snapshots. Include
 String capacities, tag-vector capacity/strings and nested patch-author fields.
 Check arm plus first draft, and arm plus old/new successor drafts during
 replacement. Independently charge the captured installed-program source snapshot
@@ -467,13 +468,12 @@ is accepted by this method.
 
 ## Other implementation prerequisites and qualification witnesses
 
-M3's ordinary lease-backed primitive exists under the verified material
-component, but its recording-path pre-edit projection/material reservation is
-still required. M4's dedicated executor/shared native material builder and native
-record counting exist; integration of the four-base-pin/twice-growth/four-PCM/
-three-receipt law and actual granted-capacity checks into recording preparation
-remains required. M5's one mixed-kind registry is not implemented. These remaining
-recording-path charges and witnesses do not exist yet. The readonly identity,
+M3's ordinary lease-backed primitive and the generic audio context's pre-edit
+projection/material reservation now exist. M4's dedicated executor/shared native
+material builder, native record counting and the four-base-pin/twice-growth/
+four-PCM/three-receipt preparation law are implemented, including exact metadata
+capacity checks. Their consumer witnesses are synthetic and do not qualify a
+native source. M5's one mixed-kind registry is not implemented. The readonly identity,
 generic managed-runtime delivery and canonical cold storage ledger components
 exist; the concrete native runtime, its ledger integration and M2 evidence do not.
 
@@ -625,7 +625,7 @@ and all owned metadata backing capacities; inline context/draft headers already
 belong to the fixed registry row. There is no default zero-metadata method for a
 new context to accidentally inherit. Quotes and intent validation must not
 allocate metadata. Existing note contexts explicitly quote
-their snapshots and have no additional metadata. The future audio context must
+their snapshots and have no additional metadata. The audio context must
 use its actual native metadata capacities and separately account for the actual
 installed-program source snapshot held by its trusted backend.
 
@@ -648,9 +648,11 @@ allocation payload exceeds its fixed allocation charge. A synthetic non-Clone
 metadata context may witness these shared laws but grants no native source or
 audio projection authority.
 
-The audio context, pre-edit projection/material reservation, four-pin candidate/
-receipt law, native compiler/runtime quotas and mixed registry remain required.
-This is a shared admission prerequisite, not acceptance of M1–M5 or a phase exit.
+The audio context, pre-edit projection/material reservation and four-pin
+candidate/receipt law are now implemented as generic canonical consumers.
+Native compiler/runtime quotas, the private native source and the mixed registry
+remain required. The shared retention component and generic consumers do not
+accept M1–M5 or a phase exit.
 A false accounting/custody claim blocks acceptance; optional detail does not.
 
 ## Audio material construction falsifiers
@@ -680,7 +682,76 @@ last twelve available ordinals, one-byte-short refusal, lease lifetime through
 publication, all twelve created and thirteen affected entities, and failure
 without canonical publication. A lease is no source or accounting capability.
 
-This shared builder does not implement the audio context, recorded-source seal,
-row/result reservations, four-pin/twice-growth candidate law, or audio replace.
-Those and native compiler/runtime quotas remain required. A false accounting
+The generic audio context now composes this builder with row/result admission
+and the four-pin/twice-growth candidate law. The private recorded-source seal,
+native compiler/runtime quotas, mixed registry and audio replace remain required. A false accounting
 claim or unfillable contract blocks acceptance; optional detail does not.
+
+## Mapped audio context construction and falsifiers
+
+Implement AudioArmContext<E> and its ImportRecordedAudio attempt as the sealed
+canonical intent policy. The latter is the recording transaction draft consumed
+by RecordingOwner; it is not a second ordinary ProjectOperation variant. Its
+prepared edit uses the existing sole InsertRecordedSampler primitive. Both
+context and projection fix the same trusted RecordedPcmEvidence type E. The
+owned projection contains only E, exposes borrowed delegated getters and cannot
+extract or mutate E or combine replacement PCM/mapping with a reusable tag.
+The actual private native creator and backend qualification remain M1/M2 work.
+
+Evidence borrows the original canonical source snapshot, actual checked
+ConfirmedActivation, verified PCM lease, source selection and original mapping.
+Mapping contains typed original nominal start/end frames, unsnapped onset/end
+song ticks and independent signed native residuals. A positive nominal window
+must match the full canonical PCM frame count. Projected ticks may collapse,
+including at the closed selection endpoint; positive trigger duration stays an
+explicit authored value. This closed endpoint check is for the whole PCM window,
+not the half-open note-onset selection. Quantize the chosen onset once with the
+same nearest-grid/ties-down rule as notes. Refuse a snapped audio onset outside
+that closed selection. Then apply destination_origin + snapped_onset -
+source_selection_start with checked arithmetic, preserving explicit destination
+and trigger duration. Never snap the end, crop/resample PCM or hide residuals.
+
+The first attempt must match actual arm base, selection, quantization, complete
+material, unbound track and explicit origin. An acknowledged None successor may
+change base, track and origin; all source/material settings remain fixed. The
+original source snapshot must share the actual open lifetime and transport of
+the arm base, and its revision must equal the evidence's confirmation revision.
+A newer attempt transport needs the existing original-tempo acknowledgement.
+Native owner/session/sequence adoption checks remain the actual host's duty;
+matching public values or this generic trait never independently qualifies it.
+
+Before building a replacement projection for a same-payload retry, drop any
+previous projection left by failed ordinary admission. There is no prepared
+result or historical result on this path. Retain the fixed draft and source
+take, rebuild from the current source observation, and never overlap two
+projection owners under the single projection reservation. Refusing the new
+projection leaves no old projection to report. Falsify this rule by measuring
+live evidence owners across repeated admission failures and a successful retry.
+
+Before copying edit metadata, reserve the projection's full declared evidence
+charge plus input operation/material peak. Require its evidence charge to cover
+at least its inline header, an independently pinned source snapshot and full PCM
+lease header/payload. The private E must additionally quote every other owned
+field/capacity, including retained confirmation/mapping storage. Its backend must
+reserve that before building E; the generic check is a minimum, not heap
+inspection. Use fallible exact metadata copies and the shared native builder's
+counting pass. Pass the retained projection to the context's preparation check,
+so counting cannot forget the evidence still live alongside its edit/temporary.
+
+Before ordinary preparation, check four candidate-base pins, twice native
+encoded growth, four full finalized PCM header/payload charges and three receipt
+bounds. Bound twelve created IDs and thirteen affected entities conservatively
+by twice their retained vector capacity plus fixed result/diagnostic headers.
+The existing post-build retained_bytes/receipt_bytes checks remain mandatory.
+These logical candidate bounds do not certify arbitrary allocator overhead/RSS.
+
+Falsifiers are a foreign/relabelled source accepted by the context; a missing
+original-tempo acknowledgement; metadata copying before its projection budget;
+counting above projection capacity while E is retained; positive PCM lost because
+its musical endpoints collapse; a negative/overflowing destination; a source or
+material setting changed by a successor; repeated PCM finalization/copying; an
+actual prepared candidate/receipt above its preconstruction bound; or bypassing
+the shared final source loan and exactly-once result protocol. Replace and
+incomplete recovery still require implementation; explicit initial refusal is
+not their acceptance. A false authority/accounting claim blocks acceptance;
+optional implementation detail does not.

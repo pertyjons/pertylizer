@@ -1,0 +1,49 @@
+I found one blocking defect, which is stale plan status that now contradicts the new section, plus two non-blocking defects. The B1 follow-up is resolved. I ran nothing, edited nothing and delegated nothing.
+
+## Blocking
+
+**1. The plan's status lines contradict the new section and the code.**
+`plans/v2/phase-10b-audio-custody-frame.md` still says that work this change implements does not exist:
+- **Line 20:** "The current implemented context is note-only; audio needs the additions below." But `AudioArmContext<E>` now implements `RecordingContext` at `audio.rs:272`.
+- **Lines 470–476:** the pre-edit projection/material reservation "is still required", the four-pin/twice-growth/four-PCM/three-receipt law "remains required", and "These remaining recording-path charges and witnesses do not exist yet." But `audio.rs:383-388` does the pre-edit reservation, `audio.rs:405-419` with `candidate_bound` (`:494-518`) applies the four-pin law, and `commit.rs:47-55` integrates it into recording preparation.
+- **Lines 651–652:** "The audio context, pre-edit projection/material reservation, four-pin candidate/receipt law … remain required."
+
+Under the stopping rule, a false claim or internal contradiction blocks acceptance, so this needs fixing before acceptance. The fix is mechanical: update these lines the way the earlier ledger and binding-table sections were updated, and keep the parts that are genuinely still open (native creator, mixed registry, replace/recovery, phase exit).
+
+## Non-blocking
+
+**2. The relabel checks have no test witness, and one test name claims coverage it doesn't have.**
+- `audio_tests.rs:214` is named `…_and_revision_are_checked`, but none of its six cases changes only the confirmation revision or only the transport.
+- Case 0 (`:221`) swaps in a snapshot from another `core()`, which is already refused at the lifetime check on `audio.rs:354`.
+- So deleting either `projection.confirmation().revision() != source.revision()` (`audio.rs:356`) or the transport comparison (`audio.rs:355`) leaves every test green.
+- Those two checks are the context's only defence against the "relabelled source" falsifier (plan line 746): a snapshot from the same lifetime but a different revision, paired with a genuine confirmation.
+- More broadly, `AudioArmContext` is never driven through `RecordingOwner`. The projection hand-off at `commit.rs:53`, the drop-before-rebuild, tempo acknowledgement and the exactly-once path are only exercised through the note-shaped `TrackedProjection`.
+
+**3. A doc comment now sits on the wrong function** (`budget.rs:242-246`).
+The new `metadata_copy_bytes` was inserted between the existing doc comment and `metadata_bytes`. The comment "Retained metadata backing…" now describes `metadata_copy_bytes`, which measures exact string lengths, not retained capacity. The public `metadata_bytes` (`:259`) has lost its doc.
+
+## B1 follow-up: resolved
+
+- **Drop before rebuild:** `commit.rs:123` drops `row.projection` before `backend.project` at `:124`. That is the only `project` call site, and the successor path already clears the projection (`owner.rs:468`).
+- **No ordinary result on this path:** the retry only reaches the drop when there is no prepared or historical result (`commit.rs:24-26`), so the plan's statement at line 723 holds.
+- **Old projection kept on early refusal:** a refusal before the drop (active capture, unresolved state) keeps the old projection, but never two of them.
+- **Live-owner witness:** `retention_tests.rs:571-610` checks that at most one projection is live across two admission failures and a successful retry, and that none outlives the owner.
+
+## Checked, no defect found
+
+- **Projection budget:** evidence charge + input/fixed bytes + 2 × exact metadata (`preparation_bytes_for_copy`) is checked before `copy_draft`. `candidate_growth_bound(remaining)` re-checks the request plus its counting copy against the same remaining budget, with E still live. The copy has exact capacity, so the post-copy `material_preparation_bytes` check equals the quote.
+- **Evidence minimum:** inline `size_of::<E>()` + `pin_bytes(source)` + full lease header/payload, refused if the declared charge is below it.
+- **Candidate bound vs actual retention:** `PreparedOperation::retained_bytes` is about three snapshots + growth + one PCM + result capacities. The bound of 4 pins + 2 × growth + 4 leases + 3 receipts covers it. Push-doubling capacity (16 for 12 or 13 entries) fits within twice the count. The receipt bound plus the post-check's quality diagnostic stays consistent.
+- **Mapping:**
+  - Ticks may collapse onto the closed endpoint.
+  - The frame count must equal `last − first`, and `first < last` is enforced by the private-field constructor.
+  - Quantization reuses the notes `quantize`, with ties going down.
+  - The snapped onset is refused outside the closed selection.
+  - The origin is computed with checked arithmetic and set after the copy, before counting.
+  - Trigger length and the residuals are unchanged.
+- **Draft and successor:**
+  - `same_settings` destructures every field and frees only track and start.
+  - The first attempt pins base, track, origin, no acknowledgement and no recovery.
+  - Recovery is refused.
+  - Tempo acknowledgement goes through the common `validate_attempt`.
+- **Diagnostics:** the `AudioMaterial` capacity, allocation, granted-capacity and arithmetic variants map to `ResourceLimit`.

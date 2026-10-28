@@ -32,6 +32,7 @@ pub trait RecordingContext: sealed::Context {
     fn check_preparation(
         snapshot: &ProjectSnapshot,
         edit: &AtomicEdit,
+        projection: &Self::Projection,
         limits: RecordingLimits,
     ) -> Result<(), RecordingError>;
 }
