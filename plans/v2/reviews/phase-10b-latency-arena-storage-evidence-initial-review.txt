@@ -1,0 +1,38 @@
+I found one defect, and it blocks acceptance under the stopping rule because it's a false evidence claim. There's also one minor stale comment. Everything else matches the artifacts.
+
+## Defect
+
+**The review note says repeated private orders were compared against the original. They weren't, and they no longer match it.** `plans/v2/reviews/phase-10b-latency-arena-storage.md:64-66` says latency witnesses "compare complete original records and errors across … unknown/private repeated orders".
+- **Unknown order:** this one is a real comparison (`latency/storage_tests.rs:117-124`, appending `NodeId(u32::MAX)`).
+- **Repeated order:** this one is not. The only test is `latency/storage_tests.rs:213-223`, which feeds `[NodeId(2), NodeId(2)]` and only asserts `PreparationStorageError::Capacity`. It never calls `witness`.
+- **Why they differ:** for the `feedback()` graph, node 2 is the FeedbackDelay. The frozen original (`storage_original.rs:91-93`) pushes it into `feedback` twice and returns `Ok` with `[2, 2]`. The new code reserves room for one entry, so it refuses (`latency.rs:240`).
+
+The frame allows this explicitly (`phase-10b-audio-custody-frame.md:2255-2256`: "capacity refusal is explicit"), so it's an intended difference that the note mislabels as a match. The note should list repeated orders as a deliberate new refusal with its own control, separate from the cases compared against the original.
+
+## Minor (doesn't block)
+- `compile.rs:201-203` still says advisory findings are collected "on both refusal paths". There are now three: validation, latency, and the new arena path at `:367-379`. The comment is stale; the behaviour is correct.
+
+## Verified against the artifacts
+- **Core gate receipt:** 19 commands, all exit 0, with every after-hash equal to the 13 start hashes. Those 13 files are exactly the modified and untracked Rust files. The receipt script checks hashes, scans logs for warning and error lines, and extracts test results.
+- **Test counts:** 1184 passed with 1 ignored. That ignored test is the existing `authored/tests.rs:475`; the new files add no `#[ignore]`. Boundary is 18/18, native is 121 by default and 127 mixed, mixed lib is 1329+2, and the release `synth_engine` probe is 1.
+- **Supplemental runs:** the six arena storage tests passed in release, and the nine release `arena_reuse` controls passed using the same release binary (`384ddfd3…`, built in 0.11s). The non-test release library check passed. None of these logs has warning or error lines.
+- **Document gate:** status "passed", 52 tests OK, document hashes unchanged before and after.
+- **Original-algorithm audit:** the script really compares, after rustfmt, both frozen files with their ee5eab7a parent, the eight unchanged items, and the whole `lower` body with only the `Result`/`Ok`/`?` adapters.
+- **Public API:** only `ArenaStorageQuote` (arithmetic only) is re-exported, through `compile::storage`. `ArenaPolicy`, `NoReuse`, `assign` and `Assignment` stay `pub(crate)`. No whole-compiler or native grant and no phase exit are claimed anywhere.
+- **Region handoff:** `arena.rs:487-495` copies regions into an exactly sized table fallibly and drops the scratch table before the debug check. The quote counts both tables (`arena/storage.rs:30,32`), and tests assert `capacity == len` under both policies.
+- **Warning rebuild:** the arena-refusal branch (`compile.rs:367-379`) rebuilds warnings for the same preflight report it returns. `arena/storage_tests.rs:364-415` checks the exact matching advisory warning and that no conversion warning remains.
+- **Allocation counter:** this was checked against the dependency's source. `allocation-counter` 0.8.1 is the only `#[global_allocator]` in `synth_engine_v2`, and the manifest is unchanged. The counting formula is right, and reallocation counts as one allocation plus one free. The panic is caught inside `measure`, so the stack is restored before it resumes, and the guard resets the nesting flag. No new `unsafe`, `allow`, `unwrap` or `expect` in production files.
+- **Test claims:**
+  - Compiled schedules really contain both 64- and 128-sample regions.
+  - The hand-traced splitting, coalescing, width-blocked reuse and "empty first input, filled second" controls all match.
+  - The compiled schedules really contain `FeedbackWrite` and `Modulate` operations.
+  - The latency fault loop covers all six reservation sites, and the run after the last fault must succeed with exactly six allocations.
+  - The voice, Event-cable and modulation controls are as described.
+- **Reviews:** the outputs match the dispositions. The code review found four issues and the focused reread says all four are fixed with nothing new. The design file is the documented same-family waiver, and the Claude attempt before it hit its usage limit.
+
+## What I couldn't verify
+With only Read, Grep and Glob I couldn't recompute any SHA-256 hash. I relied on the receipt script's own assertions, which ran when the receipt was generated.
+
+The supplemental and release runs have no source hashes or timestamps in the receipt. Their logs aren't included in its warning scan either; I checked those logs separately. "Final" for those runs therefore rests on file ordering and the receipt's statement that no source changed after the reread. Nothing I found contradicts it.
+
+Whoever commits this needs to name the same-family design waiver in the commit message, as CLAUDE.md requires.

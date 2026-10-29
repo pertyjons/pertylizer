@@ -1,20 +1,14 @@
 //! The render loop allocates nothing.
 //!
-//! This lives inside the library's test binary because it installs a
-//! `#[global_allocator]`, and a process may only have one. The pattern is V1's
-//! `rt_alloc_guard`, which exists for the same reason.
+//! The existing development allocation-counter owns this test binary's allocator.
+//! Safe wrappers measure private production components and preserve the render
+//! guard's zero-allocation/zero-free law without a second global allocator.
 //!
 //! **The guard arms before the first render call after preparation**, and stays armed
 //! across the calls that follow. Warming up first would hide the failure that matters:
 //! a kernel or buffer that allocates lazily on first use passes a steady-state test
 //! while the first audio callback glitches.
 
-#![allow(
-    unsafe_code,
-    reason = "the allocation regression harness must implement and forward the global allocator"
-)]
-
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use crate::compile::{RenderConfig, compile};
@@ -30,74 +24,83 @@ use crate::stream::StreamControl;
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor, TimeSource};
 
 thread_local! {
-    // `const` init keeps the thread-local off the lazy, potentially allocating
-    // initialization path — safe to read from inside `alloc`.
     static ARMED: Cell<bool> = const { Cell::new(false) };
-    // Per-thread, because a process-global counter lets an intentionally allocating
-    // test on another thread contaminate this one.
-    static EVENTS: Cell<u64> = const { Cell::new(0) };
 }
-
-struct CountingAlloc;
-
-// SAFETY: every method forwards verbatim to the system allocator; the only addition is
-// a thread-local counter update gated on a thread-local flag, neither of which
-// allocates or changes allocation semantics.
-unsafe impl GlobalAlloc for CountingAlloc {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        note_event();
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        note_event();
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        note_event();
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        note_event();
-        unsafe { System.realloc(ptr, layout, new_size) }
-    }
-}
-
-fn note_event() {
-    if ARMED.with(Cell::get) {
-        EVENTS.with(|events| events.set(events.get().saturating_add(1)));
-    }
-}
-
-#[global_allocator]
-static GLOBAL: CountingAlloc = CountingAlloc;
-
 struct AllocationGuard;
-
 impl AllocationGuard {
     fn arm() -> Self {
-        EVENTS.with(|events| events.set(0));
-        ARMED.with(|armed| {
-            assert!(!armed.replace(true), "allocation counting must not nest");
-        });
+        ARMED.with(|armed| assert!(!armed.replace(true), "allocation counting must not nest"));
         Self
     }
-
-    fn count(&self) -> u64 {
-        EVENTS.with(Cell::get)
-    }
 }
-
 impl Drop for AllocationGuard {
     fn drop(&mut self) {
         ARMED.with(|armed| armed.set(false));
     }
 }
 
-/// Run `f` with counting armed, and return how many allocator events it caused.
+/// Requested Rust backing in this thread; no allocator overhead or RSS claim.
+/// A panic is resumed only after the dependency's measurement stack is restored.
+pub(crate) fn measure_allocations(f: impl FnOnce()) -> allocation_counter::AllocationInfo {
+    let _guard = AllocationGuard::arm();
+    let mut outcome = None;
+    let info = allocation_counter::measure(|| {
+        outcome = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)));
+    });
+    match outcome {
+        Some(Ok(())) => info,
+        Some(Err(payload)) => std::panic::resume_unwind(payload),
+        None => panic!("measurement did not run its closure"),
+    }
+}
+
+/// Allocation plus free events, including frees of inherited owners.
+/// Reallocation is the dependency's allocation/free pair; the zero-event law is unchanged.
 pub(crate) fn count_allocs(f: impl FnOnce()) -> u64 {
-    let guard = AllocationGuard::arm();
-    f();
-    guard.count()
+    let info = measure_allocations(f);
+    let events = i128::from(info.count_total) * 2 - i128::from(info.count_current);
+    u64::try_from(events).expect("allocator event count fits the observation type")
+}
+
+#[test]
+fn safe_counter_detects_allocation_inherited_free_and_resize_backing() {
+    let mut held = None;
+    assert_eq!(
+        count_allocs(|| {
+            held = Some(std::hint::black_box(Box::new(7_u32)));
+        }),
+        1
+    );
+    assert_eq!(count_allocs(|| drop(held.take())), 1);
+    assert_eq!(
+        count_allocs(|| {
+            let _held = std::hint::black_box(Box::new(7_u32));
+        }),
+        2
+    );
+    let mut buffer = vec![3_u8; 8];
+    let info = measure_allocations(|| buffer.try_reserve_exact(8).unwrap());
+    assert_eq!(buffer.capacity(), 16);
+    assert_eq!(info.count_total, 1);
+    assert_eq!(info.count_current, 0);
+    assert_eq!(info.bytes_current, 8);
+    assert_eq!(info.bytes_max, 16);
+    assert_eq!(count_allocs(|| drop(buffer)), 1);
+    assert_eq!(count_allocs(|| {}), 0);
+}
+#[test]
+fn safe_counter_resumes_panics_and_restores_measurement_and_nesting_state() {
+    assert!(
+        std::panic::catch_unwind(|| measure_allocations(|| panic!("counter control"))).is_err()
+    );
+    assert_eq!(count_allocs(|| {}), 0);
+    assert!(
+        std::panic::catch_unwind(|| measure_allocations(|| {
+            let _nested = measure_allocations(|| {});
+        }))
+        .is_err()
+    );
+    assert_eq!(count_allocs(|| {}), 0);
 }
 
 const BLOCK: usize = 512;

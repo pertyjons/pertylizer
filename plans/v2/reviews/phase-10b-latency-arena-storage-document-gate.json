@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "7fb0699a2d03e40e16bd66a6ebfbed02f8d6f216063f3a014a1b437299fd1922",
+    "plans/v2/phase-10b-audio-custody-frame.md": "975dc72eb4706e3822f27083c8624d5ca9f8466633f8914c9efc9c5eb0687bd4",
+    "plans/v2/reviews/phase-10b-latency-arena-storage.md": "2eb3c7e93fa8aec253294bbe93c4ee28e7bd2ad0da68082b33a9b9e1aeb12cab"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.151s\n\nOK\n"
+    }
+  ],
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "7fb0699a2d03e40e16bd66a6ebfbed02f8d6f216063f3a014a1b437299fd1922",
+    "plans/v2/phase-10b-audio-custody-frame.md": "975dc72eb4706e3822f27083c8624d5ca9f8466633f8914c9efc9c5eb0687bd4",
+    "plans/v2/reviews/phase-10b-latency-arena-storage.md": "2eb3c7e93fa8aec253294bbe93c4ee28e7bd2ad0da68082b33a9b9e1aeb12cab"
+  },
+  "scope": "Exactly the three final Markdown documents listed; source core gate retained separately."
+}

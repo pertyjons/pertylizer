@@ -26,6 +26,8 @@ use crate::time::{FrameCount, TimeError};
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
     #[error(transparent)]
+    PreparationStorage(#[from] crate::compile::storage::PreparationStorageError),
+    #[error(transparent)]
     ValidationStorage(#[from] crate::validate::ValidationStorageError),
     #[error("sampler {node} cannot be prepared: {message}")]
     SamplerSelection {

@@ -163,9 +163,13 @@ parameter meanings. Its core gate and fresh-reader waiver pass. The
 [structural validation storage](reviews/phase-10b-validation-storage.md) now bounds
 its complete index, mixer, traversal and returned arrays, preserving ordered
 semantics and typed report-bearing compile refusal. Its core gate and fresh-reader
-waiver pass. Remaining Core report/latency/lowering/arena/preparation/producer
-storage, shared-source and nested retained owners, later copies and the complete
-native grant still need coverage.
+waiver pass. The [latency and arena backing](reviews/phase-10b-latency-arena-storage.md)
+now bounds both passes, exact plan-region handoff and matching refusal warnings,
+with safe private-component byte measurements. Its core/release gates and
+independent code/repair reads pass; the early design consultation used the
+recorded same-family waiver before Claude's quota reset. Remaining Core report/
+lowering/preparation/producer storage, shared-source and nested retained owners,
+later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

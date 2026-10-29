@@ -1,0 +1,42 @@
+I found no blocking defects. All four earlier findings are fixed, and I found nothing new. Per your instructions I ran nothing, so the release-mode tests are still yours to run.
+
+### 1. Arena failure keeps warnings consistent with the returned report: fixed
+- **Warning rebuild:** the new `Err` branch at `compile.rs:367-379` clears the incomplete lowering's warnings, keeps only `AudioScriptWork`, and re-adds `validated.warnings()`. It then runs `first_refusal(&preflight, …, RefuseUpTo::Arena)` against the same `preflight` it returns. So the returned report and its advisory warnings describe the same scan.
+- **Refusal choice:** that `preflight` is unchanged since the scan at `:301`, which already returned `None`. The fallback to the storage error is therefore the only reachable result, and no other refusal can take priority.
+- **Dropped state:** dropping the incomplete `Lowered` matches the existing refusal path for a lowering fault.
+- **Low-budget test** (`arena/storage_tests.rs:363-415`): it checks the exact matching `AdvisoryBudgetExceeded` warning (field, predicted, permitted, contributor) and that no `ConversionInserted` remains.
+- **The "no conversion" check isn't trivially true:** the Stereo output widening pushes `ConversionInserted` at `compile.rs:2976`, before `arena::assign` at `:2691`. The 128-wide width asserted on every Stereo schedule (`storage_tests.rs:134`) shows that widening happens.
+
+### 2. Region table copied to exact size before handoff: fixed
+- **The copy** (`arena.rs:487-495`): it happens only when capacity exceeds length, uses fallible `reserve`/`push`, and drops the full-size scratch table before the debug overlap check runs.
+- **Quote:** `ArenaStorageQuote` (`arena/storage.rs:24-35`) covers peak memory. It prices the scratch table and the copy at the same time, plus ranges, parent links, chain index, member counts, order, free holes and the in-flight heap. The debug overlap workspace is added when debug assertions are on.
+- **Retained limit:** the retained figure (regions, mapping, chain headers and n member entries) still caps what `checked` allows.
+- **Tests:**
+  - `witness` asserts `regions.capacity() == regions.len()` and that remaining bytes equal the actual backing.
+  - The compiled Reuse chains (for example `links=127`) actually take the copy path.
+  - The fault loop runs every reservation until success, so the copy is one of the faulted steps.
+
+### 3. Coverage: fixed
+- **Mixed widths, split and coalesce** (`storage_tests.rs:275-362`): I traced the expected regions by hand, and the asserted results follow the algorithm:
+  - v2 and v3 are placed at (0,64) and (64,64) inside v0's freed 128-sample hole.
+  - Holes then coalesce so v4 lands at (0,128), sharing v0's slot.
+  - The same-width rule is checked both ways: 4→5 (128→64) doesn't merge, while 5→6 merges.
+  - The input sits in the second position with the first empty, which exercises the "first flattened input" rule.
+- **Control reads:** the private control case includes `Modulate` and `FeedbackWrite`. `special_schedule` asserts that real compiled schedules contain each operation, and both policies are compared with the frozen original.
+- **Latency:**
+  - The voice-scope controller-to-Amplifier skew is compared with the original under both policies, and `voice_groups`, records > 1 and history > 0 are asserted.
+  - The Event-cable control asserts empty edge records.
+  - The modulation control actually reaches `ModulationLatencyUnsupported` at `latency.rs:269`, because the source's latency (7) is non-zero.
+- **Overlap check:** the positive case does exactly two scratch allocations, leaves zero bytes behind, and returns references equal to the original's cloned pair.
+- **Explicit widths:** the 64- and 128-sample widths are now asserted (`:133-134`).
+
+### 4. Latency fault loop proves its last step: fixed
+At `latency/storage_tests.rs:179-188`, the run after the sixth reservation must succeed with exactly 6 allocations, so an added seventh reservation would make the test fail.
+
+### Earlier contracts still hold
+- **Frozen originals:** both `storage_original.rs` files still contain the ee5eab7a structures (HashMaps, `vec![…]` members, stable `sort_by_key`, shrinking copies).
+- **Compiled audio:** the region copy changes only capacity. Region values and indices, the `rewrite` input and the extent are unchanged.
+- **Unchanged since my last review:** latency arithmetic, the refusals, the sort order and the length-based `prepared_bytes`.
+- **No new `unsafe` and no shipping dependency changes.**
+
+This covers only the latency/arena piece of 10B. It doesn't establish the whole compiler storage grant or a phase exit.

@@ -2220,3 +2220,93 @@ existing safe allocation counters. Run core/evidence gates and bounded design,
 code and evidence reads; boundary-sensitive repairs receive focused rereads.
 A false claim, contradiction or contract hole blocks; optional detail does not.
 Complete remaining Phase 10B work and then stop; do not begin 10C–10E.
+
+## Latency and arena backing, with safe private-component measurements
+
+Bound latency analysis and arena assignment together before composing remaining
+Core report/lowering/preparation/producer storage into the native grant. Keep
+latency arithmetic, compensation policy, report length-based prepared_bytes and
+compiled audio unchanged. Arena reuse, first-fit/coalescing, inclusive lifetimes,
+in-place width/tap rules, physical-slot identity and the private NoReuse control
+remain unchanged. No whole compiler/native grant or phase exit is supplied.
+
+Measure private production operations without publishing the arena's unsupported
+NoReuse mode or adding test-only production entry points. Export the arithmetic
+ArenaStorageQuote through common preparation storage; assignment and NoReuse
+remain private. Remove the library test
+binary's custom unsafe global allocator and use the already declared development
+allocation-counter dependency through a safe harness wrapper. Preserve counting
+before the first render call and detection of both allocations and inherited
+frees. Its zero-event law is unchanged; fixed allocation/free pairs still count
+twice. The dependency's default reallocation counts an allocation plus a free,
+so positive event counts across reallocation change. No
+shipping allocator or dependency edge changes. Catch a closure panic inside the
+measurement and resume it only after the library's measurement stack unwinds;
+retain the existing prohibition on nesting. Check empty reads, alloc/free,
+inherited free, resize overlap/net bytes and panic-followed-by-clean measurement.
+This is Rust requested backing, not allocator overhead, RSS or CPU timing.
+
+Latency uses a sorted identity/original-position index, flat incoming records
+ordered by target and original cable position, and node-position path slots.
+Exclude Event cables and cables entering FeedbackDelay at the original point.
+Preserve processing order, skipped unknown order entries, source path lookup,
+earliest/latest and skew arithmetic, compensation instance/history accounting,
+modulation latency refusal and output plus quantum overflow. The supplied order
+is structural validation's unique topological order. Repeated private order
+entries cannot cause unbounded growth: capacity refusal is explicit. Keep the
+history range check and its saturation meaning. Reserve bounded feedback, path
+and edge outputs; sort identities without allocation. Remove shrinking copies,
+price actual capacities separately, and leave prepared_bytes report meaning as
+its existing length-based attribution. Graph/program owners and later report/
+plan copies remain separate charges.
+
+Arena reads use inline MAX_INPUTS access records rather than a Vec per operation,
+with original flattened first-input meaning. Reserve virtual-buffer-count ranges,
+parent links, chain indexes/counts, chain headers, ordering, free holes, in-flight
+heap, regions and mapping. First form the same chains in original virtual-buffer
+order and count each chain's members; reserve each member Vec exactly before a
+second fill pass. Total member entries equal the virtual count, including the
+NoReuse path. Header Layouts include their inline Vec fields. Sort chains by
+first/last and original chain index so the old stable tie rule is explicit.
+Heap entries retain their original end/offset/length ordering and never exceed
+chain count. Reserve/check the heap's actual Vec capacity before conversion and
+before every push. Free holes and distinct regions cannot exceed chain count;
+check insertion before filling, including the transient pre-coalescing hole.
+Preserve zero/missing-width and out-of-range-operation behavior where the old
+private operation handled it without growth. No new silent input coercion.
+
+The debug overlap sweep also uses bounded ordering/live arrays and returns chain
+indices/references instead of allocating to clone chain members. Its structural
+assertion remains active in debug assignment. Keep the check testable in release
+tests without leaking debug-only symbols into production release. Arena failure
+propagates through fallible lowering to CompileError and the existing estimated
+preflight report; no incomplete assignment is rewritten or installed. Rebuild
+warnings from the immutable Script/validation findings and the returned preflight
+scan; do not retain conversion findings from incomplete lowering or lose matching
+advisory overruns. Copy used regions into exact retained storage fallibly before
+handoff where the scratch grant is larger than its used length. Price that copy
+while the original grant coexists. Do not retain the maximum region scratch grant
+inside the plan. Other
+preparation failures retain their ordinary semantic priority with adequate
+allocation. Returned assignments expose actual backing internally; the plan's
+retained regions remain distinct from temporary mapping/chains/members.
+
+Quotes use checked Layout/count/byte arithmetic before allocation, inspect actual
+exact grants and reject insertion growth. Include all phase overlap conservatively,
+including debug workspace where assignment executes it. Count node/edge/feedback
+metadata for latency and virtual buffers for arena; immutable ops, widths, taps,
+graph/programs, inline headers, future clones and surrounding compiler storage
+stay separate. Falsifiers are an unlisted backing, allocating quotation, accepted
+excess capacity, changed latency/refusal/assignment/member/slot/region meaning,
+aliasing or audio difference, peak/retention above quote, leaked failed backing,
+unsafe code introduced, lost panic cleanup or a measurement that misses frees.
+Freeze ee5eab7a latency and arena production algorithms with declared import,
+caller/visibility/result adapters, retaining their original maps, heaps, nested
+members and walk order. Compare full records under both policies, mixed widths,
+taps, disconnected inputs, feedback, compensation, competing ties and actual
+compiled schedules. Fault every reservation; independently measure real private
+operations via the safe byte counter and separately reconcile inherited owners.
+Run core/evidence gates and explicit Core release arena tests, with design/code/
+evidence reads and focused boundary repair rereads. A false claim, contradiction
+or contract hole blocks; optional detail does not. Finish remaining 10B then stop;
+10C–10E remain outside the session.

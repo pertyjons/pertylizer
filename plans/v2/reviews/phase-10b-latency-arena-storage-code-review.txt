@@ -1,0 +1,42 @@
+I found three defects in the change and one smaller test gap. The rest checked out against the frame (details at the end). Per your instructions I didn't run anything, and the release arena gate is still pending on your side.
+
+## Defects
+
+### 1. When lowering fails, the returned warnings don't match the returned report
+`crates/synth_engine_v2/src/compile.rs:366-373`
+
+At line 351, `warnings.retain(...)` strips the `AdvisoryBudgetExceeded` warnings that the preflight scan at line 301 collected. Then `lower` adds its own `ConversionInserted` warnings for the plan it was partway through building. The new `Err` branch returns `report: preflight` without calling `first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena)` again.
+
+So an arena refusal can hand back a preflight report that shows an advisory overrun with no warning to match. It also carries warnings from an incomplete lowering. This breaks the rule stated at `compile.rs:201-203`, and it differs from the latency refusal path at line 267, which does rebuild the warnings. Neither `every_actual_arena_reservation_fault_releases_backing_and_keeps_compiler_report` (`arena/storage_tests.rs:194-213`) nor the latency equivalent checks warnings.
+
+### 2. The arena's worst-case region grant now stays inside every compiled plan
+`crates/synth_engine_v2/src/arena.rs:428` → `compile.rs:2709` → `plan.rs:1234`
+
+- `regions` is reserved with capacity `virtual_count`, but under `Reuse` its length is only the number of distinct physical regions.
+- `assignment.regions` is moved straight into `Lowered` and then the plan, so the compiled plan holds that full capacity for its lifetime.
+- Before, it grew from empty and stayed close to its length. For example, a long in-place chain now keeps about 16 bytes × the virtual buffer count instead of a few entries.
+
+Nothing reports this capacity: `buffer_count` uses `len()`, and the quote only covers the assignment itself. The frame says plan copies are charged separately, but this isn't a copy; it's the arena's own grant persisting in the plan. Either copy the regions into an exactly sized buffer (fallibly) before building the plan, or state and charge this as plan-retained backing.
+
+### 3. The tests don't cover the cases the frame says they compare
+The frame lists: both policies, mixed widths, taps, disconnected inputs, feedback, compensation, competing ties, compiled schedules.
+
+- **Arena** (`arena/storage_tests.rs:122-156`):
+  - Every compiled schedule uses `ChannelLayout::Stereo`, so widths are uniform. The only mixed-width case is `witness(&[], &[64, 128, 64, 256, 128], …)`, which has no operations. That means first-fit hole splitting, coalescing, and the width check that blocks in-place reuse are never compared with the frozen algorithm under mixed widths.
+  - No schedule contains a `FeedbackWrite` or `Modulate` operation.
+  - No step has an empty first input followed by a filled one, so the "first flattened input" behaviour isn't exercised.
+- **Latency** (`latency/storage_tests.rs:96-155`): every node is `ExecutionScope::Global` and every cable is `SignalDomain::Audio`. Untested: voice-scope compensation (`voice_groups`, instance counts and the history multiplier), excluding Event cables, and the `ModulationLatencyUnsupported` refusal.
+
+### 4. Minor: the latency fault test doesn't prove it faults every reservation
+`latency/storage_tests.rs:161`
+
+`for after in 0..6` never checks that the seventh run (`after == 6`) succeeds. An extra reservation added later would go unnoticed. The arena test has this end check (`terminal.is_some_and(|count| count > widths.len())`); the latency test needs the same.
+
+## Checked and found consistent
+- **Arena quotes:** the construction quote lists every buffer the function holds at once, including the debug overlap workspace only when `debug_assertions` is on. The retained quote is regions + mapping + chain headers (`size_of::<Chain>()` includes the inner `Vec`) + n member entries, which equals the real total under both policies.
+- **Capacity checks:** each reservation is checked for exact capacity. Free holes stay below n before each insert, and the in-flight heap's capacity is checked after conversion and before every push.
+- **Arena algorithm:** the chain sort key `(first, last, index)` reproduces the old stable sort. Member order, in-place/same-width/tap conditions, first-fit and coalescing, inclusive lifetimes and region identity are unchanged. Out-of-range sources can't reach the new `chain index` refusal because the `input_ends_here` check comes first.
+- **Latency:** incoming cables are ordered by target, then original position, matching the old order. The Event and FeedbackDelay exclusions happen at the same point, path lookups only see nodes already processed, and the skew, history, modulation and overflow handling is identical. Paths come out sorted by `NodeId` as before, and `prepared_bytes` still uses lengths. The script descriptor and `is_modulation_source` don't allocate.
+- **Frozen modules:** `storage_original.rs` in both `arena` and `latency` match the removed ee5eab7a lines. Their local definitions take precedence over the glob-imported current ones.
+- **Allocation counter:** `allocation-counter` 0.8.1 is already a dev-dependency of `synth_engine_v2` and counts per thread. Its default reallocation counts one allocation plus one free, which matches the resize test. `count_total*2 - count_current` equals allocations plus frees, so frees of inherited owners are counted. A panic is caught inside `measure`, so the counter's depth stack unwinds, and the guard resets the nesting flag before `resume_unwind`, which keeps the panic payload. No new `unsafe` code, and no shipping allocator or dependency change.
+- **Callers:** no other crate matches `CompileError` exhaustively, and all callers of `assign` and `overlapping_chains` are updated.

@@ -1,6 +1,11 @@
 //! Signal-path latency and scheduled compensation (`SOUND-INV-035`).
 
-use std::collections::HashMap;
+use crate::compile::storage::{
+    PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
+};
+mod storage;
+pub use storage::{LatencyStorageQuote, LatencyStorageShape};
+const STORAGE: StorageContext = StorageContext::new(PreparationStage::Latency);
 
 use crate::diagnostics::CompileError;
 use crate::ir::{EdgeId, GraphIr, IrEdge, IrNodeKind, NodeId, SignalDomain};
@@ -90,6 +95,19 @@ impl Default for PathLatencies {
 }
 
 impl PathLatencies {
+    /// Actual owned backing, separate from the historical length-based report field.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
+        STORAGE.add(
+            STORAGE.add(
+                STORAGE.bytes::<NodeId>(self.feedback.capacity())?,
+                STORAGE.bytes::<PathLatency>(self.paths.capacity())?,
+            )?,
+            STORAGE.bytes::<EdgeLatency>(self.edges.capacity())?,
+        )
+    }
+
     pub const fn policy(&self) -> CompensationPolicy {
         self.policy
     }
@@ -137,53 +155,49 @@ pub(crate) fn analyze(
     rate: SampleRate,
     policy: CompensationPolicy,
 ) -> Result<PathLatencies, CompileError> {
-    let kinds: HashMap<_, _> = ir
-        .nodes()
-        .iter()
-        .map(|node| (node.id(), node.kind()))
-        .collect();
-    let scopes: HashMap<_, _> = ir
-        .nodes()
-        .iter()
-        .map(|node| (node.id(), node.scope()))
-        .collect();
-    let mut incoming: HashMap<NodeId, Vec<&IrEdge>> = HashMap::new();
-    for edge in ir.edges().iter().filter(|edge| {
-        edge.domain() != SignalDomain::Event
-            && kinds.get(&edge.to().0) != Some(&IrNodeKind::FeedbackDelay)
-    }) {
-        incoming.entry(edge.to().0).or_default().push(edge);
-    }
+    let _quote = LatencyStorageQuote::for_graph(ir)?;
+    let mut index = LatencyIndex::new(ir)?;
     let voices = ir.voice_instances().get();
-    let mut paths: HashMap<NodeId, PathLatency> = HashMap::new();
     let mut result = PathLatencies {
         policy,
+        feedback: STORAGE.reserve(
+            ir.nodes()
+                .iter()
+                .filter(|node| matches!(node.kind(), IrNodeKind::FeedbackDelay))
+                .count(),
+            "feedback diagnostics",
+        )?,
+        paths: STORAGE.reserve(ir.nodes().len(), "path diagnostics")?,
+        edges: STORAGE.reserve(ir.edges().len(), "edge diagnostics")?,
         ..PathLatencies::default()
     };
     for id in order {
-        let Some(kind) = kinds.get(id) else { continue };
-        let arrivals = incoming.get(id).map_or(&[][..], Vec::as_slice);
+        let Some(node) = index.node(*id) else {
+            continue;
+        };
+        let kind = node.kind();
+        let in_voice = node.scope() == crate::ir::ExecutionScope::Voice;
+        let arrivals = index.incoming(*id);
         let latest = arrivals
             .iter()
-            .filter_map(|edge| paths.get(&edge.from().0))
+            .filter_map(|(_, edge)| index.path(edge.from().0))
             .map(|path| path.latest)
             .max()
             .unwrap_or(FrameCount::ZERO);
         let align = policy == CompensationPolicy::Compensate;
         let earliest = arrivals
             .iter()
-            .filter_map(|edge| paths.get(&edge.from().0))
+            .filter_map(|(_, edge)| index.path(edge.from().0))
             .map(|path| path.earliest)
             .min()
             .unwrap_or(FrameCount::ZERO);
-        for edge in arrivals {
-            let arrival = paths
-                .get(&edge.from().0)
+        for (_, edge) in arrivals {
+            let arrival = index
+                .path(edge.from().0)
                 .map_or(FrameCount::ZERO, |path| path.latest);
             // The maximum above proves this subtraction is nonnegative.
             let skew = FrameCount::new(latest.as_u64() - arrival.as_u64());
             if align && skew != FrameCount::ZERO {
-                let in_voice = scopes.get(id) == Some(&crate::ir::ExecutionScope::Voice);
                 let instances = if in_voice { voices } else { 1 };
                 if in_voice {
                     result.voice_groups = crate::quantities::RecordCount::measured(
@@ -195,7 +209,7 @@ pub(crate) fn analyze(
                 );
                 // Validated input identity; an output has only one cable and zero skew.
                 let channels = ir
-                    .descriptor(*kind)
+                    .descriptor(kind)
                     .and_then(|descriptor| {
                         descriptor.ports.into_iter().find(|port| {
                             port.direction() == crate::validate::PortDirection::Input
@@ -212,23 +226,27 @@ pub(crate) fn analyze(
                     ),
                 );
             }
-            result.edges.push(EdgeLatency {
-                edge: edge.id(),
-                skew,
-                compensation: if align { skew } else { FrameCount::ZERO },
-            });
+            STORAGE.push(
+                &mut result.edges,
+                EdgeLatency {
+                    edge: edge.id(),
+                    skew,
+                    compensation: if align { skew } else { FrameCount::ZERO },
+                },
+                "edge diagnostics",
+            )?;
         }
         let own = if matches!(kind, IrNodeKind::FeedbackDelay) {
-            result.feedback.push(*id);
+            STORAGE.push(&mut result.feedback, *id, "feedback diagnostics")?;
             FrameCount::ZERO
         } else {
-            crate::node::timing_of(*kind, rate).latency
+            crate::node::timing_of(kind, rate).latency
         };
         // Preserve any skew inherited from an uncompensated multi-input node.
         let earliest = if align {
             arrivals
                 .iter()
-                .filter_map(|edge| paths.get(&edge.from().0))
+                .filter_map(|(_, edge)| index.path(edge.from().0))
                 .map(|path| {
                     FrameCount::new(
                         latest.as_u64() - (path.latest.as_u64() - path.earliest.as_u64()),
@@ -258,7 +276,14 @@ pub(crate) fn analyze(
                 .ok_or(CompileError::PathLatencyOverflow { node: *id })?;
             result.output = path.latest;
         }
-        paths.insert(*id, path);
+        let position = index
+            .slot(*id)
+            .ok_or_else(|| STORAGE.capacity("path identity"))?;
+        let slot = index
+            .paths
+            .get_mut(position)
+            .ok_or_else(|| STORAGE.capacity("path slot"))?;
+        *slot = Some(path);
     }
     // Vec allocations must fit isize::MAX bytes, even when a profile permits u64::MAX.
     // Saturation here is a lower bound that necessarily exceeds the platform ceiling;
@@ -282,11 +307,70 @@ pub(crate) fn analyze(
         });
     }
     result.feedback.sort_unstable();
-    result.feedback = result.feedback.into_boxed_slice().into_vec();
-    result.paths = paths.into_values().collect();
-    result.paths.sort_by_key(|path| path.node);
-    result.edges.sort_by_key(|edge| edge.edge);
-    result.paths = result.paths.into_boxed_slice().into_vec();
-    result.edges = result.edges.into_boxed_slice().into_vec();
+    for (_, position) in &index.nodes {
+        if let Some(path) = index.paths.get(*position).copied().flatten() {
+            STORAGE.push(&mut result.paths, path, "path diagnostics")?;
+        }
+    }
+    result.edges.sort_unstable_by_key(|edge| edge.edge);
     Ok(result)
 }
+
+struct LatencyIndex<'a> {
+    ir: &'a GraphIr,
+    nodes: Vec<(NodeId, usize)>,
+    incoming: Vec<(usize, &'a IrEdge)>,
+    paths: Vec<Option<PathLatency>>,
+}
+impl<'a> LatencyIndex<'a> {
+    fn new(ir: &'a GraphIr) -> Result<Self, PreparationStorageError> {
+        let mut nodes = STORAGE.reserve(ir.nodes().len(), "latency identities")?;
+        for (position, node) in ir.nodes().iter().enumerate() {
+            STORAGE.push(&mut nodes, (node.id(), position), "latency identities")?;
+        }
+        nodes.sort_unstable_by_key(|entry| entry.0);
+        let mut out = Self {
+            ir,
+            nodes,
+            incoming: STORAGE.reserve(ir.edges().len(), "latency incoming")?,
+            paths: STORAGE.filled(ir.nodes().len(), None, "latency path slots")?,
+        };
+        for (position, edge) in ir.edges().iter().enumerate() {
+            if edge.domain() != SignalDomain::Event
+                && !out
+                    .node(edge.to().0)
+                    .is_some_and(|node| matches!(node.kind(), IrNodeKind::FeedbackDelay))
+            {
+                STORAGE.push(&mut out.incoming, (position, edge), "latency incoming")?;
+            }
+        }
+        out.incoming
+            .sort_unstable_by_key(|(position, edge)| (edge.to().0, *position));
+        Ok(out)
+    }
+    fn slot(&self, id: NodeId) -> Option<usize> {
+        self.nodes
+            .binary_search_by_key(&id, |entry| entry.0)
+            .ok()
+            .and_then(|i| self.nodes.get(i))
+            .map(|entry| entry.1)
+    }
+    fn node(&self, id: NodeId) -> Option<&crate::ir::IrNode> {
+        self.slot(id).and_then(|i| self.ir.nodes().get(i))
+    }
+    fn path(&self, id: NodeId) -> Option<&PathLatency> {
+        self.slot(id)
+            .and_then(|i| self.paths.get(i))
+            .and_then(Option::as_ref)
+    }
+    fn incoming(&self, id: NodeId) -> &[(usize, &'a IrEdge)] {
+        let start = self.incoming.partition_point(|(_, edge)| edge.to().0 < id);
+        let end = self.incoming.partition_point(|(_, edge)| edge.to().0 <= id);
+        self.incoming.get(start..end).unwrap_or(&[])
+    }
+}
+
+#[cfg(test)]
+mod storage_original;
+#[cfg(test)]
+mod storage_tests;

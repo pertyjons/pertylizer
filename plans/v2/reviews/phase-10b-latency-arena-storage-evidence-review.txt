@@ -1,0 +1,22 @@
+**No blocking defects.** This final focused read is complete. I didn't delegate, edit, run tests or use synth.
+
+**Repeated-order correction: correct**
+- The parity sentence in `plans/v2/reviews/phase-10b-latency-arena-storage.md:64-66` now covers only cases that actually go through `witness`. That includes the unknown-order skip at `crates/synth_engine_v2/src/latency/storage_tests.rs:117-124`, which appends `NodeId::new(u32::MAX)`.
+- Lines 66-68 describe repeated private orders as a separate control for a deliberate new `Capacity` refusal, and make no parity claim. This matches `storage_tests.rs:213-223`, which only checks `[NodeId(2), NodeId(2)]` against `PreparationStorageError::Capacity`. It also matches the frame at `plans/v2/phase-10b-audio-custody-frame.md:2255-2256`.
+- I searched `NOW.md`, the frame and the review files. Nothing else still claims repeated orders match the original. Line 9 ("supplied unique topological order") stays consistent with this.
+- The receipt's `review_dispositions` and the line-724 conclusion describe the correction the same way, as a documentation-only change.
+
+**Final supplemental provenance: consistent**
+- All seven `supplemental_runs` (receipt lines 804-1095) exit 0 and record UTC start and finish times. They ran back to back from 14:58:11.946 to 14:58:12.959, after the core gate finished at 14:46:21.
+- I matched the recorded hash strings to the 13-file freeze by text only; I did not recompute any SHA-256. Every path→hash line in the receipt equals its freeze string: 443 lines in total. That is 13 files × (1 start + 19 core + 7 × 2 supplemental) = 442, plus the render_allocation entry in `counter_audit`.
+- I read all seven `/tmp/phase10-latency-arena-final-extra-*.log` files. The only lines matching warning, error, panic or FAILED are "0 failed" test summaries.
+- The test counts are 6, 3, 9, 6 (release) and 9 (release). The release runs use binary `384ddfd3ccb04bb1` and include `reuse_renders_bit_identically_to_no_reuse`. The clippy and release-check logs (runs 4 and 6) contain only one cached-build `Finished` line each.
+- The extra-2 log hash string equals the earlier repair-check-2 hash string (`25ab0ad6…`).
+
+**Minor, non-blocking (already recorded or labelling only)**
+- The receipt has no per-run field for the warning/error scan result. Only the `supplemental_provenance` text asserts it, and my own log reads support it.
+- "Earlier6 logs retained" is accurate for the `earlier_supplemental_runs` array. The older `release_audio_control` log is kept separately under its own key.
+- The document gate JSON has no timestamp. That it covers the corrected Markdown rests on its recorded hash `f5b2728f…`, which I can't recompute.
+- The stale "both refusal paths" comment is unchanged; it was already deferred as nonblocking.
+
+No whole compiler/native grant or phase exit is claimed. The commit message still needs to name the same-family design waiver.

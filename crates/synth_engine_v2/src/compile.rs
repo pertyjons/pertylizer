@@ -6,6 +6,7 @@
 //! limit may not rewrite authored data — and it returns a resource report either
 //! way, because a refusal is a report plus an error and never an error alone.
 
+pub mod storage;
 use std::collections::HashMap;
 
 use crate::arena::{self, ArenaPolicy};
@@ -349,7 +350,7 @@ fn compile_with_preparation(
     // Resource rows are recomputed after lowering; the static program workload is unchanged.
     warnings.retain(|warning| matches!(warning, CompileWarning::AudioScriptWork { .. }));
     warnings.extend_from_slice(validated.warnings());
-    let lowered = lower(
+    let lowered = match lower(
         ir,
         profile,
         &validated,
@@ -361,7 +362,22 @@ fn compile_with_preparation(
             sampler_maps,
             sampler_preparation,
         },
-    );
+    ) {
+        Ok(lowered) => lowered,
+        Err(error) => {
+            // No exact arena/report exists. Rebuild findings for the returned preflight,
+            // dropping conversions from the incomplete lowering.
+            warnings.retain(|warning| matches!(warning, CompileWarning::AudioScriptWork { .. }));
+            warnings.extend_from_slice(validated.warnings());
+            let refusal =
+                first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena).unwrap_or(error.into());
+            return CompileOutcome {
+                report: preflight,
+                warnings,
+                plan: Err(refusal),
+            };
+        }
+    };
     let report = build_report(
         ir,
         profile,
@@ -1839,7 +1855,7 @@ fn lower(
     policy: ArenaPolicy,
     paths: &crate::latency::PathLatencies,
     preparation: PlanPreparation<'_>,
-) -> Lowered {
+) -> Result<Lowered, storage::PreparationStorageError> {
     let PlanPreparation {
         id: plan_id,
         sampler_maps: mut prepared_sampler_maps,
@@ -2672,7 +2688,7 @@ fn lower(
     // ADR-0005 clause 6: a tapped value is read after the schedule, so its region stays
     // live to the end of the quantum. The taps' virtual slots are what the arena pins.
     let tapped: Vec<usize> = taps.iter().map(|tap| tap.region.index()).collect();
-    let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped);
+    let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped)?;
     arena::rewrite(&mut state.ops, &assignment.mapping, &assignment.regions);
     // The same mapping the operations were rewritten through, so a tap names the physical
     // region the node's output actually occupies.
@@ -2693,7 +2709,7 @@ fn lower(
         .filter(|(_, scope, _)| *scope != crate::ir::ExecutionScope::Voice)
         .collect();
 
-    Lowered {
+    Ok(Lowered {
         id: plan_id,
         ops: state.ops,
         regions: assignment.regions,
@@ -2726,7 +2742,7 @@ fn lower(
             prepared_sampler_maps.into_boxed_slice()
         },
         prepass,
-    }
+    })
 }
 
 /// Bind each note target to the magnitude destinations its execution scope declares.
