@@ -99,13 +99,52 @@ impl PathLatencies {
     pub fn storage_backing_bytes(
         &self,
     ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
-        STORAGE.add(
-            STORAGE.add(
-                STORAGE.bytes::<NodeId>(self.feedback.capacity())?,
-                STORAGE.bytes::<PathLatency>(self.paths.capacity())?,
+        self.storage_backing_bytes_with(STORAGE)
+    }
+
+    pub(crate) fn storage_backing_bytes_with(
+        &self,
+        storage: StorageContext,
+    ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
+        storage.add(
+            storage.add(
+                storage.bytes::<NodeId>(self.feedback.capacity())?,
+                storage.bytes::<PathLatency>(self.paths.capacity())?,
             )?,
-            STORAGE.bytes::<EdgeLatency>(self.edges.capacity())?,
+            storage.bytes::<EdgeLatency>(self.edges.capacity())?,
         )
+    }
+
+    /// Copy diagnostics into an independently owned report using exact checked grants.
+    pub(crate) fn try_copy_for_report(&self) -> Result<Self, PreparationStorageError> {
+        let storage = StorageContext::new(PreparationStage::Report);
+        let _quote = crate::report::ReportStorageQuote::for_shape(LatencyStorageShape {
+            nodes: PreparationEntries::new(self.paths.len()),
+            edges: PreparationEntries::new(self.edges.len()),
+            feedback: PreparationEntries::new(self.feedback.len()),
+        })?;
+        let mut feedback = storage.reserve(self.feedback.len(), "report feedback")?;
+        let mut paths = storage.reserve(self.paths.len(), "report paths")?;
+        let mut edges = storage.reserve(self.edges.len(), "report edges")?;
+        for value in &self.feedback {
+            storage.push(&mut feedback, *value, "report feedback")?;
+        }
+        for value in &self.paths {
+            storage.push(&mut paths, *value, "report paths")?;
+        }
+        for value in &self.edges {
+            storage.push(&mut edges, *value, "report edges")?;
+        }
+        Ok(Self {
+            policy: self.policy,
+            feedback,
+            paths,
+            edges,
+            output: self.output,
+            voice_groups: self.voice_groups,
+            compensation_records: self.compensation_records,
+            compensation_history: self.compensation_history,
+        })
     }
 
     pub const fn policy(&self) -> CompensationPolicy {

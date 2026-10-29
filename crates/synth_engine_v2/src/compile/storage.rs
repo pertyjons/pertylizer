@@ -7,6 +7,7 @@ use thiserror::Error;
 pub enum PreparationStage {
     Latency,
     Arena,
+    Report,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

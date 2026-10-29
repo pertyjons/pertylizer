@@ -1,0 +1,38 @@
+I found one false claim, which blocks acceptance under the stopping rule, plus three minor defects. The rest of the review scope checks out: formulas, row order, equality, inline storage, copy and quote, scalar retention, errors, warnings and `lowered.fault` priority. I did not run anything.
+
+## Blocking: false claim
+
+**1. `compile.rs:200-202`: the rewritten comment is now false.**
+- It says "Advisory findings are collected on every preflight refusal, so a report showing an overrun is never returned with no warning to match."
+- The forbidden FirstMatch-trigger branch (`compile.rs:248-257`) returns this initial preflight without calling `first_refusal`, so it collects no advisory findings.
+- The old wording ("both refusal paths") was vague and had been deferred as non-blocking (`plans/v2/reviews/phase-10b-latency-arena-storage-evidence-review.txt:20`). This change makes it a categorical statement that the code contradicts.
+- Either narrow the wording or add the scan to that branch. Adding the scan would change parent warning behaviour, which the plan doesn't authorise.
+
+## Minor defects
+
+**2. `Debug` output depends on the representation and shows rows the report doesn't have.**
+- `ReportRows` (`report.rs:923`) and `LatencyAccounting` (`report.rs:791`) still derive `Debug`.
+- So every custom `ResourceReport::new` report prints 62 `UNUSED_ROW` placeholders (`SampleRate`/`NotConfigured`/`Plan`) next to its real rows. A `LatencyAccounting` prints its unused `(RenderQuantumCarry, 0)` slots and `count`.
+- Two reports that compare equal therefore format differently, and the formatted output shows rows that aren't in the report.
+- Equality and `rows()` are unaffected. But the comment at `report.rs:921-922` ("Unused inline slots never participate in … observable rows") is only true for the accessors, and assertion-failure output becomes misleading.
+
+**3. The frozen-oracle test compares results only through the new `PartialEq` it is meant to check** (`report_tests.rs:285`).
+- The full comparison `assert_eq!(actual, expected)` goes through the custom `ReportRows`/`LatencyAccounting` equality.
+- The independent checks cover only the field sequence and `exceeded()`. Nothing compares `rows()`, `latency().contributors()` and `latency().paths()` slice to slice.
+- No test shows that the equality detects a difference. An equality that was too loose would hide the falsifier "different complete rows or contributors/paths".
+
+**4. Quote exactness is checked only as an upper bound.**
+- `report_tests.rs:345` and `:588` assert `bytes_max <= backing_bound()`.
+- Neither test asserts that `ReportStorageQuote::for_shape` over the copy's lengths equals the copy's `storage_backing_bytes()`.
+- A quote that double-counts a term, or uses the wrong element type for a larger one, would pass. Exactness currently holds only because `for_shape` and `reserve` share `Layout::array` by construction.
+
+## Checked and consistent
+- **Frozen formulas:** `report_original.rs` matches the parent `build_rows` and `push_script_rows` byte for byte. The oracle uses `.with_paths(paths.clone())` like the parent; that path goes through the new `LatencyAccounting`, so it doesn't independently check `LatencyAccounting` itself.
+- **Row order:** the `from_fn` mapping is exhaustive with no wildcard. The sampler-row and script-row indices follow their source order, and the old push order equals `ResourceField::ALL`.
+- **Custom reports:** arbitrary rows go in `caller: Some(rows)`. `with` overflows to a `Vec` after two contributors and keeps duplicates in order. Unused slots stay at their default, so equality is the same across representations.
+- **Fixed inline memory:** `compiler()` holds at most two contributors (carry, plus `AudioPath` only when the output latency is non-zero) and no `Vec`. `storage_backing_bytes` counts only `Vec` capacities and the path arrays.
+- **Copy:** three exact reservations, each failing with a capacity error if the grant is too small or too large. Zero-length reservations count no fault, which is consistent with the output-only test sequence. A failed copy releases its partial vectors.
+- **Scalar retention:** all eight `PathLatencies` fields are copied through an exhaustive struct literal. The stored compensation history and the length-based `prepared_bytes()` are unchanged.
+- **Preflight copy failure** (`:274-284`): returns the initial estimate with only `AudioScriptWork` plus the advisory scan, and the Report-stage error.
+- **Post-lowering copy failure** (`:391-403`): keeps `AudioScriptWork`, then validation warnings, then the analysed preflight's advisories, and drops conversion warnings. `lowered.fault` wins over the storage error. The fault test is meaningful because `NodeNotPreparable` is a deferred `lowered.fault` (`:2153`), not an early `lower()` error.
+- **Scope limits:** I found no new dependency, `unsafe`, persisted or wire change, claim that report construction allocates nothing, or phase-exit claim. Adding `PreparationStage::Report` breaks no exhaustive match in the workspace.

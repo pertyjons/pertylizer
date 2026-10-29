@@ -2310,3 +2310,69 @@ Run core/evidence gates and explicit Core release arena tests, with design/code/
 evidence reads and focused boundary repair rereads. A false claim, contradiction
 or contract hole blocks; optional detail does not. Finish remaining 10B then stop;
 10C–10E remain outside the session.
+
+## Compiler report envelope and latency-copy storage
+
+Compiler-created resource reports have exactly ResourceField::COUNT rows in the
+existing order and at most two named latency contributors. Store those fixed
+parts inline. The general public ResourceReport constructor still accepts any
+caller-owned row sequence, and LatencyAccounting's public builder still records
+arbitrary contributor sequences in order; that separate custom-report storage
+is not a compiler reservation. Use private inline/dynamic representations with
+slice access so existing custom reports, partial-row controls and duplicate
+contributor behavior retain their meaning. Derived equality must compare the
+observable slices and paths, not representation or unused inline slots. No
+persisted meaning or shipping edge changes.
+
+Compiler report construction uses an inline row array with exhaustive field
+mapping, and an inline carry/path contributor pair. Do not allocate a temporary
+row Vec or contributor Vec. Replace the compiler's infallible PathLatencies
+clone with three checked exact reserves/copies of feedback/path/edge lengths,
+preserving all scalar metadata. Quote those backing Layouts without allocation;
+compare actual capacities separately from the historical prepared_bytes field.
+The copy quote prices one report copy. During the final copy, the original
+analyzed paths, the analyzed preflight copy and the new exact copy coexist: a
+composed compiler peak must sum all three grants, plus their owning inline
+headers. The original and each copy retain separate ownership.
+
+The first estimated preflight, without path analysis or its compensation charges,
+exists before any copy. If the analyzed-preflight copy fails, return this initial
+report with the typed Report-stage storage error. Rescan its advisory rows after
+retaining AudioScriptWork only; do not add validation warnings at this site,
+matching the adjacent analysis-failure/preflight-refusal branches. The returned
+initial estimate is explicitly less informed; latency.paths None means analysis
+is unavailable to that report, including report storage refusal, not necessarily
+that analysis never succeeded. Update that accessor documentation. This new
+resource refusal is distinct from adequately reserved analyzed-preflight refusals,
+which still return paths and full compensation charges.
+
+After lowering, a failed exact-report copy returns the retained analyzed preflight
+with its paths and compensation charges. Keep AudioScriptWork, validation warnings
+and the advisory scan of that preflight, dropping incomplete conversion warnings.
+An existing lowered.fault wins over the copy storage error, preserving the ordinary
+semantic-fault authority. Otherwise return the typed Report-stage storage error.
+Never publish a partial exact report. Do not silently drop latency paths from an
+adequately reserved report. Ordinary adequately reserved reports,
+first semantic errors, quantities, contributions, estimation and warning ordering
+remain identical to the parent.
+
+This component covers fixed compiler report storage and its direct latency copy.
+The existing topology/resource arithmetic helpers, their transitive scratch,
+compiler warning arrays, lowerer/prepared kernels/producer programs, caller report
+clones and complete native grant remain separately required. Inline headers are
+charged by their actual owning type sizes when composing that grant; this does
+not reclassify inline bytes as a heap allocation. No whole report-construction
+allocation-free claim or phase exit follows.
+
+Falsifiers are an extra fixed-envelope allocation, different complete rows or
+contributors/paths/errors/warnings under adequate allocation, representation-
+dependent equality, an unquoted latency-copy backing, accepted excess grants,
+leaked failed copies, loss of the estimated report, a storage refusal hiding
+lowered.fault, or mismatching warnings on copy refusal. Freeze the parent row/script
+formulas and compare full outputs;
+measure production envelope/copy operations with the safe counter, fault each
+positive copy reservation through first success, test custom arbitrary rows and
+duplicate contributors, and exercise both preflight and post-lowering failures.
+Run core/evidence gates plus fresh bounded design, code and semantic evidence
+reads; focused rereads cover boundary repairs. Finish all 10B then stop, without
+starting 10C-E.

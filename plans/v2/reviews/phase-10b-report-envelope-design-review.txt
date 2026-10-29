@@ -1,0 +1,17 @@
+**No design blockers.** I checked all three repairs against `compile.rs` and `report.rs`, and each one closes its blocker.
+
+1. **The analysed-preflight copy fails before any analysed report exists.**
+   - **Report returned:** the initial preflight (`compile.rs:204-216`, built with `None` paths) is the only report at that point. The reassignment at `:279` builds its right-hand side before the old value is dropped, so "return this initial report" can be implemented without losing anything.
+   - **Warnings:** at that point the warning list holds only `AudioScriptWork`. Rescanning the advisories without adding validation warnings matches the analysis-failure branch (`:267`) and the preflight-refusal branch (`:301`), so the warning set to freeze is now clear.
+   - **Error:** the scan's own refusal is discarded in favour of the storage error, which is how `:267` already treats a refusal. That choice is stated explicitly.
+   - **`None` paths:** the new doc meaning ("unavailable to that report, including report storage refusal") replaces `report.rs:797`. No production code reads `paths() == None` as "analysis never ran"; only tests read it, and `tests/path_latency.rs:433` still holds for preflights that had enough memory.
+
+2. **Three overlapping path owners.** At the exact copy (`:381-392`), the original `paths` is still live until `into_plan` at `:407`, and the analysed preflight is kept as the fallback report. Summing the original, the preflight copy, the exact copy and their inline headers matches the code. "Prices one report copy" is now a per-copy quote, not a peak claim, so the two statements no longer conflict. Neither `with_paths` (`report.rs:802`) nor `with_estimated_arena` (`:923`) adds another live copy.
+
+3. **`lowered.fault` beats a failed final copy.** This extends `:402` (`lowered.fault.or(over_limit)`). There is no third competitor: rescanning the analysed preflight up to the arena row cannot refuse, because the same report already passed that scan at `:301`. The warning rebuild order (`AudioScriptWork`, then validation warnings, then the preflight's advisories) matches the lowering-failure branch at `:370-373`. The section also says what to return when there is no fault (the typed Report-stage storage error).
+
+Two small problems that don't block the design:
+- The falsifier list doesn't name the new precedence rule. "Exercise both preflight and post-lowering failures" doesn't require a case where a `lowered.fault` meets a failed exact copy. A storage error that hides the fault is a falsifier worth listing.
+- Line 2376–2377 has `all10B` and `starting10C-E`, which are missing spaces.
+
+Your representation choice (inline arrays plus optional caller `Vec` fields) fits the section's wording. One consequence follows from it, and it isn't a design defect: the public `ResourceReport::new` is a `const fn` (`report.rs:901`), so custom reports need a const placeholder `ResourceRow` to fill the unused inline array without `unsafe`. Also, the derived `Default` on `LatencyAccounting` (`report.rs:788`) will need to become a manual implementation.

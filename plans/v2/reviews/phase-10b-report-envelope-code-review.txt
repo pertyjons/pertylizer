@@ -1,0 +1,21 @@
+I've finished the reread. There are **no blocking defects** in the four repairs. I did not run anything, edit anything, delegate, or touch `synth`.
+
+1. **Initial-preflight comment (`compile.rs:200-201`): resolved.** The comment now says only that the structural-validation and path-analysis refusal branches scan the initial estimate's advisory rows, which is true (`:223`, `:265`). It no longer claims this for every preflight refusal. The forbidden FirstMatch-trigger branch (`:247-256`) still returns without calling `first_refusal`, so its warning behaviour is unchanged. The new preflight-copy branch (`:276`) scans as well, which is consistent with the comment.
+
+2. **`Debug` shows only observable content: resolved.** Both types now implement `Debug` by hand instead of deriving it:
+   - `LatencyAccounting` (`report.rs:810-817`) formats only `contributors()` and `paths`, not the unused inline slots or `count`.
+   - `ReportRows` (`report.rs:947-951`) formats `as_slice()`, so the 62 placeholder rows no longer appear.
+
+   The comment at `report.rs:929-930` is therefore now true for formatting too. `report_tests.rs:557` would have failed before the repair: it requires an inline-built report and its `ResourceReport::new` copy to format identically.
+
+3. **Accessor-by-accessor oracle comparison and negative equality controls: resolved.**
+   - Before the full `assert_eq!(actual, expected)`, the oracle loop now compares `rows()`, `latency().contributors()` and `latency().paths()` directly (`report_tests.rs:285-290`).
+   - The negative controls (`:558-613`) each change exactly one observable part: one row's requested amount, then the contributor list, then paths present versus `None`. Each first checks that the other parts still match, then asserts the reports are not equal. So the custom equality is shown to be tight on all three parts.
+
+4. **Exact per-copy quote equals actual backing: resolved.** `report_tests.rs:356-366` asserts that `ReportStorageQuote::for_shape`, given the copy's `paths`/`edges`/`feedback_boundaries` lengths, exactly equals the copy's `storage_backing_bytes()`.
+   - `storage_backing_bytes()` is based on capacity and the quote on length, so this also catches over-reservation, a double-counted term, or the wrong element type.
+   - The feedback graph makes all three arrays non-empty, so every term is exercised.
+   - `:352-355` additionally ties the report's backing to the measured `bytes_current`.
+   - The remaining `<=` checks against `for_graph` (`:351`, `:661-667`) are fine as graph-level upper bounds next to that exact check.
+
+None of the repairs changed formulas, path-copy behaviour, refusal or warning sets, or the priority of `lowered.fault`. The test run and the final core gate are still to do.

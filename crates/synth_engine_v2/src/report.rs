@@ -23,6 +23,9 @@ use crate::quantities::{
 };
 use crate::time::FrameCount;
 
+mod storage;
+pub use storage::ReportStorageQuote;
+
 /// Every profile field that carries an amount.
 ///
 /// The three queried capabilities and all forty-one limits are here. The fourth
@@ -785,24 +788,51 @@ impl std::fmt::Display for LatencyContributor {
 }
 
 /// What the plan's latency is made of.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone)]
 #[must_use]
 pub struct LatencyAccounting {
-    contributors: Vec<(LatencyContributor, FrameCount)>,
+    inline: [(LatencyContributor, FrameCount); 2],
+    count: usize,
+    caller_contributors: Option<Vec<(LatencyContributor, FrameCount)>>,
     paths: Option<crate::latency::PathLatencies>,
+}
+
+impl Default for LatencyAccounting {
+    fn default() -> Self {
+        Self {
+            inline: [(LatencyContributor::RenderQuantumCarry, FrameCount::ZERO); 2],
+            count: 0,
+            caller_contributors: None,
+            paths: None,
+        }
+    }
+}
+impl std::fmt::Debug for LatencyAccounting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LatencyAccounting")
+            .field("contributors", &self.contributors())
+            .field("paths", &self.paths)
+            .finish()
+    }
+}
+impl PartialEq for LatencyAccounting {
+    fn eq(&self, other: &Self) -> bool {
+        self.contributors() == other.contributors() && self.paths == other.paths
+    }
 }
 
 impl LatencyAccounting {
     /// Per-node signal arrival bounds and per-cable compensation.
-    /// `None` means analysis was unavailable (a structural or arithmetic refusal).
+    /// `None` means analysis is unavailable to this report, including structural,
+    /// arithmetic or report-storage refusal. Analysis may have succeeded before a
+    /// report copy failed; that refusal carries the earlier unanalysed estimate.
     pub const fn paths(&self) -> Option<&crate::latency::PathLatencies> {
         self.paths.as_ref()
     }
 
     pub(crate) fn with_paths(mut self, paths: crate::latency::PathLatencies) -> Self {
         if paths.output() != FrameCount::ZERO {
-            self.contributors
-                .push((LatencyContributor::AudioPath, paths.output()));
+            self = self.with(LatencyContributor::AudioPath, paths.output());
         }
         self.paths = Some(paths);
         self
@@ -810,18 +840,29 @@ impl LatencyAccounting {
 
     /// Record a contributor.
     pub fn with(mut self, contributor: LatencyContributor, frames: FrameCount) -> Self {
-        self.contributors.push((contributor, frames));
+        if let Some(caller) = &mut self.caller_contributors {
+            caller.push((contributor, frames));
+        } else if let Some(entry) = self.inline.get_mut(self.count) {
+            *entry = (contributor, frames);
+            self.count += 1;
+        } else {
+            let mut caller = self.inline.to_vec();
+            caller.push((contributor, frames));
+            self.caller_contributors = Some(caller);
+        }
         self
     }
 
     /// Every contributor, in the order they were recorded.
     pub fn contributors(&self) -> &[(LatencyContributor, FrameCount)] {
-        &self.contributors
+        self.caller_contributors
+            .as_deref()
+            .unwrap_or(&self.inline[..self.count])
     }
 
     /// The total, or `None` if the contributions overflow.
     pub fn total(&self) -> Option<FrameCount> {
-        self.contributors
+        self.contributors()
             .iter()
             .try_fold(FrameCount::ZERO, |sum, (_, frames)| {
                 sum.checked_add(*frames)
@@ -830,7 +871,7 @@ impl LatencyAccounting {
 
     /// The frames one named contributor adds, if it is present.
     pub fn frames_of(&self, contributor: LatencyContributor) -> Option<FrameCount> {
-        self.contributors
+        self.contributors()
             .iter()
             .find(|(named, _)| *named == contributor)
             .map(|(_, frames)| *frames)
@@ -885,11 +926,40 @@ impl ReportedQuantities {
     }
 }
 
+// Compiler rows are inline; custom constructors retain their arbitrary owned sequence.
+// Unused inline slots never participate in equality or observable rows.
+#[derive(Clone)]
+struct ReportRows {
+    inline: [ResourceRow; ResourceField::COUNT],
+    caller: Option<Vec<ResourceRow>>,
+}
+const UNUSED_ROW: ResourceRow = ResourceRow::new(
+    ResourceField::SampleRate,
+    ResourceAmount::NotConfigured,
+    ResourceAmount::NotConfigured,
+    IrObject::Plan,
+);
+impl ReportRows {
+    fn as_slice(&self) -> &[ResourceRow] {
+        self.caller.as_deref().unwrap_or(&self.inline)
+    }
+}
+impl std::fmt::Debug for ReportRows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_slice(), f)
+    }
+}
+impl PartialEq for ReportRows {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
 /// What compilation says about a plan's resources.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct ResourceReport {
-    rows: Vec<ResourceRow>,
+    rows: ReportRows,
     latency: LatencyAccounting,
     reported: ReportedQuantities,
     capability_source: crate::profile::CapabilitySource,
@@ -905,12 +975,62 @@ impl ResourceReport {
         capability_source: crate::profile::CapabilitySource,
     ) -> Self {
         Self {
-            rows,
+            rows: ReportRows {
+                inline: [UNUSED_ROW; ResourceField::COUNT],
+                caller: Some(rows),
+            },
             latency,
             reported,
             capability_source,
             arena_estimated: false,
         }
+    }
+
+    /// Fixed compiler envelope; the caller already owns the fallibly copied paths.
+    pub(crate) fn compiler(
+        rows: [ResourceRow; ResourceField::COUNT],
+        paths: Option<crate::latency::PathLatencies>,
+        reported: ReportedQuantities,
+        capability_source: crate::profile::CapabilitySource,
+    ) -> Self {
+        let mut latency = LatencyAccounting::default()
+            .with(LatencyContributor::RenderQuantumCarry, FrameCount::QUANTUM);
+        if let Some(paths) = paths {
+            latency = latency.with_paths(paths);
+        }
+        Self {
+            rows: ReportRows {
+                inline: rows,
+                caller: None,
+            },
+            latency,
+            reported,
+            capability_source,
+            arena_estimated: false,
+        }
+    }
+
+    /// Actual requested heap backing; inline rows/contributors live in this header.
+    /// Custom reports can retain arbitrary caller arrays outside compiler quotes.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
+        let storage = crate::compile::storage::StorageContext::new(
+            crate::compile::storage::PreparationStage::Report,
+        );
+        let rows =
+            storage.bytes::<ResourceRow>(self.rows.caller.as_ref().map_or(0, Vec::capacity))?;
+        let contributors = storage.bytes::<(LatencyContributor, FrameCount)>(
+            self.latency
+                .caller_contributors
+                .as_ref()
+                .map_or(0, Vec::capacity),
+        )?;
+        let mut bytes = storage.add(rows, contributors)?;
+        if let Some(paths) = &self.latency.paths {
+            bytes = storage.add(bytes, paths.storage_backing_bytes_with(storage)?)?;
+        }
+        Ok(bytes)
     }
 
     /// Mark the arena row as an upper bound rather than a measurement.
@@ -934,12 +1054,12 @@ impl ResourceReport {
 
     /// Every row.
     pub fn rows(&self) -> &[ResourceRow] {
-        &self.rows
+        self.rows.as_slice()
     }
 
     /// The row for one field, if the report has it.
     pub fn row(&self, field: ResourceField) -> Option<&ResourceRow> {
-        self.rows.iter().find(|row| row.field() == field)
+        self.rows().iter().find(|row| row.field() == field)
     }
 
     /// What the plan's latency is made of.
@@ -968,7 +1088,7 @@ impl ResourceReport {
     /// that distinction, which was true only by coincidence of how the compiler happened
     /// to push.
     pub fn exceeded(&self) -> impl Iterator<Item = &ResourceRow> {
-        self.rows.iter().filter(|row| row.fit() == Fit::Exceeds)
+        self.rows().iter().filter(|row| row.fit() == Fit::Exceeds)
     }
 }
 

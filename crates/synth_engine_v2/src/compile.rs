@@ -25,8 +25,7 @@ use crate::quantities::{
     PreparedBytes, RecordCount, SlotCount, TapCount,
 };
 use crate::report::{
-    Fit, LatencyAccounting, LatencyContributor, ReportedQuantities, ResourceAmount, ResourceField,
-    ResourceReport, ResourceRow,
+    Fit, ReportedQuantities, ResourceAmount, ResourceField, ResourceReport, ResourceRow,
 };
 use crate::time::{FrameCount, QUANTUM_FRAMES};
 use crate::validate::{Validated, validate};
@@ -198,9 +197,8 @@ fn compile_with_preparation(
         }
     }
 
-    // The report a refused plan carries, over the arena size that can be known before an
-    // assignment exists. Advisory findings are collected from it on both refusal paths,
-    // so a report showing an overrun is never returned with no warning to match.
+    // The initial estimate is available before structural validation or path analysis.
+    // Those refusal branches scan its advisory rows before returning it.
     let mut preflight = build_report(
         ir,
         profile,
@@ -272,6 +270,17 @@ fn compile_with_preparation(
             };
         }
     };
+    let report_paths = match paths.try_copy_for_report() {
+        Ok(copy) => copy,
+        Err(error) => {
+            first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
+            return CompileOutcome {
+                report: preflight,
+                warnings,
+                plan: Err(error.into()),
+            };
+        }
+    };
     // Rebuild the preflight with the analysis's inserted records and history. These
     // rows precede the arena, so omitting compensation can choose the wrong first
     // refusal (mutable state instead of an earlier immutable-data overrun).
@@ -289,7 +298,7 @@ fn compile_with_preparation(
             .saturating_add(ir.sample_bytes())
             .saturating_add(ir.sampler_map_bytes().get())
             .saturating_add(ir.script_bytes()),
-        Some(&paths),
+        Some(report_paths),
         paths.compensation_history().get(),
     )
     .with_estimated_arena();
@@ -378,6 +387,19 @@ fn compile_with_preparation(
             };
         }
     };
+    let report_paths = match paths.try_copy_for_report() {
+        Ok(copy) => copy,
+        Err(error) => {
+            warnings.retain(|warning| matches!(warning, CompileWarning::AudioScriptWork { .. }));
+            warnings.extend_from_slice(validated.warnings());
+            first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
+            return CompileOutcome {
+                report: preflight,
+                warnings,
+                plan: Err(lowered.fault.unwrap_or_else(|| error.into())),
+            };
+        }
+    };
     let report = build_report(
         ir,
         profile,
@@ -387,7 +409,7 @@ fn compile_with_preparation(
             .saturating_add(ir.sample_bytes())
             .saturating_add(ir.sampler_map_bytes().get())
             .saturating_add(ir.script_bytes()),
-        Some(&paths),
+        Some(report_paths),
         lowered.compensation_history,
     );
 
@@ -508,27 +530,25 @@ fn build_report(
     arena_samples: u64,
     inserted_records: u64,
     tuning_bytes: u64,
-    paths: Option<&crate::latency::PathLatencies>,
+    paths: Option<crate::latency::PathLatencies>,
     compensation_history: u64,
 ) -> ResourceReport {
-    let mut latency = LatencyAccounting::default()
-        .with(LatencyContributor::RenderQuantumCarry, FrameCount::QUANTUM);
-    if let Some(paths) = paths {
-        latency = latency.with_paths(paths.clone());
-    }
     let (script_work, script_contributor) = ir.script_instructions_per_quantum();
-    ResourceReport::new(
+    ResourceReport::compiler(
         build_rows(
             ir,
             profile,
             arena_samples,
             inserted_records,
-            tuning_bytes
-                .saturating_add(paths.map_or(0, crate::latency::PathLatencies::prepared_bytes)),
+            tuning_bytes.saturating_add(
+                paths
+                    .as_ref()
+                    .map_or(0, crate::latency::PathLatencies::prepared_bytes),
+            ),
             compensation_history,
-            paths,
+            paths.as_ref(),
         ),
-        latency,
+        paths,
         ReportedQuantities::new(
             script_work,
             script_contributor,
@@ -794,7 +814,7 @@ fn build_rows(
     tuning_bytes: u64,
     compensation_history: u64,
     paths: Option<&crate::latency::PathLatencies>,
-) -> Vec<ResourceRow> {
+) -> [ResourceRow; ResourceField::COUNT] {
     let capabilities = profile.capabilities();
     let limits = profile.limits();
     let declarations = ir.declarations();
@@ -893,75 +913,73 @@ fn build_rows(
         .unwrap_or(u32::MAX),
     );
 
-    let mut rows = Vec::with_capacity(ResourceField::COUNT);
-
     // Capability rows report what the stream was prepared against. A capability is
     // not a budget a plan spends, so requested and available are the same queried
     // value; the row exists because `HOST-INV-006` covers every field, and because a
     // reader of a refusal needs to see what the plan was measured against.
-    rows.push(ResourceRow::new(
+    let row_sample_rate = ResourceRow::new(
         ResourceField::SampleRate,
         ResourceAmount::Rate(capabilities.sample_rate()),
         ResourceAmount::Rate(capabilities.sample_rate()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_maximum_block_size = ResourceRow::new(
         ResourceField::MaximumBlockSize,
         ResourceAmount::Frames(capabilities.maximum_block_size()),
         ResourceAmount::Frames(capabilities.maximum_block_size()),
         IrObject::Plan,
-    ));
+    );
     // Phase 1's only output operation writes whatever layout the stream has, so this
     // row reports and cannot fail. A plan that declares a layout of its own — and
     // the mismatch that becomes possible with it — arrives with ADR-0002.
-    rows.push(ResourceRow::new(
+    let row_channel_layout = ResourceRow::new(
         ResourceField::ChannelLayout,
         ResourceAmount::Layout(capabilities.channel_layout()),
         ResourceAmount::Layout(capabilities.channel_layout()),
         output_object(ir),
-    ));
+    );
     // The informative form of the rate limit: the prepared rate against the range.
     // Construction already refused a rate outside it, so this row can only report —
     // which is `HOST-INV-007`'s narrowing, made visible in the report.
-    rows.push(ResourceRow::new(
+    let row_accepted_sample_rates = ResourceRow::new(
         ResourceField::AcceptedSampleRates,
         ResourceAmount::Rate(capabilities.sample_rate()),
         ResourceAmount::RateRange(limits.stream().accepted_sample_rates()),
         IrObject::Plan,
-    ));
+    );
 
-    rows.push(ResourceRow::new(
+    let row_max_nodes = ResourceRow::new(
         ResourceField::MaxNodes,
         ResourceAmount::Nodes(node_count),
         ResourceAmount::Nodes(limits.graph().max_nodes()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_edges = ResourceRow::new(
         ResourceField::MaxEdges,
         ResourceAmount::Edges(edge_count),
         ResourceAmount::Edges(limits.graph().max_edges()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_fan_out_per_port = ResourceRow::new(
         ResourceField::MaxFanOutPerPort,
         ResourceAmount::FanOut(peak_fan_out),
         ResourceAmount::FanOut(limits.graph().max_fan_out_per_port()),
         fan_out_contributor,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_mod_graph_nodes = ResourceRow::new(
         ResourceField::MaxModGraphNodes,
         ResourceAmount::Nodes(declarations.mod_graph_nodes),
         ResourceAmount::Nodes(limits.graph().max_mod_graph_nodes()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_note_graph_nodes = ResourceRow::new(
         ResourceField::MaxNoteGraphNodes,
         ResourceAmount::Nodes(declarations.note_graph_nodes),
         ResourceAmount::Nodes(limits.graph().max_note_graph_nodes()),
         IrObject::Plan,
-    ));
+    );
 
-    rows.push(ResourceRow::new(
+    let row_voices_per_instrument = ResourceRow::new(
         ResourceField::VoicesPerInstrument,
         ResourceAmount::Voices(declarations.voices_per_instrument),
         ResourceAmount::VoiceRange(
@@ -969,7 +987,7 @@ fn build_rows(
             limits.voices().maximum_voices_per_instrument(),
         ),
         IrObject::Plan,
-    ));
+    );
     // `P06-S001`: the voices a plan renders are derived from its producers' identity ranges
     // — one instance per index — and admitted here as that count, not as a declaration that
     // could disagree with what the renderer instantiates. A plan with no voice-scope node
@@ -979,12 +997,12 @@ fn build_rows(
     } else {
         crate::quantities::VoiceCount::NONE
     };
-    rows.push(ResourceRow::new(
+    let row_max_active_voices = ResourceRow::new(
         ResourceField::MaxActiveVoices,
         ResourceAmount::Voices(voices),
         ResourceAmount::Voices(limits.voices().max_active_voices()),
         IrObject::Plan,
-    ));
+    );
     // ADR-0047 clause 3's identity partition covers a **superset** of the hold partition —
     // every note-on needs an occurrence while only some need a hold — so it sums every
     // producer, compiled included. The plan's own `held_notes` is the larger of the two
@@ -1000,43 +1018,43 @@ fn build_rows(
         u32::try_from(declared_notes.max(u64::from(declarations.held_notes.get())))
             .unwrap_or(u32::MAX),
     );
-    rows.push(ResourceRow::new(
+    let row_max_held_notes = ResourceRow::new(
         ResourceField::MaxHeldNotes,
         ResourceAmount::HeldNotes(held),
         ResourceAmount::HeldNotes(limits.voices().max_held_notes()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_retirement_crossfade = ResourceRow::new(
         ResourceField::RetirementCrossfade,
         ResourceAmount::Frames(limits.voices().retirement_crossfade()),
         ResourceAmount::Frames(limits.voices().retirement_crossfade()),
         IrObject::Plan,
-    ));
+    );
     // A plan swap retires whatever is sounding, so the request is the plan's own
     // voice count. The budget is derived from `max_active_voices` precisely so this
     // row cannot exceed: a voice cannot be refused retirement.
-    rows.push(ResourceRow::new(
+    let row_max_concurrent_retiring_voices = ResourceRow::new(
         ResourceField::MaxConcurrentRetiringVoices,
         ResourceAmount::Voices(voices),
         ResourceAmount::Voices(limits.voices().max_concurrent_retiring_voices()),
         IrObject::Plan,
-    ));
+    );
 
     // The cap itself is now reported rather than requested: no plan asks for it directly,
     // and it cannot be exceeded without a share being exceeded first, since the shares sum
     // to at most the cap.
-    rows.push(ResourceRow::new(
+    let row_max_events_per_quantum = ResourceRow::new(
         ResourceField::MaxEventsPerQuantum,
         ResourceAmount::Events(limits.events().max_events_per_quantum()),
         ResourceAmount::Events(limits.events().max_events_per_quantum()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_note_expansion_per_tick = ResourceRow::new(
         ResourceField::MaxNoteExpansionPerTick,
         ResourceAmount::Events(declarations.note_expansion_per_tick),
         ResourceAmount::Events(limits.events().max_note_expansion_per_tick()),
         IrObject::Plan,
-    ));
+    );
     // ADR-0046 clause 1's third authored relation: "the plan-wide aggregate maximum of
     // simultaneously retained authored future events fits the headroom above that floor",
     // the floor being `compiled_event_share * max_quanta_per_callback`. The row asks for the
@@ -1069,117 +1087,117 @@ fn build_rows(
             total.saturating_add(u64::from(source.retained_future.get()))
         });
     let in_flight = retained.max(u64::from(declarations.scheduled_events_in_flight.get()));
-    rows.push(ResourceRow::new(
+    let row_max_scheduled_events_in_flight = ResourceRow::new(
         ResourceField::MaxScheduledEventsInFlight,
         events_requested(in_flight),
         ResourceAmount::Events(limits.events().max_scheduled_events_in_flight()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_forward_event_horizon = ResourceRow::new(
         ResourceField::ForwardEventHorizon,
         ResourceAmount::Frames(limits.events().forward_event_horizon()),
         ResourceAmount::Frames(limits.events().forward_event_horizon()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_command_queue_capacity = ResourceRow::new(
         ResourceField::CommandQueueCapacity,
         ResourceAmount::Events(limits.events().queues().command_queue_capacity()),
         ResourceAmount::Events(limits.events().queues().command_queue_capacity()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_event_egress_capacity = ResourceRow::new(
         ResourceField::EventEgressCapacity,
         ResourceAmount::Events(limits.events().queues().event_egress_capacity()),
         ResourceAmount::Events(limits.events().queues().event_egress_capacity()),
         IrObject::Plan,
-    ));
+    );
 
-    rows.push(ResourceRow::new(
+    let row_max_observation_taps = ResourceRow::new(
         ResourceField::MaxObservationTaps,
         ResourceAmount::Taps(tap_count),
         ResourceAmount::Taps(limits.observation().max_observation_taps()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_telemetry_ring_frames = ResourceRow::new(
         ResourceField::TelemetryRingFrames,
         ResourceAmount::Frames(limits.observation().telemetry_ring_frames()),
         ResourceAmount::Frames(limits.observation().telemetry_ring_frames()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_analyzer_fft_size = ResourceRow::new(
         ResourceField::AnalyzerFftSize,
         ResourceAmount::Frames(limits.observation().analyzer_fft_size()),
         ResourceAmount::Frames(limits.observation().analyzer_fft_size()),
         IrObject::Plan,
-    ));
+    );
 
     // `SOUND-INV-031`: the channels a plan renders are its `Channel` nodes, counted from the
     // IR rather than taken from a declaration that could disagree with what is compiled.
-    rows.push(ResourceRow::new(
+    let row_max_mix_channels = ResourceRow::new(
         ResourceField::MaxMixChannels,
         ResourceAmount::MixChannels(compiled_channels(ir)),
         ResourceAmount::MixChannels(limits.mixing().max_mix_channels()),
         IrObject::Plan,
-    ));
+    );
     // `SOUND-INV-034`: the buses are the plan's bus strips and a channel's sends are the
     // send nodes of its tagged scope, both counted from the IR as the channels are.
-    rows.push(ResourceRow::new(
+    let row_max_buses = ResourceRow::new(
         ResourceField::MaxBuses,
         ResourceAmount::Buses(compiled_buses(ir)),
         ResourceAmount::Buses(limits.mixing().max_buses()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_sends_per_channel = ResourceRow::new(
         ResourceField::MaxSendsPerChannel,
         ResourceAmount::Sends(sends_on_the_busiest_channel(ir)),
         ResourceAmount::Sends(limits.mixing().max_sends_per_channel()),
         IrObject::Plan,
-    ));
+    );
 
-    rows.extend(sampler_selection::rows(ir, profile));
-    rows.push(ResourceRow::new(
+    let sampler_rows = sampler_selection::rows(ir, profile);
+    let row_prepared_immutable_bytes = ResourceRow::new(
         ResourceField::PreparedImmutableBytes,
         ResourceAmount::Bytes(prepared_bytes),
         ResourceAmount::Bytes(limits.memory().prepared_immutable_bytes()),
         prepared_contributor,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_mutable_state_bytes = ResourceRow::new(
         ResourceField::MutableStateBytes,
         ResourceAmount::Bytes(mutable_bytes),
         ResourceAmount::Bytes(limits.memory().mutable_state_bytes()),
         mutable_contributor,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_buffer_scratch_bytes = ResourceRow::new(
         ResourceField::BufferScratchBytes,
         ResourceAmount::Bytes(scratch_bytes),
         ResourceAmount::Bytes(limits.memory().buffer_scratch_bytes()),
         IrObject::Plan,
-    ));
+    );
 
-    push_script_rows(&mut rows, ir, profile);
+    let script_rows = script_rows(ir, profile);
 
-    rows.push(ResourceRow::new(
+    let row_max_held_notes_per_take = ResourceRow::new(
         ResourceField::MaxHeldNotesPerTake,
         ResourceAmount::HeldNotes(declarations.held_notes_per_take),
         ResourceAmount::HeldNotes(limits.recording().max_held_notes_per_take()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_recorded_events_per_take = ResourceRow::new(
         ResourceField::MaxRecordedEventsPerTake,
         ResourceAmount::Events(declarations.recorded_events_per_take),
         ResourceAmount::Events(limits.recording().max_recorded_events_per_take()),
         IrObject::Plan,
-    ));
+    );
 
     let predicted = ir
         .predicted_quantum_cost_ratio(capabilities.sample_rate())
         .unwrap_or(limits.cost().predicted_quantum_cost_ratio());
-    rows.push(ResourceRow::new(
+    let row_predicted_quantum_cost_ratio = ResourceRow::new(
         ResourceField::PredictedQuantumCostRatio,
         ResourceAmount::Ratio(predicted),
         ResourceAmount::Ratio(limits.cost().predicted_quantum_cost_ratio()),
         IrObject::Plan,
-    ));
+    );
 
     // The declaration is **compiled** work — `PlanDeclarations::events_per_quantum` is
     // statically knowable events, and data-dependent expansion is admitted separately — so
@@ -1187,12 +1205,12 @@ fn build_rows(
     // six shares partition. Checking it against the cap would admit a plan that exceeds its
     // entitlement and then faults at publication, which ADR-0046 clause 3 forbids: a
     // compiled runtime miss is a producer defect, so an admitted plan must not reach one.
-    rows.push(ResourceRow::new(
+    let row_compiled_event_share = ResourceRow::new(
         ResourceField::CompiledEventShare,
         ResourceAmount::Events(declarations.events_per_quantum),
         ResourceAmount::Events(limits.events().shares().compiled_event_share()),
         IrObject::Plan,
-    ));
+    );
 
     // ADR-0046's producer partition. Each row reports the profile's own value on both
     // sides, as the other construction-checked capacities do: a plan does not request a
@@ -1216,18 +1234,18 @@ fn build_rows(
         .fold(parameter_authored, |total, source| {
             total.saturating_add(u64::from(source.destination_occupancy.get()))
         });
-    rows.push(ResourceRow::new(
+    let row_authored_runtime_event_share = ResourceRow::new(
         ResourceField::AuthoredRuntimeEventShare,
         events_requested(authored),
         ResourceAmount::Events(limits.events().shares().authored_runtime_event_share()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_live_event_share = ResourceRow::new(
         ResourceField::LiveEventShare,
         ResourceAmount::Events(limits.events().shares().live_event_share()),
         ResourceAmount::Events(limits.events().shares().live_event_share()),
         IrObject::Plan,
-    ));
+    );
 
     // ADR-0051 clause 1's catch-up batch, which `HOST-INV-022` makes the session share's
     // bounded contributor. A locate restores **every** prepared target at once, so the
@@ -1268,12 +1286,12 @@ fn build_rows(
     // compiled and faulted at its **first locate** — a share overrun is a contract violation
     // that ends the stream, which is a bad way to learn that a plan was never admissible.
     let session = catch_up.saturating_add(1);
-    rows.push(ResourceRow::new(
+    let row_session_event_share = ResourceRow::new(
         ResourceField::SessionEventShare,
         events_requested(session),
         ResourceAmount::Events(limits.events().shares().session_event_share()),
         IrObject::Plan,
-    ));
+    );
 
     // ADR-0046 clause 1: "the internal share covers the sum of every **admitted** internal
     // producer's declared per-quantum maximum, which is a complete bound only because clause
@@ -1286,18 +1304,18 @@ fn build_rows(
         .fold(0_u64, |total, producer| {
             total.saturating_add(u64::from(producer.per_quantum().get()))
         });
-    rows.push(ResourceRow::new(
+    let row_internal_event_share = ResourceRow::new(
         ResourceField::InternalEventShare,
         events_requested(internal),
         ResourceAmount::Events(limits.events().shares().internal_event_share()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_release_event_share = ResourceRow::new(
         ResourceField::ReleaseEventShare,
         ResourceAmount::Events(limits.events().shares().release_event_share()),
         ResourceAmount::Events(limits.events().shares().release_event_share()),
         IrObject::Plan,
-    ));
+    );
 
     // ADR-0046 clause 6's hold partition, summed across the plan's **non-compiled** note-on
     // producers, and emitted here because `ResourceField::ALL` puts it after the release
@@ -1312,24 +1330,24 @@ fn build_rows(
         .fold(0_u64, |total, producer| {
             total.saturating_add(u64::from(producer.simultaneous_holds.get()))
         });
-    rows.push(ResourceRow::new(
+    let row_release_hold_capacity = ResourceRow::new(
         ResourceField::ReleaseHoldCapacity,
         ResourceAmount::Events(EventCount::measured(
             u32::try_from(declared_holds).unwrap_or(u32::MAX),
         )),
         ResourceAmount::Events(limits.events().shares().release_hold_capacity()),
         IrObject::Plan,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_performance_ingress_capacity = ResourceRow::new(
         ResourceField::PerformanceIngressCapacity,
         ResourceAmount::Events(limits.events().queues().performance_ingress_capacity()),
         ResourceAmount::Events(limits.events().queues().performance_ingress_capacity()),
         IrObject::Plan,
-    ));
+    );
 
     // Configuration only: the graph does not reserve capture storage.
     let capture = limits.recording().capture();
-    for (field, amount) in [
+    let capture_rows = [
         (
             ResourceField::MaxTrackedInputNotes,
             capture
@@ -1378,15 +1396,77 @@ fn build_rows(
                 .map(|value| ResourceAmount::Frames(value.capture_lateness_allowance()))
                 .unwrap_or(ResourceAmount::NotConfigured),
         ),
-    ] {
-        rows.push(ResourceRow::new(field, amount, amount, IrObject::Plan));
-    }
+    ]
+    .map(|(field, amount)| ResourceRow::new(field, amount, amount, IrObject::Plan));
 
-    rows
+    std::array::from_fn(|index| match ResourceField::ALL[index] {
+        ResourceField::SampleRate => row_sample_rate,
+        ResourceField::MaximumBlockSize => row_maximum_block_size,
+        ResourceField::ChannelLayout => row_channel_layout,
+        ResourceField::AcceptedSampleRates => row_accepted_sample_rates,
+        ResourceField::MaxNodes => row_max_nodes,
+        ResourceField::MaxEdges => row_max_edges,
+        ResourceField::MaxFanOutPerPort => row_max_fan_out_per_port,
+        ResourceField::MaxModGraphNodes => row_max_mod_graph_nodes,
+        ResourceField::MaxNoteGraphNodes => row_max_note_graph_nodes,
+        ResourceField::VoicesPerInstrument => row_voices_per_instrument,
+        ResourceField::MaxActiveVoices => row_max_active_voices,
+        ResourceField::MaxHeldNotes => row_max_held_notes,
+        ResourceField::RetirementCrossfade => row_retirement_crossfade,
+        ResourceField::MaxConcurrentRetiringVoices => row_max_concurrent_retiring_voices,
+        ResourceField::MaxEventsPerQuantum => row_max_events_per_quantum,
+        ResourceField::MaxNoteExpansionPerTick => row_max_note_expansion_per_tick,
+        ResourceField::MaxScheduledEventsInFlight => row_max_scheduled_events_in_flight,
+        ResourceField::ForwardEventHorizon => row_forward_event_horizon,
+        ResourceField::CommandQueueCapacity => row_command_queue_capacity,
+        ResourceField::EventEgressCapacity => row_event_egress_capacity,
+        ResourceField::MaxObservationTaps => row_max_observation_taps,
+        ResourceField::TelemetryRingFrames => row_telemetry_ring_frames,
+        ResourceField::AnalyzerFftSize => row_analyzer_fft_size,
+        ResourceField::MaxMixChannels => row_max_mix_channels,
+        ResourceField::MaxBuses => row_max_buses,
+        ResourceField::MaxSendsPerChannel => row_max_sends_per_channel,
+        ResourceField::PreparedImmutableBytes => row_prepared_immutable_bytes,
+        ResourceField::MutableStateBytes => row_mutable_state_bytes,
+        ResourceField::BufferScratchBytes => row_buffer_scratch_bytes,
+        ResourceField::MaxHeldNotesPerTake => row_max_held_notes_per_take,
+        ResourceField::MaxRecordedEventsPerTake => row_max_recorded_events_per_take,
+        ResourceField::PredictedQuantumCostRatio => row_predicted_quantum_cost_ratio,
+        ResourceField::CompiledEventShare => row_compiled_event_share,
+        ResourceField::AuthoredRuntimeEventShare => row_authored_runtime_event_share,
+        ResourceField::LiveEventShare => row_live_event_share,
+        ResourceField::SessionEventShare => row_session_event_share,
+        ResourceField::InternalEventShare => row_internal_event_share,
+        ResourceField::ReleaseEventShare => row_release_event_share,
+        ResourceField::ReleaseHoldCapacity => row_release_hold_capacity,
+        ResourceField::PerformanceIngressCapacity => row_performance_ingress_capacity,
+        ResourceField::SamplerSelectionZones => sampler_rows[0],
+        ResourceField::SamplerSelectionWork => sampler_rows[1],
+        ResourceField::SamplerSelectionPreparedBytes => sampler_rows[2],
+        ResourceField::SamplerSelectionScratchBytes => sampler_rows[3],
+        ResourceField::MaxInstructionsPerProgram => script_rows[0],
+        ResourceField::MaxSourcesPerProgram => script_rows[1],
+        ResourceField::MaxStateSlotsPerProgram => script_rows[2],
+        ResourceField::MaxLocalsPerProgram => script_rows[3],
+        ResourceField::MaxEvalStackDepth => script_rows[4],
+        ResourceField::MaxArraysPerProgram => script_rows[5],
+        ResourceField::MaxArrayElements => script_rows[6],
+        ResourceField::MaxEmitsPerProgram => script_rows[7],
+        ResourceField::ModMatrixSlotsPerVoice => script_rows[8],
+        ResourceField::ScriptHostSlotsPerVoice => script_rows[9],
+        ResourceField::MaxTrackedInputNotes => capture_rows[0],
+        ResourceField::MaxCaptureSources => capture_rows[1],
+        ResourceField::MaxCapturePasses => capture_rows[2],
+        ResourceField::MaxPendingCaptureResults => capture_rows[3],
+        ResourceField::MaxCaptureBytes => capture_rows[4],
+        ResourceField::MaxAudioCaptureFrames => capture_rows[5],
+        ResourceField::MaxProjectionTicks => capture_rows[6],
+        ResourceField::CaptureLatenessAllowance => capture_rows[7],
+    })
 }
 
 /// The per-program script rows, each attributed to the program that peaks.
-fn push_script_rows(rows: &mut Vec<ResourceRow>, ir: &GraphIr, profile: &HostProfile) {
+fn script_rows(ir: &GraphIr, profile: &HostProfile) -> [ResourceRow; 10] {
     let script = profile.limits().script();
     let programs = &ir.declarations().programs;
 
@@ -1429,73 +1509,85 @@ fn push_script_rows(rows: &mut Vec<ResourceRow>, ir: &GraphIr, profile: &HostPro
     );
     let (emits, emits_at) = peak(programs, crate::ir::IrProgram::emits, SlotCount::NONE);
 
-    rows.push(ResourceRow::new(
+    let row_max_instructions_per_program = ResourceRow::new(
         ResourceField::MaxInstructionsPerProgram,
         ResourceAmount::Instructions(instructions),
         ResourceAmount::Instructions(script.max_instructions_per_program()),
         instructions_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_sources_per_program = ResourceRow::new(
         ResourceField::MaxSourcesPerProgram,
         ResourceAmount::Slots(sources),
         ResourceAmount::Slots(script.max_sources_per_program()),
         sources_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_state_slots_per_program = ResourceRow::new(
         ResourceField::MaxStateSlotsPerProgram,
         ResourceAmount::Slots(state),
         ResourceAmount::Slots(script.max_state_slots_per_program()),
         state_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_locals_per_program = ResourceRow::new(
         ResourceField::MaxLocalsPerProgram,
         ResourceAmount::Slots(locals),
         ResourceAmount::Slots(script.max_locals_per_program()),
         locals_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_eval_stack_depth = ResourceRow::new(
         ResourceField::MaxEvalStackDepth,
         ResourceAmount::Slots(stack),
         ResourceAmount::Slots(script.max_eval_stack_depth()),
         stack_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_arrays_per_program = ResourceRow::new(
         ResourceField::MaxArraysPerProgram,
         ResourceAmount::Slots(arrays),
         ResourceAmount::Slots(script.max_arrays_per_program()),
         arrays_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_array_elements = ResourceRow::new(
         ResourceField::MaxArrayElements,
         ResourceAmount::Slots(elements),
         ResourceAmount::Slots(script.max_array_elements()),
         elements_at,
-    ));
-    rows.push(ResourceRow::new(
+    );
+    let row_max_emits_per_program = ResourceRow::new(
         ResourceField::MaxEmitsPerProgram,
         ResourceAmount::Slots(emits),
         ResourceAmount::Slots(script.max_emits_per_program()),
         emits_at,
-    ));
+    );
     // `SOUND-INV-027`: a modulation edge into a voice-scope parameter is one Mod Matrix
     // slot per voice. Installed voice-scope programs consume actual script host slots.
     // Both counts are admitted; the floor between their capacities is validated at
     // profile construction rather than here, as
     // `HOST-INV-017` wants the relation declared once.
     let (voice_slots, voice_slots_at) = ir.voice_modulation_slots();
-    rows.push(ResourceRow::new(
+    let row_mod_matrix_slots_per_voice = ResourceRow::new(
         ResourceField::ModMatrixSlotsPerVoice,
         ResourceAmount::Slots(voice_slots),
         ResourceAmount::Slots(script.mod_matrix_slots_per_voice()),
         voice_slots_at,
-    ));
+    );
     let (script_slots, script_slots_at) = ir.voice_script_slots();
-    rows.push(ResourceRow::new(
+    let row_script_host_slots_per_voice = ResourceRow::new(
         ResourceField::ScriptHostSlotsPerVoice,
         ResourceAmount::Slots(script_slots),
         ResourceAmount::Slots(script.script_host_slots_per_voice()),
         script_slots_at,
-    ));
+    );
+    [
+        row_max_instructions_per_program,
+        row_max_sources_per_program,
+        row_max_state_slots_per_program,
+        row_max_locals_per_program,
+        row_max_eval_stack_depth,
+        row_max_arrays_per_program,
+        row_max_array_elements,
+        row_max_emits_per_program,
+        row_mod_matrix_slots_per_voice,
+        row_script_host_slots_per_voice,
+    ]
 }
 
 /// The distinct event and boundary-release widths charged to renderer scratch.
@@ -2996,3 +3088,8 @@ mod sampler_bank_tests;
 
 #[cfg(test)]
 mod sampler_preparation_tests;
+
+#[cfg(test)]
+mod report_original;
+#[cfg(test)]
+mod report_tests;

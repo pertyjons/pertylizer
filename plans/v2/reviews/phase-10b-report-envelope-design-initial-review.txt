@@ -1,0 +1,33 @@
+I found three design blockers in "Compiler report envelope and latency-copy storage". The rest of the section holds up against the code.
+
+## Blockers
+
+**1. One path copy happens before the preflight that refusals actually return. The section never says what comes back if that copy fails.**
+- The section says "The estimated preflight exists before any report-path copy is attempted." That is only true of the first preflight (`compile.rs:204-216`, built with `None` paths).
+- Once analysis succeeds, the preflight is rebuilt with `Some(&paths)` (`compile.rs:279-295`). `build_report` clones the paths for it (`compile.rs:517`).
+- That rebuilt preflight is the report carried by every later refusal. `tests/path_latency.rs:433` asserts that a refused preflight has `paths().is_some()`.
+- If its copy fails, the only report that exists is the first preflight. Compared with the rebuilt one, it has:
+  - no paths and no `AudioPath` contributor;
+  - no compensation records in the inserted count or arena estimate;
+  - no compensation history in the mutable-state row;
+  - no path bytes in the prepared-bytes row.
+- The section doesn't say this report is what gets returned. If it is, a report with `paths() == None` would accompany an analysis that succeeded. That contradicts the public doc at `report.rs:796-797`, which says `None` means analysis was unavailable.
+- "Matching warnings" doesn't settle the warning set at this site either. The analysis-failure and preflight-refusal sites leave out `validated.warnings()` (`compile.rs:267`, `:301`). The sampler-map and plan-id sites include them (`compile.rs:331`, `:343`). A test author can't tell which set to freeze.
+
+**2. The coexistence charge counts one report copy, but two are live at the post-lowering copy.**
+- The section says "The original analyzed paths and the report copy coexist and are separate charges."
+- When the exact report's copy runs (`compile.rs:381-392`), the rebuilt preflight must stay alive with its own copy, because it is the report returned if the exact copy fails.
+- The original `paths` is also still live; it isn't moved into the plan until `compile.rs:407`.
+- So peak memory is the original plus two report copies, each with the three arrays (feedback, path and edge records). The statement as written is false. A quote that matches it would under-price the peak that the native grant composition relies on.
+
+**3. The post-lowering failure doesn't rank the storage error against `lowered.fault`.**
+- Today `lowered.fault` beats the resource scan (`compile.rs:402`). It is carried out of lowering precisely so the actionable "stream cannot carry this node" error wins (`compile.rs:1617-1621`, comment at `:394-400`).
+- The rebuilt preflight has already passed its first-refusal scan (`compile.rs:301`), so here the only competitors are the fault and the storage error.
+- The section says a copy failure returns the typed storage error, which would silently replace a semantic fault that doesn't depend on allocation. Whether the fault should win when the exact report can't be built is left unstated. That is a hole in the error-preservation contract that an implementer can't fill from the text.
+
+## Checked and consistent
+- `build_rows` produces exactly `ResourceField::COUNT` (62) rows in `ALL` order. The sampler rows come from a fixed `[ResourceRow; 4]` (`sampler_selection.rs:35`), and the script rows sit between `BufferScratchBytes` and `MaxHeldNotesPerTake`.
+- Compiler-built reports have at most two latency contributors: the render-quantum carry, plus `AudioPath` only when the output latency is non-zero (`report.rs:802-809`).
+- `PathLatencies` equality compares contents, not capacity, so an exact-capacity copy compares equal to the original. Scalar metadata stays private to `latency.rs`, so the copy has to live there.
+- A new Report stage is needed, separate from Latency, so the Latency fault counts in `latency/storage_tests.rs:164` don't shift.
+- An implementation note, not a blocker: the workspace sets `clippy::all = warn`. A plain enum with an inline `[ResourceRow; 62]` variant and a `Vec` variant will trigger `large_enum_variant`, which isn't a pre-approved exception, and boxing the inline variant would defeat its purpose.

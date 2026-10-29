@@ -1,0 +1,35 @@
+**No blocking defects.** I read the report and checked its claims against the source, tests, receipts and the retained logs in `/tmp`. I made no edits, ran no tests, used no shell or `synth`, and delegated nothing. I did not recompute any SHA-256 myself. I only checked that the recorded hash strings are consistent with each other and with where they came from.
+
+**Checked and consistent**
+
+- **Core commands:** the receipt has 19 commands, and they match the core Rust gate in CLAUDE.md one for one. All exited 0 with empty `warning_error_lines`. Searching `/tmp/phase10-report-envelope-core-final/*.log` and the three `extra-*.log` files finds no warning, error, FAILED or panic lines. The warnings that do appear are only in earlier iteration logs, which are not part of the receipt.
+- **Source hashes:** there are seven paths, matching the modified and untracked Rust set in git status (`report/` contains only `storage.rs`). Each hash is identical at the start, after every one of the 19 commands, and before and after each of the three extra runs. The oracle hash `06eba1c…` equals the hash recorded for `report_original.rs`, and `final_compile_sha256` equals the hash recorded for `compile.rs`.
+- **Test counts:**
+  - Default library: 1191 passed, 1 ignored. The log says "running 1192 tests", which agrees with 7 run + 1185 filtered in the extra runs.
+  - Mixed library: 1336 passed, 2 ignored (`12.log`).
+  - Boundary tests: 18 (`crate_boundary.rs`).
+  - Native integrations: 121 in the default build (`07.log`) and 127 mixed (`16.log`).
+  - Extra runs: the seven controls pass in debug and release, and the release library check succeeds.
+  - Documentation checker: 52 tests, and the document gate's before and after hashes are identical.
+- **432 combinations:** 3 rates × 2 layouts × 2 profiles × 6 graphs × 2 analysis states × 3 input sets = 432. The graphs include a script-capacity peak and a tie (programs 12 and 13 at 7), a voice graph with compensation, a feedback graph, a sampler graph, and capture configured and unconfigured. Inputs include zero and `u64::MAX`.
+- **50 expressions and the frozen oracle:** `build_rows` maps all 62 fields with an exhaustive `ResourceField` match: 40 named rows, 4 sampler rows, 10 script rows and 8 capture rows (the capture rows via an array map). 40 + 10 = 50 static expressions, which matches the claim. I can only see the ast-grep comparison through its recorded digest.
+- **Independent controls** (`report_tests.rs`):
+  - Slice-by-slice comparisons sit before the full equality check (`:285-290`).
+  - Negative equality controls each change exactly one part: rows, contributors or paths (`:558-613`).
+  - An inline report and its custom copy format identically under `Debug` (`:557`).
+  - The quote over the copy's exact lengths equals its actual backing (`:356-366`).
+  - Equality and `Debug` in `report.rs` show only observable content.
+- **Fault handling and fallbacks** (`compile.rs`):
+  - Fault ranks 0–2 refuse with no leftover bytes or allocations, and rank 3 succeeds. In the compiler test, ranks 0–5 fail and rank 6 succeeds.
+  - First-copy failure returns the initial report (no paths) with only AudioScriptWork and the advisory scan (`:273-283`).
+  - Exact-copy failure returns the analysed report with validation warnings and without conversion warnings (`:390-401`).
+  - An existing `lowered.fault` takes priority over the storage error (`:399`).
+  - The original paths, the analysed copy and the exact copy are all alive at the same time.
+- **Scope:** the forbidden FirstMatch-trigger branch still skips the advisory scan, and the comment at `:200-201` is narrowed to match. The report makes no claim about whole-report allocation, peak memory, native grants or phase exit; the parent's `Vec` in `build_rows` is still there and openly acknowledged. `paths()` documentation is updated (`report.rs:826-828`). Error stages are separated by the new `PreparationStage::Report`.
+
+**Non-blocking wording notes**
+
+- **"Seven controls" (report, lines 43–46):** the sentence reads as if all seven controls run the 432-combination comparison against the frozen parent. Only the matrix test does; the fallback test also compares against the oracle. The rest of the paragraph describes the other controls accurately. Some of the 432 cases are duplicates: where analysis is unavailable, the "analysed" case gets `None` input, the same as the unanalysed one.
+- **AudioScriptWork:** keeping AudioScriptWork in the copy-failure fallbacks can be confirmed by reading the code. No test graph actually produces that warning, though. This is optional extra coverage, not a gap in the claimed contract.
+
+The remaining bookkeeping is yours: the final outcome, link and document-hash updates, plus `component_review_status`.

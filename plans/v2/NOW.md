@@ -167,9 +167,16 @@ waiver pass. The [latency and arena backing](reviews/phase-10b-latency-arena-sto
 now bounds both passes, exact plan-region handoff and matching refusal warnings,
 with safe private-component byte measurements. Its core/release gates and
 independent code/repair reads pass; the early design consultation used the
-recorded same-family waiver before Claude's quota reset. Remaining Core report/
-lowering/preparation/producer storage, shared-source and nested retained owners,
-later copies and the complete native grant still need coverage.
+recorded same-family waiver before Claude's quota reset. The
+[compiler report envelope](reviews/phase-10b-report-envelope.md) now keeps fixed
+rows/contributors inline and copies latency arrays through checked exact grants,
+with explicit initial/analysed fallback reports and semantic-fault precedence.
+Its core/release gates and independent design/code/repair/evidence reads pass.
+Remaining topology/resource-arithmetic scratch,
+warning/lowering/preparation/producer storage, shared-source and nested retained
+owners, later copies and the complete native grant still need coverage. Next Core
+compiler work also owns the existing forbidden-FirstMatch-trigger refusal's
+missing advisory scan; this component preserves that branch's warning behavior.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

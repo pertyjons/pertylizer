@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T15:48:17.631959+00:00",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "e05da8975a55aeaa9674227c5dc94c36f3d013a83a93faa9eb55114056a2008f",
+    "plans/v2/phase-10b-audio-custody-frame.md": "327f8cf0a90dc79e1f35ea8ed22ca74c007b13dbb0fa44870927ccc588641daa",
+    "plans/v2/reviews/phase-10b-report-envelope.md": "8c44c8a7e2f4fb9cf0b09f9de641edafa83b820ebda2c7819fe0e85b877731a9"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "started_utc": "2026-10-29T15:48:17.632501+00:00",
+      "finished_utc": "2026-10-29T15:48:32.608141+00:00",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "started_utc": "2026-10-29T15:48:32.608350+00:00",
+      "finished_utc": "2026-10-29T15:48:32.868432+00:00",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.150s\n\nOK\n"
+    }
+  ],
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "e05da8975a55aeaa9674227c5dc94c36f3d013a83a93faa9eb55114056a2008f",
+    "plans/v2/phase-10b-audio-custody-frame.md": "327f8cf0a90dc79e1f35ea8ed22ca74c007b13dbb0fa44870927ccc588641daa",
+    "plans/v2/reviews/phase-10b-report-envelope.md": "8c44c8a7e2f4fb9cf0b09f9de641edafa83b820ebda2c7819fe0e85b877731a9"
+  },
+  "finished_utc": "2026-10-29T15:48:32.868963+00:00",
+  "scope": "Exactly the final three listed Markdown documents; core Rust source gate retained separately."
+}
