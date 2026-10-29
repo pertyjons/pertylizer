@@ -62,9 +62,15 @@ pub use source_storage::{SourceAssemblyStorageQuote, SourceStorageEntries};
 #[path = "owned_patch_graph_storage.rs"]
 mod graph_storage;
 pub use graph_storage::GraphAuxiliaryStorageQuote;
+#[path = "owned_patch_ir_storage.rs"]
+mod ir_storage;
+pub use ir_storage::NativeGraphArrayStorageQuote;
 #[cfg(test)]
 #[path = "owned_patch_graph_aux_original.rs"]
 mod graph_aux_original;
+#[cfg(test)]
+#[path = "owned_patch_ir_original.rs"]
+mod ir_original;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixPolicy {
@@ -95,6 +101,8 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error(transparent)]
+    IrStorage(#[from] synth_engine_v2::ir::IrStorageError),
     #[error(transparent)]
     SourceStorage(#[from] source_storage::SourceStorageError),
     #[error("native binding table layout overflow")]
@@ -367,6 +375,36 @@ impl NativeProgram {
         let _binding = binding(snapshot, requests, &limits)?;
         TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
     }
+    pub fn graph_array_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        policy: MixPolicy,
+    ) -> Result<NativeGraphArrayStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        NativeGraphArrayStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            policy,
+            VoiceOwnership::Exclusive,
+        )
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub fn mixed_graph_array_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        policy: MixPolicy,
+        split: MixedVoiceSplit,
+    ) -> Result<NativeGraphArrayStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        NativeGraphArrayStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            policy,
+            VoiceOwnership::Mixed(split),
+        )
+    }
     pub fn graph_auxiliary_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -557,7 +595,12 @@ impl VoiceOwnership {
             simultaneous_holds: EventCount::NONE,
         };
         let producers = match self.producer_shape(voices) {
-            ProducerShape::Exclusive([capacity]) => vec![compiled(capacity)],
+            ProducerShape::Exclusive([capacity]) => {
+                let mut producers =
+                    source_storage::reserve(SourceStorageEntries::new(1), "note producers")?;
+                source_storage::push(&mut producers, compiled(capacity), "note producers")?;
+                producers
+            }
             #[cfg(feature = "mixed-source-rehearsal")]
             ProducerShape::Mixed([compiled_capacity, live_capacity]) => {
                 let total = compiled_capacity
@@ -573,14 +616,23 @@ impl VoiceOwnership {
                         authored: voices,
                     });
                 }
-                vec![
+                let mut producers =
+                    source_storage::reserve(SourceStorageEntries::new(2), "note producers")?;
+                source_storage::push(
+                    &mut producers,
                     compiled(compiled_capacity),
+                    "note producers",
+                )?;
+                source_storage::push(
+                    &mut producers,
                     NoteProducerDeclaration {
                         compiled: false,
                         simultaneous_notes: live_capacity,
                         simultaneous_holds: EventCount::measured(live_capacity.get()),
                     },
-                ]
+                    "note producers",
+                )?;
+                producers
             }
         };
         Ok(PlanDeclarations {
@@ -1053,6 +1105,8 @@ fn lower_graph(
     let graph = &instance.patch.graph;
     let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
     let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
+    let graph_quote =
+        NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy, ownership)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -1071,12 +1125,15 @@ fn lower_graph(
     let mut active = active_nodes(graph, limits)?;
     auxiliary_quote.validate_active(&active)?;
     let routes = modulation::routes(graph, &mut active, namespace(snapshot), limits, extra_edges)?;
-    let mut nodes: Vec<_> = graph
-        .nodes
-        .iter()
-        .filter(|node| active.contains(&node.id))
-        .collect();
-    nodes.sort_by_key(|node| node.id);
+    let mut nodes =
+        source_storage::reserve(graph_quote.reference_entries(), "active node references")?;
+    for node in &graph.nodes {
+        if active.contains(&node.id) {
+            source_storage::push(&mut nodes, node, "active node references")?;
+        }
+    }
+    // Canonical ProjectSnapshot validation guarantees globally unique node IDs.
+    nodes.sort_unstable_by_key(|node| node.id);
     let mut simple =
         NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
     let mut gate = None;
@@ -1102,7 +1159,7 @@ fn lower_graph(
         .ok_or_else(|| unsupported(instance.id, "tuning binding"))?;
     let prepared_tuning = checked(sampler_core_bridge::prepare_tuning(tuning))?;
     let ns = namespace(snapshot);
-    let mut builder = GraphIr::builder();
+    let mut builder = GraphIr::builder_with_storage(graph_quote.ir_quote().shape())?;
     let mut authored = NativeBindings::prepare(binding_quote.authored, "authored node bindings")?;
     let mut next = 1_u32;
     let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
@@ -1348,23 +1405,33 @@ fn lower_graph(
         previous = id;
     }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
-    let ir = checked(
+    let ir = ir_storage::checked_ir(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
             .declaring(ownership.declarations(voices)?)
             .build(),
     )?;
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;
-    let lowered_nodes = ir.nodes().to_vec();
-    let lowered_edges = ir.edges().to_vec();
+    let mut lowered_nodes = source_storage::reserve(graph_quote.node_entries(), "lowered nodes")?;
+    for node in ir.nodes() {
+        source_storage::push(&mut lowered_nodes, *node, "lowered nodes")?;
+    }
+    let mut lowered_edges = source_storage::reserve(graph_quote.edge_entries(), "lowered edges")?;
+    for edge in ir.edges() {
+        source_storage::push(&mut lowered_edges, *edge, "lowered edges")?;
+    }
     if routes.len() != ir.modulations().len() {
         return Err(unsupported(graph.id, "modulation record count"));
     }
-    let modulations = routes
-        .iter()
-        .zip(ir.modulations())
-        .map(|(route, ir)| LoweredModulation::new(route.identity, *ir))
-        .collect();
+    let mut modulations =
+        source_storage::reserve(graph_quote.modulation_entries(), "lowered modulations")?;
+    for (route, ir) in routes.iter().zip(ir.modulations()) {
+        source_storage::push(
+            &mut modulations,
+            LoweredModulation::new(route.identity, *ir),
+            "lowered modulations",
+        )?;
+    }
     let mut matrices = NativeSet::prepare(
         BindingEntries::new(graph.nodes.len()),
         "modulation matrices",
@@ -1375,23 +1442,41 @@ fn lower_graph(
     let target = plan
         .resolve_note(gate_address)
         .ok_or_else(|| unsupported(gate, "compiled note address"))?;
-    let mut dispositions = vec![Disposition::UnqualifiedWholePerformance];
-    dispositions.extend(master_disposition);
-    dispositions.extend_from_slice(channel_effects.dispositions());
-    dispositions.extend_from_slice(master_effects.dispositions());
-    dispositions.extend(
-        matrices
-            .iter()
-            .copied()
-            .map(Disposition::ModulationContainer),
-    );
-    dispositions.extend(
-        graph
-            .nodes
-            .iter()
-            .filter(|node| !active.contains(&node.id) && !matrices.contains(&node.id))
-            .map(|node| Disposition::InertNode(node.id)),
-    );
+    let mut dispositions =
+        source_storage::reserve(graph_quote.disposition_entries(), "graph dispositions")?;
+    source_storage::push(
+        &mut dispositions,
+        Disposition::UnqualifiedWholePerformance,
+        "graph dispositions",
+    )?;
+    if let Some(disposition) = master_disposition {
+        source_storage::push(&mut dispositions, disposition, "graph dispositions")?;
+    }
+    for disposition in channel_effects
+        .dispositions()
+        .iter()
+        .chain(master_effects.dispositions())
+    {
+        source_storage::push(&mut dispositions, disposition.clone(), "graph dispositions")?;
+    }
+    for node in matrices.iter().copied() {
+        source_storage::push(
+            &mut dispositions,
+            Disposition::ModulationContainer(node),
+            "graph dispositions",
+        )?;
+    }
+    for node in graph
+        .nodes
+        .iter()
+        .filter(|node| !active.contains(&node.id) && !matrices.contains(&node.id))
+    {
+        source_storage::push(
+            &mut dispositions,
+            Disposition::InertNode(node.id),
+            "graph dispositions",
+        )?;
+    }
     Ok(GraphProduct {
         plan,
         target,

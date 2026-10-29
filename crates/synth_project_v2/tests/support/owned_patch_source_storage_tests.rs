@@ -286,7 +286,8 @@ fn all_four_assembly_arrays_have_exact_measured_backing_and_clean_up_each_fault(
         )
         .unwrap(),
     );
-    for after in 0..4 {
+    // Five graph-array reservations precede this fixture's four source/tempo arrays.
+    for after in 0..9 {
         let info = allocation_counter::measure(|| {
             assert!(matches!(
                 faults::after(after, || sources::compile(

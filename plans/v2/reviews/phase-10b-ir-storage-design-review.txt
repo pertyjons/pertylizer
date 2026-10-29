@@ -1,0 +1,1 @@
+No concrete blocker found in the proposed frame. The proposed bounds and traversal are consistent with the current builder and native lowering behavior, provided duplicate selection remains within each existing ordered validation pass.

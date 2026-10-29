@@ -1946,3 +1946,97 @@ review; boundary repairs receive focused rereads. A false bound, changed behavio
 or contract hole blocks acceptance; optional detail does not. Full compiler
 inventory/grant, native combined-host/PCM qualification, recording replace/recovery,
 concrete jobs/adapters and all 10C–10E requirements remain open.
+
+## IR assembly, validation and native graph-array storage
+
+Bound the native compiler's IR assembly path and its own graph record arrays.
+This component must include IR validation and the retained modulation dependency
+index, not merely reserve the builder's outer Vecs while leaving its build()
+HashMaps, BTreeMaps, nested incoming lists or pending walk unpriced. Core plan
+compilation, sampler-bank construction and nested payload/source/snapshot owners
+remain separate mandatory work before the full native runtime grant.
+
+Add an explicit fixed-storage GraphIr builder constructor with typed entry caps
+for nodes, edges, tunings, samples, maps, modulations, scripts and incoming declared
+program rows. Quote actual outer Layouts plus all build-workspace backing before
+allocating. Existing unbounded convenience assembly remains available for its
+other cold callers; every builder's validation uses the bounded build workspace.
+The native compiler must select the fixed constructor. Fixed fluent mutators
+never grow backing and keep the first resource failure sticky; subsequent input
+owners are dropped cold, and build() returns that typed failure before producing
+an IR. There is no success-returning recovery or silent partial graph. Preserve
+all successful edge/modulation counters, input order and declaration replacement.
+Inspect actual grants before fill, including empty arrays.
+
+The build workspace has fixed kind/identity indexes, incoming cable records,
+pending records, visited markers, retained prepass records and normalized Script
+work rows. Count Layouts from typed shape metadata with checked sums. Sort copied
+kind/identity records by key and original input position without allocating;
+select the duplicate with the earliest second input position so first-error and
+first/second identity diagnostics match original insertion traversal. Borrowed
+kind lookup remains indexed. Native/logical/derived keys are integer identities;
+input positions are private tie metadata, never persistent identity.
+
+Preserve Script work normalization before the existing semantic checks: original
+voice/source occupancy arithmetic, matching-ID retain, replacement order and
+Script domain checks stay unchanged. If Scripts exist, normalize into an exact
+P+S row array rather than growing inherited declaration storage. Otherwise leave
+the incoming program Vec unchanged. Incoming declaration and nested Script/map/
+sample owners remain separately charged; the new normalized row backing is part
+of the component when it is actually constructed. Fixed declaration counts must
+fit the quoted shape. Default convenience builders derive the workspace shape
+from their actual input lengths, without claiming their already grown outer
+capacities fit a fixed-constructor quote.
+
+Sort incoming cable records by target and original edge position. Seed the LIFO
+pending walk from modulations in reverse order and append a first-visited node's
+incoming sources in original cable order. Each target expands at most once, so
+M+E pending slots cover every seed and expansion, including duplicates/cycles.
+Visited markers use the sorted kind index; build the final sorted NodeId-to-first-
+ModulationId records from those markers, preserving the original first traversal
+winner. Incoming/pending/visited/prepass backing is needed only when modulation
+capacity is nonzero. The retained private prepass Vec replaces the BTreeMap with
+unchanged lookup meaning. No allocation or identity issuance occurs in quotation.
+
+Native metadata counts all authored voice nodes plus channel/master effect nodes
+and derived performance stages for node capacity; original cables plus effect
+inputs and stages for edge capacity; all matrix slots for modulation capacity;
+all authored sampler nodes for map capacity and their referenced map zone totals
+for an upper sample-entry capacity. Missing maps do not gain an earlier semantic
+validation point; an active unresolved binding still refuses before emitting a
+sample entry. One tuning and no Core Script/work rows match the current native
+kind mapper, which refuses active unsupported Script kinds. Count the original
+one/two producer declarations from the shared ownership shape, preserving its
+mixed-total validation point. No source execution or PCM preparation is needed
+to count these shapes.
+
+Reserve the native active-node reference list, lowered node/edge/modulation copies,
+initial graph dispositions and producer declaration array through checked helpers.
+Canonical snapshot identity uniqueness justifies allocation-free unstable sorting
+of node references by ID; equality never resolves an accepted tie. The graph
+report bound includes initial/static-master markers, dormant effect-node counts
+and the disjoint voice matrix/inert reports. Its allocation remains separate from
+the source assembly's later replacement report while both coexist. Compose the
+fixed IR and native-owned graph array bounds without claiming Core compile or
+sampler-bank internals. Preserve actual semantic checks and typed resource causes
+through the native caller; do not format a new storage refusal into an opaque
+String. Retained accessors price actual grants and exclude later clones, input
+payloads/declarations not constructed here, allocator overhead and inline headers.
+
+Falsifiers are allocating quotation, an unlisted assembly/build owner, over-grant
+or accepted growth, sticky error escape, changed duplicate/Script-work/semantic
+first error, changed modulation walk winner/order, actual newly constructed peak
+or retention above its quote, or leaked failed construction. Freeze 3d56e121's
+builder/build body and native graph/source construction with declared import,
+caller, private representation and visibility adapters; retain original maps,
+program growth and walk order in the oracle. Compare complete IR records and
+prepass answers, generated duplicate/error/cycle/tie families, Script work and
+native full-program records/audio under both policies and ownership modes.
+Fault every actual reservation, check cold cleanup and inherited deallocation
+separately, and independently measure the real public fixed constructor/build
+and native graph arrays against their declared component scope. Run core/evidence
+gates and bounded design/code/evidence reads; boundary repairs receive focused
+rereads. False bounds, behavior changes and contract holes block acceptance;
+optional detail does not. The full compiler/native grant, actual native combined
+host/PCM qualification, recording replace/recovery, jobs/adapters and all 10C–10E
+obligations remain required, with no phase exit supplied here.

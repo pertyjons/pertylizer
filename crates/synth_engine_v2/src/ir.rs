@@ -11,7 +11,15 @@
 //! prepared/mutable state separation are Phase 2's, and nothing here should
 //! anticipate them.
 
+mod storage;
+pub use storage::{
+    IrBuildStorageQuote, IrStorageEntries, IrStorageError, IrStorageQuote, IrStorageShape,
+};
 mod producer_programs;
+#[cfg(test)]
+mod storage_original;
+#[cfg(test)]
+mod storage_tests;
 pub use producer_programs::{
     InternalProducerDeclaration, ProducerProgramError, RuntimeParameterEntry,
     RuntimeParameterProgram, RuntimeProgramId,
@@ -1262,6 +1270,8 @@ impl Default for PlanDeclarations {
 /// An IR that could not be assembled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IrError {
+    #[error(transparent)]
+    Storage(#[from] IrStorageError),
     #[error("{first} and {second} claim the same canonical Script node {identity:?}")]
     DuplicateLogicalScript {
         identity: crate::logical::LogicalNodeIdentity,
@@ -1442,7 +1452,7 @@ pub struct GraphIr {
     /// The modulation edges, in the order they were connected (`SOUND-INV-027`).
     modulations: Vec<IrModulation>,
     scripts: Vec<crate::script::ScriptProgram>,
-    prepass_nodes: std::collections::BTreeMap<NodeId, ModulationId>,
+    prepass_nodes: Vec<(NodeId, ModulationId)>,
 }
 
 /// The tuning one execution scope resolves its keys through.
@@ -1542,7 +1552,42 @@ impl GraphIr {
             scripts: Vec::new(),
             next_edge: 0,
             next_modulation: 0,
+            storage: None,
+            fault: None,
         }
+    }
+    /// Reserve fixed outer arrays. Nested input resources/declarations are separately owned.
+    pub fn builder_with_storage(shape: IrStorageShape) -> Result<GraphIrBuilder, IrStorageError> {
+        GraphIrBuilder::with_storage(shape)
+    }
+    /// Actual outer, normalized Script-work and modulation-index backing; nested inputs are separate.
+    pub fn storage_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
+        let mut total = PreparedBytes::NONE;
+        for term in [
+            storage::bytes::<IrNode>(self.nodes.capacity())?,
+            storage::bytes::<IrEdge>(self.edges.capacity())?,
+            storage::bytes::<ScopeTuning>(self.tunings.capacity())?,
+            storage::bytes::<PreparedSample>(self.samples.capacity())?,
+            storage::bytes::<SampleMap>(self.maps.capacity())?,
+            storage::bytes::<IrModulation>(self.modulations.capacity())?,
+            storage::bytes::<crate::script::ScriptProgram>(self.scripts.capacity())?,
+            self.build_backing_bytes()?,
+        ] {
+            total = storage::add(total, term)?;
+        }
+        Ok(total)
+    }
+    /// Backing built during validation; caller's existing declarations remain separate.
+    pub fn build_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
+        let programs = if self.scripts.is_empty() {
+            0
+        } else {
+            self.declarations.programs.capacity()
+        };
+        storage::add(
+            storage::bytes::<(NodeId, ModulationId)>(self.prepass_nodes.capacity())?,
+            storage::bytes::<IrProgram>(programs)?,
+        )
     }
 
     /// Script resources referenced by this graph's script nodes.
@@ -1631,13 +1676,17 @@ impl GraphIr {
     /// A modulation edge whose dependency closure contains this node.
     #[must_use]
     pub(crate) fn prepass_modulation(&self, node: NodeId) -> Option<ModulationId> {
-        self.prepass_nodes.get(&node).copied()
+        self.prepass_nodes
+            .binary_search_by_key(&node, |&(id, _)| id)
+            .ok()
+            .and_then(|i| self.prepass_nodes.get(i))
+            .map(|&(_, modulation)| modulation)
     }
 
     /// Whether this node belongs to a modulation source's transitive cable dependencies.
     #[must_use]
     pub fn is_modulation_source(&self, node: NodeId) -> bool {
-        self.prepass_nodes.contains_key(&node)
+        self.prepass_modulation(node).is_some()
     }
 
     /// The scope a node runs in, where the plan declares the node.
@@ -2375,9 +2424,42 @@ pub struct GraphIrBuilder {
     scripts: Vec<crate::script::ScriptProgram>,
     next_edge: u32,
     next_modulation: u32,
+    storage: Option<IrStorageShape>,
+    fault: Option<IrStorageError>,
 }
 
 impl GraphIrBuilder {
+    fn with_storage(shape: IrStorageShape) -> Result<Self, IrStorageError> {
+        let _quote = IrStorageQuote::for_shape(shape)?;
+        Ok(Self {
+            nodes: storage::reserve(shape.nodes.get(), "builder nodes")?,
+            edges: storage::reserve(shape.edges.get(), "builder edges")?,
+            declarations: PlanDeclarations::default(),
+            tunings: storage::reserve(shape.tunings.get(), "builder tunings")?,
+            samples: storage::reserve(shape.samples.get(), "builder samples")?,
+            maps: storage::reserve(shape.maps.get(), "builder maps")?,
+            modulations: storage::reserve(shape.modulations.get(), "builder modulations")?,
+            scripts: storage::reserve(shape.scripts.get(), "builder Scripts")?,
+            next_edge: 0,
+            next_modulation: 0,
+            storage: Some(shape),
+            fault: None,
+        })
+    }
+    fn actual_shape(&self) -> IrStorageShape {
+        let entries = IrStorageEntries::new;
+        IrStorageShape {
+            nodes: entries(self.nodes.len()),
+            edges: entries(self.edges.len()),
+            tunings: entries(self.tunings.len()),
+            samples: entries(self.samples.len()),
+            maps: entries(self.maps.len()),
+            modulations: entries(self.modulations.len()),
+            scripts: entries(self.scripts.len()),
+            declared_programs: entries(self.declarations.programs.len()),
+        }
+    }
+
     /// Install an immutable script and its signal dependency edges.
     pub fn script(mut self, program: crate::script::ScriptProgram, scope: ExecutionScope) -> Self {
         let reference = crate::script::ScriptRef::new(self.scripts.len());
@@ -2396,7 +2478,13 @@ impl GraphIrBuilder {
         node.logical_identity = program
             .canonical_identity()
             .map(crate::script::CanonicalScriptIdentity::node);
-        self.nodes.push(node);
+        storage::record(
+            &mut self.nodes,
+            node,
+            "builder nodes",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         for (port, (source, source_port, domain, _)) in program.signals().enumerate() {
             self = self.connect(
                 (source, source_port),
@@ -2404,13 +2492,25 @@ impl GraphIrBuilder {
                 domain,
             );
         }
-        self.scripts.push(program);
+        storage::record(
+            &mut self.scripts,
+            program,
+            "builder Scripts",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
     /// Add a node.
     pub fn node(mut self, id: NodeId, kind: IrNodeKind, scope: ExecutionScope) -> Self {
-        self.nodes.push(IrNode::new(id, kind, scope));
+        storage::record(
+            &mut self.nodes,
+            IrNode::new(id, kind, scope),
+            "builder nodes",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
@@ -2424,7 +2524,13 @@ impl GraphIrBuilder {
     ) -> Self {
         let mut node = IrNode::new(id, kind, scope);
         node.logical_identity = Some(identity);
-        self.nodes.push(node);
+        storage::record(
+            &mut self.nodes,
+            node,
+            "builder nodes",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
@@ -2439,7 +2545,13 @@ impl GraphIrBuilder {
     ) -> Self {
         let mut node = IrNode::new(id, kind, scope);
         node.derived_identity = Some(identity);
-        self.nodes.push(node);
+        storage::record(
+            &mut self.nodes,
+            node,
+            "builder nodes",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
@@ -2450,7 +2562,13 @@ impl GraphIrBuilder {
     /// keeping the last of two would decide by declaration order which scale a plan sounds
     /// in.
     pub fn tuning(mut self, scope: ExecutionScope, tuning: PreparedTuning) -> Self {
-        self.tunings.push(ScopeTuning::new(scope, tuning));
+        storage::record(
+            &mut self.tunings,
+            ScopeTuning::new(scope, tuning),
+            "builder tunings",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
@@ -2458,13 +2576,25 @@ impl GraphIrBuilder {
     /// sample added is `SampleRef::new(0)`, as an edge's id is its position in the order
     /// the edges were connected.
     pub fn sample(mut self, sample: PreparedSample) -> Self {
-        self.samples.push(sample);
+        storage::record(
+            &mut self.samples,
+            sample,
+            "builder samples",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
     /// Add a sample map. Its [`SampleMapRef`] is its position, as a sample's is.
     pub fn sample_map(mut self, map: SampleMap) -> Self {
-        self.maps.push(map);
+        storage::record(
+            &mut self.maps,
+            map,
+            "builder maps",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self
     }
 
@@ -2475,8 +2605,13 @@ impl GraphIrBuilder {
         to: (NodeId, PortId),
         domain: SignalDomain,
     ) -> Self {
-        self.edges
-            .push(IrEdge::new(EdgeId::new(self.next_edge), from, to, domain));
+        storage::record(
+            &mut self.edges,
+            IrEdge::new(EdgeId::new(self.next_edge), from, to, domain),
+            "builder edges",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self.next_edge = self.next_edge.saturating_add(1);
         self
     }
@@ -2490,29 +2625,55 @@ impl GraphIrBuilder {
         target: (NodeId, ParameterId),
         depth: ModulationDepth,
     ) -> Self {
-        self.modulations.push(IrModulation {
-            id: ModulationId::new(self.next_modulation),
-            source,
-            target,
-            depth,
-        });
+        storage::record(
+            &mut self.modulations,
+            IrModulation {
+                id: ModulationId::new(self.next_modulation),
+                source,
+                target,
+                depth,
+            },
+            "builder modulations",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
         self.next_modulation = self.next_modulation.saturating_add(1);
         self
     }
 
     /// Replace what the plan declares it needs.
     pub fn declaring(mut self, declarations: PlanDeclarations) -> Self {
+        if self.fault.is_some() {
+            return self;
+        }
+        if self
+            .storage
+            .is_some_and(|shape| declarations.programs.len() > shape.declared_programs.get())
+        {
+            self.fault = Some(IrStorageError::Capacity("declared Script work"));
+            return self;
+        }
         self.declarations = declarations;
         self
     }
 
     /// Finish, or say why the plan cannot be read.
     ///
-    /// Indexed rather than scanned: the obvious form compares every node against every
-    /// earlier one and every edge against every node, which is quadratic in a plan the
-    /// profile admits. Hashing here is free of consequence — nothing in this function
-    /// runs on the audio thread — and the map is dropped before the IR is returned.
+    /// Sorted fixed indexes preserve the original insertion-error order. Cold validation
+    /// scratch is quoted independently of nested caller-owned resources. A fixed builder
+    /// returns its first sticky storage failure before constructing any graph.
     pub fn build(mut self) -> Result<GraphIr, IrError> {
+        if let Some(error) = self.fault {
+            return Err(error.into());
+        }
+        let shape = self.storage.unwrap_or_else(|| self.actual_shape());
+        let mut workspace = storage::Workspace::new(shape)?;
+        if !self.scripts.is_empty() {
+            for program in std::mem::take(&mut self.declarations.programs) {
+                storage::push(&mut workspace.programs, program, "normalized Script work")?;
+            }
+            self.declarations.programs = std::mem::take(&mut workspace.programs);
+        }
         let voices = self
             .declarations
             .note_producers
@@ -2546,49 +2707,72 @@ impl GraphIrBuilder {
             } else {
                 instances
             };
-            self.declarations.programs.push(program.work_for(instances));
+            storage::push(
+                &mut self.declarations.programs,
+                program.work_for(instances),
+                "normalized Script work",
+            )?;
         }
-        let mut kinds: std::collections::HashMap<NodeId, IrNodeKind> =
-            std::collections::HashMap::with_capacity(self.nodes.len());
-        for node in &self.nodes {
-            if kinds.insert(node.id(), node.kind()).is_some() {
-                return Err(IrError::DuplicateNode { id: node.id() });
+        workspace.prepare_kinds(&self.nodes)?;
+        for (position, program) in self.scripts.iter().enumerate() {
+            if let Some(identity) = program.canonical_identity() {
+                storage::push(
+                    &mut workspace.logical_scripts,
+                    storage::IdentityEntry {
+                        key: identity.node(),
+                        node: program.node(),
+                        position,
+                    },
+                    "logical Scripts",
+                )?;
             }
         }
-        let mut logical_scripts = std::collections::BTreeMap::new();
-        for program in &self.scripts {
-            if let Some(identity) = program.canonical_identity()
-                && let Some(first) = logical_scripts.insert(identity.node(), program.node())
-            {
-                return Err(IrError::DuplicateLogicalScript {
-                    identity: identity.node(),
-                    first,
-                    second: program.node(),
-                });
+        if let Some((identity, first, second)) =
+            storage::first_duplicate(&mut workspace.logical_scripts)
+        {
+            return Err(IrError::DuplicateLogicalScript {
+                identity,
+                first,
+                second,
+            });
+        }
+        for (position, node) in self.nodes.iter().enumerate() {
+            if let Some(identity) = node.derived_identity() {
+                storage::push(
+                    &mut workspace.derived,
+                    storage::IdentityEntry {
+                        key: identity,
+                        node: node.id(),
+                        position,
+                    },
+                    "derived identities",
+                )?;
             }
         }
-        let mut derived_nodes = std::collections::BTreeMap::new();
-        for node in &self.nodes {
-            if let Some(identity) = node.derived_identity()
-                && let Some(first) = derived_nodes.insert(identity, node.id())
-            {
-                return Err(IrError::DuplicateDerivedNode {
-                    first,
-                    second: node.id(),
-                });
+        if let Some((_, first, second)) = storage::first_duplicate(&mut workspace.derived) {
+            return Err(IrError::DuplicateDerivedNode { first, second });
+        }
+        for (position, node) in self.nodes.iter().enumerate() {
+            if let Some(identity) = node.logical_identity() {
+                storage::push(
+                    &mut workspace.logical_nodes,
+                    storage::IdentityEntry {
+                        key: identity,
+                        node: node.id(),
+                        position,
+                    },
+                    "logical identities",
+                )?;
             }
         }
-        let mut logical_nodes = std::collections::BTreeMap::new();
-        for node in &self.nodes {
-            if let Some(identity) = node.logical_identity()
-                && let Some(first) = logical_nodes.insert(identity, node.id())
-            {
-                return Err(IrError::DuplicateLogicalNode {
-                    identity,
-                    first,
-                    second: node.id(),
-                });
-            }
+        if let Some((identity, first, second)) =
+            storage::first_duplicate(&mut workspace.logical_nodes)
+        {
+            return Err(IrError::DuplicateLogicalNode {
+                identity,
+                first,
+                second,
+            });
         }
         for node in &self.nodes {
             if let IrNodeKind::Script { program }
@@ -2625,7 +2809,7 @@ impl GraphIrBuilder {
                     | crate::script::ScriptSource::AudioSignal { node, .. }
                     | crate::script::ScriptSource::Parameter { node, .. },
                 ) = input
-                    && !kinds.contains_key(node)
+                    && workspace.kind(*node).is_none()
                 {
                     return Err(IrError::ScriptBinding {
                         node: program.node(),
@@ -2640,11 +2824,11 @@ impl GraphIrBuilder {
         for edge in &self.edges {
             let (source_id, _) = edge.from();
             let (target_id, _) = edge.to();
-            let source = kinds.get(&source_id).ok_or(IrError::UnknownNode {
+            let source = workspace.kind(source_id).ok_or(IrError::UnknownNode {
                 edge: edge.id(),
                 node: source_id,
             })?;
-            if !kinds.contains_key(&target_id) {
+            if workspace.kind(target_id).is_none() {
                 return Err(IrError::UnknownNode {
                     edge: edge.id(),
                     node: target_id,
@@ -2660,13 +2844,13 @@ impl GraphIrBuilder {
         for modulation in &self.modulations {
             let (source_id, _) = modulation.source();
             let (target_id, _) = modulation.target();
-            let source = kinds
-                .get(&source_id)
+            let source = workspace
+                .kind(source_id)
                 .ok_or(IrError::UnknownModulationNode {
                     modulation: modulation.id(),
                     node: source_id,
                 })?;
-            if !kinds.contains_key(&target_id) {
+            if workspace.kind(target_id).is_none() {
                 return Err(IrError::UnknownModulationNode {
                     modulation: modulation.id(),
                     node: target_id,
@@ -2722,26 +2906,7 @@ impl GraphIrBuilder {
                 });
             }
         }
-        let mut incoming: std::collections::HashMap<NodeId, Vec<NodeId>> =
-            std::collections::HashMap::new();
-        for edge in &self.edges {
-            incoming.entry(edge.to().0).or_default().push(edge.from().0);
-        }
-        let mut pending: Vec<_> = self
-            .modulations
-            .iter()
-            .rev()
-            .map(|edge| (edge.source().0, edge.id()))
-            .collect();
-        let mut prepass_nodes = std::collections::BTreeMap::new();
-        while let Some((node, modulation)) = pending.pop() {
-            if let std::collections::btree_map::Entry::Vacant(entry) = prepass_nodes.entry(node) {
-                entry.insert(modulation);
-                if let Some(sources) = incoming.get(&node) {
-                    pending.extend(sources.iter().map(|source| (*source, modulation)));
-                }
-            }
-        }
+        let prepass_nodes = workspace.prepass(&self.edges, &self.modulations)?;
         Ok(GraphIr {
             prepass_nodes,
             nodes: self.nodes,

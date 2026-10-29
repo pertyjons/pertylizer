@@ -146,7 +146,10 @@ repair read pass under the fresh-reader waiver. The
 [effect and modulation preparation](reviews/phase-10b-native-aux-storage.md) now
 bounds both chains, route output/stable sort and the actual-capacity audible set
 copy, with borrowed order/selector inspection and frozen full-compiler audio
-comparison. Its core gate and fresh-reader waiver pass. IR/graph output,
+comparison. Its core gate and fresh-reader waiver pass. The
+[IR and native graph arrays](reviews/phase-10b-ir-storage.md) now use fixed native
+IR assembly, bounded validation and retained dependency indexes, normalized work
+rows and checked graph copies/reports. Its core gate and fresh-reader waiver pass.
 Core/sampler/shared-source preparation, nested retained owners, later copies and
 the complete native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
