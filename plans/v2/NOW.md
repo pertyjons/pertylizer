@@ -22,7 +22,8 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
 [10B-1 transaction core](phase-10b-work.md) is complete under the
 [verified receipt](reviews/phase-10b-1-quality-results.json).
-Active session goal: finish all of Phase 10, including 10B, 10C, 10D and 10E.
+Active session goal: complete Phase 10B and stop, as requested on 2026-10-29.
+Do not begin 10C, 10D or 10E in this session.
 The current implementation checkpoint remains 10B under its
 [completion frame](phase-10b-completion-frame.md). Operations, compilation,
 recording and job streams are in progress. 10C–10E remain unaccepted and have
