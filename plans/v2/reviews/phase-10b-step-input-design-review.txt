@@ -1,0 +1,22 @@
+I found **no design blockers** in "Scheduled input-binding owner" (`plans/v2/phase-10b-audio-custody-frame.md:2547-2601`). This was a read-only review; nothing was compiled, so the const-fn and MSRV points below are reasoned from the code, not proven by a build.
+
+## Checked and consistent
+
+- **Callers:** `NodeStep::new` has exactly the two callers the section names: `compile.rs:1758` and `arena/storage_tests.rs:293`. The EVD-0009 and EVD-0010 examples only clone steps and call accessors; they never construct one.
+- **Const accessors:** the existing `pub const fn bindings`, `order` and `inputs` (`plan.rs:557-593`) already read through the `Box` in const fn. Adding a literal `[0]` on `[StepInputs; 1]` uses built-in array indexing, which const fn allows and which cannot fail at runtime.
+- **Stable conversion:** `Box<[T]>` → `Box<[T; N]>` via `TryFrom` has been stable since Rust 1.43, so it is fine at the 1.98 MSRV.
+- **No shrink:** `StorageContext::reserve` already refuses any capacity other than the requested count (`compile/storage.rs:99`), so `into_boxed_slice` will not reallocate. The allocation layout and the free layout are the same.
+- **Size and layout:** `Box<[T; 1]>` is a thin pointer with the same non-null niche, so `size_of::<PlanOp>()` stays the same (used at `plan.rs:1361` and `latency.rs:179`). `input_bytes` stays `size_of::<StepInputs>()`.
+- **New stage:** nothing in the workspace matches exhaustively on `PreparationStage`. A separate `Lowering` stage also keeps the stage-keyed fault counters of the existing Arena, Report and Finalization tests unchanged.
+- **Error propagation:** all nine `schedule`/`widen`/`schedule_into` call sites are in plain loops, not closures, so `?` works at each. `lower` already returns `Result<_, PreparationStorageError>`. The error path at `compile.rs:382-394`:
+  - re-runs `first_refusal` on the analysed preflight, which already passed at `:316`, so the typed cause comes through;
+  - rebuilds the warnings and drops any partial conversion warnings;
+  - returns the estimated preflight report, not an exact arena report.
+- **Static real-time scan:** `plan.rs` is not one of the scanned files. `inputs`, `order` and `bindings` are already on the allowlist as field reads (`render_loop_purity.rs:1194, 1204-1205`), so no scanner change is needed.
+- **Real-time callers:** nothing on the audio side calls `remap` or the constructor; `remap` is only called from `arena.rs:579` and `arena/storage_original.rs:399`.
+
+## Concrete observations (not blockers)
+
+1. **A dropped `Result` would compile silently, and the fault sweep might not catch it.** `compile.rs:2195` and `:2241` use `let _ = state.schedule_into(...)`. Once that returns a `Result`, `let _` hides it: `unused_must_use` does not fire on it, and `let_underscore_must_use` is not enabled in the workspace lints. The test fault switch is also sticky: once its count reaches 0, every later Lowering reserve refuses too (`compile/storage.rs:151-162`). So a swallowed accumulate failure would usually still end in a Lowering refusal from a later `schedule`. "Every rank through first success" would then pass with the wrong code. The section already forbids dropping a `Result`, so this is something to watch in diff review, not a gap in the contract.
+2. **Debug: the "if necessary" will apply.** A derived `Debug` would print `io: [StepInputs { .. }]` instead of `io: StepInputs { .. }`, so a hand-written `Debug` is required. That agrees with the "altered logical Debug" falsifier, so there is no contradiction.
+3. **A storage failure discards an earlier semantic fault.** If `lower` has already recorded a fault (for example `compile.rs:1997`), the error path drops it and returns the storage error. That is the same as today's `arena::assign` failure at `:2628`. The section only claims the priority stays the same when reservations succeed, so it is consistent.

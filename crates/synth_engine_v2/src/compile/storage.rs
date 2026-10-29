@@ -1,6 +1,7 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
 pub use super::post_lowering::PostLoweringStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
+pub use crate::plan::step_storage::NodeStepStorageQuote;
 pub use crate::producer_programs::storage::{ProducerRuntimeStorageQuote, ProducerStorageQuote};
 use crate::quantities::PreparedBytes;
 use std::alloc::Layout;
@@ -12,6 +13,7 @@ pub enum PreparationStage {
     Report,
     Finalization,
     ProducerRuntime,
+    Lowering,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {
@@ -141,8 +143,8 @@ impl StorageContext {
 pub(crate) mod faults {
     use super::PreparationStage;
     use std::cell::Cell;
-    thread_local! {static LEFT:Cell<Option<(PreparationStage,usize)>>=const{Cell::new(None)};}
-    struct Reset(Option<(PreparationStage, usize)>);
+    thread_local! {static LEFT:Cell<Option<(PreparationStage,usize,bool)>>=const{Cell::new(None)};}
+    struct Reset(Option<(PreparationStage, usize, bool)>);
     impl Drop for Reset {
         fn drop(&mut self) {
             LEFT.with(|v| v.set(self.0));
@@ -150,11 +152,14 @@ pub(crate) mod faults {
     }
     pub(super) fn refuse(stage: PreparationStage) -> bool {
         LEFT.with(|v| match v.get() {
-            Some((wanted, n)) if wanted == stage => {
+            Some((wanted, n, once)) if wanted == stage => {
                 if n == 0 {
+                    if once {
+                        v.set(None);
+                    }
                     true
                 } else {
-                    v.set(Some((stage, n - 1)));
+                    v.set(Some((stage, n - 1, once)));
                     false
                 }
             }
@@ -162,7 +167,13 @@ pub(crate) mod faults {
         })
     }
     pub(crate) fn after<T>(stage: PreparationStage, n: usize, body: impl FnOnce() -> T) -> T {
-        let reset = Reset(LEFT.with(|v| v.replace(Some((stage, n)))));
+        run(stage, n, false, body)
+    }
+    pub(crate) fn once_after<T>(stage: PreparationStage, n: usize, body: impl FnOnce() -> T) -> T {
+        run(stage, n, true, body)
+    }
+    fn run<T>(stage: PreparationStage, n: usize, once: bool, body: impl FnOnce() -> T) -> T {
+        let reset = Reset(LEFT.with(|v| v.replace(Some((stage, n, once)))));
         let out = body();
         drop(reset);
         out

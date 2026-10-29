@@ -387,7 +387,7 @@ pub(crate) enum NodeRole {
 /// at admission; the render loop calls through the pointer and never learns what kind of
 /// node it just ran. Adding a node kind adds a kernel and a registry entry, and adds
 /// nothing here and nothing to the loop.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[must_use]
 pub struct NodeStep {
     kernel: Kernel,
@@ -401,7 +401,7 @@ pub struct NodeStep {
     /// where the count comes from — the node's own output port, resolved at admission,
     /// rather than the stream's layout or the width of the region divided by the quantum.
     out_layout: ChannelLayout,
-    io: Box<StepInputs>,
+    io: Box<[StepInputs; 1]>,
     in_place_safe: bool,
     role: NodeRole,
 }
@@ -441,18 +441,14 @@ impl NodeStep {
         out_layout: ChannelLayout,
         inputs: [Option<BufferSlot>; MAX_INPUTS],
         in_place_safe: bool,
-    ) -> Self {
+    ) -> Result<Self, crate::compile::storage::PreparationStorageError> {
         let mut step = Self {
             kernel,
             node,
             prepared,
             out,
             out_layout,
-            io: Box::new(StepInputs {
-                inputs,
-                bindings: [InputBinding::Unpatched; MAX_INPUTS],
-                order: [u8::MAX; MAX_INPUTS + 1],
-            }),
+            io: step_storage::prepare(inputs)?,
             in_place_safe,
             role: NodeRole::Unclassified,
         };
@@ -460,7 +456,7 @@ impl NodeStep {
         // have no offset yet; [`Self::remap`] resolves the order again over the regions
         // they were assigned, which is the order the binding actually walks.
         step.resolve(&[]);
-        step
+        Ok(step)
     }
 
     /// Attach lowering's instance or shared-sum classification to this step.
@@ -483,24 +479,27 @@ impl NodeStep {
     /// a higher slot index can sit lower in the arena, and the binding walks the
     /// allocation forwards.
     fn resolve(&mut self, regions: &[BufferRegion]) {
-        self.io.bindings = [InputBinding::Unpatched; MAX_INPUTS];
+        self.io[0].bindings = [InputBinding::Unpatched; MAX_INPUTS];
         for index in 0..MAX_INPUTS {
-            let Some(Some(slot)) = self.io.inputs.get(index).copied() else {
+            let Some(Some(slot)) = self.io[0].inputs.get(index).copied() else {
                 continue;
             };
             let binding = if slot == self.out {
                 InputBinding::InPlace
             } else {
                 let mirrored = (0..index).find(|earlier| {
-                    self.io.inputs.get(*earlier).copied().flatten() == Some(slot)
-                        && matches!(self.io.bindings.get(*earlier), Some(InputBinding::Distinct))
+                    self.io[0].inputs.get(*earlier).copied().flatten() == Some(slot)
+                        && matches!(
+                            self.io[0].bindings.get(*earlier),
+                            Some(InputBinding::Distinct)
+                        )
                 });
                 match mirrored {
                     Some(earlier) => InputBinding::Mirrors(earlier as u8),
                     None => InputBinding::Distinct,
                 }
             };
-            if let Some(entry) = self.io.bindings.get_mut(index) {
+            if let Some(entry) = self.io[0].bindings.get_mut(index) {
                 *entry = binding;
             }
         }
@@ -538,29 +537,29 @@ impl NodeStep {
         };
         push(position_of(self.out), 0, &mut order, &mut count);
         for index in 0..MAX_INPUTS {
-            if !matches!(self.io.bindings.get(index), Some(InputBinding::Distinct)) {
+            if !matches!(self.io[0].bindings.get(index), Some(InputBinding::Distinct)) {
                 continue;
             }
-            let Some(Some(slot)) = self.io.inputs.get(index).copied() else {
+            let Some(Some(slot)) = self.io[0].inputs.get(index).copied() else {
                 continue;
             };
             push(position_of(slot), index as u8 + 1, &mut order, &mut count);
         }
 
-        self.io.order = [u8::MAX; MAX_INPUTS + 1];
-        for (entry, (_, role)) in self.io.order.iter_mut().zip(order.iter()) {
+        self.io[0].order = [u8::MAX; MAX_INPUTS + 1];
+        for (entry, (_, role)) in self.io[0].order.iter_mut().zip(order.iter()) {
             *entry = *role;
         }
     }
 
     /// What each input resolved to.
     pub const fn bindings(&self) -> &[InputBinding; MAX_INPUTS] {
-        &self.io.bindings
+        &self.io[0].bindings
     }
 
     /// The regions to borrow, in ascending slot order.
     pub const fn order(&self) -> &[u8; MAX_INPUTS + 1] {
-        &self.io.order
+        &self.io[0].order
     }
 
     /// The kernel this step calls.
@@ -590,7 +589,7 @@ impl NodeStep {
 
     /// The buffers it reads, in port order.
     pub const fn inputs(&self) -> &[Option<BufferSlot>; MAX_INPUTS] {
-        &self.io.inputs
+        &self.io[0].inputs
     }
 
     /// Whether the arena may give it its first input's slot.
@@ -614,12 +613,27 @@ impl NodeStep {
         regions: &[BufferRegion],
     ) {
         self.out = out;
-        self.io.inputs = inputs;
+        self.io[0].inputs = inputs;
         // Resolved again rather than carried over: reuse is exactly what turns two
         // distinct slots into one, so a classification computed before the arena ran
         // would call an input distinct when it has just become the output's own. The
         // borrow order is resolved here too, because only now do the slots have offsets.
         self.resolve(regions);
+    }
+}
+
+impl std::fmt::Debug for NodeStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeStep")
+            .field("kernel", &self.kernel)
+            .field("node", &self.node)
+            .field("prepared", &self.prepared)
+            .field("out", &self.out)
+            .field("out_layout", &self.out_layout)
+            .field("io", &self.io[0])
+            .field("in_place_safe", &self.in_place_safe)
+            .field("role", &self.role)
+            .finish()
     }
 }
 
@@ -632,9 +646,9 @@ impl PartialEq for NodeStep {
             // and two steps that differ in it hand their kernel a different arrangement
             // of the same region.
             && self.out_layout == other.out_layout
-            && self.io.inputs == other.io.inputs
-            && self.io.bindings == other.io.bindings
-            && self.io.order == other.io.order
+            && self.io[0].inputs == other.io[0].inputs
+            && self.io[0].bindings == other.io[0].bindings
+            && self.io[0].order == other.io[0].order
             && self.in_place_safe == other.in_place_safe
             && self.role == other.role
     }
@@ -2280,3 +2294,9 @@ mod sampler_hot;
 #[cfg(test)]
 #[path = "plan/producer_proof_tests.rs"]
 mod producer_proof_tests;
+
+#[cfg(test)]
+mod step_input_original;
+#[cfg(test)]
+mod step_input_tests;
+pub(crate) mod step_storage;

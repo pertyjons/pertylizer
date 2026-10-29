@@ -183,7 +183,12 @@ now bounds plan metadata and Script copies, producer materialization/proof scrat
 and the two producer runtime arrays. Exact reservations, conservative quotes,
 capacity inspection, parent parity and typed report-bearing refusals pass the core/release gates and fresh
 design/code/repair/placement/evidence reads.
-Remaining warning/lowering/other-renderer storage, shared-source and nested
+The [scheduled input-binding owner](reviews/phase-10b-step-input.md) now uses one
+fallible exact backing per NodeStep, preserves the old thin layout and logical
+Debug, and propagates failure through every lowerer helper. One-shot/sticky
+controls, parent comparisons, core/release/MSRV gates and independent
+design/code/evidence reads pass.
+Remaining warning/lowering-array/other-renderer storage, shared-source and nested
 retained owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

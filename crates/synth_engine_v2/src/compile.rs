@@ -11,6 +11,8 @@ mod post_lowering;
 mod post_lowering_original;
 #[cfg(test)]
 pub(crate) mod post_lowering_tests;
+#[cfg(test)]
+mod step_input_tests;
 pub mod storage;
 use std::collections::HashMap;
 
@@ -1702,16 +1704,16 @@ impl Lowering {
         inputs: [Option<BufferSlot>; MAX_INPUTS],
         layout: ChannelLayout,
         role: NodeRole,
-    ) -> (NodeSlot, BufferSlot) {
+    ) -> Result<(NodeSlot, BufferSlot), storage::PreparationStorageError> {
         let out = BufferSlot::new(self.widths.len());
         // ADR-0041 clause 2: the width is the layout's channel count times the quantum, and
         // it is decided here, where the port's layout is known.
         self.widths
             .push(layout.channels().saturating_mul(QUANTUM_FRAMES as usize));
-        (
-            self.schedule_into(descriptor, prepared, inputs, layout, out, role),
+        Ok((
+            self.schedule_into(descriptor, prepared, inputs, layout, out, role)?,
             out,
-        )
+        ))
     }
 
     /// Schedule the compiler's widening of a narrower signal into `layout` (`SOUND-INV-014`):
@@ -1726,7 +1728,7 @@ impl Lowering {
         conversion: crate::validate::Conversion,
         role: NodeRole,
         warnings: &mut Vec<CompileWarning>,
-    ) -> BufferSlot {
+    ) -> Result<BufferSlot, storage::PreparationStorageError> {
         let copy = node::copy_descriptor();
         let prepared = self.prepare(node::prepare_copy());
         let (_, out) = self.schedule(
@@ -1735,10 +1737,10 @@ impl Lowering {
             crate::node::kernels::pair_inputs(Some(source), None),
             layout,
             role,
-        );
+        )?;
         self.inserted += 1;
         warnings.push(CompileWarning::ConversionInserted { edge, conversion });
-        out
+        Ok(out)
     }
 
     /// Schedule one step writing an **existing** buffer: the voice sum's accumulate, whose
@@ -1751,7 +1753,7 @@ impl Lowering {
         layout: ChannelLayout,
         out: BufferSlot,
         role: NodeRole,
-    ) -> NodeSlot {
+    ) -> Result<NodeSlot, storage::PreparationStorageError> {
         let node = NodeSlot::new(self.states);
         self.states += 1;
         self.ops.push(PlanOp::Node(
@@ -1763,10 +1765,10 @@ impl Lowering {
                 layout,
                 inputs,
                 descriptor.in_place_safe,
-            )
+            )?
             .with_role(role),
         ));
-        node
+        Ok(node)
     }
 }
 
@@ -1973,7 +1975,7 @@ fn lower(
         let Some(descriptor) = ir.descriptor(kind) else {
             lower_output(
                 ir, profile, validated, warnings, &mut state, &slots, &source_of, *id,
-            );
+            )?;
             continue;
         };
         let in_voice = scopes.get(id) == Some(&crate::ir::ExecutionScope::Voice);
@@ -2047,7 +2049,7 @@ fn lower(
                                     *conversion,
                                     instance_role(in_voice, instance),
                                     warnings,
-                                ),
+                                )?,
                                 None => source,
                             },
                         ));
@@ -2072,7 +2074,7 @@ fn lower(
                         crate::node::kernels::pair_inputs(Some(source), None),
                         port.layout(),
                         instance_role(in_voice, instance),
-                    );
+                    )?;
                     if in_voice && buffers.is_empty() {
                         instance_groups.push(slot);
                     }
@@ -2148,7 +2150,7 @@ fn lower(
                             *conversion,
                             instance_role(in_voice, instance),
                             warnings,
-                        ),
+                        )?,
                         None => buffer,
                     };
                     resolved.push(buffer);
@@ -2175,7 +2177,7 @@ fn lower(
                 inputs,
                 out_layout,
                 instance_role(in_voice, instance),
-            );
+            )?;
             let first = *first_node.get_or_insert(node_slot);
             // The contiguity the addressing relies on, held rather than assumed: a step
             // scheduled between two instances is a compiler defect, refused here.
@@ -2199,7 +2201,7 @@ fn lower(
                     out_layout,
                     out,
                     instance_role(in_voice, instance),
-                );
+                )?;
                 state.inserted += 1;
             }
         }
@@ -2229,7 +2231,7 @@ fn lower(
                                 crate::node::kernels::pair_inputs(Some(out), None),
                                 out_layout,
                                 NodeRole::SharedSum,
-                            );
+                            )?;
                             state.inserted += 1;
                             instance_groups.push(first_sum);
                             sum_groups.push(first_sum);
@@ -2245,7 +2247,7 @@ fn lower(
                                 out_layout,
                                 region,
                                 NodeRole::SharedSum,
-                            );
+                            )?;
                             state.inserted += 1;
                             let _ = instance;
                         }
@@ -2614,7 +2616,7 @@ fn lower(
                 *conversion,
                 NodeRole::Global,
                 warnings,
-            );
+            )?;
         }
         state.ops.push(PlanOp::FeedbackWrite { node, source });
     }
@@ -2868,12 +2870,12 @@ fn lower_output(
     slots: &HashMap<NodeId, BufferSlot>,
     source_of: &HashMap<(NodeId, PortId), NodeId>,
     id: NodeId,
-) {
+) -> Result<(), storage::PreparationStorageError> {
     let Some(source) = source_of
         .get(&(id, PortId::FIRST))
         .and_then(|from| slots.get(from).copied())
     else {
-        return;
+        return Ok(());
     };
     let layout = profile.capabilities().channel_layout();
     // The **validator's** record decides this, not the layout: validation is the one
@@ -2905,7 +2907,7 @@ fn lower_output(
                 crate::node::kernels::pair_inputs(Some(source), None),
                 layout,
                 NodeRole::Global,
-            );
+            )?;
             state.inserted += 1;
             // Clause 9's third requirement. The schedule and the buffer count carry the
             // conversion; without this a reader of the outcome would have to infer from
@@ -2921,6 +2923,7 @@ fn lower_output(
         None => source,
     };
     state.ops.push(PlanOp::Output { source: out });
+    Ok(())
 }
 
 #[cfg(test)]

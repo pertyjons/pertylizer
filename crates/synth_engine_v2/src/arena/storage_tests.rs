@@ -290,19 +290,22 @@ fn sparse_first_input_and_mixed_width_holes_and_control_reads_match_original() {
     let make = |out: usize, input: Option<usize>, in_place| {
         let mut inputs = [None; MAX_INPUTS];
         inputs[1] = input.map(BufferSlot::new);
-        PlanOp::Node(crate::plan::NodeStep::new(
-            crate::node::kernels::GAIN,
-            template.node(),
-            template.prepared(),
-            BufferSlot::new(out),
-            if widths[out] == 64 {
-                ChannelLayout::Mono
-            } else {
-                ChannelLayout::Stereo
-            },
-            inputs,
-            in_place,
-        ))
+        PlanOp::Node(
+            crate::plan::NodeStep::new(
+                crate::node::kernels::GAIN,
+                template.node(),
+                template.prepared(),
+                BufferSlot::new(out),
+                if widths[out] == 64 {
+                    ChannelLayout::Mono
+                } else {
+                    ChannelLayout::Stereo
+                },
+                inputs,
+                in_place,
+            )
+            .unwrap(),
+        )
     };
     let output = |source| PlanOp::Output {
         source: BufferSlot::new(source),

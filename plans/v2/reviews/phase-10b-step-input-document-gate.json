@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T18:49:13.491962+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "80c2564b269de1b64ad4916c8c81336e71393d25b5012a397182da89bc4c9250",
+    "plans/v2/phase-10b-audio-custody-frame.md": "920cfa7d89c8a61dd2e03d9804ce1095ade227226370423a3c298fe5ad307fa8",
+    "plans/v2/reviews/phase-10b-step-input.md": "42249dcae9f5cd3b3c467a3fd7e476fc2c43d0c30b1a591498843d1150bdb033",
+    "plans/v2/reviews/phase-10b-step-input-quality-results.json": "0cd561233854974f2f39da22578953b2d420aca04bdec3609074b348b2be43a3",
+    "plans/v2/reviews/phase-10b-step-input-design-review.txt": "5f77eee7e0d0f716fe3e31df8904124d4c5fbd8332d0acd86f703e534f1169b0",
+    "plans/v2/reviews/phase-10b-step-input-code-review.txt": "dc4936fbd121d65055d0ceff9c717211d1aede75092f3ded93b38f3313f3cba5",
+    "plans/v2/reviews/phase-10b-step-input-evidence-initial-review.txt": "b4666d1a6d6dd2df42edf5026ba0065fd8f6d8911668bfc1a9be6c71a803f7d7",
+    "plans/v2/reviews/phase-10b-step-input-evidence-review.txt": "e20f16e921795d255f8b94757995d8763582b7887ee7d34d62d55b0167d2b526"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:49:13.492909+00:00",
+      "finished_utc": "2026-10-29T18:49:29.536290+00:00",
+      "log": "/tmp/phase10-step-input-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:49:29.536957+00:00",
+      "finished_utc": "2026-10-29T18:49:29.795018+00:00",
+      "log": "/tmp/phase10-step-input-doc-final/02.log",
+      "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:49:29.795683+00:00",
+      "finished_utc": "2026-10-29T18:49:29.806456+00:00",
+      "log": "/tmp/phase10-step-input-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T18:49:29.807112+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

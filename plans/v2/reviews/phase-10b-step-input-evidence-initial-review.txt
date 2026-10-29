@@ -1,0 +1,37 @@
+I found no blocking defects. There is one unsupported conclusion: a wording problem in the report, not a code defect.
+
+**Unsupported conclusion (not blocking)**
+
+- `phase-10b-step-input.md:59-60` says each failure "removes partial conversion/internal-clear warnings." The conversion half is real. The internal-clear half is not. `InternalClearCostUnqualified` is only pushed in `post_lowering::prepare` (`compile/post_lowering.rs:28-32`), and that only runs after `lower` succeeds (`compile.rs:436`). When `lower` fails, the warning can never exist, so there is nothing partial to remove. The matching check at `compile/step_input_tests.rs:134` can never fail.
+  - Suggested fix: reword to something like "removes partial conversion warnings; internal-clear warnings cannot arise before post-lowering". Alternatively, drop the internal-clear half of the claim.
+  - The conversion half does what it says. Case 0 now asserts a baseline `ConversionInserted` (lines 78-84). The validator's warnings evidently don't include it, since the failure assertion passes. The sweep covers the ranks after `widen` has scheduled the conversion.
+
+**What I checked and found consistent**
+
+- **Final assertions:**
+  - Case 0 requires 2 prepared Scripts and a conversion.
+  - Case 1 requires a `Global` step with the accumulate kernel. Case 2 requires a `SharedSum` one.
+  - Only `accumulate_descriptor` uses `kernels::ACCUMULATE` (Mix uses `MIX`), so the role assertions can only be met by the inserted accumulate steps at `compile.rs:2197` and `:2243`.
+  - Both of those sites apply `?` before `let _ =`.
+- **Exact rank count:** The sweep runs ranks `0..=expected`, where `expected` is the number of Node operations in the plan. Every lower rank must refuse and the last must equal the baseline, so the number of Lowering reserves must equal the number of Node steps exactly. Nothing else uses `PreparationStage::Lowering`.
+- **One-shot mode:** It clears itself after its first refusal. If a Result were swallowed, the compile would then succeed and `unwrap_err` would fail the test. The nested-scope test restores the outer sticky mode through `Reset`.
+- **Constructor and storage:**
+  - `reserve_with` checks that capacity equals the requested count, and `push` checks for room, so `into_boxed_slice` cannot shrink.
+  - The constructor test sees exactly 1 allocation, of size `quote == input_bytes()`.
+  - A refused build allocates nothing, and the `usize::MAX` quote returns a `Layout` error without allocating.
+  - Sizes match the old owner: step size and alignment, the `Box` pointer, the `Option` niche and the record layout.
+- **Frozen oracle (`step_input_original.rs`):**
+  - It keeps the `Box<StepInputs>` owner, the derived Debug/Clone and the full constructor, resolve, remap, same_kernel and equality code.
+  - The Debug comparison only replaces the first `OriginalNodeStep`.
+  - The full-field comparison also covers `prepared`, which equality leaves out.
+  - Inputs cover 5 full-width patterns, both layouts, both in-place flags, 3 roles and 3 remap outputs onto descending offsets.
+- **Error path (`compile.rs:384-396`):** It returns the estimated preflight report and rebuilds the warnings. A storage refusal can replace a semantic fault recorded earlier, the same as the existing `arena::assign(...)?` at `:2630`, as the report already says.
+- **Callers and accessors:** `NodeStep::new` is called only at `compile.rs:1760` and the arena test. `input_bytes()` is still `size_of::<StepInputs>()`.
+- **Receipt:**
+  - It has 19 core commands, matching CLAUDE.md, plus 3 extra controls. The hashes recorded before and after each command are all equal.
+  - In the raw logs, `07.log` shows 1216 passed / 1 ignored with all four new tests; `12.log` shows 1361 passed / 2 ignored with all four.
+  - The extra `01.log` (release) and `02.log` (Rust 1.98) each show the four tests passing, with 1213 filtered out.
+  - The interrupted earlier run is recorded with exit code 143 and is not counted as a pass.
+- **Scope:** I saw no unsafe, persisted/wire, dependency, feature or build change, and no claim of a full lowerer, native grant or 10B exit. The NOW paragraph correctly says the evidence read is still pending.
+
+**What I could not check:** I recomputed no SHA-256 values. I did not compare the oracle with parent `7bb21a56` myself, because I can't read git objects. For both I relied on the author's recorded check. I ran no tests.

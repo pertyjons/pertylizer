@@ -1,0 +1,24 @@
+I found no blocking defects. I only read the code and ran nothing; the tests you said pass were not re-run.
+
+**What I checked against the frame and parent `7bb21a56`**
+- **Constructor:** `NodeStep::new` now returns `Result<Self, PreparationStorageError>` and gets its storage from `step_storage::prepare` (`plan/step_storage.rs:30-47`). That function:
+  - reserves exactly one record, and `reserve_with` checks the layout, the fault hook and `capacity == n`;
+  - pushes the record with a capacity check, then converts with `into_boxed_slice`, which can't shrink because capacity equals length, followed by a checked `try_into` to `Box<[StepInputs; 1]>`;
+  - drops the candidate box if conversion fails, so nothing leaks.
+- **Callers:** Only the lowerer (`compile.rs:1760`) and the arena test call `NodeStep::new`. No other code in the repo calls it; `ir.rs`, `tests/voices.rs`, `sampler_map_tests.rs` and `tests/note_magnitudes.rs` only use `input_bytes()`, which is still `size_of::<StepInputs>()`.
+- **Kept behaviour:** Kernel, node, prepared, out, layout, inputs, in-place flag, the initial `Unclassified` role and the `resolve(&[])` call are all kept. Resolve, remap, equality and the const getters only swap `self.io.` for `self.io[0].`, and indexing `[0]` into a `[T; 1]` can't go out of bounds.
+- **Debug:** The hand-written `Debug` prints `io` as `&self.io[0]`. The old derived `Debug` printed straight through the `Box`, so the output is the same.
+- **Frozen original:** `plan/step_input_original.rs` matches the parent's old `Box::new` owner, constructor, resolve, remap and equality line for line. Only the type name, visibility and wrappers differ.
+- **Error propagation:** Errors pass through `schedule_into`, `schedule`, `widen` and `lower_output` into `lower`. Both accumulate sites (`compile.rs:2197` and `compile.rs:2243`) are `let _ = …?`, so a failure returns before the slot is thrown away. `inserted` and `ConversionInserted` are only updated after a step succeeds.
+- **Refusal path:** A failure is caught at `compile.rs:384-396`. That path rebuilds the warnings from the AudioScriptWork entries plus the validator's warnings, keeps the earlier refusal priority, and returns the preflight report. That report was created with `.with_estimated_arena()`, so it never claims an exact arena figure.
+- **Fault control:** `once_after` turns itself off as soon as its chosen non-empty reservation fails. The sticky `after` behaves as before. Nested scopes still restore the outer setting through `Reset`. The new `Lowering` stage doesn't consume reservations counted by any existing stage-specific control.
+- **Tests:**
+  - **Constructor test:** It compares every field, the read order and the `Debug` text over unpatched, all in-place, mirrored, sparse and full-width inputs, including remaps onto descending region offsets.
+  - **Allocation test:** It checks that the step is the same size, that the quote doesn't allocate, that exactly one allocation of the quoted size happens, that a refused build allocates nothing, and that overflow is reported as a `Layout` error.
+  - **Compiler sweep:** It runs every compiler rank in both sticky and one-shot mode. Its leak check covers the whole compile.
+
+**Weak spots in the compiler test (they don't block)**
+1. In `compile/step_input_tests.rs:110-114`, the check that `ConversionInserted` is absent passes trivially if `fixture(2, false, false, false)` never inserts a conversion. The test doesn't assert that the baseline contains one, so the "conversion" coverage you describe isn't proven by the test itself. I didn't go through the validator to confirm the fixture inserts one.
+2. The sweep covers every node step, but nothing asserts that the `summed(false)` baseline contains a port-sum accumulate (`compile.rs:2197`) or that `summed(true)` contains a shared voice-sum accumulate (`compile.rs:2243`). If either fixture changed, the frame's requirement that both accumulate sites propagate their error could lose its test without anything failing.
+
+The `Lowering` stage is new, the change to the public `NodeStep::new` falls under the standing API approval, and I saw no persisted, wire, dependency, `unsafe`, feature or build change.

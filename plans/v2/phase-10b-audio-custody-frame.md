@@ -2543,3 +2543,64 @@ fault every positive reservation through success and exercise outer/nested/targe
 handoffs and renderer propagation. Run core/evidence gates, producer/Script release
 controls and independent design/code/evidence reads; boundary repairs get focused
 rereads. Finish all 10B then stop; do not begin 10C-E.
+
+## Scheduled input-binding owner
+
+Bound each NodeStep input-binding backing before covering the remaining lowerer
+arrays. At parent 7bb21a56, public NodeStep::new allocates Box<StepInputs>
+infallibly; only the production lowerer and one repository-local arena test call
+it. Make
+that constructor return the existing typed PreparationStorageError under a named
+Lowering stage and update both callers cleanly. No compatibility shim, persisted/
+wire meaning, dependency edge, feature/build configuration or unsafe change.
+This component supplies no whole-lowerer/compiler/native grant or 10B exit.
+
+Keep exactly one StepInputs record in a private Box<[StepInputs; 1]>. Reserve and
+fill an exact one-element Vec fallibly, convert it to a boxed slice without a
+shrink, then use the stable checked boxed-slice-to-boxed-array conversion. Check
+the layout, actual granted capacity and conversion length. The final owner stays
+a thin pointer and keeps the same requested payload size/alignment as the old
+Box<StepInputs>; this is not an allocator-overhead/RSS claim. The array length
+statically proves every literal zero index in the field accessors is in bounds.
+No existing execution body moves outside the static real-time checks and no
+allowlist/scanner exception is added. Getter calls remain allocation-free,
+lock-free and nonpanicking. Preserve logical Debug if necessary to keep existing
+observations; derived clone remains an explicitly separate caller-owned copy.
+
+Preserve every kernel, prepared/state/buffer identity, layout, input, in-place
+flag, initial Unclassified role and resolve(&[]) call. Keep resolve, remap,
+alias classification, ascending region/slot ordering and equality meanings.
+NodeStep::input_bytes and historical report attribution keep their old meaning.
+Provide an allocation-free typed count-based backing quote for later lowerer/
+native composition plus actual owner inspection. The caller must bound every
+scheduled Node step, including inserted helpers; this quote alone grants nothing
+to the native compiler. There is no temporary second input backing at handoff.
+
+Propagate construction failure through Lowering::schedule_into, schedule, widen,
+lower_output and lower into the existing analysed-preflight refusal path. Do not
+panic, drop a Result, substitute a silence step or return a partial plan. Existing
+ordinary scheduling, source/instance contiguity, conversion-warning order and
+semantic/refusal priority remain identical when reservations succeed. A storage
+refusal before arena assignment uses the established preflight report/warning
+rebuild; it must not invent an exact arena report. Existing unbounded arrays and
+warning owners stay explicitly open. No audio execution semantics change.
+
+Falsifiers are changed complete step/binding/remap values, changed output or
+warning/refusal order without injected resource failure, altered logical Debug,
+changed step/header or input payload size/alignment, an allocating quote, hidden
+handoff allocation, excess/unlisted input backing, lost typed cause, leaked
+candidate owners, false exact report, or real-time allocation/lock/panic. Freeze
+parent 7bb21a56 constructor/resolve/remap/equality algorithms with explicit name,
+visibility, enclosing-wrapper and boxed-array representation adapters. Compare
+complete fields and read order over unpatched, aliased, mirrored, disjoint and
+remapped regions, including maximum-width inputs. Fault the sole direct reserve
+and every real compiler input-binding rank through first success; inspect actual
+backing and constructor drop accounting. A one-shot fault control must disarm
+immediately after its selected positive reservation, so a swallowed accumulate
+error cannot hide behind a later sticky refusal. Existing sticky controls keep
+their behavior. Both unused accumulate slots must propagate their Result before
+discarding only the successful NodeSlot. Run the core/evidence gate, affected
+release controls, and independent code/evidence reads. Consult a fresh design
+reader on the boxed-array/static-accessor and report-failure boundaries before
+implementation. False claims, contradictions and contract holes block; optional
+detail does not. Complete all remaining 10B and then stop before 10C-E.

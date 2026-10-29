@@ -1,0 +1,21 @@
+I found no defects. The unsupported statement is fixed, and nothing in the current text contradicts the fix.
+
+**The repaired statement**
+- Lines 59–61 of `phase-10b-step-input.md` now say only that each failure "removes partial conversion warnings". The same passage adds "Internal-clear warnings cannot arise before post-lowering, so their absence is not a cleanup witness." That matches the initial review's suggested fix.
+- No "conversion/internal-clear" claim is left in the report, NOW, the frame or the receipt.
+- The test assertion at `compile/step_input_tests.rs:131-135` still includes `InternalClearCostUnqualified`. That is now harmless: the report says its absence proves nothing about cleanup, so no claim depends on it. This is consistent with "No Rust changed".
+
+**Earlier error-path paragraph**
+- Lines 29–30 claim only "dropping partial ConversionInserted findings". It's consistent with the repair.
+
+**Repair disposition**
+- Lines 79–83 of the report describe the initial finding correctly: an internal-clear warning cannot exist before post-lowering, so its absence proves no cleanup. They say the report was narrowed to conversion cleanup, and that this final read checks the repair.
+- The receipt's disposition (`quality-results.json:733`) says the same thing. The final evidence review entry and `evidence_review_status` are both still `pending`.
+
+**NOW and frame**
+- `NOW.md:186-190` makes no warning-cleanup claim and still says the final evidence review is pending.
+- The frame's input-binding section (`phase-10b-audio-custody-frame.md:2547-2606`) only requires "the established preflight report/warning rebuild". It never mentions internal-clear cleanup.
+- `frame:2351` ("dropping incomplete conversion warnings") is about conversion warnings only, so it agrees with the repair.
+- Nothing here claims a whole lowerer, a native grant or a 10B exit.
+
+**What I couldn't check:** I didn't recompute the review-file hash or byte count (`b4666d1a…`, 4426 bytes), and I didn't confirm the "no Rust changed" statement against file hashes. Both rely on the author's recorded checks.
