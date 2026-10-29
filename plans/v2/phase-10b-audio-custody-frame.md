@@ -2157,3 +2157,66 @@ zero-allocation promise. Run the core/evidence gate and bounded code/evidence
 reviews. A false claim, contradiction or contract hole blocks acceptance;
 optional detail does not. Complete the remaining Phase 10B work and stop before
 10C–10E under the user's 2026-10-29 session stopping instruction.
+
+## Structural validation index and traversal storage
+
+Bound the complete standalone structural-validation pass, including its returned
+Validated arrays. It remains a component of Core compilation: preflight/resource
+reports, latency, lowering, arena, prepared kernels and producer programs remain
+independent required owners. Expose the existing cold structural validate operation
+for public independent component allocation witnesses; it does not admit a plan
+or replace compile's report-bearing outcome. Compile preserves the new Copy typed
+layout/allocation/capacity cause through its existing validation refusal path and
+still returns its preflight report. No profile/payload limit changes meaning.
+
+Quote checked Layouts without allocation from node, edge, modulation, producer
+and Script counts. Reserve exact fallible buffers, reject nonempty or excess
+grants before filling, and check every insertion. Metadata views borrow their
+original graph/program owners and carry no nested heap backing. All outgoing,
+incoming and modulation records use flat arrays; identity lookup uses sorted
+NodeId/original-position records. Preserve successor order by source, target
+node/port and original cable position; modulation ties preserve original input
+position and remain after cables in the traversal. Use unstable allocation-free
+sort with explicit tie keys rather than hidden stable-sort workspace.
+
+Aggregate authored holds in a zero-filled array indexed only after the original
+producer-reference/compiled checks. Keep the original producer-rule pass before
+that allocation. Cable checks, node/scope rules, mixer, modulation, fan-in,
+feedback, traversal and required-output checks retain their ordered passes.
+Resource refusals are distinct and may precede later semantic errors; semantic
+parity comparisons use adequate allocation. Invalid input is never rewritten.
+
+Mixer strip and bus-entry arrays sort by scope and original node position;
+sends retain node-input order. Check duplicate strips in scope order, then each
+entry scope's duplicate/missing strip, then missing bus entries, then sends.
+First source behind a port comes from the first original cable. Reuse incoming
+and outgoing indexes for source selection, fan-in and send cable counts; do not
+introduce scans proportional to nodes times edges. Fan-in reports the first
+original edge's conflicting destination and that destination's first two edges,
+with the original saturating count and summed-port exemption.
+
+Depth-first roots use the sorted identity index. Preallocate node-count marks,
+order and explicit stack, plus node-count temporary cycle records only where
+Scripts exist. At most one active stack frame per node is retained. Preserve
+cable-before-modulation visitation, original successor ties, delayed-feedback
+write exemption, first closing edge and exact Script cycle segment/diagnostic.
+Required-output selection counts borrowed nodes and allocates at most one
+warning only at its original warning point. Returned conversion/order/warning
+capacities are priced separately from temporary workspace. The construction
+bound may sum nonoverlapping phases conservatively; it is not a whole compiler
+peak. Graph/snapshot/assets and inline headers remain separate owners.
+
+Falsifiers are an allocating quote, unlisted successful backing, implicit growth,
+accepted excess capacity, changed first semantic error, scope/tap/fan-in choice,
+cycle segment, identity schedule, conversion/warning order, actual component peak
+or retention above its quote, leaked failed buffers, or a lost typed cause/report.
+Freeze 2459ac82's complete validation production body with declared import,
+caller and result-record adapters; retain original maps, nested adjacency, stable
+sorts and walks. Compare complete results/errors over generated graphs, shuffled
+node/cable identities, competing cycles, mixer and producer conflicts and Script
+bindings. Fault every actual reservation and reconcile failure deallocation.
+Independently measure the actual public validator and retained accessors with
+existing safe allocation counters. Run core/evidence gates and bounded design,
+code and evidence reads; boundary-sensitive repairs receive focused rereads.
+A false claim, contradiction or contract hole blocks; optional detail does not.
+Complete remaining Phase 10B work and then stop; do not begin 10C–10E.

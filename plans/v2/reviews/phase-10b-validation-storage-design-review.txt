@@ -1,0 +1,3 @@
+No concrete design blockers found. The proposed DFS stack bound, ordering requirements, allocation ownership, and refusal/report handling are consistent with the current validation path.
+
+This was the user-authorized same-family fallback, not an independent-family review.

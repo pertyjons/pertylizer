@@ -159,9 +159,13 @@ waiver after Claude reached its usage limit. The
 [borrowed compiler metadata](reviews/phase-10b-descriptor-storage.md) now removes
 native/Script descriptor port/control backing from internal inspection, binding
 validation and logical lookup while preserving owned discovery and installed
-parameter meanings. Its core gate and fresh-reader waiver pass. Remaining Core
-compiler/index/plan/latency/arena/preparation storage, shared-source and nested
-retained owners, later copies and the complete native grant still need coverage.
+parameter meanings. Its core gate and fresh-reader waiver pass. The
+[structural validation storage](reviews/phase-10b-validation-storage.md) now bounds
+its complete index, mixer, traversal and returned arrays, preserving ordered
+semantics and typed report-bearing compile refusal. Its core gate and fresh-reader
+waiver pass. Remaining Core report/latency/lowering/arena/preparation/producer
+storage, shared-source and nested retained owners, later copies and the complete
+native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

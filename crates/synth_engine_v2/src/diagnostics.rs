@@ -25,6 +25,8 @@ use crate::time::{FrameCount, TimeError};
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
+    #[error(transparent)]
+    ValidationStorage(#[from] crate::validate::ValidationStorageError),
     #[error("sampler {node} cannot be prepared: {message}")]
     SamplerSelection {
         node: crate::ir::NodeId,
