@@ -2376,3 +2376,86 @@ duplicate contributors, and exercise both preflight and post-lowering failures.
 Run core/evidence gates plus fresh bounded design, code and semantic evidence
 reads; focused rereads cover boundary repairs. Finish all 10B then stop, without
 starting 10C-E.
+
+## Immutable IR resource analysis and report arithmetic
+
+Remove the remaining report arithmetic's transient maps/vectors together by
+constructing one bounded resource analysis at the end of GraphIrBuilder::build.
+GraphIr is immutable after construction. Existing structural/resource checks,
+Script normalization, sample/zone validation and modulation prepass finish first,
+in their parent order. Then fallible analysis completes before returning the
+GraphIr. Failure returns IrError::Storage through the existing native IrStorage
+fault; no partial graph or successful compile is published. Compile still accepts
+a complete GraphIr and returns its report-bearing outcome. Default/empty graphs
+have the equivalent empty analysis without allocation. No new persisted meaning,
+shipping dependency, feature/configuration or unsafe edge.
+
+Retain fixed node-identity/original-position entries, original-position island
+labels, first-encounter island summaries and ascending unique voice-sum sources.
+Use binary identity lookup and the original union-find law: only equal-scope edge
+and modulation endpoints join; the smaller original node position is the root.
+A dedicated NoteIsland type keeps these ephemeral labels distinct from node IDs;
+retain the parent's documented u32 saturation, including summary merging at that
+sentinel, rather than silently widening its meaning. These labels are not
+persistent authored identities. The borrowed island view must preserve get's
+missing-node behavior and values. Use it in magnitude binding and sampler
+preparation without a fresh map. Borrow the voice-sum slice in lowering and
+steal expansion. Resource queries and default graph behavior allocate nothing.
+
+One cold analysis computes exact tuning/sample byte attribution by content,
+playable-island magnitudes, sample-positioned modulation rows, peak fan-out and
+its original sorted-port tie, maximum sends per scope, reached mono output and
+input expansion records. Preserve references even for missing scope tunings,
+first-node summary order, note/playability and FirstMatch source magnitudes,
+rate-independent voice multiplicities, source-port Mono fallback, exact per-port
+widening/fan-in counts, stealing's one-voice sum, and every saturation law. The
+report's existing length/payload quantities and first-error priority with adequate
+allocation remain unchanged. Rate-dependent node history/tail and simple node/
+program scans may stay borrowed and allocation-free. Do not introduce per-node
+edge scans or quadratic graph walks. Existing content-equality deduplication
+semantics remain; do not replace them with digest-only identity.
+
+Reserve all retained arrays against node count and each scratch array against
+its metadata bound before filling: node parents and island-to-summary positions,
+distinct tuning/sample indices, sorted edge/modulation fan-out ports, modulation
+targets, send scopes, per-input cable records and boundary voice-source candidates.
+Include every Layout and checked sum without allocation. Reject excessive exact
+grants and insertion growth. Extend IrBuildStorageQuote/IrStorageQuote construction
+and retained bounds and actual backing accessors, so the existing native graph
+quote automatically composes the new storage. Old build workspace, incoming IR
+and new analysis scratch/retention coexist and must all be priced. Growing caller
+input assembly and nested leases remain separate; this is not a whole compiler or
+native grant. Analysis failure drops partial new buffers without losing caller
+resources. No global mutable cache or shared mutable ownership.
+
+GraphIr equality and Debug describe its authored/normalized contents, not the
+private derived cache. Preserve the general API's observable graph semantics.
+Adapt the old IR builder oracle only to initialize the new derived field after
+its unchanged original checks; the analysis itself must have independent parent
+oracles. Freeze parent 97448fd7 resource/topology algorithms and compiler expansion/
+send/source counters with name/import adapters only. Compare every scalar, full
+island labels/summaries and ordered sources against those algorithms, and verify
+binary lookup against the original node scan. Keep existing whole-report and
+render/control fixtures. Measure quote/query nonallocation, complete actual peak/
+retention and every positive analysis reservation through first success, including
+nested sample/tuning inputs. Preserve default, fixed/growing, reordered, cyclic,
+modulated, disconnected and multi-island graphs and native construction bounds.
+
+Eliminate the report's temporary producer-range array with typed borrowed iterator
+consumption through scratch/identity accounting; preserve separate u32 control
+and u64 identity saturation and per-producer span charges. Update all local
+consumers cleanly. The existing forbidden FirstMatch trigger refusal is a separate
+explicit behavior repair in this scope: scan the initial report's advisory rows
+before returning the same sampler semantic error, matching structural/latency
+refusals. Do not change the error priority or add validation warnings at that site.
+Add an actual forbidden-trigger plus exceeded-advisory witness.
+
+Falsifiers are a changed ordinary graph/refusal/quantity/contributor/ordering or
+audio result, stale/incorrect cached metadata, resource errors escaping as success,
+allocating queries/quotes, unlisted backing or retained bytes above its quote,
+accepted excess capacity, leaked failed buffers, or sampler refusal missing the
+matching advisory. Independent design consultation must resolve the cache's
+failure boundary and ownership composition before implementation. Run core and
+evidence gates, actual native graph-bound controls and independent code/evidence
+reads, with focused rereads for boundary repairs. Complete all 10B then stop;
+10C-E remain outside this session.

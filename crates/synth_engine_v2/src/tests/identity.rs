@@ -701,11 +701,11 @@ fn the_admission_budget_covers_what_both_identity_halves_actually_allocate() {
         let held_by_both = minter.storage_bytes() + registry.storage_bytes();
 
         assert!(
-            crate::render::identity_bytes(&partition) >= held_by_both as u64,
+            crate::render::identity_bytes(partition.iter().copied()) >= held_by_both as u64,
             "a partition of {} producers over {} indices is charged {} bytes but holds {}",
             partition.len(),
             partition.iter().map(|range| range.get()).sum::<u32>(),
-            crate::render::identity_bytes(&partition),
+            crate::render::identity_bytes(partition.iter().copied()),
             held_by_both
         );
     }

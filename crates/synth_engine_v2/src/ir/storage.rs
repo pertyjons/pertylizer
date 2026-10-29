@@ -69,11 +69,13 @@ impl IrBuildStorageQuote {
         } else {
             (0, 0, 0)
         };
-        let retained = add(
+        let analysis = IrResourceStorageQuote::for_shape(shape)?;
+        let old_retained = add(
             bytes::<(NodeId, ModulationId)>(prepass)?,
             bytes::<IrProgram>(programs)?,
         )?;
-        let mut construction = retained;
+        let retained = add(old_retained, analysis.retained_backing_bound())?;
+        let mut construction = add(old_retained, analysis.construction_backing_bound())?;
         for term in [
             bytes::<KindEntry>(shape.nodes.get())?,
             bytes::<IdentityEntry<crate::logical::LogicalNodeIdentity>>(shape.scripts.get())?,

@@ -670,3 +670,63 @@ fn report_copy_preserves_nonzero_voice_compensation_scalars() {
         info.bytes_current
     );
 }
+
+#[test]
+fn complete_report_arithmetic_allocates_only_its_explicit_latency_copy() {
+    let p = profile(ChannelLayout::Stereo, 48_000.0, false);
+    let sample = super::sampler_map_tests::graph(crate::sample::SampleMap::new(vec![
+        super::sampler_map_tests::zone(),
+    ]));
+    let selected = super::sampler_map_tests::graph(crate::sample::SampleMap::first_match(vec![
+        super::sampler_map_tests::zone(),
+    ]));
+    for ir in [
+        feedback(false),
+        voice(),
+        capacity_declarations(),
+        sample,
+        selected,
+    ] {
+        let source = paths(&ir, &p);
+        let mut report = None;
+        let info = measure_allocations(|| {
+            report = Some(build_report(
+                &ir,
+                &p,
+                arena_upper_bound(&ir, &p),
+                inserted_records_upper_bound(&ir, &p),
+                ir.tuning_bytes()
+                    .saturating_add(ir.sample_bytes())
+                    .saturating_add(ir.sampler_map_bytes().get())
+                    .saturating_add(ir.script_bytes()),
+                None,
+                0,
+            ))
+        });
+        assert_eq!(info.count_total, 0);
+        assert_eq!(info.count_current, 0);
+        drop(report.take());
+        let info = measure_allocations(|| {
+            report = Some(build_report(
+                &ir,
+                &p,
+                arena_upper_bound(&ir, &p),
+                inserted_records_upper_bound(&ir, &p),
+                ir.tuning_bytes()
+                    .saturating_add(ir.sample_bytes())
+                    .saturating_add(ir.sampler_map_bytes().get())
+                    .saturating_add(ir.script_bytes()),
+                Some(source.try_copy_for_report().unwrap()),
+                source.compensation_history().get(),
+            ))
+        });
+        let expected = usize::from(!source.feedback_boundaries().is_empty())
+            + usize::from(!source.paths().is_empty())
+            + usize::from(!source.edges().is_empty());
+        assert_eq!(info.count_total, u64::try_from(expected).unwrap());
+        assert_eq!(
+            info.bytes_current,
+            i64::try_from(report.unwrap().storage_backing_bytes().unwrap().get()).unwrap()
+        );
+    }
+}

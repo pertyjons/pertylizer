@@ -173,15 +173,19 @@ pub fn event_scratch_bytes(
 /// [`event_scratch_bytes`] does — a budget computed anywhere else drifts from what
 /// preparation takes.
 #[must_use]
-pub fn identity_bytes(producer_ranges: &[crate::quantities::HeldNoteCount]) -> u64 {
+pub fn identity_bytes(
+    producer_ranges: impl IntoIterator<Item = crate::quantities::HeldNoteCount>,
+) -> u64 {
     let mut indices = 0_u64;
+    let mut producers = 0_u64;
     for range in producer_ranges {
         indices = indices.saturating_add(u64::from(range.get()));
+        producers = producers.saturating_add(1);
     }
     let per_index = (size_of::<crate::identity::Slot>()
         + size_of::<Option<crate::identity::LiveNote>>()) as u64;
     // Two range tables, one per half.
-    let spans = (producer_ranges.len() as u64)
+    let spans = producers
         .saturating_mul(size_of::<crate::identity::Range>() as u64)
         .saturating_mul(2);
     indices.saturating_mul(per_index).saturating_add(spans)

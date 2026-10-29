@@ -11,7 +11,14 @@
 //! prepared/mutable state separation are Phase 2's, and nothing here should
 //! anticipate them.
 
+mod resources;
 mod storage;
+pub use resources::IrResourceStorageQuote;
+pub(crate) use resources::NoteIsland;
+#[cfg(test)]
+mod resource_original;
+#[cfg(test)]
+mod resource_tests;
 pub use storage::{
     IrBuildStorageQuote, IrStorageEntries, IrStorageError, IrStorageQuote, IrStorageShape,
 };
@@ -1380,7 +1387,7 @@ pub enum IrError {
 /// connected to each other by the plan's edges, which is what a note's binding reaches
 /// since `P08-S002` — and computing either by asking each node about its island is
 /// quadratic in a plan the profile admits.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ScopeSummary {
     /// The island's scope, through which its tuning is stated.
     scope: ExecutionScope,
@@ -1434,7 +1441,7 @@ impl StealingPolicy {
 }
 
 /// A plan, as the compiler receives it.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, Default)]
 #[must_use]
 pub struct GraphIr {
     nodes: Vec<IrNode>,
@@ -1453,6 +1460,36 @@ pub struct GraphIr {
     modulations: Vec<IrModulation>,
     scripts: Vec<crate::script::ScriptProgram>,
     prepass_nodes: Vec<(NodeId, ModulationId)>,
+    resources: resources::Resources,
+}
+
+impl PartialEq for GraphIr {
+    fn eq(&self, other: &Self) -> bool {
+        self.nodes == other.nodes
+            && self.edges == other.edges
+            && self.declarations == other.declarations
+            && self.tunings == other.tunings
+            && self.samples == other.samples
+            && self.maps == other.maps
+            && self.modulations == other.modulations
+            && self.scripts == other.scripts
+            && self.prepass_nodes == other.prepass_nodes
+    }
+}
+impl std::fmt::Debug for GraphIr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GraphIr")
+            .field("nodes", &self.nodes)
+            .field("edges", &self.edges)
+            .field("declarations", &self.declarations)
+            .field("tunings", &self.tunings)
+            .field("samples", &self.samples)
+            .field("maps", &self.maps)
+            .field("modulations", &self.modulations)
+            .field("scripts", &self.scripts)
+            .field("prepass_nodes", &self.prepass_nodes)
+            .finish()
+    }
 }
 
 /// The tuning one execution scope resolves its keys through.
@@ -1491,6 +1528,45 @@ impl ScopeTuning {
 }
 
 impl GraphIr {
+    fn resource_shape(&self) -> IrStorageShape {
+        let e = IrStorageEntries::new;
+        IrStorageShape {
+            nodes: e(self.nodes.len()),
+            edges: e(self.edges.len()),
+            tunings: e(self.tunings.len()),
+            samples: e(self.samples.len()),
+            maps: e(self.maps.len()),
+            modulations: e(self.modulations.len()),
+            scripts: e(self.scripts.len()),
+            declared_programs: e(self.declarations.programs.len()),
+        }
+    }
+    fn with_resource_analysis(mut self, shape: IrStorageShape) -> Result<Self, IrStorageError> {
+        let actual = self.resource_shape();
+        if actual.nodes.get() > shape.nodes.get()
+            || actual.edges.get() > shape.edges.get()
+            || actual.modulations.get() > shape.modulations.get()
+            || actual.tunings.get() > shape.tunings.get()
+            || actual.samples.get() > shape.samples.get()
+        {
+            return Err(IrStorageError::Capacity("resource input shape"));
+        }
+        self.resources = resources::Resources::build(&self, shape)?;
+        Ok(self)
+    }
+    pub(crate) fn voice_sum_sources(&self) -> &[NodeId] {
+        &self.resources.voice_sources
+    }
+    pub(crate) fn inserted_records(&self, layout: crate::quantities::ChannelLayout) -> u64 {
+        self.resources.inserted_records(self, layout)
+    }
+    pub(crate) const fn busiest_send_count(&self) -> crate::quantities::SendCount {
+        self.resources.sends
+    }
+    /// Backing retained by immutable resource/topology analysis alone.
+    pub fn resource_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
+        self.resources.backing_bytes()
+    }
     fn slot_bytes(&self, kind: IrNodeKind) -> u64 {
         self.descriptor(kind).map_or(0, |descriptor| {
             let mut bytes = crate::node::control_slot_bytes(descriptor.controls);
@@ -1560,7 +1636,8 @@ impl GraphIr {
     pub fn builder_with_storage(shape: IrStorageShape) -> Result<GraphIrBuilder, IrStorageError> {
         GraphIrBuilder::with_storage(shape)
     }
-    /// Actual outer, normalized Script-work and modulation-index backing; nested inputs are separate.
+    /// Actual outer, normalized Script-work, modulation-index and resource-analysis backing.
+    /// Nested input leases remain separate.
     pub fn storage_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
         let mut total = PreparedBytes::NONE;
         for term in [
@@ -1577,7 +1654,7 @@ impl GraphIr {
         }
         Ok(total)
     }
-    /// Backing built during validation; caller's existing declarations remain separate.
+    /// Backing built during validation/resource analysis; existing declarations remain separate.
     pub fn build_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
         let programs = if self.scripts.is_empty() {
             0
@@ -1585,8 +1662,11 @@ impl GraphIr {
             self.declarations.programs.capacity()
         };
         storage::add(
-            storage::bytes::<(NodeId, ModulationId)>(self.prepass_nodes.capacity())?,
-            storage::bytes::<IrProgram>(programs)?,
+            storage::add(
+                storage::bytes::<(NodeId, ModulationId)>(self.prepass_nodes.capacity())?,
+                storage::bytes::<IrProgram>(programs)?,
+            )?,
+            self.resource_backing_bytes()?,
         )
     }
 
@@ -1738,30 +1818,7 @@ impl GraphIr {
     /// (`SOUND-INV-027`). [`crate::plan::CompiledPlan::modulated_sample_positioned_rows`]
     /// derives the same figure from the compiled plan, and a test holds the two equal.
     pub fn modulated_sample_positioned_rows(&self) -> u32 {
-        let voices = self.voice_instances().get();
-        let mut targets: Vec<(NodeId, ParameterId)> =
-            self.modulations.iter().map(IrModulation::target).collect();
-        targets.sort_unstable();
-        targets.dedup();
-        targets.iter().fold(0_u32, |total, (node, parameter)| {
-            let Some(declared) = self.node(*node) else {
-                return total;
-            };
-            let sample_positioned = self.descriptor(declared.kind()).is_some_and(|descriptor| {
-                descriptor.controls.iter().any(|spec| {
-                    spec.parameter == *parameter && spec.rate == crate::plan::ControlRate::Sample
-                })
-            });
-            if !sample_positioned {
-                return total;
-            }
-            let instances = if declared.scope() == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
-            total.saturating_add(instances)
-        })
+        self.resources.modulated_rows.as_u32()
     }
 
     /// The tuning each scope resolves through, in declaration order.
@@ -1812,7 +1869,9 @@ impl GraphIr {
 
     /// The node with this identity, if the plan has it.
     pub fn node(&self, id: NodeId) -> Option<&IrNode> {
-        self.nodes.iter().find(|node| node.id() == id)
+        self.resources
+            .position(id)
+            .and_then(|position| self.nodes.get(position))
     }
 
     /// The immutable prepared bytes this plan's nodes occupy, with the node responsible.
@@ -1862,30 +1921,7 @@ impl GraphIr {
     /// **distinct** tuning, plus one reference per pitch destination — so a second scale
     /// reads as a table and a second node as a reference.
     pub fn tuning_bytes(&self) -> u64 {
-        let mut distinct: Vec<&PreparedTuning> = Vec::new();
-        let mut references = 0_u64;
-        for summary in self.island_summaries() {
-            if !summary.playable || summary.pitch_destinations == 0 {
-                continue;
-            }
-            references = references.saturating_add(u64::from(summary.pitch_destinations));
-            let Some(tuning) = self.tuning_of(summary.scope) else {
-                // Admission refuses this plan; the row still owes a figure, and the
-                // references are real whether or not a table backs them.
-                continue;
-            };
-            // Compared by **content**, not by digest: a digest is a 64-bit hash, and two
-            // scales colliding on one would be charged as a single table here while
-            // resolving through a single table there. At most one comparison per scope, and
-            // a plan has five.
-            if !distinct.contains(&tuning) {
-                distinct.push(tuning);
-            }
-        }
-        let tables =
-            (distinct.len() as u64).saturating_mul(crate::tuning::PreparedTuning::prepared_bytes());
-        tables
-            .saturating_add(references.saturating_mul(size_of::<crate::plan::TuningSlot>() as u64))
+        self.resources.tuning_bytes.get()
     }
 
     /// The bytes this plan's prepared samples add to its immutable prepared total (ADR-0026).
@@ -1900,30 +1936,7 @@ impl GraphIr {
     /// sampler_map_bytes subtracts that existing attribution from its additional charge,
     /// so the combined figure counts the actual zone address exactly once.
     pub fn sample_bytes(&self) -> u64 {
-        let mut distinct: Vec<&PreparedSample> = Vec::new();
-        let mut references = 0_u64;
-        for node in &self.nodes {
-            let IrNodeKind::Sampler { map, .. } = node.kind() else {
-                continue;
-            };
-            references = references.saturating_add(1);
-            let Some(map) = self.maps.get(map.index()) else {
-                continue;
-            };
-            for zone in map.zones() {
-                let Some(sample) = self.samples.get(zone.sample().index()) else {
-                    continue;
-                };
-                if !distinct.contains(&sample) {
-                    distinct.push(sample);
-                }
-            }
-        }
-        let tables = distinct.iter().fold(0_u64, |total, sample| {
-            total.saturating_add(sample.prepared_bytes())
-        });
-        tables
-            .saturating_add(references.saturating_mul(size_of::<crate::plan::SampleSlot>() as u64))
+        self.resources.sample_bytes.get()
     }
 
     /// Additional logical map/zone storage beyond the existing sample-address attribution.
@@ -1958,23 +1971,14 @@ impl GraphIr {
     /// Never below one: a plan with no playable node still writes a gate per note event it
     /// could never receive, and a scratch of zero would be a buffer nothing can be put in.
     pub(crate) fn sampler_requires_context(&self, node: NodeId) -> bool {
-        self.nodes
-            .iter()
-            .find(|entry| entry.id() == node)
-            .is_some_and(|entry| {
-                if let IrNodeKind::Sampler { map, .. } = entry.kind() {
-                    self.map_of(map).is_some_and(|map| {
-                        map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch
-                    })
-                } else {
-                    false
-                }
-            })
+        self.node(node)
+            .is_some_and(|node| resources::requires_context(self, node.kind()))
     }
 
     pub fn max_writes_per_note(&self) -> WritesPerNote {
-        self.island_summaries()
-            .into_iter()
+        self.resources
+            .summaries
+            .iter()
             .filter(|summary| summary.playable)
             .map(|summary| WritesPerNote::with_magnitudes(summary.magnitudes))
             .max()
@@ -1991,127 +1995,10 @@ impl GraphIr {
     /// each is its own island and a note for one moves nothing of the other's. Before this,
     /// the binding reached the whole scope and a second instrument was refused there.
     ///
-    /// Union-find over the node table, near-linear in the nodes and edges, off the audio
-    /// thread; the lookup is by node identity.
-    pub(crate) fn note_islands(&self) -> std::collections::HashMap<NodeId, u32> {
-        let index: std::collections::HashMap<NodeId, usize> = self
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(position, node)| (node.id(), position))
-            .collect();
-        let mut parent: Vec<usize> = (0..self.nodes.len()).collect();
-        fn root(parent: &mut [usize], mut at: usize) -> usize {
-            while let Some(&up) = parent.get(at) {
-                if up == at {
-                    break;
-                }
-                // Path halving: point at the grandparent on the way up.
-                let grand = parent.get(up).copied().unwrap_or(up);
-                if let Some(slot) = parent.get_mut(at) {
-                    *slot = grand;
-                }
-                at = up;
-            }
-            at
-        }
-        let mut join = |a: NodeId, b: NodeId| {
-            let (Some(&a), Some(&b)) = (index.get(&a), index.get(&b)) else {
-                return;
-            };
-            let (Some(scope_a), Some(scope_b)) = (self.nodes.get(a), self.nodes.get(b)) else {
-                return;
-            };
-            if scope_a.scope() != scope_b.scope() {
-                return;
-            }
-            let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-            if ra != rb {
-                // The lower position roots, so an island is numbered by its first node.
-                let (low, high) = if ra < rb { (ra, rb) } else { (rb, ra) };
-                if let Some(slot) = parent.get_mut(high) {
-                    *slot = low;
-                }
-            }
-        };
-        for edge in &self.edges {
-            join(edge.from().0, edge.to().0);
-        }
-        for modulation in &self.modulations {
-            join(modulation.source().0, modulation.target().0);
-        }
-        self.nodes
-            .iter()
-            .enumerate()
-            .map(|(position, node)| {
-                let island = root(&mut parent, position);
-                (node.id(), u32::try_from(island).unwrap_or(u32::MAX))
-            })
-            .collect()
-    }
-
-    /// What each island declares, in **one pass** over the plan's nodes.
-    ///
-    /// Both figures above are per island, and the obvious form asks each node whether its
-    /// island holds a playable node — a scan inside a scan, and then a third for the
-    /// magnitudes. A plan near `max_nodes` pays roughly `N²` node visits for that, twice per
-    /// compile, and an *oversized* plan pays it **before** the refusal that would have
-    /// rejected it. A review of the finished branch found it, and `compile.rs` already
-    /// carries the same lesson about edges.
-    ///
-    /// Linear instead: one descriptor per node, accumulated into an entry per island, found
-    /// through a map from the island's number.
-    fn island_summaries(&self) -> Vec<ScopeSummary> {
-        let islands = self.note_islands();
-        let mut summaries: Vec<ScopeSummary> = Vec::new();
-        let mut position_of: std::collections::HashMap<u32, usize> =
-            std::collections::HashMap::new();
-        for node in &self.nodes {
-            let scope = node.scope();
-            let island = islands.get(&node.id()).copied().unwrap_or(u32::MAX);
-            let index = match position_of.get(&island) {
-                Some(index) => *index,
-                None => {
-                    summaries.push(ScopeSummary {
-                        scope,
-                        playable: false,
-                        magnitudes: 0,
-                        pitch_destinations: 0,
-                    });
-                    position_of.insert(island, summaries.len() - 1);
-                    summaries.len() - 1
-                }
-            };
-            let Some(descriptor) = self.descriptor(node.kind()) else {
-                continue;
-            };
-            let Some(summary) = summaries.get_mut(index) else {
-                continue;
-            };
-            if descriptor.note_control.is_some() {
-                summary.playable = true;
-            }
-            if self.sampler_requires_context(node.id()) {
-                summary.magnitudes = summary.magnitudes.saturating_add(1);
-            }
-            for spec in &descriptor.controls {
-                match spec.magnitude {
-                    Some(crate::node::NoteMagnitude::Pitch) => {
-                        summary.magnitudes = summary.magnitudes.saturating_add(1);
-                        summary.pitch_destinations = summary.pitch_destinations.saturating_add(1);
-                    }
-                    Some(
-                        crate::node::NoteMagnitude::Velocity
-                        | crate::node::NoteMagnitude::Trigger
-                        | crate::node::NoteMagnitude::Source(_),
-                    ) => {
-                        summary.magnitudes = summary.magnitudes.saturating_add(1);
-                    }
-                    None => {}
-                }
-            }
-        }
-        summaries
+    /// Prepared once by union-find during cold construction; this view borrows the
+    /// immutable identity index without allocating.
+    pub(crate) fn note_islands(&self) -> resources::NoteIslands<'_> {
+        self.resources.islands()
     }
 
     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
@@ -2243,7 +2130,7 @@ impl GraphIr {
                 node.scope() == ExecutionScope::Voice && self.descriptor(node.kind()).is_some()
             })
             .count();
-        let sums = crate::compile::voice_sum_sources(self).len();
+        let sums = self.voice_sum_sources().len();
         WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
     }
 
@@ -2335,34 +2222,7 @@ impl GraphIr {
     /// that takes four billion comparisons to reject a plan is not a compiler that
     /// gets used.
     pub fn peak_fan_out(&self) -> (crate::quantities::FanOut, IrObject) {
-        // A modulation edge leaves a port as a cable does and is read from it as one is
-        // (`SOUND-INV-027`), so it counts toward that port's fan-out.
-        let mut sources: Vec<(NodeId, PortId)> = self
-            .edges
-            .iter()
-            .map(super::ir::IrEdge::from)
-            .chain(self.modulations.iter().map(IrModulation::source))
-            .collect();
-        sources.sort_unstable();
-
-        let mut peak = (0_u32, IrObject::Plan);
-        let mut run = 0_u32;
-        let mut index = 0;
-        while index < sources.len() {
-            run = run.saturating_add(1);
-            let is_last_of_run = sources
-                .get(index + 1)
-                .is_none_or(|next| *next != sources[index]);
-            if is_last_of_run {
-                if run > peak.0 {
-                    let (node, port) = sources[index];
-                    peak = (run, IrObject::Port(node, port));
-                }
-                run = 0;
-            }
-            index += 1;
-        }
-        (crate::quantities::FanOut::measured(peak.0), peak.1)
+        self.resources.peak_fan_out()
     }
 
     /// The script work this plan performs per quantum, and the program that
@@ -2918,7 +2778,8 @@ impl GraphIrBuilder {
             }
         }
         let prepass_nodes = workspace.prepass(&self.edges, &self.modulations)?;
-        Ok(GraphIr {
+        let graph = GraphIr {
+            resources: resources::Resources::default(),
             prepass_nodes,
             nodes: self.nodes,
             edges: self.edges,
@@ -2928,7 +2789,8 @@ impl GraphIrBuilder {
             maps: self.maps,
             modulations: self.modulations,
             scripts: self.scripts,
-        })
+        };
+        graph.with_resource_analysis(shape).map_err(IrError::from)
     }
 }
 

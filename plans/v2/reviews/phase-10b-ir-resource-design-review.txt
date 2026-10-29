@@ -1,0 +1,29 @@
+I found **no concrete blockers**. Every item you listed matches the current code, and nothing in the section conflicts with the parent code or with the earlier native/IR storage sections.
+
+**Failure boundary.** `GraphIrBuilder::build` (`crates/synth_engine_v2/src/ir.rs:2676`) runs its checks in this order: sticky fault, workspace, Script normalization, kinds and duplicates, the three identity-duplicate checks, Script resources and bindings, edges, modulations, duplicate tunings, maps/zones, sampler maps, then the prepass. Running the analysis after the prepass is the last point before `Ok`. The build workspace is still alive there, so "old workspace + incoming IR + analysis coexist" is the real overlap. Every `GraphIr` comes from `build` or `Default`. The only struct literal outside `build` is the oracle at `storage_original.rs:377`, which the section already covers. `GraphIr` has no `&mut` methods, so a cache filled at build cannot go stale. The native caller's `checked_ir` (`owned_patch_ir_storage.rs:189`) already routes `IrError::Storage` to `Fault::IrStorage`.
+
+**Graph, resource and report semantics.** Every cached figure can be computed from the IR alone, without the stream or the sample rate:
+- `inserted_records_upper_bound` reads ports from `ir.descriptor`, which takes no stream, and its voice count comes from declarations. Only the widening flag needs `channels > 1`, which can be applied at query time to the retained "reached mono output" boolean.
+- Saturating sums of non-negative values don't depend on order. So replacing the HashMap iteration in that bound and in `sends_on_the_busiest_channel` with sorted runs keeps the result exact, as long as each port's (widened + accumulates) × instances product is formed before summing.
+- Union-by-lower-root makes each label the smallest node position in its component, whatever order edges and modulations are joined in.
+
+**Equality and Default.** `GraphIr`'s derived `PartialEq`/`Debug` already include `prepass_nodes`. The new cache is a pure function of contents compared in order, so leaving it out of equality changes no outcome. For an empty graph every figure is trivial: GATE_ONLY, `(0, Plan)`, zeros and empty slices. That lets `Default` stay allocation-free.
+
+**Island labels.** The one sentinel is u32::MAX (`ir.rs:2048`, `ir.rs:2071`). It also covers a node that `get` doesn't find, and summaries for roots at or above u32::MAX merge into one through `position_of`. A table indexed by root position can keep that by sharing one slot for those roots. The `Option` behaviour of `get` used at `node.rs:1249` and `compile.rs:2907` fits a binary-lookup view.
+
+**Scratch and retention overlap.** Each scratch array has a bound taken from `IrStorageShape` alone, with no new shape field:
+- nodes for parents, summary positions and send scopes;
+- tunings and samples for the distinct-index arrays;
+- edges + modulations for fan-out ports;
+- modulations for targets;
+- edges for per-input cables and voice-source candidates.
+
+So `IrBuildStorageQuote::for_shape` can stay allocation-free. The native struct literal at `owned_patch_ir_storage.rs:70` is untouched.
+
+**Native quote composition.** Native construction adds `ir.construction_backing_bound()` (`owned_patch_ir_storage.rs:131`). That already sums the builder quote and the build quote's construction bound, so extending the build quote composes automatically. No native code reads the IR's retained bound.
+
+**Iterator arithmetic.** `scratch_bytes` sums producer ranges in u32 (`compile.rs:1653`). `identity_bytes` sums them in u64 and adds count × `Range` × 2 for the spans (`render.rs:176`). An iterator that is traversed twice, or counted while summing, keeps both rules. The local callers are `report_original.rs:49`, `tests/voices.rs:1853` and `tests/identity.rs:704`, all inside synth_engine_v2.
+
+**Forbidden-trigger fix.** The branch at `compile.rs:247` returns the initial `preflight` without calling `first_refusal`. The structural branch (`:223`) and the latency branch (`:265`) both scan advisory rows and keep their semantic error, and neither adds validation warnings. The proposed repair matches them exactly. A witness is feasible because `PredictedQuantumCostRatio` is the only advisory field (`report.rs:395`) and it can exceed in the initial estimate.
+
+The worktree also has an untracked `crates/synth_engine_v2/src/ir/resource_original.rs`, which looks like your in-progress parent oracle. I only glanced at it and didn't review it.

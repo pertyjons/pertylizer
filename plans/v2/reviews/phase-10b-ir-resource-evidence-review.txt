@@ -1,0 +1,37 @@
+I found **no blocking defects**. This was a read-only pass: no edits, tests, Bash, `synth` calls or delegation. I could not recompute SHA-256 hashes. I only checked that the recorded hashes are consistent: all 13 source hashes are identical at start, after every core command and before/after every supplemental run, and the document gate's before/after Markdown hashes match.
+
+## Claims I checked against the code, tests and retained logs
+
+- **Frozen sources and commands.** The receipt's 13 sources are exactly the 9 modified and 4 untracked Rust files in the worktree. It records the 19 core commands in the order CLAUDE.md lists them, plus 5 supplemental runs, all exiting 0 with no warning or error lines.
+- **Test counts.** `/tmp/phase10-ir-resource-core-final/07.log` exists and matches the receipt:
+  - 1199 passed, 1 ignored: `synth_engine_v2` library.
+  - 18: `crate_boundary`.
+  - 121: default `sampler_runtime_bridge`.
+  - 1344 passed, 2 ignored: mixed library.
+  - 127: mixed `sampler_runtime_bridge`.
+  - 52: documentation-checker tests.
+  - The filtered totals agree: 7+1193 and 1+1199 both equal 1200.
+  - I did not check that the ignored tests predate this change.
+- **Oracles.** The 10 IR oracles in `ir/resource_original.rs` and the 3 compiler counters in `compile/resource_original.rs` depend only on the original scans, never on `resources.`. Line 220 uses `node_original`. The builder oracle (`storage_original.rs:377-390`) only adds the cache after its original checks, and the report says so.
+- **Rich and generated controls.**
+  - Eight rich variants (2×2×2) and 240 generated graphs, plus the default and empty-builder graphs.
+  - Both channel layouts are checked; queries run under a zero-allocation check.
+  - The rich graphs are never compiled. The report correctly calls them readable metadata controls, not admitted render graphs.
+- **Allocations.**
+  - The quote prices 4 retained and 9 scratch arrays, in the same types and order as the 13 reservations (`resources.rs:184-206`).
+  - The direct test checks exactly 13 allocations, with peak and net bytes equal to the quote, the exact reservation name at each failing rank 0–12, and success at rank 13.
+  - The full-builder test checks ranks 0–21 against 9 workspace names then 13 analysis names, with nothing left allocated, and success at rank 22.
+  - Excess capacity and pushes beyond capacity are refused (`storage.rs:183`, `:193`).
+- **Typed values and borrowed queries.** `NoteIsland::for_position` saturates at u32::MAX, and the label shares a summary slot at that value. `ModulatedControlRowCount` is the internal type for control rows. Node lookup is a binary search; missing nodes return `None` and are compared against the original. `PartialEq` and `Debug` leave out `resources`. Empty and default graphs allocate nothing.
+- **Report arithmetic.** The test covers five fixtures. It expects zero allocations without the path copy, and exactly one allocation per non-empty feedback, path or edge array with it.
+- **Iterators.** `scratch_bytes` still sums control indices in u32 (`compile.rs:1515-1518`). `identity_bytes` still sums in u64 and charges two span tables per producer (`render.rs:176-192`).
+- **Forbidden-trigger repair (`compile.rs:247-256`).** It runs `first_refusal` over the initial report, discards the result and returns the unchanged `SamplerSelection` error. That keeps the error ahead of limit refusals and adds no validation warnings, matching the structural and latency branches. The witness checks the error, that the report is still the estimate, and the matching warning row.
+- **Native composition.** `owned_patch_ir_storage.rs:131` adds the IR construction bound. `checked_ir` maps storage errors to `Fault::IrStorage`. The native tests check own-array and returned-array bounds plus quote arithmetic only, and the report correctly claims no whole-native peak or grant.
+- **No Rust change after the focused reread.** Every line number the focused reread cites still matches the current source.
+- **Status wording.** The frame section, the NOW entry and the report all keep the final evidence outcome, link and Markdown-hash bookkeeping pending. They leave the remaining 10B work open and claim no phase exit. The reviews are labelled different-family; that holds only if the author is not Claude, which fits the NOW record of an earlier same-family Codex waiver.
+
+## Non-blocking observations
+
+1. "Adds no validation warnings" rests on reading the code. The witness test matches with `.any`, so it would not catch an extra warning.
+2. Only the u64 identity iterator has a dedicated saturation control. u32 control-index saturation is preserved in the code but has no control of its own; the report does not claim one.
+3. The structural and rustfmt comparison of the oracle bodies against parent 97448fd7 could not be repeated without git or Bash. It stands as the author's recorded mechanical check.

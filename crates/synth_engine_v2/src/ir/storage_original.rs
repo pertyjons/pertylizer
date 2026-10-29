@@ -374,7 +374,8 @@ impl GraphIrBuilder {
                 }
             }
         }
-        Ok(GraphIr {
+        let graph = GraphIr {
+            resources: resources::Resources::default(),
             prepass_nodes: prepass_nodes.into_iter().collect(),
             nodes: self.nodes,
             edges: self.edges,
@@ -384,6 +385,8 @@ impl GraphIrBuilder {
             maps: self.maps,
             modulations: self.modulations,
             scripts: self.scripts,
-        })
+        };
+        let shape = graph.resource_shape();
+        graph.with_resource_analysis(shape).map_err(IrError::from)
     }
 }

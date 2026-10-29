@@ -172,11 +172,14 @@ recorded same-family waiver before Claude's quota reset. The
 rows/contributors inline and copies latency arrays through checked exact grants,
 with explicit initial/analysed fallback reports and semantic-fault precedence.
 Its core/release gates and independent design/code/repair/evidence reads pass.
-Remaining topology/resource-arithmetic scratch,
-warning/lowering/preparation/producer storage, shared-source and nested retained
-owners, later copies and the complete native grant still need coverage. Next Core
-compiler work also owns the existing forbidden-FirstMatch-trigger refusal's
-missing advisory scan; this component preserves that branch's warning behavior.
+The [immutable IR resource analysis](reviews/phase-10b-ir-resource.md) now prepares
+bounded topology indexes, summaries and exact report quantities once at graph
+construction. Borrowed node/island/source queries and iterator accounting remove
+report arithmetic scratch and repeated sampler/binding maps. Its controls and
+independent design/code/repair/evidence reads and core/release gates pass.
+The forbidden-FirstMatch-trigger refusal now retains its matching advisory scan.
+Remaining warning/lowering/preparation/producer storage, shared-source and nested
+retained owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

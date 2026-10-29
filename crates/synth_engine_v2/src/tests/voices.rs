@@ -1854,7 +1854,7 @@ fn inserted_latency_state_and_reset_scratch_are_charged_as_allocated() {
         &profile(),
         plan.arena_samples() as u64,
         renderer.prepared_record_count(),
-        &ranges,
+        ranges.iter().copied(),
         crate::compile::ScratchWriteWidths::new(
             crate::render::release_group_writes(ir.max_writes_per_note())
                 .fanned_out(ir.sample_positioned_fan_out())

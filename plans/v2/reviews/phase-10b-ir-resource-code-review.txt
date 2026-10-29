@@ -1,0 +1,28 @@
+I found no blocking defects in the three repairs. I only read the source, as you asked: no edits, tests, Bash, `synth` calls or delegation.
+
+**1. Oracles independent of `resources.index`: verified.**
+- `modulated_sample_positioned_rows_original` (`ir/resource_original.rs:220`) now calls `self.node_original(*node)`. That function is a linear `self.nodes.iter().find(...)` (`:5-7`).
+- A search of `ir/resource_original.rs` finds no `.node(` call and no `resources.` access left.
+- All 10 IR oracles are clear: `node`, `tuning_bytes`, `sample_bytes`, `max_writes_per_note`, `note_islands`, `island_summaries`, `peak_fan_out`, `modulated_sample_positioned_rows`, `steal_expansion` and `sampler_requires_context`, each with the `_original` suffix.
+- The helpers they call don't touch the cache either:
+  - `descriptor` (`ir.rs:1685`) dispatches on the kind.
+  - `tuning_of` (`:1848`) scans `self.tunings` linearly.
+  - `map_of` (`:1842`) indexes `self.maps`.
+  - `voice_instances` (`:2137`) reads `declarations`.
+  - `voice_sum_sources_original` (`compile/resource_original.rs:132`) builds its own `HashMap` from `nodes()` and `edges()`.
+- `compare()` checks each oracle against its cached counterpart (`resource_tests.rs:214-238`).
+
+**2. `ModulatedControlRowCount`: verified.**
+- The newtype is defined at `resources.rs:20-28`. It is private and wraps a `u32`, with `#[must_use]`, a derived `Default` of 0 and a `const as_u32`.
+- The field `modulated_rows` (`:96`) defaults to `ModulatedControlRowCount::default()` (`:112`), which is the same 0 as before.
+- `build` stores the same saturated `u32` (`:459`).
+- The accessor at `ir.rs:1820-1822` still returns a raw `u32` through `as_u32()`.
+- `resources.rs` no longer imports `RecordCount`. `ir.rs` still imports it, and `state_records` and `scheduled_records` still use it, so no import is left unused.
+
+**3. Exact allocation roles per rank: verified.**
+- `ANALYSIS_ROLES` (`resource_tests.rs:9-23`) lists the 13 names in the same order as the reservations at `resources.rs:184-206`.
+- `WORKSPACE_ROLES` (`:24-34`) lists the 9 names in the same order as `storage.rs:260-268`.
+- The standalone test checks `role == ANALYSIS_ROLES[after]` for ranks 0–12 (`:382`).
+- The complete test checks `WORKSPACE_ROLES[after]` for ranks 0–8 and `ANALYSIS_ROLES[after - 9]` for ranks 9–21 (`:542`). So the boundary falls between `"normalized Script work"` at rank 8 and `"resource identities"` at rank 9.
+- Both tests still check that no bytes or allocations are left over, and that rank 13 (standalone) and rank 22 (complete) succeed.
+- Fault injection only counts reservations with `n > 0` (`storage.rs:178`). The standalone test's `count_total == 13` shows that every analysis reservation in the `rich(false, true, true)` fixture is non-empty, so the ranks line up.

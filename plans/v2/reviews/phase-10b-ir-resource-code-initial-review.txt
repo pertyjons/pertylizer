@@ -1,0 +1,32 @@
+I found no blocking defects. There are two low-severity findings and one gap in what the controls check.
+
+## Findings
+
+1. **One parent oracle reads the new cache.** In `crates/synth_engine_v2/src/ir/resource_original.rs:220`, `modulated_sample_positioned_rows_original` calls `self.node(*node)`. At this point `node()` is the new binary lookup through `resources.index` (`ir.rs:1871`), not the parent's linear scan. Every other frozen oracle switches to `node_original` or `sampler_requires_context_original`. That includes `inserted_records_upper_bound_original` at `compile/resource_original.rs:17`. So this one oracle is not independent of the cache it is meant to check. The result is still checked indirectly: `compare()` asserts `node() == node_original()` for every node and for a missing ID (`resource_tests.rs:205`, `:212`). It is not a correctness bug, but it breaks the "independent parent oracles, name/dependency adapters only" claim for this one function.
+
+2. **The modulated-rows count uses the wrong newtype.** `Resources::modulated_rows` (`resources.rs:87`, `:450`) stores the sample-positioned modulated control-row count as `RecordCount`, the newtype for scheduled records. The public accessor still returns raw `u32` (`ir.rs:1820`), so this is internal only. Still, these rows are not scheduled records, and `RecordCount` gives the field a unit it does not have.
+
+3. **Gap: the 22 fault ranks don't check where each refusal comes from.** `complete_builder_refuses_every_workspace_and_analysis_reservation_without_partial_owners` (`resource_tests.rs:510`) only matches `IrError::Storage(IrStorageError::Allocation(_))`. It never checks which reservation each rank hit. The split of 9 workspace ranks and 13 analysis ranks is only implied, by the exact `count_total == 13` in the standalone analysis test (`:347`) and the 22-rank total. Not a defect in the code, but the "resource origin" part is inferred, not asserted.
+
+## Checked, no defect
+
+- **Cached fields against the parent algorithms.** These all match the parent for every IR the builder accepts:
+  - island labels, including union-find order (edges then modulations, same-scope joins only, lower position becomes the root) and the saturated `u32` label
+  - summary merging at the saturation sentinel and first-encounter summary order
+  - playable-island magnitudes and the FirstMatch source magnitude
+  - tuning bytes: references kept even when a scope has no tuning, and tables deduplicated by content through the same linear `tuning_of` lookup
+  - sample bytes: content dedup over every map zone
+  - peak fan-out: strict `>` keeps the first port in sorted order on a tie
+  - busiest sends per scope
+  - modulated rows: sorted and deduplicated targets, voice multiplicity
+  - voice-sum sources: ascending, deduplicated, both endpoints required
+  - reached mono output, with the source-port Mono fallback
+  - per-target-port widening and summed fan-in records
+  - stealing's one-voice sum, and saturation throughout
+- **Readable but structurally invalid IR.** The `else continue` paths in `resources.rs:367` and `:435` are where the new code could differ from the parent, which handles a missing source differently. They can't be reached, because `build` rejects duplicate node IDs (`storage.rs:285`), unknown edge and modulation endpoints, unknown maps and unknown samples before analysis runs. Graphs that are readable but fail validation (bad port IDs, wrong port direction, crossing scopes, cycles, disconnected parts) go through the same descriptor lookups and fallbacks as the parent. The generated cases with ports `case % 3` cover this.
+- **Immutability, Default, equality and Debug.** No code mutates a `GraphIr` after it is built; the only struct literals are in `build` and the frozen `storage_original` builder. `Default` allocates nothing. The hand-written `PartialEq` and `Debug` list all nine authored fields and leave out `resources`. `Clone` copies a valid cache.
+- **Quote composition.** The analysis quote prices all 13 arrays with checked sums. Construction is old retained + analysis construction + workspace terms, which matches what is alive at the peak (`prepass` and `programs` have already been moved out of the workspace). Retained is old retained + the four node-sized arrays. `IrStorageQuote` and `owned_patch_ir_storage` pick these up automatically. Reservations use `try_reserve_exact`, extra capacity is refused, and `push` refuses to grow.
+- **Failure boundary.** Analysis runs after every parent check, in the parent's order, and its error maps to `IrError::Storage`. Partial buffers are dropped; the rank test asserts zero bytes and allocations left over.
+- **Report and producer iterators.** `scratch_bytes` takes `impl Iterator + Clone`. Control indices still saturate at `u32`, identity indices at `u64`, and each producer is still charged its span once. All local consumers were updated.
+- **Forbidden FirstMatch trigger.** It now scans the initial preflight's advisory rows with `RefuseUpTo::Arena` before returning the same `SamplerSelection` error. That matches the structural and latency refusal sites. Error priority is unchanged and no validation warning was added at that site. The new witness test would fail without the repair.
+- **Source, port and group ties.** Grouping inputs by sorting on `(NodeId, PortId)` gives the same counts as the parent's `HashMap`, and every cable on a port has the same `summed` value, so taking it from the first cable is safe.

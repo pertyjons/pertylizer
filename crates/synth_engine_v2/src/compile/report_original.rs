@@ -50,7 +50,7 @@ pub(super) fn build_rows_original(
         profile,
         arena_samples,
         ir.state_records(inserted_records),
-        &declared_note_ranges,
+        declared_note_ranges.iter().copied(),
         ScratchWriteWidths::new(
             crate::render::release_group_writes(ir.max_writes_per_note())
                 .fanned_out(ir.sample_positioned_fan_out())
