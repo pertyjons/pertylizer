@@ -2459,3 +2459,87 @@ failure boundary and ownership composition before implementation. Run core and
 evidence gates, actual native graph-bound controls and independent code/evidence
 reads, with focused rereads for boundary repairs. Complete all 10B then stop;
 10C-E remain outside this session.
+
+## Post-lowering plan, Script and producer preparation
+
+Bound the non-warning allocation tail after successful lowering, plus the producer
+runtime's own two arrays. Lowerer/warning and other renderer storage remain open;
+this component supplies no whole compiler/native/renderer grant or phase exit.
+PreparedNode records are inline Copy values; PreparedTuning's table is inline.
+Their outer lowerer arrays remain separate. Sampler-bank preparation retains its
+existing separate bounds. No persisted/wire meaning, manifest/shipping edge,
+feature/build configuration or unsafe change.
+
+Lowered.into_plan copies producer note/hold ranges and authored-source declarations
+through exact checked reservations before assembling the plan. Preserve declaration
+order, producer identity, compiled-producer selection and all moved existing plan
+fields. On resource refusal return the existing exact report and typed preparation
+error, dropping the uninstalled candidate cold; do not reconstruct a default plan.
+Ordinary lowerer faults/profile refusals still win before this tail is attempted.
+
+Reserve the prepared Script outer array exactly. For each Script, reserve its input
+array and copy code/constants through exact fallible buffers using the existing
+CompiledScript::new plus its original source/state counts. Preserve every input,
+span-bearing binding error, signal numbering, initial sources, identity, domain,
+seed and output meaning. Keep first binding-error order and stop at the first
+failed Script. Install the complete array directly without shrinking copies.
+Add a read-only CompiledScript layout accessor in synth_core for actual code/
+constant capacities, using typed std::alloc::Layout values rather than an upstream
+engine dependency. The compiled bytecode representation and execution do not change.
+Price one Script header plus its three backings; original input programs remain
+separately owned throughout. Cloned caller plans/programs stay outside this proof.
+
+ProducerPrograms preparation borrows and sorts declaration references instead of
+cloning every declaration upfront. Keep the original program-ID/node ordering,
+duplicate refusal, per-entry slot resolution/validation, target claiming, first
+semantic reason, internal-bound/clear-work arithmetic and downstream influence law.
+Use unstable sorting only where keys are unique or duplicate keys are refused
+before processing. Copy only accepted RuntimeParameterProgram entries fallibly,
+without rerunning or changing their validated period/ID/bound/order. Preserve the
+prepared slots and the first entry for each distinct target, with target indexes
+sorted by stable target identity. Keep content/identity meanings unchanged.
+
+Reserve fixed outer authored/internal records and borrowed reference indexes,
+claimed targets, per-program slots/target scratch and retained declaration entries.
+Downstream proof reuses two preallocated node-step-count arrays for affected nodes
+and preceding (buffer,node) writers, clearing them between calls. Keep its original
+last-preceding-writer and affected-membership algorithm; do not change it into a
+buffer-range alias proof. Always reserve an exact retained target-index copy,
+pricing both scratch and retained arrays during handoff, including when every
+entry is a distinct target. Every Box
+conversion must already have length equal to capacity; no hidden shrink/realloc.
+Empty producer sets retain their original allocation-free fast path and semantic
+influence restrictions are checked before materializing producer records.
+
+ProducerRuntime preparation becomes fallible for authored event tallies and the
+internal event arena. Copy its existing initial flags, counters and ordering; zero
+sizes allocate nothing. PreparedRenderer::prepare_mixed propagates the same typed resource
+cause and drops partial preparation rather than returning a partial runtime. The
+other renderer owners remain unqualified by this component. Provide layout-only
+count-based runtime quotes and actual backing inspection for later complete
+native composition; execution remains allocation-free and unchanged.
+
+A public PostLoweringStorageQuote composes note/hold/source copies, prepared Script
+headers/inputs/code/constants and producer preparation. Take a typed scheduled-node
+step bound supplied by the caller; the actual compiler tail uses its already built
+operations, while later whole-compiler/native counting must supply a valid bound
+without executing musical sources. Quote producer runtime separately because it
+is allocated by renderer preparation. Check all Layout/count/byte sums before
+allocation, actual exact grants and insertion bounds. Include borrowed declaration
+indexes, proof workspaces, claimed slots, target scratch/retained copy overlap,
+outer and nested retained owners. Existing Lowered/IR/report backing and inline
+headers remain distinct charges; this is Rust backing, not RSS/allocator overhead.
+Old report payload/length attribution and producer declaration_bytes keep their
+meaning. Actual accessors must count capacities, including CompiledScript's actual
+layouts, rather than infer physical backing from a historical report amount.
+
+Falsifiers are a changed ordinary plan/Script/program/runtime value or semantic
+error, changed target/slot or last-preceding-writer selection, allocating quotes, unlisted or
+excess backing, lost typed report-bearing failure, leaked partial owners, hidden
+shrinking, changed rendering or real-time allocation. Freeze parent 2dbf3658 tail,
+Script and producer/proof algorithms with declared name/import/caller adapters;
+compare complete records, scalars and first errors. Measure actual peak/retention,
+fault every positive reservation through success and exercise outer/nested/target
+handoffs and renderer propagation. Run core/evidence gates, producer/Script release
+controls and independent design/code/evidence reads; boundary repairs get focused
+rereads. Finish all 10B then stop; do not begin 10C-E.

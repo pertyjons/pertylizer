@@ -1,0 +1,22 @@
+I found two remaining defects plus two minor test-quality nits. Four of the five earlier findings are repaired, but finding 3 is not: the plan wording is unchanged. This was a read-only check of the current files; I didn't build or run any tests.
+
+## Defects
+
+**1. Low: finding 3 is not repaired, so the plan text still contradicts the code.** `plans/v2/phase-10b-audio-custody-frame.md:2507-2508` still says to reserve the retained target copy "where the scratch capacity exceeds its used length". The code copies every time (`producer_programs.rs:158`), and the quote prices that copy every time (`producer_programs/storage.rs:52`). I found no other wording about the target copy in that section, so the "precise target-copy wording" repair is not in the file.
+
+**2. Low: the parity check on the existing voice-influence graph doesn't confirm which error both sides return.** `producer_programs.rs:566-569` asserts that `prepare` and `prepare_original` agree for `with_program`. Nothing checks that the shared result is "producer can influence a voice or shared sum". The influence reason is only checked at `:570-575`, through the new compile path alone. If both sides returned some earlier error, such as "runtime target does not resolve", the parity check would still pass. On this graph the rewritten `prove_downstream` reaches the influence refusal only through the altered-plan witness in `producer_proof_tests.rs`.
+
+## Minor nits
+- **"Script inputs" never appears in an exact ordered role list.** The fixture Scripts in `post_lowering_tests.rs` have no inputs, so that reservation is skipped there. `preparation_tests.rs:79-96` does fault three reservations and checks they free everything. But it doesn't check the role names or their order, and it doesn't show that the next rank succeeds while faults are still armed.
+- **The comment at `producer_proof_tests.rs:27` doesn't match the code.** It says "Process one well-formed ID first". The `retain` actually leaves only program 2 (node 4), so nothing well-formed runs before it.
+
+## Repairs that check out
+- **Finding 1 (non-empty metadata):** `fixture` now always declares two note producers and one authored source, and `reverse` swaps the compiled flag, the holds and the source producer.
+  - `CompiledPlan` derives `PartialEq` over the ranges, holds, sources and `compiled_note_producer`, so the full-tail comparison covers order and selection.
+  - "note ranges", "note holds" and "authored sources" are now faulted in an exact order through first success, with both report and leak checks.
+  - The leak check compares against the actual bytes freed by dropping the inherited candidate (`disposed`).
+- **Finding 2 (parent error comparisons):** `producer_proof_tests.rs` compares against the frozen parent for the Global-scope, influence, internal-missing, internal-not-global, non-Delay and duplicate-match refusals. It also checks the exact reason each time. The missing-schedule case is checked directly against `prove_downstream_original`. The altered plans are never rendered.
+- **`EXPECTED_ROLES`:** the 15 entries match the code's order of positive reservations, including the second program's nested handoffs and the reversed-ID fixture.
+- **Finding 4 (vacuous assertions):** the `rank == roles.len()` and `bytes_current >= 0` checks are gone. The exact `roles == expected` checks replace them.
+- **Finding 5 (frozen tail):** `post_lowering_original.rs` keeps the parent's nested `match` and calls `install_scripts_original`, which keeps the parent's `into_boxed_slice().into_vec()`. `into_plan_original` and the producer, Script and runtime original bodies match the parent hunks in the diff.
+- **Stateful Script:** source and state counts are non-zero. `storage_layouts` reports the extra input capacities. Peak equals the length-based bound, and the retained bytes equal the actual capacities of the copy.

@@ -1,5 +1,7 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
+pub use super::post_lowering::PostLoweringStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
+pub use crate::producer_programs::storage::{ProducerRuntimeStorageQuote, ProducerStorageQuote};
 use crate::quantities::PreparedBytes;
 use std::alloc::Layout;
 use thiserror::Error;
@@ -8,6 +10,8 @@ pub enum PreparationStage {
     Latency,
     Arena,
     Report,
+    Finalization,
+    ProducerRuntime,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {
@@ -108,6 +112,17 @@ impl StorageContext {
         }
         out.push(value);
         Ok(())
+    }
+    pub(crate) fn copy<T: Copy>(
+        self,
+        values: &[T],
+        role: &'static str,
+    ) -> Result<Vec<T>, PreparationStorageError> {
+        let mut out = self.reserve(values.len(), role)?;
+        for value in values {
+            self.push(&mut out, *value, role)?;
+        }
+        Ok(out)
     }
     pub(crate) fn filled<T: Copy>(
         self,

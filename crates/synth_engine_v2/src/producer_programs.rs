@@ -1,4 +1,12 @@
 //! Cold proofs and fixed records for the two real mixed load consumers.
+use crate::compile::storage::{PreparationStage, StorageContext};
+const STORAGE: StorageContext = StorageContext::new(PreparationStage::Finalization);
+pub(crate) mod storage;
+const RUNTIME_STORAGE: StorageContext = StorageContext::new(PreparationStage::ProducerRuntime);
+#[cfg(test)]
+mod preparation_original;
+#[cfg(test)]
+pub(crate) mod storage_tests;
 use crate::{
     diagnostics::CompileError,
     ir::{ExecutionScope, InternalProducerDeclaration, PlanDeclarations, RuntimeParameterProgram},
@@ -58,19 +66,52 @@ impl ProducerPrograms {
                 "first consumers refuse modulation, feedback and scripts",
             ));
         }
-        let mut authored = Vec::new();
-        let mut declarations_authored = declarations.runtime_parameters.clone();
-        declarations_authored.sort_by_key(RuntimeParameterProgram::id);
+        let scheduled = plan
+            .ops()
+            .iter()
+            .filter(|op| matches!(op, PlanOp::Node(_)))
+            .count();
+        let _quote = storage::ProducerStorageQuote::for_declarations(
+            declarations,
+            crate::compile::storage::PreparationEntries::new(scheduled),
+        )?;
+        let mut affected = STORAGE.reserve(scheduled, "producer affected nodes")?;
+        let mut writers = STORAGE.reserve(scheduled, "producer preceding writers")?;
+        let mut authored =
+            STORAGE.reserve(declarations.runtime_parameters.len(), "parameter programs")?;
+        let mut declarations_authored = STORAGE.reserve(
+            declarations.runtime_parameters.len(),
+            "parameter declaration references",
+        )?;
+        for declaration in &declarations.runtime_parameters {
+            STORAGE.push(
+                &mut declarations_authored,
+                declaration,
+                "parameter declaration references",
+            )?;
+        }
+        declarations_authored.sort_unstable_by_key(|declaration| declaration.id());
         if declarations_authored
             .windows(2)
             .any(|pair| pair[0].id() == pair[1].id())
         {
             return Err(refuse("duplicate runtime program identity"));
         }
-        let mut claimed = Vec::new();
+        let entries = declarations
+            .runtime_parameters
+            .iter()
+            .try_fold(0_usize, |n, declaration| {
+                n.checked_add(declaration.entries().len())
+            })
+            .ok_or(crate::compile::storage::PreparationStorageError::Layout {
+                stage: PreparationStage::Finalization,
+            })?;
+        let mut claimed = STORAGE.reserve(entries, "producer claimed targets")?;
         for declaration in declarations_authored {
-            let mut slots = Vec::new();
-            let mut targets = Vec::new();
+            let mut slots =
+                STORAGE.reserve(declaration.entries().len(), "producer parameter slots")?;
+            let mut targets =
+                STORAGE.reserve(declaration.entries().len(), "producer target scratch")?;
             for (index, entry) in declaration.entries().iter().enumerate() {
                 let slot = plan
                     .resolve_parameter(entry.node(), entry.parameter())
@@ -93,7 +134,7 @@ impl ProducerPrograms {
                 }) {
                     return Err(refuse("runtime target must have Global execution scope"));
                 }
-                prove_downstream(plan, target.node)?;
+                prove_downstream(plan, target.node, &mut affected, &mut writers)?;
                 // This first consumer admits only nonnegative Trim amplitudes.
                 // Amplitude itself also permits negative values (signal inversion).
                 if entry.value().as_f32() < 0.0 {
@@ -103,32 +144,49 @@ impl ProducerPrograms {
                     if claimed.contains(&slot) {
                         return Err(refuse("two runtime programs claim one target"));
                     }
-                    targets.push(index);
+                    STORAGE.push(&mut targets, index, "producer target scratch")?;
                 }
-                slots.push(slot);
+                STORAGE.push(&mut slots, slot, "producer parameter slots")?;
             }
-            targets.sort_by_key(|index| {
+            targets.sort_unstable_by_key(|index| {
                 let entry = declaration.entries()[*index];
                 (entry.node(), entry.parameter())
             });
             for index in &targets {
-                claimed.push(slots[*index]);
+                STORAGE.push(&mut claimed, slots[*index], "producer claimed targets")?;
             }
-            authored.push(ParameterProgram {
-                declaration,
-                slots: slots.into_boxed_slice(),
-                targets: targets.into_boxed_slice(),
-            });
+            let retained_targets = STORAGE.copy(&targets, "producer retained targets")?;
+            let declaration = declaration.try_copy_prepared()?;
+            STORAGE.push(
+                &mut authored,
+                ParameterProgram {
+                    declaration,
+                    slots: slots.into_boxed_slice(),
+                    targets: retained_targets.into_boxed_slice(),
+                },
+                "parameter programs",
+            )?;
         }
-        let mut declarations_internal = declarations.internal_producers.clone();
-        declarations_internal.sort_by_key(|declaration| declaration.node());
+        let mut declarations_internal = STORAGE.reserve(
+            declarations.internal_producers.len(),
+            "internal declaration references",
+        )?;
+        for declaration in &declarations.internal_producers {
+            STORAGE.push(
+                &mut declarations_internal,
+                declaration,
+                "internal declaration references",
+            )?;
+        }
+        declarations_internal.sort_unstable_by_key(|declaration| declaration.node());
         if declarations_internal
             .windows(2)
             .any(|pair| pair[0].node() == pair[1].node())
         {
             return Err(refuse("duplicate internal Delay emitter"));
         }
-        let mut internal = Vec::new();
+        let mut internal =
+            STORAGE.reserve(declarations.internal_producers.len(), "internal programs")?;
         let mut internal_bound = 0_u32;
         let mut internal_clear_work = 0_usize;
         for declaration in declarations_internal {
@@ -153,7 +211,7 @@ impl ProducerPrograms {
             {
                 return Err(refuse("internal target must be one global native Delay"));
             }
-            prove_downstream(plan, *node)?;
+            prove_downstream(plan, *node, &mut affected, &mut writers)?;
             internal_bound = internal_bound
                 .checked_add(declaration.per_quantum().get())
                 .ok_or_else(|| refuse("internal bound overflow"))?;
@@ -169,10 +227,14 @@ impl ProducerPrograms {
             internal_clear_work = internal_clear_work
                 .checked_add(writes)
                 .ok_or_else(|| refuse("internal clear work overflow"))?;
-            internal.push(InternalProgram {
-                declaration,
-                node: *node,
-            });
+            STORAGE.push(
+                &mut internal,
+                InternalProgram {
+                    declaration: *declaration,
+                    node: *node,
+                },
+                "internal programs",
+            )?;
         }
         Ok(Self {
             authored: authored.into_boxed_slice(),
@@ -233,9 +295,14 @@ impl ProducerPrograms {
         )
     }
 }
-fn prove_downstream(plan: &CompiledPlan, target: NodeSlot) -> Result<(), CompileError> {
-    let mut affected = Vec::new();
-    let mut writers = Vec::new();
+fn prove_downstream(
+    plan: &CompiledPlan,
+    target: NodeSlot,
+    affected: &mut Vec<NodeSlot>,
+    writers: &mut Vec<(crate::plan::BufferSlot, NodeSlot)>,
+) -> Result<(), CompileError> {
+    affected.clear();
+    writers.clear();
     let mut found = false;
     for op in plan.ops() {
         if let PlanOp::Node(step) = op {
@@ -251,12 +318,16 @@ fn prove_downstream(plan: &CompiledPlan, target: NodeSlot) -> Result<(), Compile
                 if step.role() != NodeRole::Global {
                     return Err(refuse("producer can influence a voice or shared sum"));
                 }
-                affected.push(step.node());
+                STORAGE.push(affected, step.node(), "producer affected nodes")?;
             }
             if step.node() == target {
                 found = true;
             }
-            writers.push((step.out(), step.node()));
+            STORAGE.push(
+                writers,
+                (step.out(), step.node()),
+                "producer preceding writers",
+            )?;
         }
     }
     if !found {
@@ -324,14 +395,28 @@ pub(crate) struct ProducerRuntime {
     pub(crate) combined_limit: Option<EventCount>,
 }
 impl ProducerRuntime {
-    pub(crate) fn prepare(programs: &ProducerPrograms) -> Self {
-        Self {
+    pub(crate) fn prepare(
+        programs: &ProducerPrograms,
+    ) -> Result<Self, crate::compile::storage::PreparationStorageError> {
+        let quote = storage::ProducerRuntimeStorageQuote::for_counts(
+            crate::compile::storage::PreparationEntries::new(programs.authored.len()),
+            programs.internal_bound,
+        )?;
+        Ok(Self {
             initialized: false,
             authored_observed: false,
-            authored_counts: vec![EventCount::NONE; programs.authored.len()].into_boxed_slice(),
+            authored_counts: RUNTIME_STORAGE
+                .filled(
+                    quote.authored.get(),
+                    EventCount::NONE,
+                    "producer event tallies",
+                )?
+                .into_boxed_slice(),
             #[cfg(test)]
             authored_limit: None,
-            arena: vec![None; programs.internal_bound.get() as usize].into_boxed_slice(),
+            arena: RUNTIME_STORAGE
+                .filled(quote.events.get(), None, "producer event arena")?
+                .into_boxed_slice(),
             length: 0,
             observed: false,
             last_time: None,
@@ -347,7 +432,7 @@ impl ProducerRuntime {
             internal_limit: None,
             #[cfg(test)]
             combined_limit: None,
-        }
+        })
     }
 }
 pub(crate) fn internal_scratch_bytes(bound: EventCount) -> u64 {
@@ -474,9 +559,21 @@ mod tests {
                 .build()
                 .unwrap()
         };
-        let _baseline = compile(&graph(vec![]), &RenderConfig::new(profile))
+        let baseline = compile(&graph(vec![]), &RenderConfig::new(profile))
             .into_plan()
             .unwrap();
+        let with_program = graph(vec![program.clone()]);
+        let expected = ProducerPrograms::prepare_original(with_program.declarations(), &baseline);
+        assert!(matches!(
+            expected,
+            Err(CompileError::ProducerProgram {
+                reason: "producer can influence a voice or shared sum"
+            })
+        ));
+        assert_eq!(
+            ProducerPrograms::prepare(with_program.declarations(), &baseline),
+            expected
+        );
         assert!(matches!(
             compile(&graph(vec![program]), &RenderConfig::new(profile)).into_plan(),
             Err(CompileError::ProducerProgram {

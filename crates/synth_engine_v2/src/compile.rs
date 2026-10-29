@@ -6,6 +6,11 @@
 //! limit may not rewrite authored data — and it returns a resource report either
 //! way, because a refusal is a report plus an error and never an error alone.
 
+mod post_lowering;
+#[cfg(test)]
+mod post_lowering_original;
+#[cfg(test)]
+pub(crate) mod post_lowering_tests;
 pub mod storage;
 use std::collections::HashMap;
 
@@ -426,35 +431,7 @@ fn compile_with_preparation(
 
     let plan = match refusal {
         Some(error) => Err(error),
-        None => {
-            let mut plan = lowered.into_plan(profile, ir.declarations(), paths);
-            match ir
-                .scripts()
-                .iter()
-                .map(|program| program.prepare(ir, &plan))
-                .collect::<Result<Vec<_>, _>>()
-            {
-                Ok(scripts) => {
-                    plan.install_scripts(scripts);
-                    match crate::producer_programs::ProducerPrograms::prepare(
-                        ir.declarations(),
-                        &plan,
-                    ) {
-                        Ok(programs) => {
-                            if !programs.internal.is_empty() {
-                                warnings.push(CompileWarning::InternalClearCostUnqualified {
-                                    samples_per_quantum: programs.internal_clear_work,
-                                });
-                            }
-                            plan.producer_programs = programs;
-                            Ok(plan)
-                        }
-                        Err(error) => Err(error),
-                    }
-                }
-                Err(error) => Err(error),
-            }
-        }
+        None => post_lowering::prepare(lowered, ir, profile, paths, &mut warnings),
     };
 
     CompileOutcome {
@@ -1618,22 +1595,28 @@ impl Lowered {
         profile: &HostProfile,
         declarations: &PlanDeclarations,
         paths: crate::latency::PathLatencies,
-    ) -> CompiledPlan {
+    ) -> Result<CompiledPlan, storage::PreparationStorageError> {
+        let storage = storage::StorageContext::new(storage::PreparationStage::Finalization);
         let capabilities = profile.capabilities();
         // A producer's position in the declaration **is** its `ProducerId`, so the ranges are
         // carried in declaration order and nothing else has to agree on a numbering.
-        let note_producer_ranges: Vec<_> = declarations
-            .note_producers
-            .iter()
-            .map(|producer| producer.simultaneous_notes)
-            .collect();
-        // The same order, and the same reason: an entitlement is looked up by `ProducerId`.
-        let note_producer_holds: Vec<_> = declarations
-            .note_producers
-            .iter()
-            .map(|producer| producer.simultaneous_holds)
-            .collect();
-        let authored_sources = declarations.authored_sources.clone();
+        let mut note_producer_ranges =
+            storage.reserve(declarations.note_producers.len(), "note ranges")?;
+        let mut note_producer_holds =
+            storage.reserve(declarations.note_producers.len(), "note holds")?;
+        for producer in &declarations.note_producers {
+            storage.push(
+                &mut note_producer_ranges,
+                producer.simultaneous_notes,
+                "note ranges",
+            )?;
+            storage.push(
+                &mut note_producer_holds,
+                producer.simultaneous_holds,
+                "note holds",
+            )?;
+        }
+        let authored_sources = storage.copy(&declarations.authored_sources, "authored sources")?;
         // Validation has already refused a second one, so the first is the only one.
         let compiled_note_producer = declarations
             .note_producers
@@ -1641,7 +1624,7 @@ impl Lowered {
             .position(|producer| producer.compiled)
             .and_then(|index| u16::try_from(index).ok())
             .map(crate::identity::ProducerId::new);
-        CompiledPlan::new(
+        Ok(CompiledPlan::new(
             self.id,
             self.ops,
             self.regions,
@@ -1677,7 +1660,7 @@ impl Lowered {
             self.instance_groups,
             self.sum_groups,
             self.prepass,
-        )
+        ))
     }
 }
 

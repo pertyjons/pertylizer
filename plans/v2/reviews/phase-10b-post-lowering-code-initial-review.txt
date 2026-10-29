@@ -1,0 +1,54 @@
+I found no correctness defect in the production code. There are two medium witness gaps and three low-severity defects: a plan-text contradiction and two test-quality problems. I read the code only and ran no build or tests.
+
+**What checks out in the code**
+- **Scheduled-step bound:** `CompiledPlan::new` moves `ops` unchanged (`plan.rs:1629`), so the bound counted from `lowered.ops` equals the plan's Node steps.
+- **Proof workspaces:** `prove_downstream` clears both workspaces and pushes at most one entry per Node step into each, which matches the parent's last-preceding-writer and affected-membership logic.
+- **Box handoffs:** every one has length equal to capacity before conversion:
+  - `slots` gets exactly one push per entry.
+  - `authored` and `internal` get one push per declaration.
+  - The retained targets, runtime entries and runtime arrays are exact copies or exact fills.
+  - `reserve_with` refuses any capacity other than `n`.
+- **Unstable sorts:** each one sorts unique or refused keys. Target `(node, parameter)` keys are unique among pushed indexes, because a given pair always resolves to the same slot.
+- **Producer quote:** it covers the outer arrays, the two reference arrays, both workspaces, `claimed`, slots, entries, and the retained target copy plus its scratch.
+- **Script quote:** it equals the actual reservations, and `storage_layouts` counts real capacities.
+- **Error order:** Script binding errors still come first, in input/span order, with the same signal numbering. Producer semantic refusals keep the parent's order, and storage errors can only win under fault injection.
+- **Renderer propagation:** `ProducerRuntime::prepare` is the first field in `Ok(Self {..})`. The earlier `vec!` owners are dropped on error, and `CompileError::PreparationStorage` carries the typed cause. `into_plan` and `ProducerRuntime::prepare` have no other callers.
+- **Plan doc facts:** `PreparedNode` is `Copy` and `PreparedTuning` keeps its table inline, as the doc says.
+
+**Defects**
+
+1. **Medium (witness gap): the new note/hold/authored-source copies in `into_plan` are never exercised.** Every new fixture starts from `PlanDeclarations::default()` (`post_lowering_tests.rs:26`), which has empty `note_producers` and `authored_sources`. So none of these copies ever allocates under test, and nothing compares non-empty values against the parent:
+   - declaration order
+   - `ProducerId` order
+   - which producer is selected as the compiled one
+   - the quote against the actual backing
+   - fault refusal and leak freedom
+
+   The assertion at `post_lowering_tests.rs:271`, `roles.contains(&"note ranges") == !…note_producers.is_empty()`, is `false == false` in both cases, so it tests nothing. This leaves the doc's "fault every positive reservation through success" and "preserve … compiled-producer selection" falsifiers uncovered.
+
+2. **Medium (witness gap): the frozen-parent comparison misses several first semantic errors.** `storage_tests.rs:39-64` compares against the parent only for:
+   - duplicate program ID
+   - duplicate internal emitter
+   - unresolved target
+   - negative amplitude
+   - non-Trim target
+   - two programs claiming one target
+
+   The full-tail test adds the Scripts-plus-producers refusal. These producer errors are never compared against the frozen parent:
+   - "runtime target must have Global execution scope"
+   - "producer can influence a voice or shared sum" (only matched against a literal string in the old `producer_programs.rs` test)
+   - "producer target missing from schedule"
+   - "internal target node does not exist"
+   - "internal target is not global" / "must be one global native Delay"
+
+   Of these, the influence refusal is the one that runs inside the rewritten `prove_downstream`.
+
+3. **Low (plan text contradicts the code).** The plan doc says to reserve the retained target copy "where the scratch capacity exceeds its used length". `producer_programs.rs:158` copies unconditionally, so when every entry is a distinct target there is an extra allocation and copy. The quote prices it, so no bound is broken, but the text and the code disagree.
+
+4. **Low (vacuous assertions).**
+   - `assert_eq!(rank, roles.len())` at `post_lowering_tests.rs:262` and `:313` and `storage_tests.rs:125` is true by construction, because each failed rank pushes exactly one role. It doesn't show that reservations are distinct or that each was hit exactly once.
+   - `assert!(info.bytes_current >= 0)` at `post_lowering_tests.rs:267` checks nothing; that test doesn't check for leaks at all.
+
+5. **Low (the "frozen" tail isn't fully frozen).** `post_lowering_tests::original` calls the current `CompiledPlan::install_scripts`, which this diff changes by removing the shrinking `into_boxed_slice().into_vec()`. It also rewrites the parent's nested `match` as a `?` chain. Neither adapter is declared; the parent-file headers say only "name and enclosing impl adapted". The result doesn't change because `PartialEq` ignores capacity, but the parent install path is no longer what the parity witness exercises.
+
+**Gate note:** the diff spans `synth_core` and `synth_engine_v2` and touches renderer preparation. That puts it under the core Rust gate with an independent review, not a single-package targeted gate.

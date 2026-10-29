@@ -1,0 +1,16 @@
+No defects found. Both wording repairs hold, and I found no remaining contradictory claim. I only read files: no edits, tests, Bash, delegation or synth.
+
+**Defect 1 (wrong-target coverage): resolved.**
+- `phase-10b-post-lowering.md:66-68` now lists only "unresolved/negative/shared runtime targets". "Wrong" survives only in "missing/non-global/wrong/duplicate internal targets", which matches the four internal-target parent cases the initial read confirmed.
+- `:72-76` says the non-native-Trim condition was checked by reading the source and is unchanged from the parent, with "no dedicated resolvable wrong-control witness". It describes the Constant case as just another unresolved-target control, because Constant declares no controls. That matches the facts the initial read reported.
+- `:106-111` records the repair accurately.
+
+**Defect 2 (exact quotes): resolved.**
+- `NOW.md:183` now reads "Exact reservations, conservative quotes".
+- The report never claims a quote is exact. `:31` still says "checks each Layout and sum", and `:35` calls the producer-runtime quote "count-based" without an exactness claim. "Exact" in the report and NOW only describes reservations, the compiler report or the retained copy.
+- The frame section (`phase-10b-audio-custody-frame.md:2463-2545`) doesn't conflict. "Actual exact grants" (`:2528`) refers to grants, and "excess backing" (`:2538`) is about actual backing, not quotes.
+
+**Statuses, scope and Rust:**
+- The report (`:3-4`) and NOW (`:185`) both still show the final evidence read as pending, which is right before this read returns.
+- Neither document claims a whole-10B exit, a native grant, or coverage of other renderers.
+- The report says no Rust changed after the gates passed (`:110-111`). I didn't recompute hashes, so that claim and the gate results rest on the recorded provenance.

@@ -1,0 +1,32 @@
+I found two defects, both in the evidence wording rather than the production code. Neither changes the conclusion that the production tail is correct, but each states something the evidence doesn't support, so I wouldn't accept the report as-is. I used only Read/Grep/Glob, made no edits, ran no tests and computed no hashes; anything that depends on a log or a hash, I took from the recorded provenance.
+
+## Defects
+
+**1. The "wrong target" check against the parent never reaches the refusal it is meant to test.**
+- **The claim:** the report says the parent comparisons cover "unresolved/wrong/negative/shared targets" (`phase-10b-post-lowering.md:64-65`). The initial code reviewer said the same thing ("non-Trim target", `code-initial-review.txt:34`).
+- **What the test does:** `storage_tests.rs:53` uses `(1, parameters::TRIM_LEVEL, 1.0)` as the wrong-target case. Node 1 in the fixture is a `Constant`, and Constant is declared with `controls: &[]` (`node.rs:2136`).
+- **Why it misses:** `parameter_addresses` only gets entries for declared controls (`compile.rs:2345`), so `resolve_parameter(1, TRIM_LEVEL)` returns `None`. The case therefore fails with "runtime target does not resolve" (`producer_programs.rs:118`), which the `999` case already covers.
+- **What is untested:** the "runtime target must be a global native Trim level" branch (`producer_programs.rs:123-131`) is never compared with the parent. Grep finds that string in no test anywhere.
+- **Risk:** low. That branch is textually identical to the parent. Still, the stated coverage is false.
+- **Fix:** either change the case to a resolvable non-Trim control and assert the exact reason, or narrow the report's wording.
+
+**2. NOW.md says "Exact quotes", but the post-lowering and producer quotes are upper bounds.**
+- **The claim:** `NOW.md:183` says "Exact quotes".
+- **Why it's not exact:** `ProducerStorageQuote` prices each program's retained target copy at its full entry count (`producer_programs/storage.rs:52`). It also sums the target scratch across programs (`:57`). In the fixture, program 7 has 4 entries but only 2 distinct targets, so the quote is strictly larger than the actual backing.
+- **What the tests assert:** only `<=`, at `post_lowering_tests.rs:234-235` and `storage_tests.rs:84,91-92`. Only two quotes are asserted exactly: the per-Script bound (`preparation_tests.rs:82-85,159-162`) and the producer-runtime quote (`storage_tests.rs:174-178`).
+- **Fix:** the report itself is accurate here: it says "checks each Layout and sum" and makes no exactness claim. NOW should say "exact reservations, conservative quotes" or similar.
+
+## Claims that hold
+- **Gate receipt:** it lists all 19 core commands as CLAUDE.md orders them, plus 5 release commands, all exiting 0 with no warning or error lines. Each records the same 18 source hashes, and those 18 paths are exactly the Rust files in git status. Placement, the Op import fix, the 13 new controls, Box exactness and the 1212/1357 test counts are in the table below.
+- **Ignored-test audit:** the 20 ignored names in log 07 match its per-binary counts (2+1+2+1+3+10+1). The 2 in log 12 match too. Log 11 (`mixed_source_bridge`, 2 ignored) is not audited, but the report claims nothing about it.
+- **Parent copies and installation:** I checked the seven frozen parent bodies against the diff, including the nested-match tail calling `install_scripts_original`, and found nothing beyond the declared name/visibility/wrapper/call-redirect adaptations. Script installation now moves the exact outer array.
+
+| Area | What I confirmed |
+|---|---|
+| Script copies | The 12 synthetic inputs cover every `ProgramInput` and all four `NoteField` variants. Fault ranks 0–2 hit `"Script inputs"`, `"Script bytecode"` and `"Script constants"` in that order, then succeed while faults are still armed. The first span error goes to span[1]. The stateful Script keeps non-zero source/state counts with surplus capacity. |
+| Placement | `storage.rs` now imports `{CompiledScript, Op}`, and `bytecode.rs`/`eval.rs` are unmodified. The scanner still lists both files and has 15 `#[test]`s. The accessor's only production caller is the cold `PreparedScript::storage_backing_bytes`. |
+| Producer preparation | Every Box conversion has length equal to capacity. Unstable sorts are safe: duplicate IDs and nodes are refused before processing, and target keys are unique. `EXPECTED_ROLES` (15) matches the order of reservations in the code. The proof workspaces are cleared and keep the reverse last-writer law. |
+| Altered-plan refusals | Global scope, voice influence, the four internal-target cases and missing-from-schedule are all compared with the parent, with the exact reason asserted. |
+| Drop accounting | On a tail fault, `bytes_current == disposed`, measured on a separately lowered and dropped candidate. On a producer or runtime fault, `bytes_current == 0`. The renderer propagates both runtime faults, frees everything, and keeps `Arc::strong_count == 1`. The report and warnings survive a refusal, with the internal-clear warning correctly absent on error. |
+| Test counts | The four release filters give 4 + 6 + 1 + 2 = 13 new controls. The release lib totals 1213 tests, which matches the default 1212 passed + 1 ignored. |
+| Scope | Nothing claims a full lowering, renderer or native grant, a 10B exit, or any later-phase work. |

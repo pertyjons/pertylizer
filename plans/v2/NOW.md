@@ -178,7 +178,12 @@ construction. Borrowed node/island/source queries and iterator accounting remove
 report arithmetic scratch and repeated sampler/binding maps. Its controls and
 independent design/code/repair/evidence reads and core/release gates pass.
 The forbidden-FirstMatch-trigger refusal now retains its matching advisory scan.
-Remaining warning/lowering/preparation/producer storage, shared-source and nested
+The [post-lowering and producer storage](reviews/phase-10b-post-lowering.md)
+now bounds plan metadata and Script copies, producer materialization/proof scratch
+and the two producer runtime arrays. Exact reservations, conservative quotes,
+capacity inspection, parent parity and typed report-bearing refusals pass the core/release gates and fresh
+design/code/repair/placement/evidence reads.
+Remaining warning/lowering/other-renderer storage, shared-source and nested
 retained owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

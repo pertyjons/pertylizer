@@ -950,6 +950,14 @@ pub struct PreparedRenderer {
 }
 
 impl PreparedRenderer {
+    /// Actual producer runtime backing; other renderer owners are separate.
+    pub fn producer_runtime_storage_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
+    {
+        self.producer_runtime.storage_backing_bytes()
+    }
+
     /// Prepare an admitted plan for one already-issued stream epoch.
     ///
     /// Everything the render loop touches is allocated here. The output carry is
@@ -1168,7 +1176,7 @@ impl PreparedRenderer {
         Ok(Self {
             producer_runtime: crate::producer_programs::ProducerRuntime::prepare(
                 &plan.producer_programs,
-            ),
+            )?,
             // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.

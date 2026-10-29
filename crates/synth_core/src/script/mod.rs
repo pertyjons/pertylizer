@@ -1,16 +1,18 @@
 //! YAMS (*Yet Another Modulation Script*) real-time runtime.
 //!
-//! This module holds only the audio-thread half of the Control Script layer:
+//! This module holds the audio-thread half of the Control Script layer:
 //! the bytecode instruction set, the immutable [`CompiledScript`], and the
 //! allocation-free stack-machine evaluator. The non-RT toolchain that *builds*
 //! a `CompiledScript` from source text (lexer, parser, compiler, formatter)
-//! lives in the `synth_script` crate. See `docs/yams.md`.
+//! lives in the `synth_script` crate. Cold backing inspection has a separate
+//! private module. See `docs/yams.md`.
 
 pub mod bound;
 pub mod bytecode;
 pub mod eval;
 pub mod host;
 pub mod knobs;
+mod storage;
 
 pub use bound::{
     AudioInputChannel, BoundScript, NoteField, ScriptContext, ScriptInput, ScriptParamDecl,

@@ -1236,6 +1236,30 @@ pub struct PreparedScript {
 }
 
 impl PreparedScript {
+    pub(crate) fn storage_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
+    {
+        use crate::compile::storage::{PreparationStage, PreparationStorageError, StorageContext};
+        let s = StorageContext::new(PreparationStage::Finalization);
+        let mut bytes = s.bytes::<PreparedInput>(self.inputs.capacity())?;
+        let layouts = self
+            .code
+            .storage_layouts()
+            .ok_or(PreparationStorageError::Layout {
+                stage: PreparationStage::Finalization,
+            })?;
+        for layout in layouts {
+            let n = u64::try_from(layout.size())
+                .map(crate::quantities::PreparedBytes::measured)
+                .map_err(|_| PreparationStorageError::Layout {
+                    stage: PreparationStage::Finalization,
+                })?;
+            bytes = s.add(bytes, n)?;
+        }
+        Ok(bytes)
+    }
+
     pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
         self.canonical_identity
     }
@@ -1262,7 +1286,29 @@ pub struct ScriptResources<'a> {
     pub parameters: &'a [ParameterLayers],
 }
 
+#[cfg(test)]
+#[path = "script/preparation_original.rs"]
+mod preparation_original;
+#[cfg(test)]
+#[path = "script/preparation_tests.rs"]
+mod preparation_tests;
+
 impl ScriptProgram {
+    pub(crate) fn preparation_backing_bound(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
+    {
+        let s = crate::compile::storage::StorageContext::new(
+            crate::compile::storage::PreparationStage::Finalization,
+        );
+        s.add(
+            s.add(
+                s.bytes::<PreparedInput>(self.inputs.len())?,
+                s.bytes::<synth_core::script::Op>(self.code.code().len())?,
+            )?,
+            s.bytes::<f32>(self.code.constants().len())?,
+        )
+    }
     pub(crate) fn prepare(
         &self,
         ir: &crate::ir::GraphIr,
@@ -1270,14 +1316,17 @@ impl ScriptProgram {
     ) -> Result<PreparedScript, crate::diagnostics::CompileError> {
         use crate::{diagnostics::CompileError, quantities::ParameterValue};
         let mut signal = 0_u8;
-        let mut inputs = Vec::with_capacity(self.inputs.len());
+        let storage = crate::compile::storage::StorageContext::new(
+            crate::compile::storage::PreparationStage::Finalization,
+        );
+        let mut inputs = storage.reserve(self.inputs.len(), "Script inputs")?;
         for (input, span) in self.inputs.iter().zip(&self.spans) {
             let fault = |reason| CompileError::ScriptBinding {
                 node: self.node(),
                 span: *span,
                 reason,
             };
-            inputs.push(match *input {
+            let prepared = match *input {
                 ProgramInput::Local(index) => PreparedInput::Local(index),
                 ProgramInput::NoteField(field) => PreparedInput::NoteField(field),
                 ProgramInput::FirstSample => PreparedInput::FirstSample,
@@ -1333,7 +1382,8 @@ impl ScriptProgram {
                         per_voice,
                     }
                 }
-            });
+            };
+            storage.push(&mut inputs, prepared, "Script inputs")?;
         }
         let mut initial_sources = [0.0; synth_core::script::MAX_SOURCES];
         for (input, value) in inputs.iter().zip(&mut initial_sources) {
@@ -1359,7 +1409,12 @@ impl ScriptProgram {
             seed: self.seed().for_voice(ScriptVoiceId::ZERO),
             initial_sources,
             mono_output: self.mono_output,
-            code: self.code.clone(),
+            code: synth_core::script::CompiledScript::new(
+                storage.copy(self.code.code(), "Script bytecode")?,
+                storage.copy(self.code.constants(), "Script constants")?,
+                self.code.source_count(),
+                self.code.state_count(),
+            ),
             inputs,
         })
     }

@@ -1,0 +1,49 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T18:06:04.115493+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "36de66025003c1d6f9ac761214228161b6d496b3bea06d5edf1cdee0b1630074",
+    "plans/v2/phase-10b-audio-custody-frame.md": "3045f41f814c12b4359a64b47a606473c7fc954722b03376fedc9a7d08ae6198",
+    "plans/v2/reviews/phase-10b-post-lowering.md": "52c7b6e76c8f37bf501a4f2a6791111547f4468b4bdd89775bec88c9e7f887c7",
+    "plans/v2/reviews/phase-10b-post-lowering-quality-results.json": "363c6b9668b50414bf733d95049ec7398804523cdc94159002a949ed864dd6e5",
+    "plans/v2/reviews/phase-10b-post-lowering-design-review.txt": "dc3d9b572d35bc1faf4a2b5e64621e7040c3f76f78a9e574fb6584f70c0246a5",
+    "plans/v2/reviews/phase-10b-post-lowering-code-initial-review.txt": "0f9adaf439b016adb89bc72804b953c9ddfb7ad3079cb3d99af969213964ca62",
+    "plans/v2/reviews/phase-10b-post-lowering-code-focused-review.txt": "432429b74c027ad999bf7b651e22ad5dd3a9fc88649470184c7dcc0a185c04e5",
+    "plans/v2/reviews/phase-10b-post-lowering-code-review.txt": "db5878f0c01572fe56f38e6a13d4550850a6524130f1ba39e390462ed8a022be",
+    "plans/v2/reviews/phase-10b-post-lowering-placement-review.txt": "113bceb53332bbac9256db41e4c6dc941cb142813359ab325d28fc4d1a6f9f54",
+    "plans/v2/reviews/phase-10b-post-lowering-evidence-initial-review.txt": "cd290cfda23ccd9ba291d563c05565f0786a19377af3b8525530c2350472ae16",
+    "plans/v2/reviews/phase-10b-post-lowering-evidence-review.txt": "31c93a07441a5167a87183de5be66b18c65024cb75d0b685a7915aecbe2a21c6"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:06:04.116606+00:00",
+      "finished_utc": "2026-10-29T18:06:19.864237+00:00",
+      "log": "/tmp/phase10-post-lowering-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:06:19.865060+00:00",
+      "finished_utc": "2026-10-29T18:06:20.120564+00:00",
+      "log": "/tmp/phase10-post-lowering-doc-final/02.log",
+      "log_sha256": "c4d4050de575763355518b050aa354eec4c07c0c9fe02c43d59e8f207af98d66",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T18:06:20.121391+00:00",
+      "finished_utc": "2026-10-29T18:06:20.128154+00:00",
+      "log": "/tmp/phase10-post-lowering-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T18:06:20.129172+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

@@ -72,6 +72,22 @@ pub struct RuntimeParameterProgram {
     bound: EventCount,
 }
 impl RuntimeParameterProgram {
+    pub(crate) fn try_copy_prepared(
+        &self,
+    ) -> Result<Self, crate::compile::storage::PreparationStorageError> {
+        let storage = crate::compile::storage::StorageContext::new(
+            crate::compile::storage::PreparationStage::Finalization,
+        );
+        Ok(Self {
+            id: self.id,
+            period: self.period,
+            bound: self.bound,
+            entries: storage
+                .copy(&self.entries, "runtime parameter entries")?
+                .into_boxed_slice(),
+        })
+    }
+
     pub const fn id(&self) -> RuntimeProgramId {
         self.id
     }

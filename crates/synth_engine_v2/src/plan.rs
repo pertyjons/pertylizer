@@ -1543,8 +1543,33 @@ impl CompiledPlan {
         bytes.checked_add(self.path_latencies.prepared_bytes())
     }
 
-    pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
+    /// Actual backing introduced by post-lowering preparation; moved lowering/path owners are separate.
+    pub fn post_lowering_storage_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
+    {
+        use crate::compile::storage::{PreparationStage, StorageContext};
+        let s = StorageContext::new(PreparationStage::Finalization);
+        let mut bytes = self.producer_programs.storage_backing_bytes()?;
+        for term in [
+            s.bytes::<HeldNoteCount>(self.note_producer_ranges.capacity())?,
+            s.bytes::<EventCount>(self.note_producer_holds.capacity())?,
+            s.bytes::<crate::ir::AuthoredSourceDeclaration>(self.authored_sources.capacity())?,
+            s.bytes::<crate::script::PreparedScript>(self.prepared_scripts.capacity())?,
+        ] {
+            bytes = s.add(bytes, term)?;
+        }
+        for script in &self.prepared_scripts {
+            bytes = s.add(bytes, script.storage_backing_bytes()?)?;
+        }
+        Ok(bytes)
+    }
+    #[cfg(test)]
+    pub(crate) fn install_scripts_original(&mut self, scripts: Vec<crate::script::PreparedScript>) {
         self.prepared_scripts = scripts.into_boxed_slice().into_vec();
+    }
+    pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
+        self.prepared_scripts = scripts;
     }
     pub fn prepared_scripts(&self) -> &[crate::script::PreparedScript] {
         &self.prepared_scripts
@@ -2251,3 +2276,7 @@ impl CompiledPlan {
 mod sampler_storage_tests;
 
 mod sampler_hot;
+
+#[cfg(test)]
+#[path = "plan/producer_proof_tests.rs"]
+mod producer_proof_tests;
