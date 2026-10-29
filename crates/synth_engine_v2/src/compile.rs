@@ -14,6 +14,7 @@ mod post_lowering;
 mod post_lowering_original;
 #[cfg(test)]
 pub(crate) mod post_lowering_tests;
+mod sample_selection;
 #[cfg(test)]
 mod step_input_tests;
 pub mod storage;
@@ -1854,45 +1855,10 @@ fn lower(
     let mut instance_groups: Vec<NodeSlot> = Vec::new();
     let mut sum_groups: Vec<NodeSlot> = Vec::new();
 
-    // ADR-0026 clause 3: the plan's sample table, one entry per **distinct** sample the IR
-    // holds, compared by content as the tunings are and for the same reason — a digest is
-    // a hash and a collision would have two zones read one buffer. Every IR reference
-    // resolves to a slot here, and that resolution is what the prepare context carries.
-    // Only the samples a sampler node reaches through its map are prepared into the plan:
-    // `GraphIr::sample_bytes` charges exactly that set, and a sample the IR holds but no
-    // sampler plays must not be allocated unpaid for. An independent read found every IR
-    // sample prepared. An unreached reference resolves to no slot.
-    let mut reached = vec![false; ir.samples().len()];
-    for node in ir.nodes() {
-        if let IrNodeKind::Sampler { map, .. } = node.kind()
-            && let Some(map) = ir.map_of(map)
-        {
-            for zone in map.zones() {
-                if let Some(flag) = reached.get_mut(zone.sample().index()) {
-                    *flag = true;
-                }
-            }
-        }
-    }
-    let mut prepared_samples: Vec<crate::sample::PreparedSample> = Vec::new();
-    let sample_slots: Vec<Option<crate::plan::SampleSlot>> = ir
-        .samples()
-        .iter()
-        .zip(reached)
-        .map(|(sample, reached)| {
-            if !reached {
-                return None;
-            }
-            let index = prepared_samples
-                .iter()
-                .position(|held| held == sample)
-                .unwrap_or_else(|| {
-                    prepared_samples.push(sample.clone());
-                    prepared_samples.len() - 1
-                });
-            Some(crate::plan::SampleSlot::new(plan_id, index))
-        })
-        .collect();
+    let sample_selection::SampleSelection {
+        prepared_samples,
+        sample_slots,
+    } = sample_selection::SampleSelection::new(ir, plan_id)?;
 
     // `SOUND-INV-027`: the modulation sources are lowered first, in the validated order
     // among themselves, so their steps form the pre-pass the renderer runs ahead of the

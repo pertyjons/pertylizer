@@ -2673,3 +2673,35 @@ path and zero retained partial bytes after cold destruction. Run core/evidence,
 relevant release/MSRV and independent design/code/evidence reads. A false claim,
 contradiction or contract hole blocks; optional detail does not. Complete all 10B
 then stop before 10C-E.
+
+
+## Sample-reference selection storage
+
+Bound the existing lowerer sample table without changing reachability, sample
+content equality or plan-local slot identity. Check the complete old node/map/
+zone walk and first reached IR representative against a frozen parent block;
+compare complete ordinary lowered plans, faults and warnings with the parent
+lowerer. References remain positional SampleRef identities under the existing
+contract, not arbitrary node IDs. Do not alter persisted or payload-report meaning.
+
+Reserve reference-count reach flags and slot resolutions and reached-reference
+record capacity through a distinct SampleSelection storage stage. All positive
+reservations and pushes must be checked; no shrink or hidden growth is allowed.
+The record upper bound may include equal reached references; charge spare
+capacity. Count quote arithmetic without allocation or PCM reads. Construction
+includes overlapping flags/resolutions/records; retained record backing is a
+separate term. Arc-cloned PCM still needs its existing source/backing custody;
+record-array bounds never grant PCM, allocator overhead/RSS or the entire compiler.
+
+Falsifiers are changed reached membership, first representative, slot order or
+complete lowered records/first semantic fault/warnings; deep PCM copying,
+allocating quotes, underquoted actual capacity/peak, swallowed typed failures or
+leaked partial arrays/owners. Cover empty/unused/equal/distinct samples, repeated
+zones, map order differing from reference order and unreached equal references.
+Sweep every positive reservation in sticky/one-shot modes through first success,
+including real compiler report-bearing refusal and no retained partial bytes.
+Do not describe pre-clone refusal as a post-clone cleanup witness. Run the core
+gate and relevant release/MSRV controls and obtain fresh code/evidence reads;
+identify the same-family waiver if no qualifying different-family reader is
+available. A false claim, contradiction or contract hole blocks acceptance;
+optional detail does not. Remaining 10B owners stay open; stop before 10C-E.

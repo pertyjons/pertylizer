@@ -1,0 +1,45 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T20:21:52.843686+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "395df2d75ea9ffbf5bb9be7b5fad7e278af1ece22d43fa2211c6e5dc8222f62a",
+    "plans/v2/phase-10b-audio-custody-frame.md": "6742485c88dcade25fff40c38ce6c700f11e8e05e4ab622e05efb341676b7c37",
+    "plans/v2/reviews/phase-10b-sample-selection.md": "0ab1b42a5808d9366b873ee17d76aed0698d7ed849641c1142a9543c75f460c6",
+    "plans/v2/reviews/phase-10b-sample-selection-quality-results.json": "08720d551cddbddad0c8a537255afcf69450f4890b757b9abe7d28e4584714a9",
+    "plans/v2/reviews/phase-10b-sample-selection-code-review.txt": "be44458931ad2ef68a33dc4b8a2c56b15ba7ad3572dd5b58c4d45f0c1f40c29d",
+    "plans/v2/reviews/phase-10b-sample-selection-evidence-review.txt": "dfc2e327572caf9b0d0765657b1f2bfc64ca79ca322cc433916cdcf69c1c33e9",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:21:52.844593+00:00",
+      "finished_utc": "2026-10-29T20:22:07.878376+00:00",
+      "log": "/tmp/phase10-sample-selection-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:22:07.879012+00:00",
+      "finished_utc": "2026-10-29T20:22:08.136253+00:00",
+      "log": "/tmp/phase10-sample-selection-doc-final/02.log",
+      "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:22:08.136881+00:00",
+      "finished_utc": "2026-10-29T20:22:08.146218+00:00",
+      "log": "/tmp/phase10-sample-selection-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T20:22:08.146750+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

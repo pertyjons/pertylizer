@@ -194,6 +194,9 @@ slot tables. Borrowed kind/scope/output-source queries preserve identity and
 ordering. Parent, allocation/fault and core/release/MSRV controls and qualifying
 Claude design/code reads pass. Fresh Terra evidence review passes under the
 documented same-family waiver after Claude's weekly quota.
+The [sample-reference selection](reviews/phase-10b-sample-selection.md) now bounds
+reach flags, reference slots and shared-PCM record capacity. Core/release/MSRV
+gates and fresh code/evidence reads pass under the documented same-family waiver.
 Remaining nested/binder/routing maps, other lowering arrays, warnings and renderer/
 shared/nested owners, later copies and the complete native grant still need coverage.
 The
