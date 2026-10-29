@@ -2917,3 +2917,47 @@ zero/overflow, undersized arrays and index/cursor failures. Run core/release/MSR
 and fresh design/code/evidence reads with explicit same-family waivers when no
 qualifying reader is available. False claims, contradictions or contract holes
 block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.
+
+## Flat lowerer input/output work
+
+Replace the remaining voice/aligned maps and nested source/buffer/bound/summed/
+resolved/output/sums work with eight fixed flat arrays. Count voice identity
+rows and their instance payload, known compensated edge rows and target-instance
+payload, maximum-instance source pairs, bound rows, additional buffers and
+outputs. Count every matching input declaration occurrence, including One and
+FeedbackDelay ports and declarations beyond MAX_INPUTS. Price all simultaneous
+full capacities with checked arithmetic; borrow metadata without allocation or
+DSP. Strict latency order and known nonzero compensation are checked here;
+complete eligible zero-row coverage belongs to the preceding schedule pass.
+
+Keep identities distinct from physical positions. Voice fixed segments preserve
+last-value, shorter and Some(empty) behavior. Aligned rows are keyed by target
+and edge, with active-target lookup and reset of only that target's group.
+Different keys own distinct fixed segments. Publish compacted buffer lengths
+only on writer finish; unfinished rows stay absent. Preserve the old compacted
+get(instance) behavior and repeated-edge last value, rather than repairing cold
+missing-source quirks while claiming parity. Placeholder cells must not escape.
+
+Reset first/additional resolution for each port; each instance's summed span
+covers all its ports. Preserve aligned-hit continue before the One-port break.
+Resolve all instances before scheduling authored steps contiguously, then run
+accumulates by checked bound/output pairs in old instance/cable order. Keep
+outputs through later sums/modulation/taps and drop all eight owners after the
+walk, before note binding. They retain no backing in the plan. Existing schedule,
+input boxes and all other owners remain separate; no whole native grant follows
+from a scratch-only physical measurement.
+
+Falsifiers are changed ID/value/replacement/empty semantics, stale active reads,
+leaked unpublished cells, compacted holes, group membership, port/instance/cable/
+step/prepass order, contiguity, faults, warnings or finite positive fixture bits;
+allocating quote/query/sort/fill after reservation, hidden growth, missing spare/
+lifetime backing, unchecked range/layout/counts, swallowed typed causes, falsely
+exact reports or retained failed owners. Sweep eight positive prefix ranks in
+sticky/one-shot modes through first success with real compiler typed refusals
+and cold drop. Prefix absence is not post-conversion cleanup or precedence past
+an already recorded node fault. Check zero/overflow, known/unknown identities,
+replacement/reset/uncommitted writers, ranges and undersized arrays. Preserve
+the unchanged complete old lowerer and helper references. Run core/release/MSRV
+and fresh design/code/evidence reads with explicit same-family waivers when no
+qualifying reader is available. False claims, contradictions or contract holes
+block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.

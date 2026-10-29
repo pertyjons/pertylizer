@@ -1,0 +1,7 @@
+Message:
+Design consultation: no concrete contradiction found in the proposed count, lifetime, replacement, or scheduling claims against compile.rs. The proposed compacted aligned payload and active-target reset preserve the existing get(instance), duplicate-port last-insert, and Some(empty) behavior; per-instance spans followed by authored steps and then accumulates preserve the current phase order. Constraints to enforce in implementation: the summed bound must count every matching input declaration occurrence even when its index exceeds MAX_INPUTS (the old loop still accumulates those arrivals), and the first/additional split must reset for each port while each bound row's summed span covers all its ports. Keep outs alive through the later tap/modulation uses before the explicit drop. Same-family consultation only; not a qualifying independent review.
+
+Final response:
+No concrete design contradiction found. I sent the implementation constraints to the parent, including the per-port split, accumulation for input declarations beyond MAX_INPUTS, and the lifetime of outs.
+
+This consultation is a same-family review and does not qualify as an independent review.

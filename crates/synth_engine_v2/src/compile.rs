@@ -6,6 +6,7 @@
 //! limit may not rewrite authored data — and it returns a resource report either
 //! way, because a refusal is a report plus an error and never an error alone.
 
+mod input_work;
 mod lookup;
 mod lowering_schedule;
 #[cfg(test)]
@@ -32,6 +33,7 @@ mod sample_selection;
 #[cfg(test)]
 mod step_input_tests;
 pub mod storage;
+#[cfg(test)]
 use std::collections::HashMap;
 
 use crate::arena::{self, ArenaPolicy};
@@ -1741,8 +1743,14 @@ fn lower(
     // `P06-S001`: instantiate the voice scope once per producer identity index,
     // sharing one prepared record per authored node; other scopes render once.
     let voices = usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX);
-    // A voice-scope node's outputs, one per instance, in instance order.
-    let mut voice_slots: HashMap<NodeId, Vec<BufferSlot>> = HashMap::new();
+    let input_work::Work {
+        mut voice_slots,
+        mut aligned,
+        mut compensation_sources,
+        mut bound,
+        additional: mut additional_inputs,
+        mut outs,
+    } = input_work::Work::new(ir, paths)?;
     // The voice-scope nodes whose output the scope's outside reads, summed below.
     let summed = voice_sum_sources(ir);
     // ADR-0058: a stealing plan sums even a single voice, so the taken voice has a sum step
@@ -1756,10 +1764,10 @@ fn lower(
 
     // `SOUND-INV-027`: the modulation sources are lowered first, in the validated order
     // among themselves, so their steps form the pre-pass the renderer runs ahead of the
-    // quantum's positioned writes. A source depends on no cable (validation refused one
-    // with an input) and on no node but an earlier source (a modulation into it), so
-    // pulling it forward keeps every dependency the order established. A plan with no
-    // modulation lowers in exactly the validated order, and its schedule is unchanged.
+    // quantum's positioned writes. Validation checks the source dependency closure can
+    // run ahead of those writes; keeping its validated order preserves dependencies.
+    // A plan with no modulation lowers in exactly the validated order, and its schedule
+    // is unchanged.
     let (order, sources) = lowering_tables::walk_order(ir, validated)?;
     // The modulation steps for targets outside the pre-pass, gathered as their rows are
     // built and spliced in after the last source's step; the steps for targets inside it
@@ -1822,7 +1830,7 @@ fn lower(
         // Resolve every source/widening first, then schedule each compensation cable's
         // instances contiguously. These groups own reset state just like authored voice
         // nodes; compensation after a voice sum is shared and receives no steal reset.
-        let mut aligned: HashMap<crate::ir::EdgeId, Vec<BufferSlot>> = HashMap::new();
+        aligned.begin_node(*id)?;
         for port in descriptor
             .ports
             .iter()
@@ -1832,14 +1840,14 @@ fn lower(
                 let Some(frames) = compensation.get(edge) else {
                     continue;
                 };
-                let mut sources = Vec::with_capacity(instances);
+                compensation_sources.clear();
                 for instance in 0..instances {
-                    let source = match voice_slots.get(from) {
+                    let source = match voice_slots.get(from)? {
                         Some(per_instance) if in_voice => per_instance.get(instance).copied(),
                         _ => slots.get(from).copied(),
                     };
                     if let Some(source) = source {
-                        sources.push((
+                        compensation_sources.push((
                             instance,
                             match converted.get(edge) {
                                 Some(conversion) => state.widen(
@@ -1852,7 +1860,7 @@ fn lower(
                                 )?,
                                 None => source,
                             },
-                        ));
+                        ))?;
                     }
                 }
                 let len = match frames.as_usize() {
@@ -1865,8 +1873,8 @@ fn lower(
                         0
                     }
                 };
-                let mut buffers = Vec::with_capacity(instances);
-                for (instance, source) in sources {
+                let mut buffers = aligned.begin(*edge)?;
+                for (instance, source) in compensation_sources.rows().iter().copied() {
                     let prepared = state.prepare(PreparedNode::Latency { frames: len })?;
                     let (slot, buffer) = state.schedule(
                         &node::latency_descriptor(),
@@ -1882,7 +1890,7 @@ fn lower(
                             lowering_tables::Role::InstanceGroups,
                         )?;
                     }
-                    buffers.push(buffer);
+                    buffers.push(buffer)?;
                     state.record_inserted()?;
                     compensation_history = compensation_history.saturating_add(
                         frames
@@ -1891,7 +1899,7 @@ fn lower(
                             .saturating_mul(size_of::<f32>() as u64),
                     );
                 }
-                aligned.insert(*edge, buffers);
+                buffers.finish();
             }
         }
 
@@ -1900,8 +1908,9 @@ fn lower(
         // occupy contiguous state slots: a parameter target and an instance group address
         // instance `k` as `first + k`, and an inserted step between two instances would be
         // what instance `k` addressed. An independent read built exactly that.
-        let mut bound: Vec<([Option<BufferSlot>; MAX_INPUTS], Vec<BufferSlot>)> =
-            Vec::with_capacity(instances);
+        bound.clear();
+        additional_inputs.clear();
+        outs.clear();
         for instance in 0..instances {
             // Inputs in the order the node declares them, so port identity — not edge
             // order, and not declaration order — decides which slot a kernel reads first.
@@ -1910,7 +1919,7 @@ fn lower(
             let mut inputs = [None; MAX_INPUTS];
             // The cables a summed port adds after its first, each already the port's layout
             // (`SOUND-INV-031`); accumulated into the node's own output once its step exists.
-            let mut summed: Vec<BufferSlot> = Vec::new();
+            let additional_start = additional_inputs.mark();
             let declared = descriptor
                 .ports
                 .iter()
@@ -1921,17 +1930,17 @@ fn lower(
                 } else {
                     edges_into.get(&(*id, port.id()))?.unwrap_or(&[])
                 };
-                let mut resolved: Vec<BufferSlot> = Vec::with_capacity(arrivals.len());
+                let mut source = None;
                 for (edge, from) in arrivals {
                     if let Some(buffer) = aligned
-                        .get(edge)
+                        .get(edge)?
                         .and_then(|buffers| buffers.get(instance))
                         .copied()
                     {
-                        resolved.push(buffer);
+                        input_work::resolve(&mut source, &mut additional_inputs, buffer)?;
                         continue;
                     }
-                    let buffer = match voice_slots.get(from) {
+                    let buffer = match voice_slots.get(from)? {
                         // Only a consumer inside the scope reads a voice-scope source
                         // per instance; one outside it reads what the scope's outside
                         // reads — the voice sum, which is what `slots` holds for it.
@@ -1955,28 +1964,26 @@ fn lower(
                         )?,
                         None => buffer,
                     };
-                    resolved.push(buffer);
+                    input_work::resolve(&mut source, &mut additional_inputs, buffer)?;
                     if port.fan_in() == crate::validate::FanIn::One {
                         break;
                     }
                 }
-                let mut resolved = resolved.into_iter();
-                let source = resolved.next();
-                summed.extend(resolved);
                 if let Some(entry) = inputs.get_mut(index) {
                     *entry = source;
                 }
             }
-            bound.push((inputs, summed));
+            bound.push(input_work::BoundInput {
+                inputs,
+                additional: additional_inputs.span_from(additional_start)?,
+            })?;
         }
         let mut first_node = None;
-        let mut outs = Vec::with_capacity(instances);
-        let mut sums: Vec<(BufferSlot, Vec<BufferSlot>)> = Vec::with_capacity(instances);
-        for (instance, (inputs, summed)) in bound.into_iter().enumerate() {
+        for (instance, input) in bound.rows().iter().enumerate() {
             let (node_slot, out) = state.schedule(
                 &descriptor,
                 prepared_slot,
-                inputs,
+                input.inputs,
                 out_layout,
                 instance_role(in_voice, instance),
             )?;
@@ -1986,14 +1993,13 @@ fn lower(
             if node_slot.index() != first.index().saturating_add(outs.len()) {
                 fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id }));
             }
-            outs.push(out);
-            sums.push((out, summed));
+            outs.push(out)?;
         }
         // `SOUND-INV-031`: each instance's own step seeded its output with the first cable;
         // every further cable is accumulated into that region, in identity order, by the
         // voice sum's own step. Linear, in float, unclamped.
-        for (instance, (out, summed)) in sums.into_iter().enumerate() {
-            for source in summed {
+        for (instance, (input, out)) in input_work::paired(&bound, &outs)?.enumerate() {
+            for source in additional_inputs.slice(input.additional)?.iter().copied() {
                 let accumulate = node::accumulate_descriptor();
                 let accumulate_prepared = state.prepare(node::prepare_copy())?;
                 let _ = state.schedule_into(
@@ -2012,7 +2018,7 @@ fn lower(
         };
         let _ = node_slots.insert(*id, node_slot)?;
         if in_voice {
-            voice_slots.insert(*id, outs.clone());
+            voice_slots.insert(*id, outs.rows())?;
             lowering_tables::push(
                 &mut instance_groups,
                 node_slot,
@@ -2026,7 +2032,7 @@ fn lower(
         let outside_reads = if in_voice {
             if (instances > 1 || steals) && summed.binary_search(id).is_ok() {
                 let mut sum = None;
-                for (instance, out) in outs.iter().copied().enumerate() {
+                for (instance, out) in outs.rows().iter().copied().enumerate() {
                     match sum {
                         None => {
                             let copy = node::copy_descriptor();
@@ -2069,10 +2075,10 @@ fn lower(
                 }
                 sum
             } else {
-                outs.first().copied()
+                outs.rows().first().copied()
             }
         } else {
-            outs.first().copied()
+            outs.rows().first().copied()
         };
         if let Some(out) = outside_reads {
             let _ = slots.insert(*id, out)?;
@@ -2101,7 +2107,7 @@ fn lower(
                 let row = parameter_targets.len().saturating_add(instance);
                 for (position, modulation) in landing.rows().iter().enumerate() {
                     let (source, _) = modulation.source();
-                    let buffer = match voice_slots.get(&source) {
+                    let buffer = match voice_slots.get(&source)? {
                         Some(per_instance) => per_instance.get(instance).copied(),
                         None => slots.get(&source).copied(),
                     };
@@ -2234,7 +2240,7 @@ fn lower(
         // it below.
         for tap in crate::node::declaration(kind).map_or(&[][..], |declared| declared.taps) {
             let slot = crate::plan::TapSlot::new(plan_id, taps.len());
-            for (instance, out) in outs.iter().enumerate() {
+            for (instance, out) in outs.rows().iter().enumerate() {
                 lowering_tables::push(
                     &mut taps,
                     crate::plan::TapTarget {
@@ -2306,6 +2312,14 @@ fn lower(
     }
 
     drop(landing);
+    drop((
+        voice_slots,
+        aligned,
+        compensation_sources,
+        bound,
+        additional_inputs,
+        outs,
+    ));
     // `SOUND-INV-021`'s binding, and it runs here rather than inside the walk because a
     // scope's destinations are only complete once every node of that scope is scheduled.
     let note_binding::Output {

@@ -18,7 +18,7 @@ use crate::{
     time::{FrameCount, PlanPosition},
     tuning::PreparedTuning,
 };
-fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {
+pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {
     let mut b = GraphIr::builder()
         .declaring(PlanDeclarations {
             note_producers: vec![NoteProducerDeclaration {

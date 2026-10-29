@@ -9,7 +9,7 @@ use crate::{
     quantities::{Amplitude, Frequency, PhaseOffset},
     render_allocation::measure_allocations,
 };
-fn feedback() -> GraphIr {
+pub(crate) fn feedback() -> GraphIr {
     let mut b = GraphIr::builder().declaring(PlanDeclarations {
         compensation: crate::latency::CompensationPolicy::Decline,
         ..PlanDeclarations::default()

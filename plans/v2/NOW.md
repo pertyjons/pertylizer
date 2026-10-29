@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-10-29
+Last updated: 2026-10-30
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -216,8 +216,12 @@ the documented same-family waivers.
 The [modulation work storage](reviews/phase-10b-modulation-work.md) now bounds
 landing/deferred scratch and removes the own-modulations work Vec. Core/release/
 MSRV gates and fresh design/code/evidence reads pass under the documented
-same-family waivers. Remaining nested voice/aligned/port arrays, warnings and renderer/
-shared/nested owners, later copies and the complete native grant still need coverage.
+same-family waivers.
+The [flat lowerer input/output work](reviews/phase-10b-input-work.md) now bounds
+all remaining voice/aligned/source/buffer/bound/summed/resolved/output work.
+Core/release/MSRV gates and fresh design/code/evidence reads pass under the
+documented same-family waivers. Warnings, other compiler/renderer/shared/nested owners, later
+copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
