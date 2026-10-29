@@ -2839,3 +2839,42 @@ Script metadata. Run core/release/MSRV and fresh design/code/evidence reads with
 explicit same-family waivers when no qualifying reader is available. False
 claims, contradictions and contract holes block acceptance; optional detail
 does not. Finish all 10B, then stop before 10C-E.
+
+## Lowerer schedule storage
+
+Bound operations, prepared records, authored timing rows and virtual-buffer
+widths before the walk. Charge their four capacities during construction and
+the three retained arrays separately. Keep the existing NodeStep input box in
+its own quote/stage, with a typed step limit preventing unpriced construction.
+All other owners, headers and allocator overhead/RSS remain separate.
+
+Count authored preparation once and state steps by runtime instances. Bound
+widening and compensation by matching target ports and instances, including
+feedback tail widening; sum-port work conservatively includes the first cable.
+Count voice-boundary sum steps per voice and the first-copy width once. Count
+writable modulation destinations per instance and feedback/output tail ops.
+Every physical count/layout sum or product is checked. Borrow immutable metadata
+without allocation. Conversions follow the validator's IR-edge subsequence;
+latency identities are strictly sorted and cover eligible edges only. Event
+edges and FeedbackDelay incoming edges intentionally omit latency rows. Accept
+those omissions, reject missing eligible and extra/unknown/ineligible rows.
+
+Reserve all four arrays before walking. Capacity guards cannot grow backing;
+direct Node insertion must not bypass the typed step/input bound. Preserve
+normal identities, slot/phase order, prepared sharing, warnings and first faults.
+Freeze complete parent helpers and make the full old lowerer explicitly use
+them, rather than sharing rewritten helpers. Failed private candidate counters
+need not match; no partial result may escape. Prefix failure demonstrates no
+walk, not post-conversion cleanup or precedence past an already recorded fault.
+
+Falsifiers are changed successful records, slot/order/counter values, first
+faults, warnings or finite positive fixture bits; allocating quotes, missing
+input/array capacity, hidden growth, unguarded insertion, unchecked arithmetic,
+false exact reports or retained failed owners. Sweep all four positive prefix
+roles in sticky/one-shot modes through first success, including the real compiler.
+Check zero/overflow, metadata mismatch and intentional omissions, capacity/step
+limits and later input-box failure. The physical record replay qualifies only
+the scoped arrays and boxes, not full compiler peak or native fidelity. Run
+core/release/MSRV and fresh design/code/evidence reads, naming any same-family
+waiver. False claims, contradictions or contract holes block acceptance;
+optional detail does not. Finish all 10B, then stop before 10C-E.

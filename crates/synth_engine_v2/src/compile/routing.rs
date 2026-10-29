@@ -329,4 +329,4 @@ impl Pending {
     }
 }
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

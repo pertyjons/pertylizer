@@ -1,0 +1,5 @@
+The proposed bounds are consistent with the lowering paths I inspected, with one metadata-handling constraint that must be explicit:
+
+- `PathLatencies` intentionally omits event-domain edges and edges targeting `FeedbackDelay`. The quote must treat those missing records as zero compensation, while requiring records for eligible edges. Rejecting every missing per-edge record would reject valid graphs. If the quote claims to detect mismatched metadata, it must also detect extra or unknown latency records.
+
+The separate `NodeStepStorageQuote` and typed step limit fit the existing ownership model: each scheduled step owns one input allocation, while authored nodes share their prepared record across instances. The conversion, compensation, sum, boundary, and modulation counts are conservative for the inspected paths. The proposed explicit shadow import is necessary to keep `lookup_original` using the frozen `Lowering` implementation.

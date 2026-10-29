@@ -1,5 +1,6 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
 pub use super::lookup::{LoweringLookupShape, LoweringLookupStorageQuote};
+pub use super::lowering_schedule::{LoweringScheduleShape, LoweringScheduleStorageQuote};
 pub use super::lowering_tables::{
     BindingTableShape, LoweringTableShape, LoweringTableStorageQuote,
 };
@@ -26,6 +27,7 @@ pub enum PreparationStage {
     NoteBinding,
     Routing,
     LoweringTables,
+    LoweringSchedule,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

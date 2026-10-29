@@ -325,4 +325,4 @@ pub(super) fn state_rows(
     Ok((authored, non_voice))
 }
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

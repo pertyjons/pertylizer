@@ -7,6 +7,10 @@
 //! way, because a refusal is a report plus an error and never an error alone.
 
 mod lookup;
+mod lowering_schedule;
+#[cfg(test)]
+mod lowering_schedule_original;
+use lowering_schedule::Lowering;
 #[cfg(test)]
 mod lookup_original;
 mod lowering_tables;
@@ -1679,112 +1683,6 @@ impl Lowered {
     }
 }
 
-/// What lowering accumulates while it walks the schedule.
-struct Lowering {
-    ops: Vec<PlanOp>,
-    prepared_nodes: Vec<PreparedNode>,
-    /// Each authored node's declared timing at the stream's rate (`SOUND-INV-033`).
-    node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
-    /// One width per virtual buffer, in samples: `c * Q` for a signal of `c` channels.
-    ///
-    /// ADR-0041 clause 2. Lowering is where a signal's channel count is known — it comes
-    /// from the port and its edge — and the arena is handed the widths rather than
-    /// deriving them, because deriving them would make it a second authority on layout.
-    widths: Vec<usize>,
-    inserted: usize,
-    /// How many state records have been scheduled: the next [`NodeSlot`]. Distinct from the
-    /// prepared count since `P06-S001`, because a voice-scope node has one prepared record and
-    /// one state per instance.
-    states: usize,
-}
-
-impl Lowering {
-    /// Hold one prepared record, shared by every instance scheduled over it.
-    fn prepare(&mut self, prepared: PreparedNode) -> crate::plan::PreparedSlot {
-        let slot = crate::plan::PreparedSlot::new(self.prepared_nodes.len());
-        self.prepared_nodes.push(prepared);
-        slot
-    }
-
-    /// Schedule one node: its prepared record, its output buffer, its step.
-    ///
-    /// The one place a step is built, so an authored node and a compiler-inserted
-    /// operation are scheduled by the same code and the arena cannot tell them apart.
-    fn schedule(
-        &mut self,
-        descriptor: &NodeDescriptor,
-        prepared: crate::plan::PreparedSlot,
-        inputs: [Option<BufferSlot>; MAX_INPUTS],
-        layout: ChannelLayout,
-        role: NodeRole,
-    ) -> Result<(NodeSlot, BufferSlot), storage::PreparationStorageError> {
-        let out = BufferSlot::new(self.widths.len());
-        // ADR-0041 clause 2: the width is the layout's channel count times the quantum, and
-        // it is decided here, where the port's layout is known.
-        self.widths
-            .push(layout.channels().saturating_mul(QUANTUM_FRAMES as usize));
-        Ok((
-            self.schedule_into(descriptor, prepared, inputs, layout, out, role)?,
-            out,
-        ))
-    }
-
-    /// Schedule the compiler's widening of a narrower signal into `layout` (`SOUND-INV-014`):
-    /// one copy writing each sample into every channel of one wider region, with the
-    /// conversion recorded in the warnings so a reader of the outcome need not infer it from
-    /// the operation list.
-    fn widen(
-        &mut self,
-        source: BufferSlot,
-        layout: ChannelLayout,
-        edge: crate::ir::EdgeId,
-        conversion: crate::validate::Conversion,
-        role: NodeRole,
-        warnings: &mut Vec<CompileWarning>,
-    ) -> Result<BufferSlot, storage::PreparationStorageError> {
-        let copy = node::copy_descriptor();
-        let prepared = self.prepare(node::prepare_copy());
-        let (_, out) = self.schedule(
-            &copy,
-            prepared,
-            crate::node::kernels::pair_inputs(Some(source), None),
-            layout,
-            role,
-        )?;
-        self.inserted += 1;
-        warnings.push(CompileWarning::ConversionInserted { edge, conversion });
-        Ok(out)
-    }
-
-    /// Schedule one step writing an **existing** buffer: the voice sum's accumulate, whose
-    /// output is the sum region its second input also names (`P06-S001`).
-    fn schedule_into(
-        &mut self,
-        descriptor: &NodeDescriptor,
-        prepared: crate::plan::PreparedSlot,
-        inputs: [Option<BufferSlot>; MAX_INPUTS],
-        layout: ChannelLayout,
-        out: BufferSlot,
-        role: NodeRole,
-    ) -> Result<NodeSlot, storage::PreparationStorageError> {
-        let node = NodeSlot::new(self.states);
-        self.states += 1;
-        self.ops.push(PlanOp::Node(
-            NodeStep::new(
-                descriptor.kernel,
-                node,
-                prepared,
-                out,
-                layout,
-                inputs,
-                descriptor.in_place_safe,
-            )?
-            .with_role(role),
-        ));
-        Ok(node)
-    }
-}
-
 const fn instance_role(in_voice: bool, instance: usize) -> NodeRole {
     if in_voice {
         NodeRole::Local(VoiceInstanceIndex::measured(instance))
@@ -1814,14 +1712,7 @@ fn lower(
         sampler_preparation,
     } = preparation;
     let rate = profile.capabilities().sample_rate();
-    let mut state = Lowering {
-        ops: Vec::new(),
-        prepared_nodes: Vec::new(),
-        node_timings: Vec::new(),
-        widths: Vec::new(),
-        inserted: 0,
-        states: 0,
-    };
+    let mut state = Lowering::new(ir, validated, paths)?;
     let mut fault = None;
     let mut compensation_history = 0_u64;
     // Fixed primary indices preserve per-port incoming order and validator decisions.
@@ -1909,11 +1800,11 @@ fn lower(
             }
         };
         // One prepared record, whatever the instance count: shared, never cloned.
-        let prepared_slot = state.prepare(prepared);
+        let prepared_slot = state.prepare(prepared)?;
         let _ = prepared_slots.insert(*id, prepared_slot)?;
         // The declaration's timing at this rate, kept per node for the diagnostics reader
         // (`SOUND-INV-033`); the walk is in ascending identity, so the table is too.
-        state.node_timings.push((*id, node::timing_of(kind, rate)));
+        state.add_timing((*id, node::timing_of(kind, rate)))?;
         // ADR-0041 clause 5: the channel count is a property of the port, so the width of
         // the region the node writes comes from the port table rather than from the
         // stream. Every authored kind declares a mono output today; asking the port is
@@ -1972,7 +1863,7 @@ fn lower(
                 };
                 let mut buffers = Vec::with_capacity(instances);
                 for (instance, source) in sources {
-                    let prepared = state.prepare(PreparedNode::Latency { frames: len });
+                    let prepared = state.prepare(PreparedNode::Latency { frames: len })?;
                     let (slot, buffer) = state.schedule(
                         &node::latency_descriptor(),
                         prepared,
@@ -1988,7 +1879,7 @@ fn lower(
                         )?;
                     }
                     buffers.push(buffer);
-                    state.inserted += 1;
+                    state.record_inserted()?;
                     compensation_history = compensation_history.saturating_add(
                         frames
                             .as_u64()
@@ -2100,7 +1991,7 @@ fn lower(
         for (instance, (out, summed)) in sums.into_iter().enumerate() {
             for source in summed {
                 let accumulate = node::accumulate_descriptor();
-                let accumulate_prepared = state.prepare(node::prepare_copy());
+                let accumulate_prepared = state.prepare(node::prepare_copy())?;
                 let _ = state.schedule_into(
                     &accumulate,
                     accumulate_prepared,
@@ -2109,7 +2000,7 @@ fn lower(
                     out,
                     instance_role(in_voice, instance),
                 )?;
-                state.inserted += 1;
+                state.record_inserted()?;
             }
         }
         let Some(node_slot) = first_node else {
@@ -2135,7 +2026,7 @@ fn lower(
                     match sum {
                         None => {
                             let copy = node::copy_descriptor();
-                            let copy_prepared = state.prepare(node::prepare_copy());
+                            let copy_prepared = state.prepare(node::prepare_copy())?;
                             let (first_sum, region) = state.schedule(
                                 &copy,
                                 copy_prepared,
@@ -2143,7 +2034,7 @@ fn lower(
                                 out_layout,
                                 NodeRole::SharedSum,
                             )?;
-                            state.inserted += 1;
+                            state.record_inserted()?;
                             lowering_tables::push(
                                 &mut instance_groups,
                                 first_sum,
@@ -2158,7 +2049,7 @@ fn lower(
                         }
                         Some(region) => {
                             let accumulate = node::accumulate_descriptor();
-                            let accumulate_prepared = state.prepare(node::prepare_copy());
+                            let accumulate_prepared = state.prepare(node::prepare_copy())?;
                             let _ = state.schedule_into(
                                 &accumulate,
                                 accumulate_prepared,
@@ -2167,7 +2058,7 @@ fn lower(
                                 region,
                                 NodeRole::SharedSum,
                             )?;
-                            state.inserted += 1;
+                            state.record_inserted()?;
                             let _ = instance;
                         }
                     }
@@ -2341,7 +2232,7 @@ fn lower(
             // are the last `instances` operations scheduled, since a source has no sum.
             let at = state.ops.len().saturating_sub(instances);
             for (offset, step) in own_modulations.into_iter().enumerate() {
-                state.ops.insert(at.saturating_add(offset), step);
+                state.insert_op(at.saturating_add(offset), step)?;
             }
         }
 
@@ -2445,7 +2336,7 @@ fn lower(
     let prepass_end = prepass_end.unwrap_or(state.ops.len());
     let prepass = prepass_end.saturating_add(deferred_modulations.len());
     for (offset, step) in deferred_modulations.into_iter().enumerate() {
-        state.ops.insert(prepass_end.saturating_add(offset), step);
+        state.insert_op(prepass_end.saturating_add(offset), step)?;
     }
 
     let routing::Output {
@@ -2484,7 +2375,7 @@ fn lower(
                 warnings,
             )?;
         }
-        state.ops.push(PlanOp::FeedbackWrite { node, source });
+        state.push_op(PlanOp::FeedbackWrite { node, source })?;
     }
 
     // ADR-0005: lowering emits one buffer per value; the arena decides which of them
@@ -2583,7 +2474,7 @@ fn lower_output(
     let out = match widening {
         Some(widening) => {
             let copy = node::copy_descriptor();
-            let prepared = state.prepare(node::prepare_copy());
+            let prepared = state.prepare(node::prepare_copy())?;
             let (_, out) = state.schedule(
                 &copy,
                 prepared,
@@ -2591,7 +2482,7 @@ fn lower_output(
                 layout,
                 NodeRole::Global,
             )?;
-            state.inserted += 1;
+            state.record_inserted()?;
             // Clause 9's third requirement. The schedule and the buffer count carry the
             // conversion; without this a reader of the outcome would have to infer from
             // the operation list that the compiler widened their signal.
@@ -2605,7 +2496,7 @@ fn lower_output(
         // schedule holds no conversion at all.
         None => source,
     };
-    state.ops.push(PlanOp::Output { source: out });
+    state.push_op(PlanOp::Output { source: out })?;
     Ok(())
 }
 

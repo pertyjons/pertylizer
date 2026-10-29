@@ -29,7 +29,7 @@ fn send(post: bool) -> IrNodeKind {
         }
     }
 }
-fn rich(reverse: bool, bad: bool) -> GraphIr {
+pub(crate) fn rich(reverse: bool, bad: bool) -> GraphIr {
     let ch = ExecutionScope::Channel(ChannelTag::FIRST);
     let a = ExecutionScope::Bus(BusTag::FIRST);
     let b = ExecutionScope::Bus(BusTag::new(1));

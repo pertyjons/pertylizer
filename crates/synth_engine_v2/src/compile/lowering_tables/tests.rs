@@ -7,7 +7,7 @@ use crate::{
     render_allocation::measure_allocations,
     tuning::PreparedTuning,
 };
-fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {
+pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {
     let mut b = GraphIr::builder()
         .declaring(PlanDeclarations {
             compensation: crate::latency::CompensationPolicy::Compensate,
@@ -125,7 +125,7 @@ fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {
     }
     b.build().unwrap()
 }
-fn global_monitor() -> GraphIr {
+pub(crate) fn global_monitor() -> GraphIr {
     GraphIr::builder()
         .node(
             NodeId::new(90),
@@ -149,7 +149,7 @@ fn global_monitor() -> GraphIr {
         .build()
         .unwrap()
 }
-fn analyzed(ir: &GraphIr) -> (Validated, crate::latency::PathLatencies) {
+pub(crate) fn analyzed(ir: &GraphIr) -> (Validated, crate::latency::PathLatencies) {
     let p = post_lowering_tests::profile();
     let validated = validate(ir, p.capabilities().channel_layout()).unwrap();
     let paths = crate::latency::analyze(

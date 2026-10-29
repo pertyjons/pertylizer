@@ -1,5 +1,6 @@
 //! Frozen parent896a10d7 lower/output/binder algorithms, with original HashMaps.
 //! Name/visibility and borrowed argument-wrapper adapters only; no new index is called.
+use super::lowering_schedule_original::Lowering;
 use super::*;
 pub(super) fn lower_original(
     ir: &GraphIr,

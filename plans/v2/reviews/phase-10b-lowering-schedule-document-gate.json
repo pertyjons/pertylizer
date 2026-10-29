@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T22:31:19.048830+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "9cb03cb0934c3ee78f7b2f7f88b569ccc0710d8389db9c4c9f31a562bf2b9e50",
+    "plans/v2/phase-10b-audio-custody-frame.md": "670e8de5dbb8982584b5eded651142ebe8738f39628a26f6e2ac95b0dc9baaff",
+    "plans/v2/reviews/phase-10b-lowering-schedule.md": "470a6561e8353de7b3fc204e6f02d531253eb65887074798b9282467a5381c0e",
+    "plans/v2/reviews/phase-10b-lowering-schedule-quality-results.json": "667f9beff80c3ee729dbcf57fd66f5cf7757386072031cf989e92aaaa8c98c56",
+    "plans/v2/reviews/phase-10b-lowering-schedule-design-review.txt": "ac4aac90fcad96242c9085a518abd33889f42f2121860d38f7bc7c9a4b9b3c82",
+    "plans/v2/reviews/phase-10b-lowering-schedule-code-review.txt": "4e28d8e7d2c2a1136f560a6bc0f1e782d8a740ecdd996c52d82bf50fd6b9e0d1",
+    "plans/v2/reviews/phase-10b-lowering-schedule-evidence-review.txt": "5a41722253d2a350662bb707a9c3fe3989f754d54964cbf03d780244a35d326b",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:31:19.049805+00:00",
+      "finished_utc": "2026-10-29T22:31:34.969389+00:00",
+      "log": "/tmp/phase10-lowering-schedule-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:31:34.970077+00:00",
+      "finished_utc": "2026-10-29T22:31:35.232647+00:00",
+      "log": "/tmp/phase10-lowering-schedule-doc-final/02.log",
+      "log_sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:31:35.233340+00:00",
+      "finished_utc": "2026-10-29T22:31:35.244595+00:00",
+      "log": "/tmp/phase10-lowering-schedule-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T22:31:35.245294+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

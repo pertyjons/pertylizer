@@ -209,7 +209,11 @@ The [flat lowering tables](reviews/phase-10b-lowering-tables.md) now bound twelv
 binding, group, traversal and state arrays, with explicit borrowed-lookup overlap.
 Core/release/MSRV gates pass with explicit finite-output checks. Fresh design/
 code/evidence reads pass under the documented same-family waivers.
-Remaining schedule and nested voice/aligned/port/modulation arrays, warnings and renderer/
+The [lowerer schedule storage](reviews/phase-10b-lowering-schedule.md) now bounds
+operations, prepared/timing rows and buffer widths, with separately charged step
+inputs. Core/release/MSRV gates and fresh design/code/evidence reads pass under
+the documented same-family waivers.
+Remaining nested voice/aligned/port/modulation arrays, warnings and renderer/
 shared/nested owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
