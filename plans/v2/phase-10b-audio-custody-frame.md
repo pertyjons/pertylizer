@@ -2878,3 +2878,42 @@ the scoped arrays and boxes, not full compiler peak or native fidelity. Run
 core/release/MSRV and fresh design/code/evidence reads, naming any same-family
 waiver. False claims, contradictions or contract holes block acceptance;
 optional detail does not. Finish all 10B, then stop before 10C-E.
+
+## Modulation work storage
+
+Bound deferred PlanOps and reusable borrowed landing references before walking.
+Count all IR modulations for reference capacity and every writable matching
+target control occurrence times runtime instances for deferred destinations
+outside the source dependency closure. Preserve duplicate declarations if any.
+Check physical count/layout arithmetic; quote both overlapping full capacities
+without allocating or executing nodes. Drop landing scratch after the walk,
+before note binding; consume deferred storage at the original prepass splice.
+Neither array is retained. Other compiler owners, borrowed IR, headers/cursors
+and allocator overhead/RSS remain separate.
+
+Remove the own-modulations Vec by direct insertion into the separately quoted
+schedule array. An inline cursor starts at the exact old computed splice point
+before the control loop, including its saturation policy. Preserve that point
+rather than relying on an informal last-instance comment. The intervening
+parameter/address/routing work must not mutate operations. Checked cursor
+arithmetic and guarded insertion advance the cursor only on success. No partial
+candidate may escape; private failure mutation timing need not match.
+
+Selection preserves IR order/multiplicity with one scan per control and a fixed
+reference array. Retain the complete landing length and original positions for
+the composition-final flag, even when an unavailable source is skipped. Compare
+the unchanged frozen complete old lowerer and a direct old late-splice control.
+Render only valid finite fixtures; a unit skipped-source driver does not claim
+native behavior for invalid graphs.
+
+Falsifiers are changed positions, prepass, row order/depth/final flags, first
+faults, warnings or finite positive fixture bits; allocating quotes/selection/
+insertion, hidden growth, unquoted capacity/lifetime overlap, unchecked physical
+arithmetic, swallowed typed cause, false exact reports or retained failed owners.
+Sweep both positive prefix ranks in sticky/one-shot modes through first success,
+including real compiler reports and cold drop. Prefix absence does not prove
+post-conversion cleanup or precedence past an earlier recorded node fault. Check
+zero/overflow, undersized arrays and index/cursor failures. Run core/release/MSRV
+and fresh design/code/evidence reads with explicit same-family waivers when no
+qualifying reader is available. False claims, contradictions or contract holes
+block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.

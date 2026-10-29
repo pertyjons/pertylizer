@@ -1,0 +1,3 @@
+The bounded design review found no blocking contradiction. The inline cursor preserves the existing insertion positions and ordering because no operations are added between the control loop and the old splice.
+
+The capacity calculation must count every matching writable control declaration, including duplicates if permitted, multiplied by the target’s runtime instance count. The final-composition flag must continue to use the landing count before unavailable sources are skipped.

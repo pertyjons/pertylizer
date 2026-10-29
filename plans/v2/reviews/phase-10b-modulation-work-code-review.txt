@@ -1,0 +1,3 @@
+No concrete blocking defects found in the scoped code and semantic review.
+
+This review is a same-family waiver; it is not a qualifying independent review for a merge or release.

@@ -4,6 +4,7 @@ pub use super::lowering_schedule::{LoweringScheduleShape, LoweringScheduleStorag
 pub use super::lowering_tables::{
     BindingTableShape, LoweringTableShape, LoweringTableStorageQuote,
 };
+pub use super::modulation_work::{ModulationWorkShape, ModulationWorkStorageQuote};
 pub use super::note_binding::{NoteBindingShape, NoteBindingStorageQuote};
 pub use super::post_lowering::PostLoweringStorageQuote;
 pub use super::routing::{RoutingShape, RoutingStorageQuote};
@@ -28,6 +29,7 @@ pub enum PreparationStage {
     Routing,
     LoweringTables,
     LoweringSchedule,
+    LoweringModulation,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

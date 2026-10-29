@@ -10,6 +10,7 @@ mod lookup;
 mod lowering_schedule;
 #[cfg(test)]
 mod lowering_schedule_original;
+mod modulation_work;
 use lowering_schedule::Lowering;
 #[cfg(test)]
 mod lookup_original;
@@ -1763,7 +1764,10 @@ fn lower(
     // The modulation steps for targets outside the pre-pass, gathered as their rows are
     // built and spliced in after the last source's step; the steps for targets inside it
     // are inserted ahead of the target's own step as it is lowered.
-    let mut deferred_modulations: Vec<PlanOp> = Vec::new();
+    let modulation_work::Work {
+        deferred: mut deferred_modulations,
+        mut landing,
+    } = modulation_work::Work::new(ir)?;
     let mut prepass_end: Option<usize> = None;
 
     for (position, id) in order.iter().enumerate() {
@@ -2086,20 +2090,16 @@ fn lower(
         // ahead of the source's own steps in the pre-pass; a step for any other control is
         // deferred and spliced in after the last source.
         let is_source = ir.is_modulation_source(*id);
-        let mut own_modulations: Vec<PlanOp> = Vec::new();
+        let mut own_modulations = modulation_work::OwnInsertions::new(state.ops.len(), instances);
         for spec in &descriptor.controls {
             if !spec.law.admits_writes() {
                 continue;
             }
             let slot = ParameterSlot::new(plan_id, parameter_targets.len());
-            let landing: Vec<&crate::ir::IrModulation> = ir
-                .modulations()
-                .iter()
-                .filter(|modulation| modulation.target() == (*id, spec.parameter))
-                .collect();
+            landing.select(*id, spec.parameter)?;
             for instance in 0..instances {
                 let row = parameter_targets.len().saturating_add(instance);
-                for (position, modulation) in landing.iter().enumerate() {
+                for (position, modulation) in landing.rows().iter().enumerate() {
                     let (source, _) = modulation.source();
                     let buffer = match voice_slots.get(&source) {
                         Some(per_instance) => per_instance.get(instance).copied(),
@@ -2108,16 +2108,16 @@ fn lower(
                     let Some(buffer) = buffer else {
                         continue;
                     };
-                    let step = PlanOp::Modulate(crate::plan::ModulationStep::new(
+                    let step = crate::plan::ModulationStep::new(
                         buffer,
                         row,
                         modulation.depth().amount(),
-                        position + 1 == landing.len(),
-                    ));
+                        position + 1 == landing.rows().len(),
+                    );
                     if is_source {
-                        own_modulations.push(step);
+                        own_modulations.insert(&mut state, step)?;
                     } else {
-                        deferred_modulations.push(step);
+                        deferred_modulations.push(step)?;
                     }
                 }
             }
@@ -2227,15 +2227,6 @@ fn lower(
                 _ => fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id })),
             }
         }
-        if !own_modulations.is_empty() {
-            // Ahead of this source's steps: the composition its kernel then reads. The steps
-            // are the last `instances` operations scheduled, since a source has no sum.
-            let at = state.ops.len().saturating_sub(instances);
-            for (offset, step) in own_modulations.into_iter().enumerate() {
-                state.insert_op(at.saturating_add(offset), step)?;
-            }
-        }
-
         // `SOUND-INV-022`: the kind's declared taps, one row per instance, each naming that
         // instance's step and its output region — present in the plan whether or not anything
         // will subscribe. The address names instance 0's row; a per-instance tap is later
@@ -2314,6 +2305,7 @@ fn lower(
         }
     }
 
+    drop(landing);
     // `SOUND-INV-021`'s binding, and it runs here rather than inside the walk because a
     // scope's destinations are only complete once every node of that scope is scheduled.
     let note_binding::Output {
@@ -2335,7 +2327,7 @@ fn lower(
     // every composition into a target outside it — all before the first main-walk step.
     let prepass_end = prepass_end.unwrap_or(state.ops.len());
     let prepass = prepass_end.saturating_add(deferred_modulations.len());
-    for (offset, step) in deferred_modulations.into_iter().enumerate() {
+    for (offset, step) in deferred_modulations.into_operations().enumerate() {
         state.insert_op(prepass_end.saturating_add(offset), step)?;
     }
 

@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T22:52:58.455110+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "d51f163a954931bd5c660ebf64aec73fea2870e907bbc37972b0226150ae9056",
+    "plans/v2/phase-10b-audio-custody-frame.md": "39e5b6de600d033a7b36261e279394795a14f77572ecbffc5c1fe69eb661d31c",
+    "plans/v2/reviews/phase-10b-modulation-work.md": "5ad58dfdd13a4ae5951c03b5f26145c15a16060afbce94f535b6b0030eebab99",
+    "plans/v2/reviews/phase-10b-modulation-work-quality-results.json": "453dafbc4e5c17a799ae6bb9bdd448b63a2bdb63b814cb049a3aac5615ce7d78",
+    "plans/v2/reviews/phase-10b-modulation-work-design-review.txt": "d0fb014de16ab1b05db914a10c681a90b2bd4c5df67084baabc2da437c91b38e",
+    "plans/v2/reviews/phase-10b-modulation-work-code-review.txt": "043fb03876822bade765ee59e06f649375143665baf7c1cec04b630f6b4998cf",
+    "plans/v2/reviews/phase-10b-modulation-work-evidence-review.txt": "87d09c474e3447a749a65856346b09bdb827b53f3bccd6ceee91f4a75281e976",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:52:58.456095+00:00",
+      "finished_utc": "2026-10-29T22:53:14.209853+00:00",
+      "log": "/tmp/phase10-modulation-work-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:53:14.210514+00:00",
+      "finished_utc": "2026-10-29T22:53:14.470716+00:00",
+      "log": "/tmp/phase10-modulation-work-doc-final/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T22:53:14.471374+00:00",
+      "finished_utc": "2026-10-29T22:53:14.480381+00:00",
+      "log": "/tmp/phase10-modulation-work-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T22:53:14.480916+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}
