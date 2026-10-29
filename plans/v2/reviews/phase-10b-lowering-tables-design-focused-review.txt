@@ -1,0 +1,3 @@
+No concrete boundary, count, or ownership contradiction found. The borrowed iterator can preserve the existing sorted entries and slot identities, and the lookup live quote already includes the backing that overlaps the state arrays.
+
+The tables quote should continue to identify that lookup backing as a separate owner. This is a same-family review waiver.

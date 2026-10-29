@@ -2788,3 +2788,54 @@ overflow and invalid index lengths. Run core/release/MSRV and fresh design/code/
 evidence reads, naming the same-family waiver when no qualifying reader is
 available. False claims, contradictions or contract holes block acceptance;
 optional detail does not. Finish all 10B, then stop before 10C-E.
+
+
+## Flat lowering metadata and traversal tables
+
+Bound twelve arrays: parameter targets/addresses, tap targets/addresses, note
+targets/addresses, instance/sum groups, walk order, tapped-index scratch and
+sorted authored/nonvoice state rows. Count writable controls and static tap
+specifications with checked instance multiplication for targets and once per
+specification for addresses. Count playable notes once per descriptor-bearing
+node, state rows by descriptor/nonvoice subset and walk order by authored nodes.
+Never use saturated report counts to price physical layout. Keep the existing
+arena-internal tapped-index representation and all row/slot/phase meanings.
+
+Bound instance groups by authored voice nodes plus nonzero compensation edge
+entries plus voice-boundary sum sources; sum groups use the last count alone.
+Do not substitute runtime-expanded compensation_records for the edge count.
+The first nonempty per-edge compensation group and first boundary sum each
+contribute once. Charge conservative spare capacity, including a one-voice
+nonstealing plan that does not need the reserved sum. Quote twelve-array
+construction overlap and ten-array retained capacity separately, excluding
+stack/allocator overhead/RSS and every other owner.
+
+State construction may borrow the fixed sorted scalar lookup through a
+nonallocating entries iterator. Its backing then overlaps both state arrays
+until lowering returns; LoweringLookup's separate live quote must retain that
+owner. Do not hide it in a tables-only measurement or infer a whole native grant.
+Preserve actual IDs and slot values, old source-prefix order, tap order and
+ascending authored/nonvoice order. Freeze all three parent collection blocks
+with declared argument/return wrappers; compare complete parent lowered outputs
+as well as helper values. Render only valid finite fixtures and qualify only
+their observed audio, not native application fidelity.
+
+Reserve eight initial arrays and order before walking. Tapped scratch is before
+arena assignment; the last two state arrays are after private arena assignment/
+rewrite. All new storage failures must propagate through the existing estimated
+lower-error fallback, including after an earlier node fault, with its existing
+preflight-refusal precedence. The last two ranks do not prove the arena never
+ran. Sweep all twelve positive reservations in sticky/one-shot modes through
+first success, with positive compensation/sum/tap/note presence. Only suffix
+ranks can witness post-conversion cleanup and cause precedence past a node fault.
+Measure peak/retained capacities and zero partial ownership after cold drop.
+
+Falsifiers are changed metadata/instance/group counts, stored IDs/slots, ordering,
+first ordinary error/partial plan, warnings or positive fixture audio; missing
+borrowed-owner overlap, allocating queries/quotes/sorts, hidden growth/shrink,
+unquoted spare backing, unchecked count/layout arithmetic, swallowed cause,
+falsely exact report or leaked partial owner. Check zero/overflow/capacity and
+Script metadata. Run core/release/MSRV and fresh design/code/evidence reads with
+explicit same-family waivers when no qualifying reader is available. False
+claims, contradictions and contract holes block acceptance; optional detail
+does not. Finish all 10B, then stop before 10C-E.

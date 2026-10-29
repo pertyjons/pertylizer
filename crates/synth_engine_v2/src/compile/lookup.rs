@@ -127,6 +127,12 @@ impl<V: Copy> NodeBindings<V> {
             .ok_or_else(|| STORAGE.capacity(self.role))?;
         Ok(slot.replace(value))
     }
+    pub(super) fn entries(&self) -> impl Iterator<Item = (NodeId, V)> + '_ {
+        self.rows
+            .iter()
+            .filter_map(|(id, value)| value.map(|value| (*id, value)))
+    }
+    #[cfg(test)]
     pub(super) fn into_entries(self) -> impl Iterator<Item = (NodeId, V)> {
         self.rows
             .into_iter()

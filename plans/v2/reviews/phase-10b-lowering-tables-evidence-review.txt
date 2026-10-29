@@ -1,0 +1,3 @@
+Focused reread complete: the finite-output finding is resolved. Both rendered vectors are checked for finite samples before the nonzero and bit-parity assertions. The named test passed in the final default, mixed, release, and MSRV logs.
+
+The final receipts and source hashes are consistent. This is a same-family waiver, not a qualifying independent review for a merge or release. I made no changes and ran no tests.

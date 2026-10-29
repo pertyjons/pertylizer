@@ -205,7 +205,11 @@ The [routing storage](reviews/phase-10b-routing-storage.md) now bounds all eight
 channel/bus/send work, index and output arrays while preserving IDs, source/tap
 selection and partial failures. Core/release/MSRV and fresh design/code/evidence
 reads pass under the documented same-family waivers.
-Remaining voice/aligned maps, other lowering arrays, warnings and renderer/
+The [flat lowering tables](reviews/phase-10b-lowering-tables.md) now bound twelve
+binding, group, traversal and state arrays, with explicit borrowed-lookup overlap.
+Core/release/MSRV gates pass with explicit finite-output checks. Fresh design/
+code/evidence reads pass under the documented same-family waivers.
+Remaining schedule and nested voice/aligned/port/modulation arrays, warnings and renderer/
 shared/nested owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

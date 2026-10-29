@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T21:52:59.584039+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "0489e516a9df949181a5583d0c234751717d802486613eb2baa6c7cfdebda4bf",
+    "plans/v2/phase-10b-audio-custody-frame.md": "07c5ec9a01790e3d1c6935685ff2eb2d9a2c50bfdf7f28b454b9e1cfdc7c4c92",
+    "plans/v2/reviews/phase-10b-lowering-tables.md": "b51be203ae85fc5ae4150e761b9779a954d411f88d499853f543cb360a824bea",
+    "plans/v2/reviews/phase-10b-lowering-tables-quality-results.json": "66b1e659ca191ada27ffd8a45c421a0112f401ffdcdd60ac396cec9df6d5a5f6",
+    "plans/v2/reviews/phase-10b-lowering-tables-design-review.txt": "fc920d288259b36ba22ff2179bfccf94c270045748410c09004b4e9c79d775da",
+    "plans/v2/reviews/phase-10b-lowering-tables-code-review.txt": "024537dce178a8d2e599dd375c383fa13edc7f9a11d6296963f63e623f5cb401",
+    "plans/v2/reviews/phase-10b-lowering-tables-evidence-review.txt": "b8eaa799dc189e458da8ee03c82f175267476a3e453b7e549d3c5620dd99a5fe",
+    "plans/v2/reviews/phase-10b-lowering-tables-design-focused-review.txt": "391428f936b3b34130a4e6a29e7cba0d87430a330a0adcf59cdcc0dfff3a2702",
+    "plans/v2/reviews/phase-10b-lowering-tables-evidence-initial-review.txt": "c88651df2216ce2e05e5eb1ac2767bfb634c25d4fe387f6678dd322c1654413d",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:52:59.585103+00:00",
+      "finished_utc": "2026-10-29T21:53:15.186149+00:00",
+      "log": "/tmp/phase10-lowering-tables-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:53:15.186911+00:00",
+      "finished_utc": "2026-10-29T21:53:15.446511+00:00",
+      "log": "/tmp/phase10-lowering-tables-doc-final/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:53:15.447284+00:00",
+      "finished_utc": "2026-10-29T21:53:15.457036+00:00",
+      "log": "/tmp/phase10-lowering-tables-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T21:53:15.457646+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

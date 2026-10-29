@@ -1,0 +1,1007 @@
+{
+  "status": "passed",
+  "scope": "Twelve lowerer binding/group/order/tapped/state arrays with checked metadata bounds and exact fallible capacities, borrowed sorted scalar entries and explicit lookup overlap, old semantics/estimated fallback and typed storage cause. Remaining schedule/nested/warning/renderer/shared/native/other10B remain open; stop after10B.",
+  "parent": "105cecbb",
+  "source_hashes": {
+    "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+    "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+    "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+    "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+    "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+    "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+  },
+  "core_gate": {
+    "status": "passed",
+    "scope": "Twelve lowerer binding/group/order/tapped/state arrays with checked metadata bounds and exact fallible capacities, borrowed sorted scalar entries and explicit lookup overlap, old semantics/estimated fallback and typed storage cause. Remaining schedule/nested/warning/renderer/shared/native/other10B remain open; stop after10B.",
+    "source_hashes_at_start": {
+      "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+      "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+      "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+      "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+      "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+      "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+    },
+    "started_utc": "2026-10-29T21:45:10.032799+00:00",
+    "commands": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "started_utc": "2026-10-29T21:45:10.033090+00:00",
+        "finished_utc": "2026-10-29T21:45:26.033028+00:00",
+        "seconds": 16.0,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/01.log",
+        "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "started_utc": "2026-10-29T21:45:26.033858+00:00",
+        "finished_utc": "2026-10-29T21:45:26.292573+00:00",
+        "seconds": 0.259,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/02.log",
+        "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo fmt --check",
+        "started_utc": "2026-10-29T21:45:26.293333+00:00",
+        "finished_utc": "2026-10-29T21:45:31.882746+00:00",
+        "seconds": 5.589,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/03.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo build --workspace",
+        "started_utc": "2026-10-29T21:45:31.883539+00:00",
+        "finished_utc": "2026-10-29T21:45:32.203587+00:00",
+        "seconds": 0.32,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/04.log",
+        "log_sha256": "9189642441d4be81e1c5c46d06c0498fba1144a1393fe59ac94bdec929b63b43",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy --workspace --all-targets",
+        "started_utc": "2026-10-29T21:45:32.204387+00:00",
+        "finished_utc": "2026-10-29T21:45:39.050029+00:00",
+        "seconds": 6.846,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/05.log",
+        "log_sha256": "c7f060a4ff14ea79152aacdd36bd2e9fed79b0dfbab1e6ffab34e845bfe35ddf",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+        "started_utc": "2026-10-29T21:45:39.050868+00:00",
+        "finished_utc": "2026-10-29T21:45:39.500953+00:00",
+        "seconds": 0.45,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/06.log",
+        "log_sha256": "abaa91ca2b8a858bf11bc44b1937b3cd71ab41dcf2820a9bf5b30fb2529586ca",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo test --workspace",
+        "started_utc": "2026-10-29T21:45:39.501763+00:00",
+        "finished_utc": "2026-10-29T21:46:48.722962+00:00",
+        "seconds": 69.221,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/07.log",
+        "log_sha256": "72aa9528b2949b433a2e6126dce3f5448d61b4a38e12ca2ccbf890306edab347",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 995 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.97s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+          "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.06s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+          "test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 259 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 1239 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+          "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.05s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s",
+          "test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 367 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+          "test result: ok. 164 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 153 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s",
+          "test result: ok. 334 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.24s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 121 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.61s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 171 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 283 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+        "started_utc": "2026-10-29T21:46:48.727492+00:00",
+        "finished_utc": "2026-10-29T21:46:48.950226+00:00",
+        "seconds": 0.223,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/08.log",
+        "log_sha256": "ee082a2164edead22d7057a5fecae1a5ba961c79f66403df735f55c65cf895d5",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.01s"
+        ]
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+        "started_utc": "2026-10-29T21:46:48.951147+00:00",
+        "finished_utc": "2026-10-29T21:46:49.228662+00:00",
+        "seconds": 0.278,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/09.log",
+        "log_sha256": "e8c742336c6518acc72fe88d85d3d98df1029917f51bda97d3d153f42347ee82",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+        "started_utc": "2026-10-29T21:46:49.229577+00:00",
+        "finished_utc": "2026-10-29T21:46:49.364462+00:00",
+        "seconds": 0.135,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/10.log",
+        "log_sha256": "14eb309639ec9f027f9f2343072205e87e625a19f33715b7770228fe786747f4",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+        "started_utc": "2026-10-29T21:46:49.365401+00:00",
+        "finished_utc": "2026-10-29T21:47:15.014826+00:00",
+        "seconds": 25.649,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/11.log",
+        "log_sha256": "925f3b69e2e886c3a7c3be12ea99453a49b6d6425d322332b9d25cd2bb934314",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.51s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+        "started_utc": "2026-10-29T21:47:15.015812+00:00",
+        "finished_utc": "2026-10-29T21:47:36.997025+00:00",
+        "seconds": 21.981,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/12.log",
+        "log_sha256": "6174757ea3e7acec8512e08fb2741dcf3e7841423ec325e61e254d81be4e8e7d",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 1384 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 8.35s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+        "started_utc": "2026-10-29T21:47:36.998881+00:00",
+        "finished_utc": "2026-10-29T21:47:38.442233+00:00",
+        "seconds": 1.443,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/13.log",
+        "log_sha256": "2dcdca1a2eb6f9d0912824ab1b3d4aef74159300118de7e49902bfc9576b09ab",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s"
+        ]
+      },
+      {
+        "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+        "started_utc": "2026-10-29T21:47:38.443169+00:00",
+        "finished_utc": "2026-10-29T21:47:45.639738+00:00",
+        "seconds": 7.197,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/14.log",
+        "log_sha256": "63ac437e9d777babbe61e4dc2906736f82e0a91916ef9cb481392cadd149754f",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "started_utc": "2026-10-29T21:47:45.640614+00:00",
+        "finished_utc": "2026-10-29T21:47:45.814272+00:00",
+        "seconds": 0.174,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/15.log",
+        "log_sha256": "31572136c18a3d64d3961b792e0860b281c093f3d378c7358ca796f6977f5bb2",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+        "started_utc": "2026-10-29T21:47:45.815219+00:00",
+        "finished_utc": "2026-10-29T21:47:58.481971+00:00",
+        "seconds": 12.667,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/16.log",
+        "log_sha256": "d722607cce78ec069e97de3f598f7ced45dcbda0563ec0d154ae7874fcd30b17",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 127 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.51s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+        "started_utc": "2026-10-29T21:47:58.482968+00:00",
+        "finished_utc": "2026-10-29T21:47:58.608238+00:00",
+        "seconds": 0.125,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/17.log",
+        "log_sha256": "aea02f5e11b06b544a5930f7853beef6d4c86637f143d75ff0c9c1605c624fb3",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+        "started_utc": "2026-10-29T21:47:58.609179+00:00",
+        "finished_utc": "2026-10-29T21:47:58.735796+00:00",
+        "seconds": 0.127,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/18.log",
+        "log_sha256": "0949c9c9ec74e4c88613dc19e7c5624df904eefdde66a8afe4ed47fa64947733",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo doc --workspace --no-deps",
+        "started_utc": "2026-10-29T21:47:58.736820+00:00",
+        "finished_utc": "2026-10-29T21:48:03.340078+00:00",
+        "seconds": 4.603,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-core-final/19.log",
+        "log_sha256": "7afbf5039fa537470d11ab09390d353291e98168f79f439483d2399fa65c6dbb",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      }
+    ],
+    "finished_utc": "2026-10-29T21:48:03.340804+00:00"
+  },
+  "release_msrv_controls": {
+    "status": "passed",
+    "scope": "Twelve lowerer binding/group/order/tapped/state arrays with checked metadata bounds and exact fallible capacities, borrowed sorted scalar entries and explicit lookup overlap, old semantics/estimated fallback and typed storage cause. Remaining schedule/nested/warning/renderer/shared/native/other10B remain open; stop after10B.",
+    "source_hashes_at_start": {
+      "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+      "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+      "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+      "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+      "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+      "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+    },
+    "started_utc": "2026-10-29T21:48:41.030704+00:00",
+    "commands": [
+      {
+        "command": "cargo test -p synth_engine_v2 --release --lib compile::lowering_tables::tests",
+        "started_utc": "2026-10-29T21:48:41.031007+00:00",
+        "finished_utc": "2026-10-29T21:51:26.267499+00:00",
+        "seconds": 165.237,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-extra-final/01.log",
+        "log_sha256": "5d64615076e1e39a9045c37a1434b2e6f10cb6c0d7297f941dfd4a5b40a47b14",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo +1.98.0 test -p synth_engine_v2 --lib compile::lowering_tables::tests",
+        "started_utc": "2026-10-29T21:51:26.268396+00:00",
+        "finished_utc": "2026-10-29T21:51:41.759403+00:00",
+        "seconds": 15.491,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-extra-final/02.log",
+        "log_sha256": "aaf15dbbc9159e465808bf4372c42967a1c1070472632db7f3aebefccc09d2b6",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo check -p synth_engine_v2 --release --lib",
+        "started_utc": "2026-10-29T21:51:41.760226+00:00",
+        "finished_utc": "2026-10-29T21:51:41.895782+00:00",
+        "seconds": 0.136,
+        "exit_code": 0,
+        "log": "/tmp/phase10-lowering-tables-extra-final/03.log",
+        "log_sha256": "85c8dbac64ed6a362d668bf3988686e26e947620bb15cfdbe2e999a0ff8261b2",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+          "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+          "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+          "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+          "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+          "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+        },
+        "test_summaries": []
+      }
+    ],
+    "finished_utc": "2026-10-29T21:51:41.896372+00:00"
+  },
+  "oracle_audit": {
+    "status": "passed",
+    "parent": "105cecbb",
+    "parent_file": "crates/synth_engine_v2/src/compile.rs",
+    "original_file": "crates/synth_engine_v2/src/compile/lowering_tables_original.rs",
+    "blocks": [
+      {
+        "block": "order",
+        "comparison": "Complete parent body block, whitespace-normalized identical; argument/return wrappers and StateRow return-type alias only.",
+        "parent_block_sha256": "422e05671e0eea19de58f87e97720c0c134c095644dbefda10e59c1a13ee49b9"
+      },
+      {
+        "block": "tapped",
+        "comparison": "Complete parent body block, whitespace-normalized identical; argument/return wrappers and StateRow return-type alias only.",
+        "parent_block_sha256": "965a29548beb26efe79a1d2c847250ea3e0b330e9022af125ff0c4997492058c"
+      },
+      {
+        "block": "states",
+        "comparison": "Complete parent body block, whitespace-normalized identical; argument/return wrappers and StateRow return-type alias only.",
+        "parent_block_sha256": "4b431493a0492d64f1d9276839278bb3feb54b69b24bf1495515d0a616130131"
+      }
+    ]
+  },
+  "review_method": "Fresh read-only GPT-6.1 Terra design, code and evidence reads under the approved same-family waiver. No qualifying different-family independence is claimed; readers did not author the scope/code/tests/report or delegate.",
+  "reviews": [
+    {
+      "kind": "design",
+      "path": "plans/v2/reviews/phase-10b-lowering-tables-design-review.txt",
+      "sha256": "fc920d288259b36ba22ff2179bfccf94c270045748410c09004b4e9c79d775da",
+      "transport": "collaboration final response",
+      "task": "/root/lowering_tables_design_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    },
+    {
+      "kind": "code",
+      "path": "plans/v2/reviews/phase-10b-lowering-tables-code-review.txt",
+      "sha256": "024537dce178a8d2e599dd375c383fa13edc7f9a11d6296963f63e623f5cb401",
+      "transport": "collaboration final response",
+      "task": "/root/lowering_tables_code_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    },
+    {
+      "kind": "evidence",
+      "path": "plans/v2/reviews/phase-10b-lowering-tables-evidence-review.txt",
+      "sha256": "b8eaa799dc189e458da8ee03c82f175267476a3e453b7e549d3c5620dd99a5fe",
+      "transport": "collaboration final response",
+      "task": "/root/lowering_tables_evidence_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    },
+    {
+      "kind": "design ownership extension",
+      "path": "plans/v2/reviews/phase-10b-lowering-tables-design-focused-review.txt",
+      "sha256": "391428f936b3b34130a4e6a29e7cba0d87430a330a0adcf59cdcc0dfff3a2702",
+      "transport": "collaboration final response",
+      "task": "/root/lowering_tables_design_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "Borrowed scalar lookup overlap preserved under existing separate live quote; no concrete contradiction."
+    },
+    {
+      "kind": "initial evidence defect",
+      "path": "plans/v2/reviews/phase-10b-lowering-tables-evidence-initial-review.txt",
+      "sha256": "c88651df2216ce2e05e5eb1ac2767bfb634c25d4fe387f6678dd322c1654413d",
+      "transport": "collaboration final response",
+      "task": "/root/lowering_tables_evidence_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "Added explicit is_finite assertions for both rendered vectors; full final core and release/MSRV rerun, focused final read required."
+    }
+  ],
+  "waiver": {
+    "type": "fresh same-family reader",
+    "author_family": "OpenAI/Codex",
+    "reader_family": "OpenAI/Terra",
+    "fresh_context": "fork_turns none for design, code and evidence readers",
+    "requested_model": "gpt-6.1-terra",
+    "reason": "Claude weekly quota remains exhausted; user explicitly authorized Terra fallback and prohibited Gemini/agy. No qualifying different-family reader was available.",
+    "not_independent_family": true,
+    "not_merge_or_release": true
+  },
+  "provider_failure": {
+    "path": "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt",
+    "sha256": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544",
+    "exit_code": 1,
+    "provenance": "Recorded terminal CLI quota failure from preceding components, not a new invocation; same October29 session before November2 reset.",
+    "response": "You've hit your weekly limit \u00b7 resets Nov 2, 7pm (Europe/Stockholm)"
+  },
+  "evidence_review_status": "passed",
+  "prior_runs": [
+    {
+      "status": "passed",
+      "scope": "Superseded before explicit finite-output assertions, not accepted as the final numerical witness.",
+      "source_hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+        "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+        "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+        "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "b39b02e57c7040e304541d2a8b1f80e15489f2b78196c8eb07bc0dd03c4d5ab1",
+        "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+        "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+      },
+      "commands": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/01.log",
+          "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+        },
+        {
+          "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/02.log",
+          "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829"
+        },
+        {
+          "command": "cargo fmt --check",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/03.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "cargo build --workspace",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/04.log",
+          "log_sha256": "841d05c0f38e746b2fc4acc5ccedad1297e2650ea801da83a64b1f9fec42a8e8"
+        },
+        {
+          "command": "cargo clippy --workspace --all-targets",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/05.log",
+          "log_sha256": "8a612b27b0a28f1ead4d6ff64027542c6548dfe6d4cad05b79b95c622e29dbd0"
+        },
+        {
+          "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/06.log",
+          "log_sha256": "835786e87d31d27bc4f6af971f1c50c904c48a0903e5d35815cc4774d0d37167"
+        },
+        {
+          "command": "cargo test --workspace",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/07.log",
+          "log_sha256": "7651e61698897277f37b6a8bb5109df520537694f765a6fafda9ccbd2dc785ef"
+        },
+        {
+          "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/08.log",
+          "log_sha256": "df494ce43cd2d9e41488dc730382730a25127d275874014449538963a5d3444e"
+        },
+        {
+          "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/09.log",
+          "log_sha256": "7f5bafd4a4be21c93dfd5e7d2376b0548a91233f89c88ae9c37856d0818ed4d3"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/10.log",
+          "log_sha256": "fe8b6ab3b8045a8d793d4c45dda91eef060a1b4ab7d95e35aed2c412c563c8ad"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/11.log",
+          "log_sha256": "5ff6d7399a690debcbd1d2b717e09c5427193d3e9fe0ab87f2de3c285911240c"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/12.log",
+          "log_sha256": "9cc0fb3e7732346a43d0cc6ce487d0b32ddf6eaef0f537e7fc5dd4f40d92c87a"
+        },
+        {
+          "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/13.log",
+          "log_sha256": "d798b1ffedb7a6224fba5f88374ff8f2de7305289dcc56e158eb18e96770f431"
+        },
+        {
+          "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/14.log",
+          "log_sha256": "2e3753261ae87c2a0668445596b0b1b53d54cfae1ee4582778fc81211326c3b6"
+        },
+        {
+          "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/15.log",
+          "log_sha256": "4c079f055b040fcdae53768df0553017281b5f0d3ac68045948d55ecbbe3215c"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/16.log",
+          "log_sha256": "06d26c516ceac52f8c15a16ccc5771ea5cc2871b17d17541a5f1edb678602c3b"
+        },
+        {
+          "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/17.log",
+          "log_sha256": "8d888688609570ef55a322061dc06ac8ec93df15d474df62a4c7a99e7772ace0"
+        },
+        {
+          "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/18.log",
+          "log_sha256": "3175822f99dcf4d6367cd9eaef33d106c129c05a663174fcd39475ec45e722c1"
+        },
+        {
+          "command": "cargo doc --workspace --no-deps",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-core-before-finite-assertion/19.log",
+          "log_sha256": "31a8c09dc0bcf67d65c2b5fe50f7281941f9f11f0b18281d21f461f6b47cd4d2"
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "scope": "Superseded before explicit finite-output assertions, not accepted as the final numerical witness.",
+      "source_hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+        "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+        "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+        "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "b39b02e57c7040e304541d2a8b1f80e15489f2b78196c8eb07bc0dd03c4d5ab1",
+        "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+        "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+      },
+      "commands": [
+        {
+          "command": "cargo test -p synth_engine_v2 --release --lib compile::lowering_tables::tests",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-extra-before-finite-assertion/01.log",
+          "log_sha256": "78f82a7990c8aa3fe6ea66e31146ff80f9386e3698ae7742a30065e63c197473"
+        },
+        {
+          "command": "cargo +1.98.0 test -p synth_engine_v2 --lib compile::lowering_tables::tests",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-extra-before-finite-assertion/02.log",
+          "log_sha256": "f156ec5a4a86104dd6c5dde97edccc7f2b97737610f2339d6c9fd76c5797fa23"
+        },
+        {
+          "command": "cargo check -p synth_engine_v2 --release --lib",
+          "exit_code": 0,
+          "log": "/tmp/phase10-lowering-tables-extra-before-finite-assertion/03.log",
+          "log_sha256": "af7f1374963ab5337c3e4f5fd89e7efe4479fe08217fc4233c053ed47de21f80"
+        }
+      ]
+    },
+    {
+      "status": "failed",
+      "reason": "Repair rerun documentation checker found future evidence/document artifact links missing; truthful pending placeholders were then created. No Rust failure.",
+      "commands": [
+        {
+          "command": "python3 -B scripts/check_v2_docs.py --evidence",
+          "started_utc": "2026-10-29T21:43:46.997754+00:00",
+          "finished_utc": "2026-10-29T21:44:02.395829+00:00",
+          "seconds": 15.398,
+          "exit_code": 1,
+          "log": "/tmp/phase10-lowering-tables-core-missing-pending-links/01.log",
+          "log_sha256": "c2b092aa71a0e8a3d97e3fa23ec8bf18d62e629df3efa70f3e91e38fc06461a0",
+          "warning_error_lines": [],
+          "source_hashes_after": {
+            "crates/synth_engine_v2/src/compile.rs": "4ff26b6d22640818cde0972c2d06b788df2dd2f663e68d60c9d25b84bd81489b",
+            "crates/synth_engine_v2/src/compile/lookup.rs": "d77bf3113282a534a07823a94b7eab77b55958d1f62c64e6fd58ce327e2fd6b1",
+            "crates/synth_engine_v2/src/compile/lowering_tables.rs": "38dae3c27e70766998e94dfae4a423972a791011a27f00857139daf290e15444",
+            "crates/synth_engine_v2/src/compile/lowering_tables/tests.rs": "c759bcb927a0d42cfb989a29bf2b889ea02cb861153c5d284541a9c79a89a5bc",
+            "crates/synth_engine_v2/src/compile/lowering_tables_original.rs": "79d07d409561b9ffe42d00a9b7a5d7df7c87efa4f51ea0203988ecdc04a6ea43",
+            "crates/synth_engine_v2/src/compile/storage.rs": "11e2a94eaed781c4586a5acad011c630d94ebc1bf1a56fbe4697cde20ef06f59"
+          },
+          "test_summaries": []
+        }
+      ]
+    }
+  ],
+  "initial_check_findings": [
+    "Own AST rewrite confused UTF8 byte offsets with character positions; only author changes rebuilt from clean parent105 and ten scoped pushes reapplied with exact byte-slice guards before verification.",
+    "Invalid test fixture Stereo-to-Mono edges and Voice Mix replaced with valid Mono amplifier/monitor then stereo latency branches/external detector Voice compressor; no production validation rule changed.",
+    "Frozen oracle return-type complexity resolved by wrapper-only StateRow type alias; no lint allowance."
+  ],
+  "ignored_test_audit": {
+    "status": "passed",
+    "scope": "Complete ignored rows/reasons for default workspace and mixed engine library compared with preceding committed component.",
+    "records": [
+      {
+        "current_log": "/tmp/phase10-lowering-tables-core-final/07.log",
+        "current_sha256": "72aa9528b2949b433a2e6126dce3f5448d61b4a38e12ca2ccbf890306edab347",
+        "parent_log": "/tmp/phase10-routing-core-final/07.log",
+        "parent_sha256": "335a2510193979def5d0f94c851bbd35de5cba0f507cd67d53cd904a93b9ac8b",
+        "identical_ignored_rows": [
+          "test authored::tests::evd_0020_authored_capacity ... ignored, retained evidence run on a committed subject, not an ordinary test",
+          "test capacity::evd_0024_capacity_matrix ... ignored, EVD-0024 explicit capacity matrix; not production qualification",
+          "test crates/pertylizer/src/audio/arrangement_render.rs - audio::arrangement_render::OfflineEngineSession (line 183) ... ignored",
+          "test crates/pertylizer/src/audio/mod.rs - audio (line 29) ... ignored",
+          "test crates/pertylizer/src/undo.rs - undo::DragCoalescer (line 929) ... ignored",
+          "test crates/synth_core/src/module_traits.rs - module_traits::InputPorts<'a>::reader (line 312) ... ignored",
+          "test crates/synth_core/src/params/oscillators.rs - params::oscillators::OscillatorParam (line 585) ... ignored",
+          "test crates/synth_core/src/tuning.rs - tuning::TuningTable (line 38) ... ignored",
+          "test crates/synth_core/src/types/audio.rs - types::audio::OnePoleSmooth (line 960) ... ignored",
+          "test crates/synth_core/src/types/denormal.rs - types::denormal::DenormalGuard (line 23) ... ignored",
+          "test crates/synth_core/src/types/frequency.rs - types::frequency::Hertz (line 333) ... ignored",
+          "test crates/synth_core/src/types/mod.rs - types (line 13) ... ignored",
+          "test crates/synth_core/src/types/normalized.rs - types::normalized::BipolarValue (line 479) ... ignored",
+          "test crates/synth_core/src/types/samples.rs - types::samples::SampleCount (line 105) ... ignored",
+          "test crates/synth_core/src/types/state.rs - types::state (line 8) ... ignored",
+          "test crates/synth_dsp/src/oscillators.rs - oscillators (line 14) ... ignored",
+          "test dump_fixture_samples ... ignored, writes this build's samples for every fixture and quantum; run to compare against a failure",
+          "test lowering::live::evd_0025::evd_0025_song_partition_matrix ... ignored, EVD-0025 matrix: run in release with --ignored --nocapture",
+          "test lowering::tests::evidence::evd_0021_session_share_high_water_over_every_saved_project ... ignored, EVD-0021's survey; run with --ignored --nocapture to reproduce its table",
+          "test regenerate_baselines ... ignored, writes the committed baselines; run deliberately, only from the planar build"
+        ]
+      },
+      {
+        "current_log": "/tmp/phase10-lowering-tables-core-final/12.log",
+        "current_sha256": "6174757ea3e7acec8512e08fb2741dcf3e7841423ec325e61e254d81be4e8e7d",
+        "parent_log": "/tmp/phase10-routing-core-final/12.log",
+        "parent_sha256": "8aed84732eb90ea7a64fd3110b7bbf6305284fe9104c14e57285ed3db57ee886",
+        "identical_ignored_rows": [
+          "test authored::tests::evd_0020_authored_capacity ... ignored, retained evidence run on a committed subject, not an ordinary test",
+          "test stream::mixed::transfer::continuation::tests::producer_tests::calibrate_real_six_producer_software_load ... ignored, run explicitly in a representative environment; measurements do not select production limits"
+        ]
+      }
+    ]
+  },
+  "limits": "Twelve flat arrays and stated fixtures only; borrowed scalar lookup remains separately charged during overlap. Remaining schedule/nested/warning, renderer/shared/native grant and every other10B obligation remain open. Finish10B, then stop before10C-E."
+}

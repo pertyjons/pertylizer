@@ -9,6 +9,9 @@
 mod lookup;
 #[cfg(test)]
 mod lookup_original;
+mod lowering_tables;
+#[cfg(test)]
+mod lowering_tables_original;
 mod note_binding;
 #[cfg(test)]
 mod note_binding_original;
@@ -1830,12 +1833,16 @@ fn lower(
         mut node_slots,
         mut prepared_slots,
     } = lookup::PrimaryLookups::new(ir, validated, paths)?;
-    let mut parameter_targets = Vec::new();
-    let mut parameter_addresses = Vec::new();
-    let mut taps: Vec<crate::plan::TapTarget> = Vec::new();
-    let mut tap_addresses = Vec::new();
-    let mut note_targets = Vec::new();
-    let mut note_addresses = Vec::new();
+    let lowering_tables::Initial {
+        mut parameter_targets,
+        mut parameter_addresses,
+        mut taps,
+        mut tap_addresses,
+        mut note_targets,
+        mut note_addresses,
+        mut instance_groups,
+        mut sum_groups,
+    } = lowering_tables::Initial::new(ir, paths)?;
 
     // SOUND-INV-034: keep bounded strip/send records until their IDs are resolved.
     let mut routing = routing::Pending::new(ir)?;
@@ -1849,8 +1856,6 @@ fn lower(
     // ADR-0058: a stealing plan sums even a single voice, so the taken voice has a sum step
     // to be faded on; and it records where each instance's steps begin.
     let steals = ir.declarations().stealing.steals();
-    let mut instance_groups: Vec<NodeSlot> = Vec::new();
-    let mut sum_groups: Vec<NodeSlot> = Vec::new();
 
     let sample_selection::SampleSelection {
         prepared_samples,
@@ -1863,20 +1868,7 @@ fn lower(
     // with an input) and on no node but an earlier source (a modulation into it), so
     // pulling it forward keeps every dependency the order established. A plan with no
     // modulation lowers in exactly the validated order, and its schedule is unchanged.
-    let mut order: Vec<NodeId> = validated
-        .order()
-        .iter()
-        .copied()
-        .filter(|id| ir.is_modulation_source(*id))
-        .collect();
-    let sources = order.len();
-    order.extend(
-        validated
-            .order()
-            .iter()
-            .copied()
-            .filter(|id| !ir.is_modulation_source(*id)),
-    );
+    let (order, sources) = lowering_tables::walk_order(ir, validated)?;
     // The modulation steps for targets outside the pre-pass, gathered as their rows are
     // built and spliced in after the last source's step; the steps for targets inside it
     // are inserted ahead of the target's own step as it is lowered.
@@ -1989,7 +1981,11 @@ fn lower(
                         instance_role(in_voice, instance),
                     )?;
                     if in_voice && buffers.is_empty() {
-                        instance_groups.push(slot);
+                        lowering_tables::push(
+                            &mut instance_groups,
+                            slot,
+                            lowering_tables::Role::InstanceGroups,
+                        )?;
                     }
                     buffers.push(buffer);
                     state.inserted += 1;
@@ -2122,7 +2118,11 @@ fn lower(
         let _ = node_slots.insert(*id, node_slot)?;
         if in_voice {
             voice_slots.insert(*id, outs.clone());
-            instance_groups.push(node_slot);
+            lowering_tables::push(
+                &mut instance_groups,
+                node_slot,
+                lowering_tables::Role::InstanceGroups,
+            )?;
         }
         // What the scope's outside reads: the one output where there is one instance, and
         // the **voice sum** where there are several — instance 0 copied into a sum region,
@@ -2144,8 +2144,16 @@ fn lower(
                                 NodeRole::SharedSum,
                             )?;
                             state.inserted += 1;
-                            instance_groups.push(first_sum);
-                            sum_groups.push(first_sum);
+                            lowering_tables::push(
+                                &mut instance_groups,
+                                first_sum,
+                                lowering_tables::Role::InstanceGroups,
+                            )?;
+                            lowering_tables::push(
+                                &mut sum_groups,
+                                first_sum,
+                                lowering_tables::Role::SumGroups,
+                            )?;
                             sum = Some(region);
                         }
                         Some(region) => {
@@ -2223,43 +2231,51 @@ fn lower(
                 }
             }
             for instance in 0..instances {
-                parameter_targets.push(ParameterTarget {
-                    sampler_map: match prepared {
-                        crate::node::kernels::PreparedNode::Sampler { map, .. }
-                            if spec.control == crate::node::kernels::SAMPLER_TRIGGER =>
+                lowering_tables::push(
+                    &mut parameter_targets,
+                    ParameterTarget {
+                        sampler_map: match prepared {
+                            crate::node::kernels::PreparedNode::Sampler { map, .. }
+                                if spec.control == crate::node::kernels::SAMPLER_TRIGGER =>
+                            {
+                                Some(map)
+                            }
+                            _ => None,
+                        },
+                        write_policy: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
+                            && ir.sampler_requires_context(*id)
                         {
-                            Some(map)
-                        }
-                        _ => None,
+                            crate::plan::ParameterWritePolicy::NoteContext
+                        } else {
+                            crate::plan::ParameterWritePolicy::Scalar
+                        },
+                        controller: spec.controller,
+                        node: NodeSlot::new(node_slot.index().saturating_add(instance)),
+                        control: spec.control,
+                        law: spec.law,
+                        unit: spec.default.unit(),
+                        smoothing: spec.smoothing,
+                        instances: crate::quantities::VoiceCount::measured(
+                            u32::try_from(instances).unwrap_or(u32::MAX),
+                        ),
+                        // The value the node was prepared with; the declaration's resting value
+                        // where the prepared record carries none — a gate released, a velocity full.
+                        base: crate::node::kernels::authored_value(&prepared, spec.control)
+                            .unwrap_or(spec.default.as_parameter_value()),
+                        rate: spec.rate,
                     },
-                    write_policy: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
-                        && ir.sampler_requires_context(*id)
-                    {
-                        crate::plan::ParameterWritePolicy::NoteContext
-                    } else {
-                        crate::plan::ParameterWritePolicy::Scalar
-                    },
-                    controller: spec.controller,
-                    node: NodeSlot::new(node_slot.index().saturating_add(instance)),
-                    control: spec.control,
-                    law: spec.law,
-                    unit: spec.default.unit(),
-                    smoothing: spec.smoothing,
-                    instances: crate::quantities::VoiceCount::measured(
-                        u32::try_from(instances).unwrap_or(u32::MAX),
-                    ),
-                    // The value the node was prepared with; the declaration's resting value
-                    // where the prepared record carries none — a gate released, a velocity full.
-                    base: crate::node::kernels::authored_value(&prepared, spec.control)
-                        .unwrap_or(spec.default.as_parameter_value()),
-                    rate: spec.rate,
-                });
+                    lowering_tables::Role::Parameters,
+                )?;
             }
-            parameter_addresses.push(ParameterAddress {
-                node: *id,
-                parameter: spec.parameter,
-                slot,
-            });
+            lowering_tables::push(
+                &mut parameter_addresses,
+                ParameterAddress {
+                    node: *id,
+                    parameter: spec.parameter,
+                    slot,
+                },
+                lowering_tables::Role::ParameterAddresses,
+            )?;
         }
         // `SOUND-INV-031`: a channel record with the slots its three controls compile to;
         // its identity is minted below, once every channel is known. `SOUND-INV-034`: the
@@ -2337,22 +2353,30 @@ fn lower(
         for tap in crate::node::declaration(kind).map_or(&[][..], |declared| declared.taps) {
             let slot = crate::plan::TapSlot::new(plan_id, taps.len());
             for (instance, out) in outs.iter().enumerate() {
-                taps.push(crate::plan::TapTarget {
-                    node: NodeSlot::new(node_slot.index().saturating_add(instance)),
-                    region: *out,
-                    data: tap.data,
-                    bytes_per_quantum: crate::quantities::QuantumBytes::measured(
-                        (out_layout.channels() as u64)
-                            .saturating_mul(u64::from(crate::time::QUANTUM_FRAMES))
-                            .saturating_mul(size_of::<f32>() as u64),
-                    ),
-                });
+                lowering_tables::push(
+                    &mut taps,
+                    crate::plan::TapTarget {
+                        node: NodeSlot::new(node_slot.index().saturating_add(instance)),
+                        region: *out,
+                        data: tap.data,
+                        bytes_per_quantum: crate::quantities::QuantumBytes::measured(
+                            (out_layout.channels() as u64)
+                                .saturating_mul(u64::from(crate::time::QUANTUM_FRAMES))
+                                .saturating_mul(size_of::<f32>() as u64),
+                        ),
+                    },
+                    lowering_tables::Role::Taps,
+                )?;
             }
-            tap_addresses.push(crate::plan::TapAddress {
-                node: *id,
-                port: tap.port,
-                slot,
-            });
+            lowering_tables::push(
+                &mut tap_addresses,
+                crate::plan::TapAddress {
+                    node: *id,
+                    port: tap.port,
+                    slot,
+                },
+                lowering_tables::Role::TapAddresses,
+            )?;
         }
 
         // A playable node gets one note slot. The control it names is the kind's, so a
@@ -2378,16 +2402,24 @@ fn lower(
                 continue;
             };
             let slot = NoteSlot::new(plan_id, note_targets.len());
-            note_targets.push(NoteTarget {
-                node: node_slot,
-                control,
-                parameter,
-                // Filled by `bind_note_magnitudes` below, which needs every node scheduled
-                // before it can collect a scope's destinations: a played node may be
-                // lowered before the oscillator its key reaches.
-                magnitudes: crate::plan::NoteMagnitudeRange::EMPTY,
-            });
-            note_addresses.push(NoteAddress { node: *id, slot });
+            lowering_tables::push(
+                &mut note_targets,
+                NoteTarget {
+                    node: node_slot,
+                    control,
+                    parameter,
+                    // Filled by note binding below, which needs every node scheduled
+                    // before it can collect a scope's destinations: a played node may be
+                    // lowered before the oscillator its key reaches.
+                    magnitudes: crate::plan::NoteMagnitudeRange::EMPTY,
+                },
+                lowering_tables::Role::Notes,
+            )?;
+            lowering_tables::push(
+                &mut note_addresses,
+                NoteAddress { node: *id, slot },
+                lowering_tables::Role::NoteAddresses,
+            )?;
         }
     }
 
@@ -2460,7 +2492,7 @@ fn lower(
     // about it.
     // ADR-0005 clause 6: a tapped value is read after the schedule, so its region stays
     // live to the end of the quantum. The taps' virtual slots are what the arena pins.
-    let tapped: Vec<usize> = taps.iter().map(|tap| tap.region.index()).collect();
+    let tapped = lowering_tables::tap_reads(&taps)?;
     let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped)?;
     arena::rewrite(&mut state.ops, &assignment.mapping, &assignment.regions);
     // The same mapping the operations were rewritten through, so a tap names the physical
@@ -2471,16 +2503,8 @@ fn lower(
         }
     }
 
-    let mut authored_state_nodes: Vec<_> = node_slots
-        .into_entries()
-        .filter_map(|(id, slot)| Some((id, ir.scope_of(id)?, slot)))
-        .collect();
-    authored_state_nodes.sort_by_key(|(id, _, _)| *id);
-    let non_voice_state_nodes = authored_state_nodes
-        .iter()
-        .copied()
-        .filter(|(_, scope, _)| *scope != crate::ir::ExecutionScope::Voice)
-        .collect();
+    let (authored_state_nodes, non_voice_state_nodes) =
+        lowering_tables::state_rows(ir, &node_slots)?;
 
     Ok(Lowered {
         id: plan_id,

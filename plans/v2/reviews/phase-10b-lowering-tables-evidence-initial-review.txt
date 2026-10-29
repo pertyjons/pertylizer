@@ -1,0 +1,5 @@
+Completed the read-only review. One evidence defect remains: the report says valid fixtures compare finite offline samples, but the test checks bit equality and a nonzero Global Monitor sample without checking finiteness. A NaN would satisfy the nonzero assertion. Narrow the claim or add a finiteness assertion and rerun the affected gates.
+
+I found no other concrete defect in the inspected bounds, ownership, failure sequencing, fixtures, or receipts. The 19 core and three additional command receipts match their logs and source hashes; ignored test rows match the preceding component.
+
+This review is a same-family waiver, not a qualifying independent review for a merge or release. I made no changes and ran no tests.
