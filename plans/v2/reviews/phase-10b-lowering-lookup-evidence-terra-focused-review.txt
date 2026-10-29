@@ -1,0 +1,1 @@
+One attribution defect remains: the top-level `review_method` in [quality-results.json](/home/per/github/pertylizer/plans/v2/reviews/phase-10b-lowering-lookup-quality-results.json:640) describes the review method solely as fresh restricted Claude CLI, although the evidence review uses Terra. The individual review and waiver records state the distinction accurately.

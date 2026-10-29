@@ -6,6 +6,9 @@
 //! limit may not rewrite authored data — and it returns a resource report either
 //! way, because a refusal is a report plus an error and never an error alone.
 
+mod lookup;
+#[cfg(test)]
+mod lookup_original;
 mod post_lowering;
 #[cfg(test)]
 mod post_lowering_original;
@@ -1811,12 +1814,15 @@ fn lower(
     };
     let mut fault = None;
     let mut compensation_history = 0_u64;
-    let compensation: HashMap<_, _> = paths
-        .edges()
-        .iter()
-        .filter(|edge| edge.compensation() != FrameCount::ZERO)
-        .map(|edge| (edge.edge(), edge.compensation()))
-        .collect();
+    // Fixed primary indices preserve per-port incoming order and validator decisions.
+    let lookup::PrimaryLookups {
+        compensation,
+        edges_into,
+        converted,
+        mut slots,
+        mut node_slots,
+        mut prepared_slots,
+    } = lookup::PrimaryLookups::new(ir, validated, paths)?;
     let mut parameter_targets = Vec::new();
     let mut parameter_addresses = Vec::new();
     let mut taps: Vec<crate::plan::TapTarget> = Vec::new();
@@ -1824,37 +1830,6 @@ fn lower(
     let mut note_targets = Vec::new();
     let mut note_addresses = Vec::new();
 
-    // Indexed once, because the naive form is quadratic: a plan near `max_nodes` would
-    // otherwise scan every edge for every node. Hashing off the audio thread is fine;
-    // a compile that takes a billion steps for an admitted plan is not. Keyed by
-    // **port**, not by node: a node with two inputs has two of them, and validation has
-    // already refused a second edge into either.
-    let mut source_of: HashMap<(NodeId, PortId), NodeId> = HashMap::with_capacity(ir.edges().len());
-    for edge in ir.edges() {
-        source_of.entry(edge.to()).or_insert(edge.from().0);
-    }
-    // Every cable into each input port, in ascending source identity — the order a summed
-    // port adds them in, which is a function of identity and not of declaration position
-    // (`SOUND-INV-008`), and the order the one cable of an ordinary port is found in
-    // (validation refused a second). Keyed by port, as `source_of` is.
-    let mut edges_into: HashMap<(NodeId, PortId), Vec<(crate::ir::EdgeId, NodeId)>> =
-        HashMap::with_capacity(ir.edges().len());
-    for edge in ir.edges() {
-        edges_into
-            .entry(edge.to())
-            .or_default()
-            .push((edge.id(), edge.from().0));
-    }
-    for arrivals in edges_into.values_mut() {
-        arrivals.sort_by_key(|(edge, from)| (*from, *edge));
-    }
-    // The validator's record of which edges need the widening, which is the one authority
-    // on it; lowering does not re-derive it from the layouts.
-    let converted: HashMap<crate::ir::EdgeId, crate::validate::Conversion> = validated
-        .conversions()
-        .iter()
-        .map(|conversion| (conversion.edge, conversion.conversion))
-        .collect();
     let mut channels: Vec<crate::plan::ChannelRecord> = Vec::new();
     // `SOUND-INV-034`: the bus strips and the sends, with their slots, resolved into
     // records once every identity is minted below.
@@ -1866,29 +1841,9 @@ fn lower(
         ParameterSlot,
         ParameterSlot,
     )> = Vec::new();
-    let mut slots: HashMap<NodeId, BufferSlot> = HashMap::with_capacity(ir.nodes().len());
-    // The node's place in the *state* tables, which is what a note target addresses. Kept
-    // beside the buffer slots rather than derived from them: they are two numberings, and
-    // the output node has one of them and not the other.
-    let mut node_slots: HashMap<NodeId, NodeSlot> = HashMap::with_capacity(ir.nodes().len());
-    // Prepared records are shared across voice instances; state indices cannot address them.
-    let mut prepared_slots: HashMap<NodeId, crate::plan::PreparedSlot> =
-        HashMap::with_capacity(ir.nodes().len());
-
-    let kinds: HashMap<NodeId, IrNodeKind> = ir
-        .nodes()
-        .iter()
-        .map(|node| (node.id(), node.kind()))
-        .collect();
-
-    // `P06-S001`: the voice scope is instantiated once per identity index of the plan's
-    // note producers, over one prepared record per node. Every other scope renders once.
+    // `P06-S001`: instantiate the voice scope once per producer identity index,
+    // sharing one prepared record per authored node; other scopes render once.
     let voices = usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX);
-    let scopes: HashMap<NodeId, crate::ir::ExecutionScope> = ir
-        .nodes()
-        .iter()
-        .map(|node| (node.id(), node.scope()))
-        .collect();
     // A voice-scope node's outputs, one per instance, in instance order.
     let mut voice_slots: HashMap<NodeId, Vec<BufferSlot>> = HashMap::new();
     // The voice-scope nodes whose output the scope's outside reads, summed below.
@@ -1969,16 +1924,14 @@ fn lower(
         if position == sources {
             prepass_end = Some(state.ops.len());
         }
-        let Some(kind) = kinds.get(id).copied() else {
+        let Some(kind) = ir.node(*id).map(|node| node.kind()) else {
             continue;
         };
         let Some(descriptor) = ir.descriptor(kind) else {
-            lower_output(
-                ir, profile, validated, warnings, &mut state, &slots, &source_of, *id,
-            )?;
+            lower_output(ir, profile, validated, warnings, &mut state, &slots, *id)?;
             continue;
         };
-        let in_voice = scopes.get(id) == Some(&crate::ir::ExecutionScope::Voice);
+        let in_voice = ir.scope_of(*id) == Some(crate::ir::ExecutionScope::Voice);
         let instances = if in_voice { voices } else { 1 };
 
         let mut context = node::PrepareContext {
@@ -1986,7 +1939,7 @@ fn lower(
             ir,
             samples: &sample_slots,
             plan: plan_id,
-            tuning: scopes.get(id).and_then(|scope| ir.tuning_of(*scope)),
+            tuning: ir.scope_of(*id).and_then(|scope| ir.tuning_of(scope)),
             sampler_maps: &mut prepared_sampler_maps,
             sampler_preparation,
         };
@@ -2002,7 +1955,7 @@ fn lower(
         };
         // One prepared record, whatever the instance count: shared, never cloned.
         let prepared_slot = state.prepare(prepared);
-        prepared_slots.insert(*id, prepared_slot);
+        let _ = prepared_slots.insert(*id, prepared_slot)?;
         // The declaration's timing at this rate, kept per node for the diagnostics reader
         // (`SOUND-INV-033`); the walk is in ascending identity, so the table is too.
         state.node_timings.push((*id, node::timing_of(kind, rate)));
@@ -2025,10 +1978,7 @@ fn lower(
             .iter()
             .filter(|port| port.direction() == crate::validate::PortDirection::Input)
         {
-            for (edge, from) in edges_into
-                .get(&(*id, port.id()))
-                .map_or(&[][..], Vec::as_slice)
-            {
+            for (edge, from) in edges_into.get(&(*id, port.id()))?.unwrap_or(&[]) {
                 let Some(frames) = compensation.get(edge) else {
                     continue;
                 };
@@ -2115,9 +2065,7 @@ fn lower(
                 let arrivals = if matches!(kind, IrNodeKind::FeedbackDelay) {
                     &[][..]
                 } else {
-                    edges_into
-                        .get(&(*id, port.id()))
-                        .map_or(&[][..], Vec::as_slice)
+                    edges_into.get(&(*id, port.id()))?.unwrap_or(&[])
                 };
                 let mut resolved: Vec<BufferSlot> = Vec::with_capacity(arrivals.len());
                 for (edge, from) in arrivals {
@@ -2208,7 +2156,7 @@ fn lower(
         let Some(node_slot) = first_node else {
             continue;
         };
-        node_slots.insert(*id, node_slot);
+        let _ = node_slots.insert(*id, node_slot)?;
         if in_voice {
             voice_slots.insert(*id, outs.clone());
             instance_groups.push(node_slot);
@@ -2261,7 +2209,7 @@ fn lower(
             outs.first().copied()
         };
         if let Some(out) = outside_reads {
-            slots.insert(*id, out);
+            let _ = slots.insert(*id, out)?;
         }
 
         // One addressable slot per control, and one **row per instance** of the node behind
@@ -2365,7 +2313,7 @@ fn lower(
                 slot_of(crate::ir::parameters::CHANNEL_FADER),
                 slot_of(crate::ir::parameters::CHANNEL_PAN),
                 slot_of(crate::ir::parameters::CHANNEL_MUTE),
-                scopes.get(id).copied(),
+                ir.scope_of(*id),
             ) {
                 (Some(fader), Some(pan), Some(mute), Some(crate::ir::ExecutionScope::Bus(tag))) => {
                     bus_strips.push((*id, tag, [fader, pan, mute]));
@@ -2402,7 +2350,7 @@ fn lower(
             _ => None,
         };
         if let Some((level, mute, post_fader)) = send_slots {
-            match (level, mute, scopes.get(id).copied()) {
+            match (level, mute, ir.scope_of(*id)) {
                 (Some(level), Some(mute), Some(scope)) => {
                     send_nodes.push((*id, scope, post_fader, level, mute));
                 }
@@ -2593,11 +2541,11 @@ fn lower(
     // Capture boundaries after every graph read. The arena includes these reads when
     // deciding liveness and in-place reuse; history itself is outside the arena.
     for id in &order {
-        if kinds.get(id) != Some(&IrNodeKind::FeedbackDelay) {
+        if ir.node(*id).map(|node| node.kind()) != Some(IrNodeKind::FeedbackDelay) {
             continue;
         }
         let Some((edge, from)) = edges_into
-            .get(&(*id, PortId::FIRST))
+            .get(&(*id, PortId::FIRST))?
             .and_then(|arrivals| arrivals.first())
         else {
             continue;
@@ -2638,8 +2586,8 @@ fn lower(
     }
 
     let mut authored_state_nodes: Vec<_> = node_slots
-        .into_iter()
-        .filter_map(|(id, slot)| Some((id, *scopes.get(&id)?, slot)))
+        .into_entries()
+        .filter_map(|(id, slot)| Some((id, ir.scope_of(id)?, slot)))
         .collect();
     authored_state_nodes.sort_by_key(|(id, _, _)| *id);
     let non_voice_state_nodes = authored_state_nodes
@@ -2709,8 +2657,8 @@ fn lower(
 fn bind_note_magnitudes(
     ir: &GraphIr,
     plan_id: crate::plan::PlanId,
-    node_slots: &HashMap<NodeId, NodeSlot>,
-    prepared_slots: &HashMap<NodeId, crate::plan::PreparedSlot>,
+    node_slots: &lookup::NodeBindings<NodeSlot>,
+    prepared_slots: &lookup::NodeBindings<crate::plan::PreparedSlot>,
     parameter_targets: &[ParameterTarget],
     note_addresses: &[NoteAddress],
     note_targets: &mut [NoteTarget],
@@ -2856,24 +2804,20 @@ fn bind_note_magnitudes(
 }
 
 /// Schedule the plan's output: the widening it needs, then one write per channel.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the output is lowered against the whole lowering context; bundling the arguments \
-              would hide which of them it reads"
-)]
 fn lower_output(
     ir: &GraphIr,
     profile: &HostProfile,
     validated: &Validated,
     warnings: &mut Vec<CompileWarning>,
     state: &mut Lowering,
-    slots: &HashMap<NodeId, BufferSlot>,
-    source_of: &HashMap<(NodeId, PortId), NodeId>,
+    slots: &lookup::NodeBindings<BufferSlot>,
     id: NodeId,
 ) -> Result<(), storage::PreparationStorageError> {
-    let Some(source) = source_of
-        .get(&(id, PortId::FIRST))
-        .and_then(|from| slots.get(from).copied())
+    let Some(source) = ir
+        .edges()
+        .iter()
+        .find(|edge| edge.to() == (id, PortId::FIRST))
+        .and_then(|edge| slots.get(&edge.from().0).copied())
     else {
         return Ok(());
     };

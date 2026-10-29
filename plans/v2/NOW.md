@@ -188,8 +188,14 @@ fallible exact backing per NodeStep, preserves the old thin layout and logical
 Debug, and propagates failure through every lowerer helper. One-shot/sticky
 controls, parent comparisons, core/release/MSRV gates and independent
 design/code/evidence reads pass.
-Remaining warning/lowering-array/other-renderer storage, shared-source and nested
-retained owners, later copies and the complete native grant still need coverage.
+The [primary lowerer lookup storage](reviews/phase-10b-lowering-lookup.md) now
+bounds compensation/conversion, incoming payload/ranges and three typed scalar
+slot tables. Borrowed kind/scope/output-source queries preserve identity and
+ordering. Parent, allocation/fault and core/release/MSRV controls and qualifying
+Claude design/code reads pass. Fresh Terra evidence review passes under the
+documented same-family waiver after Claude's weekly quota.
+Remaining nested/binder/routing maps, other lowering arrays, warnings and renderer/
+shared/nested owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

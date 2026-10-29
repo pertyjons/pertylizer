@@ -1,0 +1,27 @@
+I found no blocking defects. The behaviour, ordering, identity, error-propagation and storage-accounting claims in the frame all match the code. There are two non-blocking documentation defects. As you asked, I made no edits and ran no tests, Bash or delegation; I only read the files.
+
+## Defects
+
+**1. Comments in `lower` were removed or misplaced (`compile.rs`). Non-blocking.**
+- The new line `// Fixed primary indices preserve per-port incoming order and validator decisions.` sits above `let mut channels` (`compile.rs:1832`). It describes the lookup tables, which are now built at line 1817, so it is in the wrong place and is misleading where it stands.
+- The production code no longer explains why incoming cables are sorted the way they are. The `SOUND-INV-008` reasoning (summed ports add cables in ascending source identity, then EdgeId) is gone from `compile.rs`. `Incoming::new`'s sort key `(target, source, edge)` in `lookup.rs:189` has no comment either. That rationale now survives only in the test oracle `lookup_original.rs:51-54`.
+- The note explaining the three slot tables is also gone: buffer, state and prepared slots are separate numberings, and the output node has a buffer slot but no state slot. The frame says to "preserve buffer, state and prepared slot namespaces", but neither `NodeBindings` nor `PrimaryLookups` mentions this.
+- The `P06-S001` comment on how many voice instances are created was replaced by a generic line at `compile.rs:1844`.
+- The comment on `voice_slots` ("A voice-scope node's outputs, one per instance, in instance order.") was deleted outright. `voice_slots` is outside this change's scope, so that deletion is unrelated churn.
+
+**2. The new public quote API has no documentation (`lookup.rs:7-82`). Non-blocking.**
+- `LoweringLookupShape`, `LoweringLookupStorageQuote`, `for_shape`, `for_graph` and `construction_backing_bound` have no doc comments. Only `live_backing_bound` has one.
+- The frame says the construction and live figures are conservative bounds, not exact peak or RSS claims. The public API never says so.
+- `construction_backing_bound` adds up all seven arrays plus the sort scratch. The real peak is lower: compensation + sort rows + groups + payload, because the scratch is dropped before the conversion and node tables are allocated. A caller could easily read the figure as exact.
+- The sibling `PostLoweringStorageQuote` (`post_lowering.rs:38-46`) does document what it owns and what each input means.
+
+## Checked and found correct
+- **Frozen oracle:** `lower_original`, `OriginalOutput::run` and `OriginalBinder::run` match the parent bodies, with original HashMaps and only the declared carrier and alias adapters. They call no new helper: no `lookup::`, `lower_output` or `bind_note_magnitudes`. Their `ir.scope_of` call in the send routing was already in the parent. The `/tmp` audit JSON agrees.
+- **Output source:** the first-authored `find` on `(id, PortId::FIRST)` reproduces the old `or_insert` rule. Only Output lacks a descriptor, because dangling Script references are refused at build and validation allows one Output. So the edge scan runs once, not quadratically.
+- **Kind and scope queries:** `ir.node` and `ir.scope_of` use the binary-searched resources index, and duplicate NodeIds are refused at build.
+- **Sorting:** the sort keys are unique, so `sort_unstable` keeps tie order and does not allocate. Lookups return values by identity, `replace` keeps last-value semantics, and `into_entries` comes out ID-sorted before the unchanged `sort_by_key`.
+- **Zero instances:** a zero-instance node still leaves its buffer and state slots empty while its prepared slot is still recorded.
+- **Storage accounting:** the quote terms exactly match the actual reserved capacities (`reserve` enforces `capacity == n`). Compensation is counted per compensated edge, not via `compensation_records`. Range construction and lookup failures come back as typed `Capacity` errors and are never treated as an empty group.
+- **Faults:** the `LoweringLookup` stage is separate from `Lowering`, and the fault role order matches construction order. Every new `?` goes through `lower`'s `Err` path, which rebuilds the warnings and returns the estimated preflight.
+
+On the real-compiler fault test: its assertion that no `ConversionInserted` warning appears after a lookup refusal is vacuous, because every injected fault fires before the walk. I'm not counting it as evidence that warnings are rebuilt after a failure part-way through the walk. It is not a defect in itself.

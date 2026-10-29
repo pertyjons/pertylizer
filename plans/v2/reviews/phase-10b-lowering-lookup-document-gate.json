@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T20:00:29.259368+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "f71204922a68fbe295659f5d1b611ca7f8226f6789c36f041726e4b56448d796",
+    "plans/v2/phase-10b-audio-custody-frame.md": "f548ac349e8ed5a2e36078ea3f65713c03077450d56b7e230c83fcd75918bfdc",
+    "plans/v2/reviews/phase-10b-lowering-lookup.md": "011704da17db7fc556064fddd235527bf5d4fece63f859561adb426229d72c8b",
+    "plans/v2/reviews/phase-10b-lowering-lookup-quality-results.json": "b2f1708060539b3778ff91d26e0c17c5af7e7ab559587c1fa1e3e8183cdd3bc6",
+    "plans/v2/reviews/phase-10b-lowering-lookup-design-review.txt": "22e5e5e4ca8dc14a3be4ee60ff37991f47e549d91f7b1c0f7ce63155d74ae7be",
+    "plans/v2/reviews/phase-10b-lowering-lookup-code-review.txt": "f420127c25b087016b63f0dda206268f49033149e72de75876c50940abbf1261",
+    "plans/v2/reviews/phase-10b-lowering-lookup-evidence-terra-initial-review.txt": "5e9416a468d889c05c1ea489f1bd6a04fc1e7893b1aa776dbd40d9e111f5849e",
+    "plans/v2/reviews/phase-10b-lowering-lookup-evidence-terra-focused-review.txt": "e7011f4a8990da2f5471fb12c36ef76b17af1038958b13a47e801768c2caee3b",
+    "plans/v2/reviews/phase-10b-lowering-lookup-evidence-review.txt": "58c68b18a59d11fefcdbcca4c27b02134a3fe8a1fc764fb3d2f3dd2b753dcd8b",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:00:29.260425+00:00",
+      "finished_utc": "2026-10-29T20:00:44.914944+00:00",
+      "log": "/tmp/phase10-lowering-lookup-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:00:44.915689+00:00",
+      "finished_utc": "2026-10-29T20:00:45.177523+00:00",
+      "log": "/tmp/phase10-lowering-lookup-doc-final/02.log",
+      "log_sha256": "d3dc85e2007665c2ff4ac058916af028cced96365032ae5723a59f7248f2c530",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T20:00:45.178319+00:00",
+      "finished_utc": "2026-10-29T20:00:45.187503+00:00",
+      "log": "/tmp/phase10-lowering-lookup-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T20:00:45.188118+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

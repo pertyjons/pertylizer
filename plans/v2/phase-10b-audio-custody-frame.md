@@ -2604,3 +2604,72 @@ release controls, and independent code/evidence reads. Consult a fresh design
 reader on the boxed-array/static-accessor and report-failure boundaries before
 implementation. False claims, contradictions and contract holes block; optional
 detail does not. Complete all remaining 10B and then stop before 10C-E.
+
+## Primary lowerer lookup storage
+
+Bound the primary cold lookup owners in lower at parent 896a10d7: compensation,
+incoming cable groups, conversions and the three NodeId-to-buffer/state/prepared
+slot maps. Replace copied kind/scope maps with immutable borrowed IR queries and
+the source-of map with the original first-authored-cable lookup at the output.
+Voice-output/aligned nested maps, binder maps, routing-tag maps, other retained/
+temporary arrays, warnings and the whole compiler/native grant remain open.
+No 10B exit, shipping dependency, persisted/wire, feature/build or unsafe change.
+
+Keep each scalar slot table as a fixed sorted vector of known stable NodeIds and
+optional typed slot values. Validate exact grants, fill all known keys once and
+sort unique IDs without allocating. Get returns the stored value by identity;
+insert updates only a known key, with a typed refusal for an unexpected foreign
+identity. Internal vector position is never a NodeId or an execution slot. Keep
+last-value replacement and produce the same final ID-sorted authored-state rows.
+An empty/zero-instance node keeps the old absent-value meaning. Preserve buffer,
+state and prepared slot namespaces, original scheduling and first-node selection.
+
+Use fixed sorted compensation/conversion records keyed by EdgeId. Preserve the
+same nonzero compensation entries and validator-owned conversion values. Incoming
+cables have one flat payload plus sorted target-port ranges; a temporary fixed
+edge-row array orders payloads by source NodeId then EdgeId within each target
+port. Group capacity may conservatively equal edge count; price actual capacities,
+not used group length, and never shrink. Missing groups return the old empty
+meaning. Check range arithmetic, construction and lookup bounds and surface any
+invalid range as a typed error; do not hide corrupt metadata as an empty group.
+Preserve first-authored source selection separately where the old source-of map
+used or_insert; do not substitute the sorted first source for that rule.
+
+A public layout-only quote prices the seven retained lookup arrays and incoming
+sort scratch from typed node/edge/conversion/compensation counts, with a graph
+adapter reading already available immutable validation/latency metadata. It
+allocates and executes no musical source. Include all simultaneous scratch/live
+backing; conservative construction/live bounds are not exact peak or RSS claims.
+Actual inspection counts capacities. The lookup lifetime is within lowering;
+these retained arrays are not declared CompiledPlan output ownership. Existing
+IR/cache/analysis owners, caller inputs and later output/temporary arrays remain
+separate charges. Borrowing kind/scope metadata must use the existing immutable
+node index rather than introduce quadratic node scans.
+
+Use a distinct LoweringLookup stage so its reservations do not consume the
+scheduled-input owner's Lowering fault counter. Propagate every new allocation,
+capacity and range failure through lower's existing analysed-preflight refusal
+path, dropping partial lookup/candidate owners and rebuilding matching warnings.
+No Result is discarded, no default/partial plan is returned, and successful
+preparation preserves ordinary first errors and warnings. Keep all cable order,
+modulation prepass, source/voice sums, compensation/conversion placement and
+runtime identities; node reordering must not renumber a persisted reference.
+The remaining unbounded owners stay named and unqualified.
+
+Falsifiers are a changed lookup value, input/source tie order, slot/identity,
+complete ordinary lowered plan or first semantic error; an allocating quote or
+query/update, hidden growth/sort allocation, underquoted backing, leaked partial
+owners, lost typed cause, false exact report or changed rendering. Freeze parent
+lookup creation and whole lower/output/binder algorithms with explicit name,
+visibility, import and enclosing-wrapper adapters and original HashMaps. Borrowed
+argument carriers may keep the original output/binder bodies within the existing
+argument lint limit; declare and mechanically audit those adapters. Compare
+identity/value queries, replacement and ID-sorted consumption plus complete plans,
+records and warnings on empty, reordered, sparse, conversion/compensation, Script,
+feedback and voice/routing cases appropriate to this scope. Price and inspect
+factory construction/live backings; fault every positive reservation in one-shot
+and sticky modes through first success, then exercise the real compiler refusal
+path and zero retained partial bytes after cold destruction. Run core/evidence,
+relevant release/MSRV and independent design/code/evidence reads. A false claim,
+contradiction or contract hole blocks; optional detail does not. Complete all 10B
+then stop before 10C-E.

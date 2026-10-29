@@ -1,4 +1,5 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
+pub use super::lookup::{LoweringLookupShape, LoweringLookupStorageQuote};
 pub use super::post_lowering::PostLoweringStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
 pub use crate::plan::step_storage::NodeStepStorageQuote;
@@ -14,6 +15,7 @@ pub enum PreparationStage {
     Finalization,
     ProducerRuntime,
     Lowering,
+    LoweringLookup,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {
