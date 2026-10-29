@@ -1,0 +1,779 @@
+{
+  "status": "passed",
+  "scope": "Eight routing pending/index/output arrays with exact fallible capacities, last-wins typed indices, unchanged identities/first cable/tap/ordinary faults and typed storage precedence. Other compiler/native/10B owners remain open; stop after10B.",
+  "parent": "96642481",
+  "source_hashes": {
+    "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+    "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+    "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+    "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+    "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+  },
+  "core_gate": {
+    "status": "passed",
+    "scope": "Eight routing pending/index/output arrays with exact fallible capacities, last-wins typed indices, unchanged identities/first cable/tap/ordinary faults and typed storage precedence. Other compiler/native/10B owners remain open; stop after10B.",
+    "source_hashes_at_start": {
+      "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+      "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+      "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+      "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+      "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+    },
+    "started_utc": "2026-10-29T20:58:22.422937+00:00",
+    "commands": [
+      {
+        "command": "python3 -B scripts/check_v2_docs.py --evidence",
+        "started_utc": "2026-10-29T20:58:22.423253+00:00",
+        "finished_utc": "2026-10-29T20:58:50.650133+00:00",
+        "seconds": 28.227,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/01.log",
+        "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+        "started_utc": "2026-10-29T20:58:50.650920+00:00",
+        "finished_utc": "2026-10-29T20:58:50.914168+00:00",
+        "seconds": 0.263,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/02.log",
+        "log_sha256": "034410afd27574cf27d74e0ee9603fd59541ff7e6dc889ac7e2300a48f7c2c2c",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo fmt --check",
+        "started_utc": "2026-10-29T20:58:50.914902+00:00",
+        "finished_utc": "2026-10-29T20:58:57.230414+00:00",
+        "seconds": 6.316,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/03.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo build --workspace",
+        "started_utc": "2026-10-29T20:58:57.231165+00:00",
+        "finished_utc": "2026-10-29T20:59:08.369114+00:00",
+        "seconds": 11.138,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/04.log",
+        "log_sha256": "3e740ebec1efbf8216d586619b06df0a33d905f7ef689e4685364a4e22aacf49",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy --workspace --all-targets",
+        "started_utc": "2026-10-29T20:59:08.369845+00:00",
+        "finished_utc": "2026-10-29T20:59:22.793437+00:00",
+        "seconds": 14.424,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/05.log",
+        "log_sha256": "4b6daf63dd4a760786b854595eab713ca2b8d0dc1478a64ed8a9fe10d4c8a2ff",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+        "started_utc": "2026-10-29T20:59:22.794305+00:00",
+        "finished_utc": "2026-10-29T20:59:32.440148+00:00",
+        "seconds": 9.646,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/06.log",
+        "log_sha256": "32b9fc3b6c5b420cf09f022d97afcabbeb2ad5c1aa010d790bca9060e762292d",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo test --workspace",
+        "started_utc": "2026-10-29T20:59:32.441011+00:00",
+        "finished_utc": "2026-10-29T21:01:42.459454+00:00",
+        "seconds": 130.018,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/07.log",
+        "log_sha256": "335a2510193979def5d0f94c851bbd35de5cba0f507cd67d53cd904a93b9ac8b",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 995 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 1.17s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s",
+          "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s",
+          "test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 259 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 1234 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.19s",
+          "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.19s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s",
+          "test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+          "test result: ok. 367 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s",
+          "test result: ok. 164 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 153 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s",
+          "test result: ok. 334 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.74s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 121 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.62s",
+          "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 171 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s",
+          "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 283 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+        "started_utc": "2026-10-29T21:01:42.464163+00:00",
+        "finished_utc": "2026-10-29T21:01:57.957335+00:00",
+        "seconds": 15.493,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/08.log",
+        "log_sha256": "e35eeb9704c0a5a88ba0e28c9b6f0064983a10741a76ff39f57d2485f52cc1e2",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.01s"
+        ]
+      },
+      {
+        "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+        "started_utc": "2026-10-29T21:01:57.958182+00:00",
+        "finished_utc": "2026-10-29T21:02:19.355427+00:00",
+        "seconds": 21.397,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/09.log",
+        "log_sha256": "f91a646aab5f44d757b5aa8a5288ae34c62ae61e95a264dff49b8d80a0dd7bbc",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+        "started_utc": "2026-10-29T21:02:19.356223+00:00",
+        "finished_utc": "2026-10-29T21:02:32.669805+00:00",
+        "seconds": 13.314,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/10.log",
+        "log_sha256": "70fbe67cb20a57433322ca6c53bf790ec5e2c34214b7e3f2027dde21b8b058dd",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+        "started_utc": "2026-10-29T21:02:32.670676+00:00",
+        "finished_utc": "2026-10-29T21:03:06.828982+00:00",
+        "seconds": 34.158,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/11.log",
+        "log_sha256": "f926a1774db2d81ad0f88c3b6f58fd864960ee5cbdfa6e1f5f718660e186a84b",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.48s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+        "started_utc": "2026-10-29T21:03:06.829904+00:00",
+        "finished_utc": "2026-10-29T21:03:48.765060+00:00",
+        "seconds": 41.935,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/12.log",
+        "log_sha256": "8aed84732eb90ea7a64fd3110b7bbf6305284fe9104c14e57285ed3db57ee886",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 1379 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 7.78s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+        "started_utc": "2026-10-29T21:03:48.766911+00:00",
+        "finished_utc": "2026-10-29T21:03:49.885240+00:00",
+        "seconds": 1.118,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/13.log",
+        "log_sha256": "c0d2b94f68517490696286ac5931f074a7454990bfc55afd79f5a0f931b968a6",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s"
+        ]
+      },
+      {
+        "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+        "started_utc": "2026-10-29T21:03:49.886115+00:00",
+        "finished_utc": "2026-10-29T21:04:02.646345+00:00",
+        "seconds": 12.76,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/14.log",
+        "log_sha256": "e43efdd8fbdaa339ca7d973472aac325e22fdd447891097efe47676d0c5a1554",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+        "started_utc": "2026-10-29T21:04:02.647171+00:00",
+        "finished_utc": "2026-10-29T21:04:13.899151+00:00",
+        "seconds": 11.252,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/15.log",
+        "log_sha256": "c9d349ec13d2ea939c28b9701eb5a86229858fd3be964907a1f1740060263c31",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+        "started_utc": "2026-10-29T21:04:13.899991+00:00",
+        "finished_utc": "2026-10-29T21:04:47.516012+00:00",
+        "seconds": 33.616,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/16.log",
+        "log_sha256": "c338932d0b75baa26a02eb91a528d2d8c6b440e0e4da4458ac7be7f3902c9728",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 127 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.23s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+        "started_utc": "2026-10-29T21:04:47.516963+00:00",
+        "finished_utc": "2026-10-29T21:04:48.633817+00:00",
+        "seconds": 1.117,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/17.log",
+        "log_sha256": "8d888688609570ef55a322061dc06ac8ec93df15d474df62a4c7a99e7772ace0",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+        "started_utc": "2026-10-29T21:04:48.634704+00:00",
+        "finished_utc": "2026-10-29T21:04:48.801142+00:00",
+        "seconds": 0.166,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/18.log",
+        "log_sha256": "1122c8886efa177fc249551fdba56d24fcfee15111d1c84501ab9bba5527b0e7",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.01s"
+        ]
+      },
+      {
+        "command": "cargo doc --workspace --no-deps",
+        "started_utc": "2026-10-29T21:04:48.802029+00:00",
+        "finished_utc": "2026-10-29T21:05:11.013001+00:00",
+        "seconds": 22.211,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-core-final/19.log",
+        "log_sha256": "ce12ee7946ba0b18050b8d5df0afe011b3aa1e05f243fb4b43a32b2cae5a6cbf",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      }
+    ],
+    "finished_utc": "2026-10-29T21:05:11.013685+00:00"
+  },
+  "release_msrv_controls": {
+    "status": "passed",
+    "scope": "Eight routing pending/index/output arrays with exact fallible capacities, last-wins typed indices, unchanged identities/first cable/tap/ordinary faults and typed storage precedence. Other compiler/native/10B owners remain open; stop after10B.",
+    "source_hashes_at_start": {
+      "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+      "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+      "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+      "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+      "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+    },
+    "started_utc": "2026-10-29T21:08:51.829863+00:00",
+    "commands": [
+      {
+        "command": "cargo test -p synth_engine_v2 --release --lib compile::routing::tests",
+        "started_utc": "2026-10-29T21:08:51.830162+00:00",
+        "finished_utc": "2026-10-29T21:08:52.012482+00:00",
+        "seconds": 0.182,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-extra-final/01.log",
+        "log_sha256": "8c3a1f811e710991c30fad62698565f64caddfe4f7a99af5c1cdc20a1cacb60c",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo +1.98.0 test -p synth_engine_v2 --lib compile::routing::tests",
+        "started_utc": "2026-10-29T21:08:52.013307+00:00",
+        "finished_utc": "2026-10-29T21:09:24.130791+00:00",
+        "seconds": 32.117,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-extra-final/02.log",
+        "log_sha256": "d9c8d2aa1f6538bc96e1e6066fb60f7f5c38f94599aa275be720ba1ce95f85a3",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": [
+          "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.00s"
+        ]
+      },
+      {
+        "command": "cargo check -p synth_engine_v2 --release --lib",
+        "started_utc": "2026-10-29T21:09:24.131539+00:00",
+        "finished_utc": "2026-10-29T21:09:29.635979+00:00",
+        "seconds": 5.504,
+        "exit_code": 0,
+        "log": "/tmp/phase10-routing-extra-final/03.log",
+        "log_sha256": "397522096bcc6bd3c8a8b0823023df87a231b78673424cccbd85dd7edf04a790",
+        "warning_error_lines": [],
+        "source_hashes_after": {
+          "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+          "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+          "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+          "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+          "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+        },
+        "test_summaries": []
+      }
+    ],
+    "finished_utc": "2026-10-29T21:09:29.636524+00:00"
+  },
+  "oracle_audit": {
+    "status": "passed",
+    "parent": "96642481",
+    "parent_file": "crates/synth_engine_v2/src/compile.rs",
+    "original_file": "crates/synth_engine_v2/src/compile/routing_original.rs",
+    "comparison": "Complete original routing block from SOUND-INV-031 comment through send loop; identical after whitespace and one exact rustfmt single-expression None-arm brace/comma normalization. Owned-input carrier/local aliases, prior-fault local and output tuple are enclosing adapters. Original HashMaps, stable sorts and infallible Vec growth retained.",
+    "format_only_adapter": "Rustfmt brackets the bus-entry None arm at its deeper indentation; normalization reverses only that exact fault-assignment arm.",
+    "parent_block_sha256": "2ef700ba0f1b29348cdd440c94afac07ec0c6c6752c7952d92abbde6d0771b94"
+  },
+  "review_method": "Fresh read-only GPT-6.1 Terra design, code and evidence reads under the approved same-family waiver. No qualifying different-family independence is claimed; readers did not author the scope/code/tests/report or delegate.",
+  "reviews": [
+    {
+      "kind": "design",
+      "path": "plans/v2/reviews/phase-10b-routing-design-review.txt",
+      "sha256": "3e6d5e89fe953ecaf3d426918bc1b71c63ffa6e897d4b43266d548b3fca416d7",
+      "transport": "collaboration final response",
+      "task": "/root/routing_design_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    },
+    {
+      "kind": "code",
+      "path": "plans/v2/reviews/phase-10b-routing-code-review.txt",
+      "sha256": "e4a648b38ab05b9734aba923da551d1a6d758115821426f8ad6d698f96bbd25e",
+      "transport": "collaboration final response",
+      "task": "/root/routing_code_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    },
+    {
+      "kind": "evidence",
+      "path": "plans/v2/reviews/phase-10b-routing-evidence-review.txt",
+      "sha256": "38d165afa355bc3135ca91762b3f22d0be52c47543eb7b39316084fb6a7d6f7e",
+      "transport": "collaboration final response",
+      "task": "/root/routing_evidence_review",
+      "requested_model": "gpt-6.1-terra",
+      "completion_status": "completed",
+      "disposition": "No concrete blockers/defects."
+    }
+  ],
+  "waiver": {
+    "type": "fresh same-family reader",
+    "author_family": "OpenAI/Codex",
+    "reader_family": "OpenAI/Terra",
+    "fresh_context": "fork_turns none for design, code and evidence readers",
+    "requested_model": "gpt-6.1-terra",
+    "reason": "Claude weekly quota remains exhausted; user explicitly authorized Terra fallback and prohibited Gemini/agy. No qualifying different-family reader was available.",
+    "not_independent_family": true,
+    "not_merge_or_release": true
+  },
+  "provider_failure": {
+    "path": "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt",
+    "sha256": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544",
+    "exit_code": 1,
+    "provenance": "Recorded terminal CLI quota failure from preceding components, not a new invocation; same October29 session before November2 reset.",
+    "response": "You've hit your weekly limit \u00b7 resets Nov 2, 7pm (Europe/Stockholm)"
+  },
+  "evidence_review_status": "passed",
+  "initial_check_findings": [
+    "Two test-only clone_on_copy warnings removed before the final core gate.",
+    "Parent-block comparison explicitly normalizes one exact rustfmt None-arm brace/comma form caused by deeper indentation. No algorithm difference."
+  ],
+  "interrupted_extra_run": {
+    "status": "interrupted-observation",
+    "scope": "Eight routing pending/index/output arrays with exact fallible capacities, last-wins typed indices, unchanged identities/first cable/tap/ordinary faults and typed storage precedence. Other compiler/native/10B owners remain open; stop after10B.",
+    "source_hashes_at_start": {
+      "crates/synth_engine_v2/src/compile.rs": "d901e536d3192946b330c78c2555826610f32cc3d97d87e5c4de6079514daee5",
+      "crates/synth_engine_v2/src/compile/routing.rs": "6e3f168f18a4621d6fe635ee0d063a4a2ab540adcb88de1c23577b5bc69856bf",
+      "crates/synth_engine_v2/src/compile/routing/tests.rs": "7066a6d0bbad7d655946f23ebada0472b607a65316700797a1f9b24cb187aedf",
+      "crates/synth_engine_v2/src/compile/routing_original.rs": "0f18ff28078f7ebabf94a5708fe40f39900ec3f69ecefed866646757f457583d",
+      "crates/synth_engine_v2/src/compile/storage.rs": "2b5ededb9d02f479f19177220fd0e671121c93bb50dab78100cf5070995bbb71"
+    },
+    "started_utc": "2026-10-29T21:05:29.335991+00:00",
+    "commands": [],
+    "reason": "Unified execution handle missing and Python control runner absent. Cargo679838 and rustc679850 continued under systemd and were observed live; both are now absent. Their log reports five tests passed, but no terminal exit status was captured. Full three-control rerun follows using completed build cache.",
+    "runner_exit_code_observed": null,
+    "cargo_exit_code_observed": null,
+    "observed_log": "/tmp/phase10-routing-extra-interrupted-runner/01.log",
+    "observed_log_sha256": "6c89b3a263c94f9fa6d9f9eb598902e95f06b6f4f5f36645f8551d97ff7d4291",
+    "observed_test_summary": "5 passed; 0 failed; 0 ignored"
+  },
+  "ignored_test_audit": {
+    "status": "passed",
+    "scope": "Complete ignored rows/reasons for default workspace and mixed engine library compared with preceding committed component.",
+    "records": [
+      {
+        "current_log": "/tmp/phase10-routing-core-final/07.log",
+        "current_sha256": "335a2510193979def5d0f94c851bbd35de5cba0f507cd67d53cd904a93b9ac8b",
+        "parent_log": "/tmp/phase10-note-binding-core-final/07.log",
+        "parent_sha256": "3ea9fe24e10f09a43a77563d95255893d980fe672026c2947ddb14da22746cae",
+        "identical_ignored_rows": [
+          "test authored::tests::evd_0020_authored_capacity ... ignored, retained evidence run on a committed subject, not an ordinary test",
+          "test capacity::evd_0024_capacity_matrix ... ignored, EVD-0024 explicit capacity matrix; not production qualification",
+          "test crates/pertylizer/src/audio/arrangement_render.rs - audio::arrangement_render::OfflineEngineSession (line 183) ... ignored",
+          "test crates/pertylizer/src/audio/mod.rs - audio (line 29) ... ignored",
+          "test crates/pertylizer/src/undo.rs - undo::DragCoalescer (line 929) ... ignored",
+          "test crates/synth_core/src/module_traits.rs - module_traits::InputPorts<'a>::reader (line 312) ... ignored",
+          "test crates/synth_core/src/params/oscillators.rs - params::oscillators::OscillatorParam (line 585) ... ignored",
+          "test crates/synth_core/src/tuning.rs - tuning::TuningTable (line 38) ... ignored",
+          "test crates/synth_core/src/types/audio.rs - types::audio::OnePoleSmooth (line 960) ... ignored",
+          "test crates/synth_core/src/types/denormal.rs - types::denormal::DenormalGuard (line 23) ... ignored",
+          "test crates/synth_core/src/types/frequency.rs - types::frequency::Hertz (line 333) ... ignored",
+          "test crates/synth_core/src/types/mod.rs - types (line 13) ... ignored",
+          "test crates/synth_core/src/types/normalized.rs - types::normalized::BipolarValue (line 479) ... ignored",
+          "test crates/synth_core/src/types/samples.rs - types::samples::SampleCount (line 105) ... ignored",
+          "test crates/synth_core/src/types/state.rs - types::state (line 8) ... ignored",
+          "test crates/synth_dsp/src/oscillators.rs - oscillators (line 14) ... ignored",
+          "test dump_fixture_samples ... ignored, writes this build's samples for every fixture and quantum; run to compare against a failure",
+          "test lowering::live::evd_0025::evd_0025_song_partition_matrix ... ignored, EVD-0025 matrix: run in release with --ignored --nocapture",
+          "test lowering::tests::evidence::evd_0021_session_share_high_water_over_every_saved_project ... ignored, EVD-0021's survey; run with --ignored --nocapture to reproduce its table",
+          "test regenerate_baselines ... ignored, writes the committed baselines; run deliberately, only from the planar build"
+        ]
+      },
+      {
+        "current_log": "/tmp/phase10-routing-core-final/12.log",
+        "current_sha256": "8aed84732eb90ea7a64fd3110b7bbf6305284fe9104c14e57285ed3db57ee886",
+        "parent_log": "/tmp/phase10-note-binding-core-final/12.log",
+        "parent_sha256": "800b50dfb5542c607d7dce5c9d8e5dc768dbbd6907cb98e7b6c1f00ace353f38",
+        "identical_ignored_rows": [
+          "test authored::tests::evd_0020_authored_capacity ... ignored, retained evidence run on a committed subject, not an ordinary test",
+          "test stream::mixed::transfer::continuation::tests::producer_tests::calibrate_real_six_producer_software_load ... ignored, run explicitly in a representative environment; measurements do not select production limits"
+        ]
+      }
+    ]
+  },
+  "limits": "Eight routing arrays and finite fixtures only. Remaining lowerer/voice/aligned/warning, renderer/shared/native grant and every other10B obligation remain open. Finish10B, then stop before10C-E."
+}

@@ -1,0 +1,3 @@
+No concrete blockers found in the proposed design. The capacity counts match the current push sites, and the proposed ordinal indexing preserves the existing last-wins behavior when built in the original collection order. The first authored outgoing edge and existing ordinary-fault precedence must remain as specified.
+
+This was a same-family review waiver, not a qualifying independent review for a merge or release.

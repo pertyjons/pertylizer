@@ -2746,3 +2746,45 @@ Run core and relevant release/MSRV controls plus fresh design/code/evidence read
 identify the same-family waiver when no qualifying different-family reader is
 available. False claims, contradictions or contract holes block acceptance;
 optional detail does not. Remaining 10B stays open; stop before 10C-E.
+
+
+## Channel, bus and send routing storage
+
+Bound eight arrays: lower-walk channel records, bus-strip scratch and send-node
+scratch; finalizer bus-entry index, bus records, channel-tag index, bus-tag index
+and send records. Count authored Channel nodes in Channel and Bus scopes, either
+send kind and Bus-scope Mix entries. Pushes are outside the instance loops and
+occur at most once per validated authored node. Use exact fallible reservations
+and checked pushes at Routing, without growth/shrink or an allocating sort.
+Quote conservative construction overlap and retained channel/bus/send capacities
+separately, including index ordinal/padding and partial-output spare capacity.
+No allocator overhead/RSS or complete compiler/renderer/native grant follows.
+
+Sort unique authored NodeIds without allocating, retaining the existing plan-local
+ChannelId/BusId minting law. Missing bus entries must preserve later ID gaps;
+physical output position is not identity. Replace maps with full-key/source-order
+sorted arrays and last-equal logarithmic queries, preserving collection order and
+last-wins keys. Source order is a typed sort tie, never a minted value. Keep the
+first authored outgoing cable before bus resolution, not the first valid target.
+Preserve channel pre/post flags and the unconditional post-fader bus tap.
+
+Fold the first finalizer semantic fault behind the lowerer's earlier fault while
+retaining its partial records. Storage errors instead abort immediately with a
+typed cause and estimated report, including after an earlier node error. Freeze
+the entire parent finalization block with declared enclosing wrappers and exact
+format-only adaptations; compare malformed direct controls, complete ordinary/
+semantic lowered plans and finite valid-fixture audio separately. Do not render
+faulted cold plans or infer native application fidelity from finite fixtures.
+
+Falsifiers are changed counts, ordering, minted IDs/gaps, slots, duplicate lookup,
+first cable/tap, first ordinary error/partial output or positive audio bits;
+allocating quotes/queries/sorts, hidden growth, unquoted ordinal/spare backing or
+peak, swallowed storage causes, false exact reports or leaked partial owners.
+Sweep eight positive reservation roles in sticky/one-shot modes through first
+success, including the real compiler. Distinguish three pre-walk prefix ranks
+from five post-walk suffix ranks; only the latter can witness post-conversion
+cleanup and precedence past an already recorded node error. Cover empty, zero/
+overflow and invalid index lengths. Run core/release/MSRV and fresh design/code/
+evidence reads, naming the same-family waiver when no qualifying reader is
+available. False claims, contradictions or contract holes block acceptance;
+optional detail does not. Finish all 10B, then stop before 10C-E.

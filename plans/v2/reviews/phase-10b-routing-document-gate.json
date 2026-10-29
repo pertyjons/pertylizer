@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-29T21:10:58.812414+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "c0107a47dbd2a56916e18536044501298c0979d3beb29ff361b7cf4a91387a76",
+    "plans/v2/phase-10b-audio-custody-frame.md": "3b2c9088d716a21e6402a3ce4b7a5d8f9becc4579da2dd3149cfce0c1eb2a400",
+    "plans/v2/reviews/phase-10b-routing-storage.md": "900d82f70011990d5889d8cfe4d139cc0d107a30d0efc9ac3749189d8cd5affc",
+    "plans/v2/reviews/phase-10b-routing-quality-results.json": "441ce2fb6336f5f819dde9c451dea8a378fe39964d735ff3de32172e1675fc49",
+    "plans/v2/reviews/phase-10b-routing-design-review.txt": "3e6d5e89fe953ecaf3d426918bc1b71c63ffa6e897d4b43266d548b3fca416d7",
+    "plans/v2/reviews/phase-10b-routing-code-review.txt": "e4a648b38ab05b9734aba923da551d1a6d758115821426f8ad6d698f96bbd25e",
+    "plans/v2/reviews/phase-10b-routing-evidence-review.txt": "38d165afa355bc3135ca91762b3f22d0be52c47543eb7b39316084fb6a7d6f7e",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:10:58.813347+00:00",
+      "finished_utc": "2026-10-29T21:11:14.917354+00:00",
+      "log": "/tmp/phase10-routing-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:11:14.918006+00:00",
+      "finished_utc": "2026-10-29T21:11:15.179483+00:00",
+      "log": "/tmp/phase10-routing-doc-final/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-29T21:11:15.180138+00:00",
+      "finished_utc": "2026-10-29T21:11:15.189506+00:00",
+      "log": "/tmp/phase10-routing-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-29T21:11:15.190053+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

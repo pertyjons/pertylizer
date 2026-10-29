@@ -17,6 +17,9 @@ mod post_lowering;
 mod post_lowering_original;
 #[cfg(test)]
 pub(crate) mod post_lowering_tests;
+mod routing;
+#[cfg(test)]
+mod routing_original;
 mod sample_selection;
 #[cfg(test)]
 mod step_input_tests;
@@ -1834,17 +1837,8 @@ fn lower(
     let mut note_targets = Vec::new();
     let mut note_addresses = Vec::new();
 
-    let mut channels: Vec<crate::plan::ChannelRecord> = Vec::new();
-    // `SOUND-INV-034`: the bus strips and the sends, with their slots, resolved into
-    // records once every identity is minted below.
-    let mut bus_strips: Vec<(NodeId, crate::ir::BusTag, [ParameterSlot; 3])> = Vec::new();
-    let mut send_nodes: Vec<(
-        NodeId,
-        crate::ir::ExecutionScope,
-        bool,
-        ParameterSlot,
-        ParameterSlot,
-    )> = Vec::new();
+    // SOUND-INV-034: keep bounded strip/send records until their IDs are resolved.
+    let mut routing = routing::Pending::new(ir)?;
     // `P06-S001`: instantiate the voice scope once per producer identity index,
     // sharing one prepared record per authored node; other scopes render once.
     let voices = usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX);
@@ -2285,7 +2279,7 @@ fn lower(
                 ir.scope_of(*id),
             ) {
                 (Some(fader), Some(pan), Some(mute), Some(crate::ir::ExecutionScope::Bus(tag))) => {
-                    bus_strips.push((*id, tag, [fader, pan, mute]));
+                    routing.push_bus_strip((*id, tag, [fader, pan, mute]))?;
                 }
                 (
                     Some(fader),
@@ -2293,14 +2287,14 @@ fn lower(
                     Some(mute),
                     Some(crate::ir::ExecutionScope::Channel(tag)),
                 ) => {
-                    channels.push(crate::plan::ChannelRecord {
-                        id: crate::plan::ChannelId::new(plan_id, channels.len()),
+                    routing.push_channel(crate::plan::ChannelRecord {
+                        id: crate::plan::ChannelId::new(plan_id, routing.channel_count()),
                         tag,
                         node: *id,
                         fader,
                         pan,
                         mute,
-                    });
+                    })?;
                 }
                 _ => fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id })),
             }
@@ -2321,7 +2315,7 @@ fn lower(
         if let Some((level, mute, post_fader)) = send_slots {
             match (level, mute, ir.scope_of(*id)) {
                 (Some(level), Some(mute), Some(scope)) => {
-                    send_nodes.push((*id, scope, post_fader, level, mute));
+                    routing.push_send((*id, scope, post_fader, level, mute))?;
                 }
                 _ => fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id })),
             }
@@ -2422,89 +2416,13 @@ fn lower(
         state.ops.insert(prepass_end.saturating_add(offset), step);
     }
 
-    // `SOUND-INV-031`: a channel's identity is its position among the plan's channels in
-    // ascending node identity — not in schedule order, which is a function of identity too
-    // but of the graph's shape besides, so two plans with the same channels in another
-    // topology would number them differently.
-    channels.sort_by_key(|record| record.node);
-    for (index, record) in channels.iter_mut().enumerate() {
-        record.id = crate::plan::ChannelId::new(plan_id, index);
-    }
-    // `SOUND-INV-034`: a bus's identity is its position among the plan's buses in ascending
-    // strip identity, for the reason a channel's is; its entry is the one sum of its scope,
-    // which validation held to exactly one. A send's record names whose it is by its scope's
-    // tag, where it taps by its kind and scope, and the bus it enters by its one cable's
-    // target — every one a fact validation checked, resolved here to the minted identities.
-    bus_strips.sort_by_key(|(strip, _, _)| *strip);
-    let entry_of: HashMap<crate::ir::ExecutionScope, NodeId> = ir
-        .nodes()
-        .iter()
-        .filter(|node| {
-            matches!(node.kind(), IrNodeKind::Mix)
-                && matches!(node.scope(), crate::ir::ExecutionScope::Bus(_))
-        })
-        .map(|node| (node.scope(), node.id()))
-        .collect();
-    let mut buses: Vec<crate::plan::BusRecord> = Vec::with_capacity(bus_strips.len());
-    for (index, (strip, tag, [fader, pan, mute])) in bus_strips.iter().copied().enumerate() {
-        match entry_of.get(&crate::ir::ExecutionScope::Bus(tag)).copied() {
-            Some(entry) => buses.push(crate::plan::BusRecord {
-                id: crate::plan::BusId::new(plan_id, index),
-                tag,
-                entry,
-                strip,
-                fader,
-                pan,
-                mute,
-            }),
-            None => fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: strip })),
-        }
-    }
-    let channel_by_tag: HashMap<crate::ir::ChannelTag, crate::plan::ChannelId> = channels
-        .iter()
-        .map(|record| (record.tag, record.id))
-        .collect();
-    let bus_by_tag: HashMap<crate::ir::BusTag, crate::plan::BusId> =
-        buses.iter().map(|record| (record.tag, record.id)).collect();
-    send_nodes.sort_by_key(|(node, _, _, _, _)| *node);
-    let mut sends: Vec<crate::plan::SendRecord> = Vec::with_capacity(send_nodes.len());
-    for (node, scope, post_fader, level, mute) in send_nodes {
-        let from = match scope {
-            crate::ir::ExecutionScope::Channel(tag) => channel_by_tag
-                .get(&tag)
-                .copied()
-                .map(crate::plan::SendSource::Channel),
-            crate::ir::ExecutionScope::Bus(tag) => bus_by_tag
-                .get(&tag)
-                .copied()
-                .map(crate::plan::SendSource::Bus),
-            _ => None,
-        };
-        let into = ir
-            .edges()
-            .iter()
-            .find(|edge| edge.from().0 == node)
-            .and_then(|edge| match ir.scope_of(edge.to().0) {
-                Some(crate::ir::ExecutionScope::Bus(tag)) => bus_by_tag.get(&tag).copied(),
-                _ => None,
-            });
-        let tap = if post_fader || matches!(scope, crate::ir::ExecutionScope::Bus(_)) {
-            crate::plan::SendTap::PostFader
-        } else {
-            crate::plan::SendTap::PreFader
-        };
-        match (from, into) {
-            (Some(from), Some(into)) => sends.push(crate::plan::SendRecord {
-                node,
-                from,
-                tap,
-                into,
-                level,
-                mute,
-            }),
-            _ => fault = fault.or(Some(CompileError::DestinationWithoutSlot { node })),
-        }
-    }
+    let routing::Output {
+        channels,
+        buses,
+        sends,
+        fault: routing_fault,
+    } = routing.finish(ir, plan_id)?;
+    fault = fault.or(routing_fault);
 
     // Capture boundaries after every graph read. The arena includes these reads when
     // deciding liveness and in-place reuse; history itself is outside the arena.

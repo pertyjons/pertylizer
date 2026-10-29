@@ -1,0 +1,3 @@
+Semantic and evidence review complete. No concrete defects found.
+
+The interrupted extra run is recorded with unknown exit codes; the subsequent three-control rerun has captured zero exits. This fresh same-family read is a waiver, not a qualifying independent review for merge or release.
