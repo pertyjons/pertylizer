@@ -82,7 +82,7 @@ fn compare_payload(new: &NativeIntent, old: &NativeIntent) {
     };
     assert_eq!(target(new), target(old));
 }
-fn compare(new: &NativeProgram, old: &NativeProgram) {
+pub(in super::super) fn compare(new: &NativeProgram, old: &NativeProgram) {
     let new_projection = new.notes().projection();
     let old_projection = old.notes().projection();
     assert_eq!(new_projection.work(), old_projection.work());

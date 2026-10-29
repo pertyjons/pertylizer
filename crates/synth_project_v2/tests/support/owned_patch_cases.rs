@@ -3092,6 +3092,10 @@ mod native_dsp;
 
 #[path = "owned_patch_modulation_cases.rs"]
 mod modulation_cases;
+// Shared captured fixture; the existing source/import bodies remain the oracle inputs.
+pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
+    converted_sampler_graph::captured_dsp_source(&modulation_cases::source())
+}
 
 #[path = "owned_patch_effect_cases.rs"]
 mod effect_cases;

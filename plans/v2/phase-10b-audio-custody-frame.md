@@ -1885,3 +1885,64 @@ or dependencies. Run core/evidence gates and a bounded final code/evidence revie
 A false bound, behavioral difference or contract hole blocks; optional detail
 does not. The complete compiler inventory/grant and all Phase 10 obligations
 remain required; no phase exit or managed native entitlement is supplied.
+
+## Native effect and modulation preparation storage
+
+The next compiler inventory step bounds effect-chain preparation and modulation
+route preparation, not GraphIrBuilder, Core compilation, sampler preparation or
+the full NativeProgram grant. Price both concurrently prepared effect chains,
+route output/sort scratch and the separately owned audible-component set copy.
+Use actual Layouts and checked byte arithmetic before constructing these owners;
+quotation reads selected instance/master graph metadata without executing sources,
+serializing selectors, issuing identities or moving semantic validation earlier.
+The resulting prepared auxiliary owners are temporary graph inputs, not a claim
+about the final NativeProgram's retained storage.
+
+Effect preparation preserves topology refusal before order refusal before each
+ordered effect's fields/identity. Validate the exact order set with borrowed scans:
+order IDs must be unique, every order ID must occur in graph nodes and every node
+ID must occur in the order. Lookup uses the last matching graph node, preserving
+the original BTreeMap collection's replacement behavior even in direct malformed
+helper probes. The cold validation may scan pairs of bounded graph nodes; no
+CPU/latency improvement is claimed. Replace the mapper's zero/one dormant-field
+Vec with Option. Reserve exact ReadyEffect and Disposition arrays for order.len,
+then fill without growth in the original order. Neither a semantic refusal nor
+a resource refusal may publish a partially prepared chain.
+
+Modulation output capacity is the checked sum of all matrix slot counts, including
+inactive slots. Preserve slot traversal, first semantic error, active-set insertion
+and the late combined-edge refusal. Match the current typed ParameterSelector
+by borrowing Native keys and rejecting Script selectors with the same diagnostic;
+do not materialize serde_json::Value or String to inspect native identity. Preserve
+stable total output order by route identity, including equal-key direct probes,
+with fixed exact Route scratch and a stable merge that chooses the left record
+on equality. Sort/copy/fill may not grow either backing. Keep the existing audible
+NativeSet copy's actual granted capacity as its charge, not merely its current
+length; the pre-plan caller derives that capacity from active_nodes' graph-node
+grant, and actual route quotation uses the copied set's same capacity metadata.
+
+A composed GraphAuxiliaryStorageQuote sums both effect output/report pairs,
+route output/sort backing and the audible set copy. Its prepared-owner bound
+excludes dropped sort/set scratch. Existing inherited graph/snapshot/selector
+text, nested sampler/plan/source owners, formatted error strings, builder output,
+later caller copies and allocator overhead remain separate. Existing binding
+helpers retain their typed failures; independently fault their actual reservation
+path as well as the new fixed-array helper without adding unsafe code or changing
+normal behavior. All partial owners must be destroyed on failure.
+
+Falsifiers are allocating quotation or selector inspection, an omitted owner,
+actual new construction/retention above the stated component bound, changed
+order/duplicate-replacement/first-error/active-set behavior, accepted growth or
+excess grant, unstable equal-key sorting, or leaked failed construction. Freeze
+3ece7c2d's effect mapper/preparer and modulation selector/routes with declared
+import/caller/type/visibility adapters. Also freeze graph construction and source
+assembly, calling the frozen auxiliary constructors, for actual audio comparison. Compare complete prepared effects,
+reports, routes and active sets; exercise both scopes, all accepted effect laws,
+refusals, enabled/disabled and absent selectors, multiple matrices, reordered and
+equal keys, exact/one-short edge limits and actual rendered graphs. Independently
+measure the actual auxiliary constructors against their own quotes, with inherited
+owners accounted separately. Run the core/evidence gate and a bounded code/evidence
+review; boundary repairs receive focused rereads. A false bound, changed behavior
+or contract hole blocks acceptance; optional detail does not. Full compiler
+inventory/grant, native combined-host/PCM qualification, recording replace/recovery,
+concrete jobs/adapters and all 10C–10E requirements remain open.

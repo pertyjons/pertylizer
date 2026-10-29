@@ -338,3 +338,7 @@ pub(super) fn compile(
 #[cfg(test)]
 #[path = "owned_patch_sources_original.rs"]
 pub(super) mod original;
+
+#[cfg(test)]
+#[path = "owned_patch_sources_aux_original.rs"]
+pub(super) mod aux_original;

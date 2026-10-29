@@ -142,9 +142,13 @@ fresh-reader waiver pass. The
 [native source assembly](reviews/phase-10b-native-source-storage.md) now bounds
 contexts, input/report arrays and tempo-adapter changes, with pre-plan composition
 of the bounded tempo/timing/projection/note stages. Its core gate and focused
-repair read pass under the fresh-reader waiver. Graph/plan/sampler, shared source
-preparation, nested retained owners, later copies and the complete native grant
-still need coverage. The
+repair read pass under the fresh-reader waiver. The
+[effect and modulation preparation](reviews/phase-10b-native-aux-storage.md) now
+bounds both chains, route output/stable sort and the actual-capacity audible set
+copy, with borrowed order/selector inspection and frozen full-compiler audio
+comparison. Its core gate and fresh-reader waiver pass. IR/graph output,
+Core/sampler/shared-source preparation, nested retained owners, later copies and
+the complete native grant still need coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

@@ -1,6 +1,5 @@
 //! Actual saved channel/master chains using the existing qualified Core effect laws.
 use super::*;
-use std::collections::{BTreeMap, BTreeSet};
 use synth_engine_v2::{
     dynamics::{CompressorDetector, CompressorSettings},
     ir::GraphIrBuilder,
@@ -14,7 +13,7 @@ fn parameter<T, E>(
 ) -> Result<T> {
     value.map_err(|_| unsupported(node, field))
 }
-fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Vec<&'static str>)> {
+fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
         NodeDefinition::Distortion(fx) => {
             let drive = unit(fx.drive.as_normalized().as_f32())?;
@@ -39,9 +38,9 @@ fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Vec<&'
                 },
             };
             let dormant = if fx.mode == DistortionMode::Bitcrush {
-                Vec::new()
+                None
             } else {
-                vec!["bit_depth"]
+                Some("bit_depth")
             };
             (kind, dormant)
         }
@@ -73,7 +72,7 @@ fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Vec<&'
                     mix: unit(fx.mix.as_normalized().as_f32())?,
                     tone: unit(fx.high_cut_position.as_normalized().as_f32())?,
                 },
-                vec!["sync_division"],
+                Some("sync_division"),
             )
         }
         NodeDefinition::Compressor(fx) => {
@@ -87,10 +86,10 @@ fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Vec<&'
                             CutoffFrequency::new(cutoff),
                         )?,
                     },
-                    Vec::new(),
+                    None,
                 )
             } else {
-                (CompressorDetector::Internal, vec!["sidechain_filter"])
+                (CompressorDetector::Internal, Some("sidechain_filter"))
             };
             let settings = parameter(
                 node.id,
@@ -179,34 +178,64 @@ impl PreparedChain {
         if !graph.edges.is_empty() || graph.output.is_some() {
             return Err(unsupported(graph.id, "effect graph topology"));
         }
-        let nodes: BTreeMap<_, _> = graph.nodes.iter().map(|node| (node.id, node)).collect();
-        let unique: BTreeSet<_> = order.iter().copied().collect();
-        if unique.len() != order.len() || unique != nodes.keys().copied().collect() {
+        if order
+            .iter()
+            .enumerate()
+            .any(|(i, id)| order.iter().take(i).any(|old| old == id))
+            || order
+                .iter()
+                .any(|id| !graph.nodes.iter().any(|node| node.id == *id))
+            || graph.nodes.iter().any(|node| !order.contains(&node.id))
+        {
             return Err(unsupported(graph.id, "effect order"));
         }
-        let mut effects = Vec::new();
-        let mut dormant = Vec::new();
+        let quote = EffectStorageQuote::for_entries(SourceStorageEntries::new(order.len()))?;
+        let mut effects = source_storage::reserve(quote.entries, "prepared effects")?;
+        let mut dormant = source_storage::reserve(quote.entries, "dormant effect fields")?;
         for id in order {
-            let node = nodes
-                .get(id)
+            let node = graph
+                .nodes
+                .iter()
+                .rev()
+                .find(|node| node.id == *id)
                 .ok_or_else(|| unsupported(*id, "effect binding"))?;
             let (kind, fields) = kind(node)?;
-            dormant.extend(
-                fields
-                    .into_iter()
-                    .map(|field| Disposition::DormantEffectField { node: *id, field }),
-            );
-            effects.push(ReadyEffect {
-                source: *id,
-                identity: checked(LogicalNodeIdentity::new(ns, id.as_u64()))?,
-                kind,
-            });
+            if let Some(field) = fields {
+                source_storage::push(
+                    &mut dormant,
+                    Disposition::DormantEffectField { node: *id, field },
+                    "dormant effect fields",
+                )?;
+            }
+            source_storage::push(
+                &mut effects,
+                ReadyEffect {
+                    source: *id,
+                    identity: checked(LogicalNodeIdentity::new(ns, id.as_u64()))?,
+                    kind,
+                },
+                "prepared effects",
+            )?;
         }
         Ok(Self {
             effects,
             scope,
             dormant,
         })
+    }
+    pub(super) fn storage_backing_bytes(
+        &self,
+    ) -> Result<synth_project_v2::authoring::recording::RuntimeBytes> {
+        source_storage::add(
+            source_storage::bytes::<ReadyEffect>(
+                SourceStorageEntries::new(self.effects.capacity()),
+                "prepared effects",
+            )?,
+            source_storage::bytes::<Disposition>(
+                SourceStorageEntries::new(self.dormant.capacity()),
+                "dormant effect fields",
+            )?,
+        )
     }
     pub(super) fn dispositions(&self) -> &[Disposition] {
         &self.dormant
@@ -238,3 +267,27 @@ impl PreparedChain {
         Ok((builder, previous))
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(super) struct EffectStorageQuote {
+    pub(super) entries: SourceStorageEntries,
+    pub(super) backing: synth_project_v2::authoring::recording::RuntimeBytes,
+}
+impl EffectStorageQuote {
+    pub(super) fn for_entries(entries: SourceStorageEntries) -> Result<Self> {
+        Ok(Self {
+            entries,
+            backing: source_storage::add(
+                source_storage::bytes::<ReadyEffect>(entries, "prepared effects")?,
+                source_storage::bytes::<Disposition>(entries, "dormant effect fields")?,
+            )?,
+        })
+    }
+}
+#[cfg(test)]
+#[path = "owned_patch_effects_original.rs"]
+mod original;
+#[cfg(test)]
+#[path = "owned_patch_effect_storage_tests.rs"]
+mod storage_tests;

@@ -59,6 +59,12 @@ pub use timing_sites::TimingSiteStorageQuote;
 #[path = "owned_patch_source_storage.rs"]
 mod source_storage;
 pub use source_storage::{SourceAssemblyStorageQuote, SourceStorageEntries};
+#[path = "owned_patch_graph_storage.rs"]
+mod graph_storage;
+pub use graph_storage::GraphAuxiliaryStorageQuote;
+#[cfg(test)]
+#[path = "owned_patch_graph_aux_original.rs"]
+mod graph_aux_original;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixPolicy {
@@ -360,6 +366,14 @@ impl NativeProgram {
     ) -> Result<TimingSiteStorageQuote> {
         let _binding = binding(snapshot, requests, &limits)?;
         TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
+    }
+    pub fn graph_auxiliary_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+    ) -> Result<GraphAuxiliaryStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        GraphAuxiliaryStorageQuote::for_binding(snapshot, &binding)
     }
     pub fn source_storage_quote(
         snapshot: &ProjectSnapshot,
@@ -1038,6 +1052,7 @@ fn lower_graph(
     let instance = binding.instance;
     let graph = &instance.patch.graph;
     let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
+    let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -1054,6 +1069,7 @@ fn lower_graph(
         namespace(snapshot),
     )?;
     let mut active = active_nodes(graph, limits)?;
+    auxiliary_quote.validate_active(&active)?;
     let routes = modulation::routes(graph, &mut active, namespace(snapshot), limits, extra_edges)?;
     let mut nodes: Vec<_> = graph
         .nodes

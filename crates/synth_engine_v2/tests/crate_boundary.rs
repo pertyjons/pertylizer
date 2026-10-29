@@ -444,6 +444,8 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_distortion_cases.rs".to_owned(),
             "tests/support/owned_patch_effect_cases.rs".to_owned(),
             "tests/support/owned_patch_effects.rs".to_owned(),
+            "tests/support/owned_patch_effects_original.rs".to_owned(),
+            "tests/support/owned_patch_graph_aux_original.rs".to_owned(),
             "tests/support/owned_patch_mixed.rs".to_owned(),
             "tests/support/owned_patch_modulation.rs".to_owned(),
             "tests/support/owned_patch_modulation_cases.rs".to_owned(),
@@ -1288,7 +1290,8 @@ fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers()
             "tests/native_parameter_values.rs",
             "tests/support/owned_patch_cases.rs",
             "tests/support/owned_patch_matrix_contract.rs",
-            "tests/support/owned_patch_modulation.rs"
+            "tests/support/owned_patch_modulation.rs",
+            "tests/support/owned_patch_modulation_original.rs"
         ]
     );
     let matrix_includes: Vec<_> = rust_sources(&consumer)

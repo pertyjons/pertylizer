@@ -34,6 +34,13 @@ impl<K: Ord + Copy, V: Copy> NativeBindings<K, V> {
     }
     pub fn prepare(limit: BindingEntries, name: &'static str) -> Result<Self> {
         let _validated_bytes = Self::required_heap(limit)?;
+        #[cfg(test)]
+        if limit.get() > 0 && faults::refuse() {
+            return Err(Fault::BindingAllocation {
+                name,
+                source: faults::allocation_error(),
+            });
+        }
         let mut entries = Vec::new();
         entries
             .try_reserve_exact(limit.0)
@@ -144,6 +151,12 @@ impl<K: Ord + Copy> NativeSet<K> {
             bindings: NativeBindings::prepare(entries, name)?,
         })
     }
+    pub(super) fn storage_entries(&self) -> BindingEntries {
+        self.bindings.limit
+    }
+    pub(super) fn heap_bytes(&self) -> Result<RuntimeBytes> {
+        self.bindings.heap_bytes()
+    }
     pub(super) fn len(&self) -> usize {
         self.bindings.len()
     }
@@ -216,5 +229,36 @@ mod tests {
         assert_eq!(copy.len(), 2);
         assert!(copy.contains(&9));
         assert!(matches!(set.insert(5), Err(Fault::BindingCapacity { .. })));
+    }
+}
+
+#[cfg(test)]
+pub(super) mod faults {
+    use std::cell::Cell;
+    thread_local! {static LEFT:Cell<Option<usize>>=const{Cell::new(None)};}
+    struct Reset(Option<usize>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            LEFT.with(|v| v.set(self.0));
+        }
+    }
+    pub(super) fn refuse() -> bool {
+        LEFT.with(|v| match v.get() {
+            None => false,
+            Some(0) => true,
+            Some(n) => {
+                v.set(Some(n - 1));
+                false
+            }
+        })
+    }
+    pub(super) fn allocation_error() -> std::collections::TryReserveError {
+        Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err()
+    }
+    pub(in super::super) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
+        let reset = Reset(LEFT.with(|v| v.replace(Some(n))));
+        let out = body();
+        drop(reset);
+        out
     }
 }

@@ -1,0 +1,9 @@
+No concrete defects found in the reviewed uncommitted scope.
+
+This review is a fresh same-family waiver, not a qualifying different-family independent review.
+
+--- Focused boundary reread: exact FINAL_ANSWER payload ---
+
+No concrete defects found in the focused boundary reread. The repair adds the exact frozen test-support path to the `synth_modules` source list without changing dependency controls or shipping edges.
+
+This is a same-family waiver, not a qualifying independent review.

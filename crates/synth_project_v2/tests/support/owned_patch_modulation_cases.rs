@@ -3,7 +3,7 @@ use super::*;
 use converted_sampler_graph::{DspSource, captured_dsp_source};
 use synth_engine_v2::ir::{IrNodeKind, parameters};
 
-fn source() -> DspSource {
+pub(super) fn source() -> DspSource {
     let mut source = native_dsp::source();
     source.modules.as_array_mut().unwrap().extend([
         json!({"id":"lfo-1","type":"lfo","position":{"x":3.0,"y":5.0},"parameters":{"waveform":"sine","rate":10.0,"depth":0.8,"phase":0.25}}),

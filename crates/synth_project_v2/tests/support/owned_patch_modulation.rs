@@ -37,7 +37,7 @@ impl LoweredModulation {
         self.ir
     }
 }
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Route {
     pub identity: NativeModulationIdentity,
     pub matrix: NodeId,
@@ -46,15 +46,16 @@ pub(super) struct Route {
     pub parameter: ParameterId,
     pub depth: ModulationDepth,
 }
-fn native_key(owner: NodeId, value: &impl serde::Serialize) -> Result<String> {
-    // Test consumer only: inspect the current type's own representation in each
-    // isolated pending proposal. This is not a production persisted reader.
-    let value = checked(serde_json::to_value(value))?;
-    value
-        .as_str()
-        .or_else(|| value.get("native").and_then(serde_json::Value::as_str))
-        .map(str::to_owned)
-        .ok_or_else(|| unsupported(owner, "modulation parameter selector"))
+fn native_key(
+    owner: NodeId,
+    value: &synth_project_v2::parameter_reference::ParameterSelector,
+) -> Result<&str> {
+    match value {
+        synth_project_v2::parameter_reference::ParameterSelector::Native(key) => Ok(key.as_str()),
+        synth_project_v2::parameter_reference::ParameterSelector::Script(_) => {
+            Err(unsupported(owner, "modulation parameter selector"))
+        }
+    }
 }
 pub(super) fn routes(
     graph: &GraphDefinition,
@@ -63,8 +64,10 @@ pub(super) fn routes(
     limits: &NativeLimits,
     extra_edges: EdgeCount,
 ) -> Result<Vec<Route>> {
+    let quote = RouteStorageQuote::for_graph(graph, active.storage_entries())?;
     let audible = active.try_copy()?;
-    let mut routes = Vec::new();
+    let mut routes = source_storage::reserve(quote.entries, "modulation routes")?;
+    let mut scratch = source_storage::reserve(quote.entries, "modulation sort scratch")?;
     for matrix in &graph.nodes {
         let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
             continue;
@@ -113,7 +116,7 @@ pub(super) fn routes(
                 .ok_or_else(|| unsupported(matrix.id, "modulation target binding"))?;
             let key = native_key(matrix.id, &destination.parameter)
                 .map_err(|_| unsupported(matrix.id, "modulation parameter selector"))?;
-            let (parameter, scale) = match (&target.definition, key.as_str()) {
+            let (parameter, scale) = match (&target.definition, key) {
                 (NodeDefinition::Filter(_), "cutoff") => (
                     parameters::FILTER_CUTOFF,
                     synth_modules::filter::CUTOFF_MOD_SEMITONES,
@@ -132,24 +135,31 @@ pub(super) fn routes(
                 ),
                 _ => return Err(unsupported(matrix.id, "modulation target law")),
             };
-            routes.push(Route {
-                identity: NativeModulationIdentity::new(
-                    checked(LogicalNodeIdentity::new(ns, matrix.id.as_u64()))?,
-                    slot.position,
-                ),
-                matrix: matrix.id,
-                source: source.id,
-                target: target.id,
-                parameter,
-                depth: checked(ModulationDepth::new(
-                    ModulationUnit::Semitones,
-                    slot.amount.as_bipolar().as_f32() * scale,
-                ))?,
-            });
+            source_storage::push(
+                &mut routes,
+                Route {
+                    identity: NativeModulationIdentity::new(
+                        checked(LogicalNodeIdentity::new(ns, matrix.id.as_u64()))?,
+                        slot.position,
+                    ),
+                    matrix: matrix.id,
+                    source: source.id,
+                    target: target.id,
+                    parameter,
+                    depth: checked(ModulationDepth::new(
+                        ModulationUnit::Semitones,
+                        slot.amount.as_bipolar().as_f32() * scale,
+                    ))?,
+                },
+                "modulation routes",
+            )?;
             active.insert(source.id)?;
         }
     }
-    routes.sort_by_key(|route| route.identity);
+    for route in &routes {
+        source_storage::push(&mut scratch, *route, "modulation sort scratch")?;
+    }
+    stable_sort_routes(&mut routes, &mut scratch)?;
     let combined = graph
         .edges
         .len()
@@ -167,3 +177,84 @@ pub(super) fn routes(
     }
     Ok(routes)
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(super) struct RouteStorageQuote {
+    pub(super) entries: SourceStorageEntries,
+    pub(super) construction: synth_project_v2::authoring::recording::RuntimeBytes,
+    pub(super) prepared: synth_project_v2::authoring::recording::RuntimeBytes,
+}
+impl RouteStorageQuote {
+    pub(super) fn for_graph(
+        graph: &GraphDefinition,
+        audible_entries: BindingEntries,
+    ) -> Result<Self> {
+        let count = graph.nodes.iter().try_fold(0usize, |sum, node| {
+            let count = match &node.definition {
+                NodeDefinition::ModMatrix(definition) => definition.slots().len(),
+                _ => 0,
+            };
+            sum.checked_add(count)
+                .ok_or(source_storage::SourceStorageError::Layout(
+                    "modulation slots",
+                ))
+        })?;
+        Self::for_entries(SourceStorageEntries::new(count), audible_entries)
+    }
+    pub(super) fn for_entries(
+        entries: SourceStorageEntries,
+        audible_entries: BindingEntries,
+    ) -> Result<Self> {
+        let prepared = source_storage::bytes::<Route>(entries, "modulation routes")?;
+        let construction = source_storage::add(
+            source_storage::add(prepared, prepared)?,
+            NativeBindings::<NodeId, ()>::required_heap(audible_entries)?,
+        )?;
+        Ok(Self {
+            entries,
+            construction,
+            prepared,
+        })
+    }
+}
+fn stable_sort_routes(routes: &mut [Route], scratch: &mut [Route]) -> Result<()> {
+    if routes.len() != scratch.len() {
+        return Err(source_storage::SourceStorageError::Capacity {
+            name: "modulation sort scratch",
+            limit: SourceStorageEntries::new(scratch.len()),
+        }
+        .into());
+    }
+    let n = routes.len();
+    let mut width = 1usize;
+    while width < n {
+        let mut left = 0usize;
+        while left < n {
+            let mid = left.saturating_add(width).min(n);
+            let end = mid.saturating_add(width).min(n);
+            let (mut a, mut b) = (left, mid);
+            for out in &mut scratch[left..end] {
+                // Each output consumes a remaining record from [left, mid) or [mid, end).
+                // If the left side is exhausted, the right side still has a record.
+                if a < mid && (b >= end || routes[a].identity <= routes[b].identity) {
+                    *out = routes[a];
+                    a += 1;
+                } else {
+                    *out = routes[b];
+                    b += 1;
+                }
+            }
+            left = end;
+        }
+        routes.copy_from_slice(scratch);
+        width = width.saturating_mul(2);
+    }
+    Ok(())
+}
+#[cfg(test)]
+#[path = "owned_patch_modulation_original.rs"]
+pub(super) mod original;
+#[cfg(test)]
+#[path = "owned_patch_route_storage_tests.rs"]
+mod storage_tests;

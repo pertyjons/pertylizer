@@ -231,7 +231,7 @@ pub(super) fn push<T>(out: &mut Vec<T>, value: T, name: &'static str) -> Result<
     Ok(())
 }
 #[cfg(test)]
-mod faults {
+pub(super) mod faults {
     use std::cell::Cell;
     thread_local! {static LEFT:Cell<Option<usize>>=const{Cell::new(None)};}
     struct Reset(Option<usize>);
@@ -253,7 +253,7 @@ mod faults {
     pub(super) fn allocation_error() -> std::collections::TryReserveError {
         Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err()
     }
-    pub(super) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
+    pub(in super::super) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
         let reset = Reset(LEFT.with(|v| v.replace(Some(n))));
         let out = body();
         drop(reset);
@@ -262,4 +262,4 @@ mod faults {
 }
 #[cfg(test)]
 #[path = "owned_patch_source_storage_tests.rs"]
-mod tests;
+pub(super) mod tests;
