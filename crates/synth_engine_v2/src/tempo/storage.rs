@@ -30,9 +30,15 @@ pub struct TempoMapStorageQuote {
 impl TempoMapStorageQuote {
     /// Counts backing layouts without allocating or validating tempo/order.
     pub fn for_changes(changes: &[TempoChange]) -> Result<Self, TempoStorageError> {
-        let baseline = usize::from(changes.first().map(|c| c.tick()) != Some(MusicalTick::ZERO));
-        let count = changes
-            .len()
+        Self::for_change_ticks(changes.iter().copied().map(TempoChange::tick))
+    }
+    /// Counts a borrowed exact-size tick view without materializing changes or validating tempo/order.
+    pub fn for_change_ticks(
+        mut ticks: impl ExactSizeIterator<Item = MusicalTick>,
+    ) -> Result<Self, TempoStorageError> {
+        let count = ticks.len();
+        let baseline = usize::from(ticks.next() != Some(MusicalTick::ZERO));
+        let count = count
             .checked_add(baseline)
             .ok_or(TempoStorageError::Layout)?;
         let retained = bytes::<Segment>(count)?;

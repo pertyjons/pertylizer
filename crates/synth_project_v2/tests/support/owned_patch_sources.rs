@@ -92,7 +92,7 @@ impl NativeIntent {
         })
     }
 }
-fn tempo(
+pub(super) fn tempo(
     snapshot: &ProjectSnapshot,
     host: HostProfile,
     limit: NoteClockSegmentCount,
@@ -116,18 +116,19 @@ fn tempo(
             "tempo needs {required} segments, capacity {limit:?}"
         )));
     }
-    let changes: Vec<_> = transport
-        .tempo_changes
-        .iter()
-        .map(|change| {
-            let at = MusicalTick::new(change.at.as_u64());
-            let bpm = checked(Bpm::new(change.bpm.as_f64()))?;
-            Ok(match change.shape {
-                TempoShape::Step => TempoChange::step(at, bpm),
-                TempoShape::LinearPeriod => TempoChange::ramp(at, bpm),
-            })
-        })
-        .collect::<Result<_>>()?;
+    let mut changes = source_storage::reserve(
+        source_storage::SourceStorageEntries::new(transport.tempo_changes.len()),
+        "tempo changes",
+    )?;
+    for change in &transport.tempo_changes {
+        let at = MusicalTick::new(change.at.as_u64());
+        let bpm = checked(Bpm::new(change.bpm.as_f64()))?;
+        let change = match change.shape {
+            TempoShape::Step => TempoChange::step(at, bpm),
+            TempoShape::LinearPeriod => TempoChange::ramp(at, bpm),
+        };
+        source_storage::push(&mut changes, change, "tempo changes")?;
+    }
     checked(TempoMap::new(
         checked(Bpm::new(transport.default_tempo.as_f64()))?,
         &changes,
@@ -190,12 +191,26 @@ pub(super) fn compile(
 ) -> Result<NativeProgram> {
     let binding = binding(snapshot, requests, &limits)?;
     let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
+    let source_quote = SourceAssemblyStorageQuote::for_binding(
+        snapshot,
+        &binding,
+        requests,
+        &limits,
+        timing_quote,
+        ownership,
+    )?;
     let mut graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?;
+    source_quote.validate_plan(&graph.plan)?;
     let map = tempo(snapshot, host, limits.clock)?;
-    let mut contexts = Vec::new();
+    let mut contexts = source_storage::reserve(source_quote.context_entries(), "source contexts")?;
     let mut native_timing_sites =
         NativeSet::prepare(timing_quote.global_entries(), "global timing sites")?;
-    let mut inputs = Vec::new();
+    let mut inputs = source_storage::reserve(source_quote.input_entries(), "source inputs")?;
+    let mut dispositions =
+        source_storage::reserve(source_quote.disposition_entries(), "source dispositions")?;
+    for disposition in std::mem::take(&mut graph.dispositions) {
+        source_storage::push(&mut dispositions, disposition, "source dispositions")?;
+    }
     let mut work = 0_usize;
     let mut material = 0_usize;
     let mut raw = 0_usize;
@@ -262,10 +277,12 @@ pub(super) fn compile(
                 limit: limits.source.material,
             });
         }
-        graph
-            .dispositions
-            .push(Disposition::V1InertPlacementGain(placed.id));
-        contexts.push(context);
+        source_storage::push(
+            &mut dispositions,
+            Disposition::V1InertPlacementGain(placed.id),
+            "source dispositions",
+        )?;
+        source_storage::push(&mut contexts, context, "source contexts")?;
         for body in bodies {
             let payload = NativeIntent::prepare(body, placed, binding.instance, graph.target)?;
             let input = match (&payload.source, payload.filter) {
@@ -285,20 +302,23 @@ pub(super) fn compile(
                 }
                 _ => IntervalProjectionInput::Omitted(payload),
             };
-            inputs.push(input);
+            source_storage::push(&mut inputs, input, "source inputs")?;
         }
     }
     let projection = project_intervals(map, inputs, limits.projection)?;
     let notes = admit_projected_notes(&graph.plan, projection, limits.notes)?;
-    graph
-        .dispositions
-        .push(Disposition::NativeConfiguredNoteResources);
-    graph.dispositions.extend(
-        native_timing_sites
-            .iter()
-            .copied()
-            .map(|(note, graph, node)| Disposition::NativeNoteScopeTiming { note, graph, node }),
-    );
+    source_storage::push(
+        &mut dispositions,
+        Disposition::NativeConfiguredNoteResources,
+        "source dispositions",
+    )?;
+    for (note, graph, node) in native_timing_sites.iter().copied() {
+        source_storage::push(
+            &mut dispositions,
+            Disposition::NativeNoteScopeTiming { note, graph, node },
+            "source dispositions",
+        )?;
+    }
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
         plan: graph.plan,
@@ -311,6 +331,10 @@ pub(super) fn compile(
         lowered_nodes: graph.lowered_nodes,
         lowered_edges: graph.lowered_edges,
         modulations: graph.modulations,
-        dispositions: graph.dispositions,
+        dispositions,
     })
 }
+
+#[cfg(test)]
+#[path = "owned_patch_sources_original.rs"]
+pub(super) mod original;

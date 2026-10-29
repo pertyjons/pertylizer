@@ -319,3 +319,61 @@ fn failure_origin_retention_and_inherited_deallocation_reconcile_without_error_b
     });
     assert_eq!(info.count_total, 0);
 }
+
+#[test]
+fn preplan_metadata_quotes_match_the_existing_plan_entry_points_without_allocating() {
+    use engine::quantities::HeldNoteCount;
+    use engine::schedule::{ScheduleStorageQuote, exact::ExactAdmissionStorageQuote};
+    for policy in [
+        StealingPolicy::None,
+        StealingPolicy::Oldest {
+            fade: FrameCount::new(8),
+        },
+        StealingPolicy::SameNote {
+            fade: FrameCount::ZERO,
+        },
+    ] {
+        let plan = fixture::plan(policy, 2);
+        let producer = plan.compiled_note_producer().unwrap();
+        let compiled = plan.note_producer_ranges()[usize::from(producer.as_u16())];
+        for count in [0, 1, 2, 32, 1000] {
+            let events = ScheduleEventCount::new(count);
+            let inputs = ProjectionInputCount::new(count);
+            let info = allocation_counter::measure(|| {
+                assert_eq!(
+                    ScheduleStorageQuote::for_plan(&plan, events).unwrap(),
+                    ScheduleStorageQuote::for_producer(events, compiled, policy).unwrap()
+                );
+                assert_eq!(
+                    ExactAdmissionStorageQuote::for_plan(&plan, events).unwrap(),
+                    ExactAdmissionStorageQuote::for_producers(
+                        events,
+                        plan.note_producer_ranges(),
+                        compiled,
+                        policy
+                    )
+                    .unwrap()
+                );
+                assert_eq!(
+                    ProjectedNoteStorageQuote::for_capacity::<Thin>(&plan, inputs).unwrap(),
+                    ProjectedNoteStorageQuote::for_capacity_with_producers::<Thin>(
+                        inputs,
+                        plan.note_producer_ranges(),
+                        compiled,
+                        policy
+                    )
+                    .unwrap()
+                );
+            });
+            assert_eq!(info.count_total, 0);
+        }
+        assert!(
+            ScheduleStorageQuote::for_producer(
+                ScheduleEventCount::new(usize::MAX),
+                HeldNoteCount::measured(2),
+                policy
+            )
+            .is_err()
+        );
+    }
+}

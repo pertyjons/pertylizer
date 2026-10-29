@@ -1804,3 +1804,84 @@ failure deallocation. Run core/evidence gates and a bounded code/evidence review
 A false bound, behavioral difference or contract hole blocks; optional detail
 does not. Native inventory/grant, PCM qualification and all remaining Phase 10
 obligations remain required; no phase exit is supplied.
+
+## Native source assembly storage and pre-plan composition
+
+The remaining compiler inventory has two boundaries: native source assembly and
+the deeper graph/plan/sampler and shared placement-source owners. Bound the
+assembly's own contexts, projected-input, tempo-change and final disposition
+arrays and compose the already checked tempo/projection/exact-note and timing-set
+backings. This removes the source compiler's growing outer buffers; it does not
+claim the deeper builders, retained snapshots/assets or full NativeProgram grant.
+Those remain mandatory before managed native host integration or phase exit.
+
+Reserve exact fallible context slots for the selected request count and input
+slots for the existing combined material limit. Do not substitute the smaller
+projection-input limit: the original compiler validates all earlier source
+requests/material before projection refuses its own count. Each request's complete
+material accounting still precedes input emission and bounds all retained input
+records. Source context/payload owners move as before without a clone. Their
+nested paths/diagnostics/capture pins and temporary source-body owners are
+separate charges, not hidden inside an outer-vector byte claim.
+
+Count final disposition slots from one unqualified marker, at most one static
+master-grid marker, at most one dormant field per channel/master effect node,
+voice-node count for the disjoint modulation-container/inert-node reports,
+request count, one configured-resource marker and quoted global timing-site
+entries. Allocate the replacement disposition owner before moving the inherited
+graph reports into it. Preserve their existing order, then append placement,
+configured-resource and timing-site reports through checked fixed insertion.
+The inherited lower_graph disposition allocation remains a graph charge while
+it coexists with the new assembly owner. Its construction is not retrospectively
+covered by this assembly quote.
+
+The tempo adapter replaces its growing collected TempoChange vector with exact
+fallible storage after the original environment/segment checks. Add a readonly
+tick-iterator shape quote to the existing TempoMapStorageQuote: borrowed slice
+quotation delegates to the same count/baseline/layout law, and the native adapter
+uses its borrowed transport ticks without materializing Core changes just to
+count them. Actual tempo conversion and all semantic validation retain their
+original place. Diagnostics that format existing failure strings remain separate
+compiler owners; new storage failures carry typed causes without formatting.
+
+The source quote must precede program-buffer construction, so it cannot require
+an already compiled Core plan. Factor existing schedule, exact-admission and
+projected-note quotation into shared metadata-based constructors taking typed
+producer ranges, compiled held-note capacity and stealing policy. Existing
+for_plan entry points delegate to those same constructors. The private native
+voice-ownership shape supplies exactly the ranges its declarations will emit,
+without issuing IDs, building a plan or changing the declarations' existing
+validation point. After lower_graph succeeds, compare its producer metadata
+against that same shape before source-array construction. A mismatch refuses;
+it never silently prices a different plan.
+
+SourceAssemblyStorageQuote publishes its own array bound and a conservative
+composed construction bound including tempo-map construction, timing-set
+backings, interval projection and exact-note admission. Downstream input capacity
+is min(combined material capacity, projection input capacity); an over-capacity
+projection refuses before its own new arrays. Capacity-only note quotation may
+assume every such input emits. Retained bounds include outer contexts/reports,
+tempo-map/projection backings and note-admission arrays. Actual retained accessors
+check capacities. All quotes use actual Layouts and checked typed byte/count
+arithmetic, allocate nothing and perform no source execution or ID issuance.
+They exclude allocator overhead and inline headers, graph/plan/sampler storage,
+shared source preparation and nested retained source/snapshot/asset owners,
+external formatting/destructor behavior and later caller-created copies.
+
+Falsifiers are a quote that allocates/executes sources, mismatched producer
+metadata, changed successful tempo/source/context/note/disposition ordering or
+first semantic error, unlisted assembly allocation, accepted over-grant/full
+insertion, actual assembly arrays or composed bounded-stage backing above its
+quote, or leaked failed reservation. Freeze parent a8349f31's source assembly
+and tempo adapter with declared import/caller/type/visibility adapters; compare
+program records, contexts, work, dispositions, source-origin/reference laws and
+actual rendered audio with fresh global labels normalized only where necessary.
+Exercise exclusive/mixed ownership and both output policies, repeated/empty
+placements, timing sites, inert/effect metadata and boundary refusals. Independently
+measure the actual array/tempo/bounded-stage operations with the existing byte
+counter; do not claim a whole-compiler measurement against this partial quote.
+Fault the actual reservation paths and verify cleanup without adding unsafe code
+or dependencies. Run core/evidence gates and a bounded final code/evidence review.
+A false bound, behavioral difference or contract hole blocks; optional detail
+does not. The complete compiler inventory/grant and all Phase 10 obligations
+remain required; no phase exit or managed native entitlement is supplied.

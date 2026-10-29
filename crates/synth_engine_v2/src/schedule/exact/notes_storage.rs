@@ -42,6 +42,25 @@ impl ProjectedNoteStorageQuote {
     ) -> Result<Self, ScheduleStorageError> {
         Self::for_shape::<T::LogicalKey>(plan, inputs.get(), inputs.get())
     }
+    /// Conservative pre-plan quote using the same producer metadata as exact admission.
+    pub fn for_capacity_with_producers<T: ProjectedNoteIntent>(
+        inputs: ProjectionInputCount,
+        ranges: &[crate::quantities::HeldNoteCount],
+        compiled: crate::quantities::HeldNoteCount,
+        policy: crate::ir::StealingPolicy,
+    ) -> Result<Self, ScheduleStorageError> {
+        let events = inputs
+            .get()
+            .checked_mul(2)
+            .ok_or(ScheduleStorageError::Layout)?;
+        let inner = ExactAdmissionStorageQuote::for_producers(
+            ScheduleEventCount::new(events),
+            ranges,
+            compiled,
+            policy,
+        )?;
+        Self::compose::<T::LogicalKey>(inputs.get(), events, inner)
+    }
     fn for_shape<K: Ord + ?Sized>(
         plan: &CompiledPlan,
         n: usize,
@@ -50,9 +69,16 @@ impl ProjectedNoteStorageQuote {
         let events = positive
             .checked_mul(2)
             .ok_or(ScheduleStorageError::Layout)?;
+        let inner = ExactAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events))?;
+        Self::compose::<K>(n, events, inner)
+    }
+    fn compose<K: Ord + ?Sized>(
+        n: usize,
+        events: usize,
+        inner: ExactAdmissionStorageQuote,
+    ) -> Result<Self, ScheduleStorageError> {
         let reference = arrays::bytes::<Option<ExactNoteReference>>(n)?;
         let failure = arrays::bytes::<ProjectionInputIndex>(events)?;
-        let inner = ExactAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events))?;
         let retained = arrays::add(
             arrays::add(reference, failure)?,
             inner.retained_backing_bound(),

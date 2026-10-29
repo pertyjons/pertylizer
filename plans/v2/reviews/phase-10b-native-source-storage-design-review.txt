@@ -1,0 +1,5 @@
+No concrete blocker found in the proposed bounds. The effect mapper emits at most one dormant field per accepted node, the voice matrix and inert-node reports are disjoint, and combined material accounting covers each body before input emission.
+
+Two implementation details are load-bearing: charge the adapter’s `TempoChange` vector separately while it coexists with the tempo map’s construction backing, and derive compiled held capacity from the selected compiled producer’s range rather than total voices in mixed ownership. Shape calculation must also preserve the existing mixed-split validation point.
+
+This consultation is a same-family review and does not qualify as the independent review required by the repository instructions.

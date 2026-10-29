@@ -48,10 +48,23 @@ impl ScheduleStorageQuote {
         plan: &CompiledPlan,
         input: ScheduleEventCount,
     ) -> Result<Self, ScheduleStorageError> {
-        let n = input.get();
         let (_, capacity) = compiled_capacity(plan);
+        Self::for_producer(
+            input,
+            crate::quantities::HeldNoteCount::measured(capacity),
+            plan.stealing(),
+        )
+    }
+    /// Pre-plan backing quote for the same compiled producer metadata used by for_plan.
+    pub fn for_producer(
+        input: ScheduleEventCount,
+        capacity: crate::quantities::HeldNoteCount,
+        policy: crate::ir::StealingPolicy,
+    ) -> Result<Self, ScheduleStorageError> {
+        let n = input.get();
+        let capacity = capacity.get();
         let held = n.min(usize::try_from(capacity).map_err(|_| ScheduleStorageError::Layout)?);
-        let stealing = plan.stealing() != crate::ir::StealingPolicy::None;
+        let stealing = policy != crate::ir::StealingPolicy::None;
         let stamped = n.checked_mul(3).ok_or(ScheduleStorageError::Layout)?;
         let stolen = if stealing { n } else { 0 };
         let sort = if stealing { stamped } else { 0 };

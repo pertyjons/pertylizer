@@ -40,7 +40,7 @@ fn endpoint(node: NodeId, port: &str) -> GraphEndpoint {
         port: PortKey::try_from(port.to_owned()).unwrap(),
     }
 }
-fn fixture() -> (ProjectCandidate, synth_project_v2::assets::CanonicalAssets) {
+pub(crate) fn fixture() -> (ProjectCandidate, synth_project_v2::assets::CanonicalAssets) {
     let (mut data, mut assets) = sample_map_fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
@@ -149,7 +149,7 @@ fn fixture() -> (ProjectCandidate, synth_project_v2::assets::CanonicalAssets) {
     let _validated = data.clone().validate(&assets).unwrap();
     (data, assets)
 }
-fn capture(
+pub(crate) fn capture(
     data: ProjectCandidate,
     assets: synth_project_v2::assets::CanonicalAssets,
 ) -> ProjectSnapshot {
@@ -162,7 +162,7 @@ fn capture(
         .unwrap()
         .snapshot()
 }
-fn profile() -> HostProfile {
+pub(crate) fn profile() -> HostProfile {
     HostProfile::harness(
         SampleRate::new(44_100.0).unwrap(),
         FrameCount::new(256),
@@ -179,7 +179,7 @@ fn profile() -> HostProfile {
         .unwrap(),
     )
 }
-fn limits() -> NativeLimits {
+pub(crate) fn limits() -> NativeLimits {
     NativeLimits {
         passes: SourcePassCount::new(8),
         graph_nodes: NodeCount::measured(64),
@@ -205,7 +205,7 @@ fn limits() -> NativeLimits {
         pcm: PreparedBytes::measured(32_768),
     }
 }
-fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest> {
+pub(crate) fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest> {
     snapshot
         .document()
         .data()
@@ -224,7 +224,7 @@ fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest> {
         })
         .collect()
 }
-fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::NativeProgram {
+pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::NativeProgram {
     let requests = requests(snapshot);
     let quote =
         owned_patch::NativeProgram::binding_table_quote(snapshot, &requests, limits(), policy)
@@ -236,7 +236,7 @@ fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::Native
     );
     program
 }
-fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
+pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
     let (mut control, mut renderer) = StreamControl::open(
         program.plan().clone(),
         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),

@@ -174,3 +174,29 @@ fn semantic_projection_failure_drops_both_new_and_inherited_owners_without_cloni
     assert_eq!(drops.get(), 4);
     assert_eq!(info.bytes_current, 0);
 }
+
+#[test]
+fn borrowed_tempo_tick_shape_matches_slice_quotation_without_materializing_changes() {
+    for count in [0, 1, 2, 32, 1024] {
+        for offset in [0, 1] {
+            let changes: Vec<_> = (0..count)
+                .map(|i| {
+                    TempoChange::step(
+                        MusicalTick::new(u64::try_from(i + offset).unwrap()),
+                        Bpm::new(120.0).unwrap(),
+                    )
+                })
+                .collect();
+            let info = allocation_counter::measure(|| {
+                assert_eq!(
+                    TempoMapStorageQuote::for_changes(&changes).unwrap(),
+                    TempoMapStorageQuote::for_change_ticks(
+                        changes.iter().copied().map(TempoChange::tick)
+                    )
+                    .unwrap()
+                );
+            });
+            assert_eq!(info.count_total, 0);
+        }
+    }
+}

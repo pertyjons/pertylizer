@@ -1,0 +1,15 @@
+Found one validation gap: [owned_patch_source_storage_tests.rs](/home/per/github/pertylizer/crates/synth_project_v2/tests/support/owned_patch_source_storage_tests.rs:71) does not compare projection dispositions, source origins, or voice filters with the frozen compiler. Changes to omitted or collapsed sources could pass while producing the same events and audio. The oracle fixture also removes master effects and contains no channel effects, so it does not exercise effect metadata as required by the frame.
+
+This was a fresh same-family waiver review, not a qualifying different-family independent review.
+
+--- Focused repair reread: exact FINAL_ANSWER payload ---
+
+No defects found in the focused reread. The repair addresses the reported comparison and fixture gaps.
+
+This remains a fresh same-family waiver review, not a qualifying different-family independent review.
+
+--- Focused boundary reread: exact FINAL_ANSWER payload ---
+
+No defects found. The boundary repair adds only the two explicit test-support paths and leaves the dependency checks unchanged.
+
+This is a same-family waiver review.

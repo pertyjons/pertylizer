@@ -56,6 +56,9 @@ mod timing_sites;
 pub use modulation::{LoweredModulation, NativeModulationIdentity};
 pub use sources::{NativeIntent, VoiceFilter};
 pub use timing_sites::TimingSiteStorageQuote;
+#[path = "owned_patch_source_storage.rs"]
+mod source_storage;
+pub use source_storage::{SourceAssemblyStorageQuote, SourceStorageEntries};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixPolicy {
@@ -86,6 +89,8 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error(transparent)]
+    SourceStorage(#[from] source_storage::SourceStorageError),
     #[error("native binding table layout overflow")]
     BindingLayout,
     #[error("{name} binding table allocation refused: {source}")]
@@ -356,6 +361,79 @@ impl NativeProgram {
         let _binding = binding(snapshot, requests, &limits)?;
         TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
     }
+    pub fn source_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+    ) -> Result<SourceAssemblyStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
+        SourceAssemblyStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            requests,
+            &limits,
+            timing,
+            VoiceOwnership::Exclusive,
+        )
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub fn mixed_source_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        split: MixedVoiceSplit,
+    ) -> Result<SourceAssemblyStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
+        SourceAssemblyStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            requests,
+            &limits,
+            timing,
+            VoiceOwnership::Mixed(split),
+        )
+    }
+    /// Only the assembly arrays and bounded downstream owners, excluding nested source and graph state.
+    pub fn source_retained_backing_bytes(
+        &self,
+    ) -> Result<synth_project_v2::authoring::recording::RuntimeBytes> {
+        let entries = SourceStorageEntries::new;
+        let mut bytes = source_storage::add(
+            source_storage::bytes::<PlacementSourceContext>(
+                entries(self.contexts.capacity()),
+                "contexts",
+            )?,
+            source_storage::bytes::<Disposition>(
+                entries(self.dispositions.capacity()),
+                "dispositions",
+            )?,
+        )?;
+        for backing in [
+            self.notes
+                .projection()
+                .tempo_map()
+                .storage_backing_bytes()
+                .map_err(source_storage::SourceStorageError::from)?
+                .get(),
+            self.notes
+                .projection()
+                .disposition_backing_bytes()
+                .map_err(source_storage::SourceStorageError::from)?
+                .get(),
+            self.notes
+                .additional_backing_bytes()
+                .map_err(source_storage::SourceStorageError::from)?
+                .get(),
+        ] {
+            bytes = source_storage::add(
+                bytes,
+                synth_project_v2::authoring::recording::RuntimeBytes::new(backing),
+            )?;
+        }
+        Ok(bytes)
+    }
     pub fn binding_heap_bytes(
         &self,
     ) -> Result<synth_project_v2::authoring::recording::RuntimeBytes> {
@@ -428,23 +506,53 @@ enum VoiceOwnership {
     #[cfg(feature = "mixed-source-rehearsal")]
     Mixed(MixedVoiceSplit),
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProducerShape {
+    Exclusive([HeldNoteCount; 1]),
+    #[cfg(feature = "mixed-source-rehearsal")]
+    Mixed([HeldNoteCount; 2]),
+}
+impl ProducerShape {
+    fn ranges(&self) -> &[HeldNoteCount] {
+        match self {
+            Self::Exclusive(ranges) => ranges,
+            #[cfg(feature = "mixed-source-rehearsal")]
+            Self::Mixed(ranges) => ranges,
+        }
+    }
+    fn compiled(self) -> HeldNoteCount {
+        match self {
+            Self::Exclusive([compiled]) => compiled,
+            #[cfg(feature = "mixed-source-rehearsal")]
+            Self::Mixed([compiled, _]) => compiled,
+        }
+    }
+}
 impl VoiceOwnership {
+    fn producer_shape(self, voices: VoiceCount) -> ProducerShape {
+        match self {
+            Self::Exclusive => ProducerShape::Exclusive([HeldNoteCount::measured(voices.get())]),
+            #[cfg(feature = "mixed-source-rehearsal")]
+            Self::Mixed(split) => ProducerShape::Mixed([split.compiled, split.live]),
+        }
+    }
     fn declarations(self, voices: VoiceCount) -> Result<PlanDeclarations> {
         let compiled = |count| NoteProducerDeclaration {
             compiled: true,
             simultaneous_notes: count,
             simultaneous_holds: EventCount::NONE,
         };
-        let producers = match self {
-            Self::Exclusive => vec![compiled(HeldNoteCount::measured(voices.get()))],
+        let producers = match self.producer_shape(voices) {
+            ProducerShape::Exclusive([capacity]) => vec![compiled(capacity)],
             #[cfg(feature = "mixed-source-rehearsal")]
-            Self::Mixed(split) => {
-                let total = split.compiled.get().checked_add(split.live.get()).ok_or(
-                    Fault::InvalidMixedVoiceSplit {
-                        compiled: split.compiled,
-                        live: split.live,
-                    },
-                )?;
+            ProducerShape::Mixed([compiled_capacity, live_capacity]) => {
+                let total = compiled_capacity
+                    .get()
+                    .checked_add(live_capacity.get())
+                    .ok_or(Fault::InvalidMixedVoiceSplit {
+                        compiled: compiled_capacity,
+                        live: live_capacity,
+                    })?;
                 if total != voices.get() {
                     return Err(Fault::MixedVoiceTotal {
                         total: HeldNoteCount::measured(total),
@@ -452,11 +560,11 @@ impl VoiceOwnership {
                     });
                 }
                 vec![
-                    compiled(split.compiled),
+                    compiled(compiled_capacity),
                     NoteProducerDeclaration {
                         compiled: false,
-                        simultaneous_notes: split.live,
-                        simultaneous_holds: EventCount::measured(split.live.get()),
+                        simultaneous_notes: live_capacity,
+                        simultaneous_holds: EventCount::measured(live_capacity.get()),
                     },
                 ]
             }

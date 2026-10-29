@@ -24,6 +24,21 @@ impl ExactAdmissionStorageQuote {
         plan: &CompiledPlan,
         events: ScheduleEventCount,
     ) -> Result<Self, ScheduleStorageError> {
+        let (_, capacity) = super::super::compiled_capacity(plan);
+        Self::for_producers(
+            events,
+            plan.note_producer_ranges(),
+            crate::quantities::HeldNoteCount::measured(capacity),
+            plan.stealing(),
+        )
+    }
+    /// Layout only: caller supplies the actual ranges, selected compiled capacity and policy.
+    pub fn for_producers(
+        events: ScheduleEventCount,
+        ranges: &[crate::quantities::HeldNoteCount],
+        compiled: crate::quantities::HeldNoteCount,
+        policy: crate::ir::StealingPolicy,
+    ) -> Result<Self, ScheduleStorageError> {
         let n = events.get();
         let retained = arrays::bytes::<ExactPlanEvent>(n)?;
         let mut construction = retained;
@@ -34,8 +49,8 @@ impl ExactAdmissionStorageQuote {
         ] {
             construction = arrays::add(construction, bytes)?;
         }
-        let identity = IdentityConstructionStorageQuote::for_ranges(plan.note_producer_ranges())
-            .map_err(|error| match error {
+        let identity =
+            IdentityConstructionStorageQuote::for_ranges(ranges).map_err(|error| match error {
                 IdentityStorageError::Layout => ScheduleStorageError::Layout,
                 IdentityStorageError::Allocation(name) => ScheduleStorageError::Allocation(name),
                 IdentityStorageError::Capacity(name) => ScheduleStorageError::Capacity(name),
@@ -43,7 +58,7 @@ impl ExactAdmissionStorageQuote {
         construction = arrays::add(construction, identity.table_backing_bound())?;
         construction = arrays::add(
             construction,
-            ScheduleStorageQuote::for_plan(plan, events)?.commit_backing_bound(),
+            ScheduleStorageQuote::for_producer(events, compiled, policy)?.commit_backing_bound(),
         )?;
         Ok(Self {
             events,
