@@ -1,0 +1,1 @@
+No concrete defects found in the bounded descriptor review. This review is the stated same-family waiver, not an independent-family review.

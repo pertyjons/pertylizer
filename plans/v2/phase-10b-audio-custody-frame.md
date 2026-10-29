@@ -2117,3 +2117,43 @@ focused rereads. False bounds, behavior changes and contract holes block accepta
 optional detail does not. Core compiler and remaining preparation owners, complete
 native grant, actual combined-host/private PCM qualification, recording replace/
 recovery, jobs/adapters and all 10C–10E obligations remain required; no phase exit.
+
+## Borrowed compiler port and control metadata
+
+Remove transient descriptor-owned port/control Vecs from native and Script
+metadata inspection before composing the full compiler storage grant. A descriptor
+is a borrowed immutable view, not a new retained plan owner. Native declarations
+borrow their static tables. Script descriptors generate identical value records
+from their existing immutable program: output first, signal inputs in the same
+filtered input order with the same port numbering, and controls in parameter
+order with installed initial values and the existing fallback index laws. Keep
+kernel, in-place and note-control meanings unchanged. Preserve the public owned
+port-discovery convenience APIs by collecting only when explicitly requested;
+compiler validation, binding checks, logical lookup and other metadata consumers
+use the borrowed view directly.
+
+Use one small value iterator over borrowed tables or a Script generator. Iteration
+must scan each Script input once, skip non-signal inputs and retain the filtered
+signal index independently of raw input position. Do not replace the old linear
+scan with repeated nth lookups. Creating, copying, iterating and dropping a view
+must allocate nothing, issue no identity, execute no program and lease no asset.
+The view borrows its program for its whole lifetime; it cannot outlive or mutate
+that owner. Count no new heap backing for the view itself. Its inline iterator
+state and already retained program/declaration storage remain separate owners.
+Existing compiler/index/plan arrays, producer programs, diagnostics, latency,
+arena and preparation buffers still require complete counting and reservation.
+This change supplies no whole-compiler bound or phase exit.
+
+Falsifiers are any metadata allocation, changed descriptor/kernel/control/port
+value or order, changed public discovery result, repeated input scanning within
+one traversal, changed Script default/initial separation, binding error/order,
+compiled plan records or rendered audio. Freeze the parent descriptor producers
+and Script descriptor body with declared import/caller/representation adapters;
+compare values across every native kind and Script domain, mixed signal and
+non-signal inputs and authored parameters. Independently measure actual metadata
+reads with the existing safe allocation guards, including public logical lookup
+and Script binding paths. Existing owned discovery may allocate and makes no new
+zero-allocation promise. Run the core/evidence gate and bounded code/evidence
+reviews. A false claim, contradiction or contract hole blocks acceptance;
+optional detail does not. Complete the remaining Phase 10B work and stop before
+10C–10E under the user's 2026-10-29 session stopping instruction.

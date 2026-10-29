@@ -16,6 +16,8 @@
 //! renderer is handed function pointers and slots.
 
 pub mod kernels;
+pub(crate) mod metadata;
+use metadata::DescriptorValues;
 
 use crate::diagnostics::{CompileError, PreparationFault};
 use crate::ir::{IrNodeKind, NodeId, ParameterId, SignalDomain, parameters};
@@ -439,13 +441,13 @@ impl ControlSpec {
 /// prepared data, and the render loop carries neither this nor the kind it came from.
 #[derive(Debug, Clone)]
 #[must_use]
-pub(crate) struct NodeDescriptor {
+pub(crate) struct NodeDescriptor<'a> {
     /// The kernel that renders it.
     pub(crate) kernel: Kernel,
     /// The ports it declares, given the stream the plan renders into.
-    pub(crate) ports: Vec<PortSpec>,
+    pub(crate) ports: DescriptorValues<'a, PortSpec>,
     /// The controls a parameter event can move.
-    pub(crate) controls: Vec<ControlSpec>,
+    pub(crate) controls: DescriptorValues<'a, ControlSpec>,
     /// Whether writing its output over its first input changes its result.
     ///
     /// ADR-0005 clause 5's *first* condition. The arena's second condition — that the
@@ -471,7 +473,7 @@ const AUDIO_OUT: PortSpec = PortSpec::new(
 );
 
 /// The audio output every source declares, for the arms not yet moved to a declaration.
-fn audio_out() -> PortSpec {
+const fn audio_out() -> PortSpec {
     AUDIO_OUT
 }
 
@@ -1591,15 +1593,15 @@ impl NodeDeclaration {
     /// per scheduled record.
     #[must_use]
     pub(crate) fn slot_bytes(&self) -> u64 {
-        control_slot_bytes(self.controls)
+        control_slot_bytes(self.controls.iter().copied())
     }
 
     /// The descriptor admission reads, derived rather than restated.
-    fn descriptor(&self) -> NodeDescriptor {
+    fn descriptor(&self) -> NodeDescriptor<'_> {
         NodeDescriptor {
             kernel: self.kernel,
-            ports: self.ports.to_vec(),
-            controls: self.controls.to_vec(),
+            ports: DescriptorValues::borrowed(self.ports),
+            controls: DescriptorValues::borrowed(self.controls),
             in_place_safe: self.in_place_safe,
             note_control: self.note_control,
         }
@@ -3249,7 +3251,7 @@ pub(crate) static DELAY: NodeDeclaration = NodeDeclaration {
 };
 
 /// The same latency kernel for a compiler-inserted line at the consuming port's width.
-pub(crate) fn latency_descriptor() -> NodeDescriptor {
+pub(crate) fn latency_descriptor() -> NodeDescriptor<'static> {
     LATENCY.descriptor()
 }
 
@@ -3577,7 +3579,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
 }
 
 /// One mono audio input on the given port.
-fn audio_in(port: crate::ir::PortId) -> PortSpec {
+const fn audio_in(port: crate::ir::PortId) -> PortSpec {
     PortSpec::new(
         port,
         PortDirection::Input,
@@ -3592,7 +3594,7 @@ fn audio_in(port: crate::ir::PortId) -> PortSpec {
 /// what it does — writing the stream's channels — is the renderer's boundary rather than
 /// a node's work. It is the only kind whose ports depend on the stream, because it is
 /// the one place a plan meets the layout the host asked for.
-pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor> {
+pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
     let declared = declaration(kind);
     // Every kind but the output node is declared, so every arm below defers to its
     // declaration and states nothing; `tests/node_representation.rs` holds each to that
@@ -3653,14 +3655,21 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor> {
 /// the registry is admission's.
 #[must_use]
 pub fn ports(kind: IrNodeKind, stream: ChannelLayout) -> Vec<PortSpec> {
+    port_specs(kind, stream).into_iter().collect()
+}
+
+pub(crate) fn port_specs(
+    kind: IrNodeKind,
+    stream: ChannelLayout,
+) -> DescriptorValues<'static, PortSpec> {
     match descriptor(kind) {
         Some(descriptor) => descriptor.ports,
-        None => vec![PortSpec::new(
+        None => DescriptorValues::one(PortSpec::new(
             crate::ir::PortId::FIRST,
             PortDirection::Input,
             SignalDomain::Audio,
             stream,
-        )],
+        )),
     }
 }
 
@@ -3668,11 +3677,12 @@ pub fn ports(kind: IrNodeKind, stream: ChannelLayout) -> Vec<PortSpec> {
 ///
 /// ADR-0002 clause 7 makes a mono-to-stereo widening a scheduled operation with an
 /// identity; this is the descriptor the compiler schedules it under.
-pub(crate) fn copy_descriptor() -> NodeDescriptor {
+pub(crate) fn copy_descriptor() -> NodeDescriptor<'static> {
+    const PORTS: &[PortSpec] = &[audio_in(crate::ir::PortId::FIRST), audio_out()];
     NodeDescriptor {
         kernel: kernels::COPY,
-        ports: vec![audio_in(crate::ir::PortId::FIRST), audio_out()],
-        controls: Vec::new(),
+        ports: DescriptorValues::borrowed(PORTS),
+        controls: DescriptorValues::borrowed(&[]),
         // A copy exists to produce a second buffer. Writing it over its own input would
         // leave one buffer where the plan needs two.
         in_place_safe: false,
@@ -3685,23 +3695,24 @@ pub(crate) fn copy_descriptor() -> NodeDescriptor {
 /// Two audio inputs — the instance's output and the sum itself, which is also the step's
 /// output — and no controls. Not in-place safe with respect to its first input: the sum must
 /// never take over an instance's buffer, and its second input is the sum by construction.
-pub(crate) fn accumulate_descriptor() -> NodeDescriptor {
+pub(crate) fn accumulate_descriptor() -> NodeDescriptor<'static> {
+    const PORTS: &[PortSpec] = &[
+        audio_in(crate::ir::PortId::FIRST),
+        audio_in(crate::ir::PortId::new(1)),
+        audio_out(),
+    ];
     NodeDescriptor {
         kernel: kernels::ACCUMULATE,
-        ports: vec![
-            audio_in(crate::ir::PortId::FIRST),
-            audio_in(crate::ir::PortId::new(1)),
-            audio_out(),
-        ],
-        controls: Vec::new(),
+        ports: DescriptorValues::borrowed(PORTS),
+        controls: DescriptorValues::borrowed(&[]),
         in_place_safe: false,
         note_control: None,
     }
 }
 
-pub(crate) fn control_slot_bytes(controls: &[ControlSpec]) -> u64 {
+pub(crate) fn control_slot_bytes(controls: impl IntoIterator<Item = ControlSpec>) -> u64 {
     let writable = controls
-        .iter()
+        .into_iter()
         .filter(|control| control.law.admits_writes());
     writable.fold(0_u64, |total, control| {
         let buffer = match control.rate {
@@ -4281,6 +4292,11 @@ fn prepare_voiceoutput(
 }
 
 #[cfg(test)]
+pub(crate) mod metadata_original;
+#[cfg(test)]
+mod metadata_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::quantities::{Amplitude, GainFactor};
@@ -4382,7 +4398,7 @@ mod tests {
         }
     }
 
-    fn every_kind() -> Vec<IrNodeKind> {
+    pub(super) fn every_kind() -> Vec<IrNodeKind> {
         vec![
             IrNodeKind::Script {
                 program: crate::script::ScriptRef::new(0),
@@ -4741,8 +4757,16 @@ mod tests {
             let declared = declaration(kind).expect("filtered on it");
             let descriptor = descriptor(kind).expect("a declared kind has a descriptor");
             assert!(descriptor.kernel.is_same(declared.kernel), "{kind:?}");
-            assert_eq!(descriptor.ports, declared.ports.to_vec(), "{kind:?}");
-            assert_eq!(descriptor.controls, declared.controls.to_vec(), "{kind:?}");
+            assert_eq!(
+                descriptor.ports.iter().collect::<Vec<_>>(),
+                declared.ports.to_vec(),
+                "{kind:?}"
+            );
+            assert_eq!(
+                descriptor.controls.iter().collect::<Vec<_>>(),
+                declared.controls.to_vec(),
+                "{kind:?}"
+            );
             assert_eq!(descriptor.in_place_safe, declared.in_place_safe, "{kind:?}");
             assert_eq!(descriptor.note_control, declared.note_control, "{kind:?}");
             assert_eq!(

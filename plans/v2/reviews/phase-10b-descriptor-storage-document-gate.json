@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "document_hashes_before": {
+    "plans/v2/NOW.md": "02dd6a7bec6601384faf3f2a65116dc4aa577896ff65ec8a71fd9d982f862579",
+    "plans/v2/phase-10b-audio-custody-frame.md": "e3c9b2cacb3b6922911585b7422440417639903fa070aed945b6a249c9e856e2",
+    "plans/v2/reviews/phase-10b-descriptor-storage.md": "f7f8f73a9dc020773d77af2f04947716ea6d1bc87bac80922a4ab94b7f810653"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "output": "Core V2 documentation checks passed.\n"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output": "....................................................\n----------------------------------------------------------------------\nRan 52 tests in 0.155s\n\nOK\n"
+    }
+  ],
+  "document_hashes_after": {
+    "plans/v2/NOW.md": "02dd6a7bec6601384faf3f2a65116dc4aa577896ff65ec8a71fd9d982f862579",
+    "plans/v2/phase-10b-audio-custody-frame.md": "e3c9b2cacb3b6922911585b7422440417639903fa070aed945b6a249c9e856e2",
+    "plans/v2/reviews/phase-10b-descriptor-storage.md": "f7f8f73a9dc020773d77af2f04947716ea6d1bc87bac80922a4ab94b7f810653"
+  },
+  "scope": "Exactly the three final Markdown documents listed; source core gate retained separately."
+}

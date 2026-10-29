@@ -631,14 +631,10 @@ fn inserted_records_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
             .get(&to)
             .and_then(|kind| ir.descriptor(*kind))
             .and_then(|descriptor| {
-                descriptor
-                    .ports
-                    .iter()
-                    .find(|port| {
-                        port.id() == to_port
-                            && port.direction() == crate::validate::PortDirection::Input
-                    })
-                    .copied()
+                descriptor.ports.iter().find(|port| {
+                    port.id() == to_port
+                        && port.direction() == crate::validate::PortDirection::Input
+                })
             })
         else {
             continue;

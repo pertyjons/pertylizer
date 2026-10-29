@@ -1101,69 +1101,100 @@ impl ScriptProgram {
             evaluations,
         )
     }
-    pub(crate) fn descriptor(&self) -> crate::node::NodeDescriptor {
+    pub(crate) fn descriptor(&self) -> crate::node::NodeDescriptor<'_> {
+        use crate::node::metadata::DescriptorValues;
+        let kernel = match self.domain {
+            ScriptDomain::Note => crate::node::kernels::NOTE_SCRIPT,
+            ScriptDomain::Control => crate::node::kernels::SCRIPT,
+            ScriptDomain::Audio(_) => crate::node::kernels::AUDIO_SCRIPT,
+        };
+        crate::node::NodeDescriptor {
+            kernel,
+            // ProgramInput is nonzero-sized; its Vec length leaves room for one output.
+            ports: DescriptorValues::script(
+                self,
+                self.signals().count() + 1,
+                Self::next_descriptor_port,
+            ),
+            controls: DescriptorValues::script(
+                self,
+                self.parameters.len(),
+                Self::next_descriptor_control,
+            ),
+            in_place_safe: false,
+            note_control: None,
+        }
+    }
+
+    fn next_descriptor_port(
+        &self,
+        position: &mut usize,
+        emitted: &mut usize,
+    ) -> Option<crate::validate::PortSpec> {
         use crate::{
             ir::{PortId, SignalDomain},
-            node::{ControlSpec, ModulationLaw, ParameterDefault, Smoothing},
             quantities::ChannelLayout,
             validate::{PortDirection, PortSpec},
         };
-        let (domain, layout, kernel) = match self.domain {
-            ScriptDomain::Note => (
-                SignalDomain::Event,
-                ChannelLayout::Mono,
-                crate::node::kernels::NOTE_SCRIPT,
-            ),
-            ScriptDomain::Control => (
-                SignalDomain::Control,
-                ChannelLayout::Mono,
-                crate::node::kernels::SCRIPT,
-            ),
-            ScriptDomain::Audio(layout) => (
-                SignalDomain::Audio,
+        if *emitted == 0 {
+            *emitted = 1;
+            let (domain, layout) = match self.domain {
+                ScriptDomain::Note => (SignalDomain::Event, ChannelLayout::Mono),
+                ScriptDomain::Control => (SignalDomain::Control, ChannelLayout::Mono),
+                ScriptDomain::Audio(layout) => (SignalDomain::Audio, layout),
+            };
+            return Some(PortSpec::new(
+                PortId::FIRST,
+                PortDirection::Output,
+                domain,
                 layout,
-                crate::node::kernels::AUDIO_SCRIPT,
-            ),
-        };
-        let mut ports = vec![PortSpec::new(
-            PortId::FIRST,
-            PortDirection::Output,
-            domain,
-            layout,
-        )];
-        for (index, (_, _, domain, layout)) in self.signals().enumerate() {
-            ports.push(PortSpec::new(
+            ));
+        }
+        while let Some(input) = self.inputs.get(*position) {
+            *position += 1;
+            let (domain, layout) = match input {
+                ProgramInput::External(ScriptSource::Signal { .. }) => {
+                    (SignalDomain::Control, ChannelLayout::Mono)
+                }
+                ProgramInput::External(ScriptSource::AudioSignal { layout, .. }) => {
+                    (SignalDomain::Audio, *layout)
+                }
+                _ => continue,
+            };
+            let index = *emitted - 1;
+            *emitted += 1;
+            return Some(PortSpec::new(
                 PortId::new(u16::try_from(index).unwrap_or(u16::MAX)),
                 PortDirection::Input,
                 domain,
                 layout,
             ));
         }
-        let controls = self
-            .parameters
-            .iter()
-            .enumerate()
-            .map(|(index, parameter)| ControlSpec {
-                controller: false,
-                parameter: parameter.id,
-                name: parameter.declaration.name_str,
-                default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
-                law: ModulationLaw::PhysicalLinearAdditive,
-                smoothing: Smoothing::None,
-                control: crate::node::kernels::ControlIndex::new(
-                    u8::try_from(index).unwrap_or(u8::MAX),
-                ),
-                rate: crate::plan::ControlRate::Quantum,
-                magnitude: None,
-            })
-            .collect();
-        crate::node::NodeDescriptor {
-            kernel,
-            ports,
-            controls,
-            in_place_safe: false,
-            note_control: None,
-        }
+        None
+    }
+
+    fn next_descriptor_control(
+        &self,
+        position: &mut usize,
+        _emitted: &mut usize,
+    ) -> Option<crate::node::ControlSpec> {
+        use crate::node::{ControlSpec, ModulationLaw, ParameterDefault, Smoothing};
+        let index = *position;
+        let parameter = self.parameters.get(index)?;
+        *position += 1;
+        Some(ControlSpec {
+            controller: false,
+            parameter: parameter.id,
+            name: parameter.declaration.name_str,
+            default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: crate::node::kernels::ControlIndex::new(
+                u8::try_from(index).unwrap_or(u8::MAX),
+            ),
+            rate: crate::plan::ControlRate::Quantum,
+            magnitude: None,
+        })
     }
 }
 
@@ -1411,7 +1442,7 @@ impl ScriptProgram {
                     let Some(source) = ir.node(node) else {
                         return Err(fault(ScriptBindingFault::MissingNode { source_node: node }));
                     };
-                    let ports = ir.ports_of(source.kind(), stream);
+                    let ports = ir.port_specs(source.kind(), stream);
                     if !ports.iter().any(|p| {
                         p.id() == port
                             && p.direction() == PortDirection::Output
@@ -1435,7 +1466,7 @@ impl ScriptProgram {
                         return Err(fault(ScriptBindingFault::MissingNode { source_node: node }));
                     };
                     if channel.index() >= layout.channels()
-                        || !ir.ports_of(source.kind(), stream).iter().any(|p| {
+                        || !ir.port_specs(source.kind(), stream).iter().any(|p| {
                             p.id() == port
                                 && p.direction() == PortDirection::Output
                                 && p.domain() == SignalDomain::Audio
@@ -1658,3 +1689,8 @@ mod initial_value_tests {
         assert_eq!(script.initial_sources[0], 0.75);
     }
 }
+
+#[cfg(test)]
+mod metadata_original;
+#[cfg(test)]
+mod metadata_tests;

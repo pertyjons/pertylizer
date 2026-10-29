@@ -155,9 +155,14 @@ The [sampler-bank and PCM storage](reviews/phase-10b-sampler-bank-storage.md)
 now bounds cache/candidate/staging arrays and PCM conversion overlap, with atomic
 refusal cleanup and unchanged payload-limit/report meanings. Its core gate and
 Claude design read pass; its Terra code read uses the documented same-family
-waiver after Claude reached its usage limit. Core compilation, shared-source and
-nested retained owners, later copies and the complete native grant still need
-coverage. The
+waiver after Claude reached its usage limit. The
+[borrowed compiler metadata](reviews/phase-10b-descriptor-storage.md) now removes
+native/Script descriptor port/control backing from internal inspection, binding
+validation and logical lookup while preserving owned discovery and installed
+parameter meanings. Its core gate and fresh-reader waiver pass. Remaining Core
+compiler/index/plan/latency/arena/preparation storage, shared-source and nested
+retained owners, later copies and the complete native grant still need coverage.
+The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

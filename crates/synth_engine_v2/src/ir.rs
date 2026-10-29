@@ -1493,7 +1493,7 @@ impl ScopeTuning {
 impl GraphIr {
     fn slot_bytes(&self, kind: IrNodeKind) -> u64 {
         self.descriptor(kind).map_or(0, |descriptor| {
-            let mut bytes = crate::node::control_slot_bytes(&descriptor.controls);
+            let mut bytes = crate::node::control_slot_bytes(descriptor.controls);
             if !self.scripts.is_empty() {
                 bytes = bytes.saturating_add(
                     (descriptor
@@ -1602,7 +1602,7 @@ impl GraphIr {
         self.scripts.get(reference.index())
     }
 
-    pub(crate) fn descriptor(&self, kind: IrNodeKind) -> Option<crate::node::NodeDescriptor> {
+    pub(crate) fn descriptor(&self, kind: IrNodeKind) -> Option<crate::node::NodeDescriptor<'_>> {
         match kind {
             IrNodeKind::Script { program }
             | IrNodeKind::AudioScript { program }
@@ -1657,15 +1657,26 @@ impl GraphIr {
         kind: IrNodeKind,
         stream: crate::quantities::ChannelLayout,
     ) -> Vec<crate::validate::PortSpec> {
+        self.port_specs(kind, stream).into_iter().collect()
+    }
+
+    pub(crate) fn port_specs(
+        &self,
+        kind: IrNodeKind,
+        stream: crate::quantities::ChannelLayout,
+    ) -> crate::node::metadata::DescriptorValues<'_, crate::validate::PortSpec> {
         if matches!(
             kind,
             IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. }
         ) {
-            return self.descriptor(kind).map_or_else(Vec::new, |d| d.ports);
+            return self.descriptor(kind).map_or_else(
+                || crate::node::metadata::DescriptorValues::borrowed(&[]),
+                |d| d.ports,
+            );
         }
-        crate::node::ports(kind, stream)
+        crate::node::port_specs(kind, stream)
     }
 
     /// The modulation edges, in the order they were connected.

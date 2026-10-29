@@ -319,7 +319,7 @@ impl<'graph> LogicalNodeMap<'graph> {
         let node = self.node(logical)?;
         let actual = self
             .graph
-            .ports_of(node.kind(), self.stream_layout)
+            .port_specs(node.kind(), self.stream_layout)
             .into_iter()
             .find(|candidate| {
                 candidate.id() == port

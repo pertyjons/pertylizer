@@ -210,7 +210,7 @@ struct Index<'a> {
     /// Node identity to its position in [`Self::ports`] and the adjacency lists.
     position: HashMap<NodeId, usize>,
     /// The ports each node declares, by position.
-    ports: Vec<Vec<PortSpec>>,
+    ports: Vec<crate::node::metadata::DescriptorValues<'a, PortSpec>>,
     /// Edge indices leaving each node, by position, in edge order.
     outgoing: Vec<Vec<usize>>,
     /// Modulation-edge indices leaving each node, by position, in identity order. A
@@ -225,7 +225,7 @@ impl<'a> Index<'a> {
         let mut ports = Vec::with_capacity(ir.nodes().len());
         for (slot, node) in ir.nodes().iter().enumerate() {
             position.insert(node.id(), slot);
-            ports.push(ir.ports_of(node.kind(), stream));
+            ports.push(ir.port_specs(node.kind(), stream));
         }
         let mut outgoing = vec![Vec::new(); ir.nodes().len()];
         for (index, edge) in ir.edges().iter().enumerate() {
@@ -276,7 +276,6 @@ impl<'a> Index<'a> {
         self.specs(node)?
             .iter()
             .find(|spec| spec.id() == id && spec.direction() == direction)
-            .copied()
     }
 
     fn declares_port(&self, node: NodeId, id: PortId) -> bool {
@@ -284,11 +283,11 @@ impl<'a> Index<'a> {
             .is_some_and(|specs| specs.iter().any(|spec| spec.id() == id))
     }
 
-    fn specs(&self, node: NodeId) -> Option<&[PortSpec]> {
+    fn specs(&self, node: NodeId) -> Option<crate::node::metadata::DescriptorValues<'a, PortSpec>> {
         self.position
             .get(&node)
             .and_then(|slot| self.ports.get(*slot))
-            .map(Vec::as_slice)
+            .copied()
     }
 }
 
@@ -593,7 +592,6 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                     .controls
                     .iter()
                     .find(|spec| spec.parameter == parameter)
-                    .copied()
             })
         else {
             return Err(CompileError::ModulationUnknownParameter {
