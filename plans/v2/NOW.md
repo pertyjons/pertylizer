@@ -150,8 +150,13 @@ comparison. Its core gate and fresh-reader waiver pass. The
 [IR and native graph arrays](reviews/phase-10b-ir-storage.md) now use fixed native
 IR assembly, bounded validation and retained dependency indexes, normalized work
 rows and checked graph copies/reports. Its core gate and fresh-reader waiver pass.
-Core/sampler/shared-source preparation, nested retained owners, later copies and
-the complete native grant still need coverage. The
+The [sampler-bank and PCM storage](reviews/phase-10b-sampler-bank-storage.md)
+now bounds cache/candidate/staging arrays and PCM conversion overlap, with atomic
+refusal cleanup and unchanged payload-limit/report meanings. Its core gate and
+Claude design read pass; its Terra code read uses the documented same-family
+waiver after Claude reached its usage limit. Core compilation, shared-source and
+nested retained owners, later copies and the complete native grant still need
+coverage. The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.
 Its synthetic control tests do not qualify a native backend or runtime ledger.

@@ -346,3 +346,7 @@ pub(super) mod aux_original;
 #[cfg(test)]
 #[path = "owned_patch_sources_ir_original.rs"]
 pub(super) mod ir_original;
+
+#[cfg(test)]
+#[path = "owned_patch_sources_sampler_original.rs"]
+pub(super) mod sampler_original;

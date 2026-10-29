@@ -2040,3 +2040,80 @@ rereads. False bounds, behavior changes and contract holes block acceptance;
 optional detail does not. The full compiler/native grant, actual native combined
 host/PCM qualification, recording replace/recovery, jobs/adapters and all 10C–10E
 obligations remain required, with no phase exit supplied here.
+
+## Sampler-bank arrays, PCM conversion and atomic cache storage
+
+Bound the native conformance bank's own cache/staging arrays and decoded PCM,
+including Vec-to-Arc conversion overlap. Keep the existing PCM limit's payload-only
+meaning, source-rate/channel checks, selector preflight, tuning and late direction/
+node-field validation order. This is not Core plan compilation or the full native
+runtime grant. The captured snapshot/assets and later IR/plan/voice pins remain
+independent retained owners with no sharing credit when the full grant is composed.
+
+The Core PreparedSample storage quote counts actual scalar-buffer capacity and
+retained Arc slice storage separately. Extend the existing repository's two-atomic
+Arc control-header layout with the actual f32 slice Layout and padding; verify
+against the installed standard-library source and independent public-constructor
+allocation measurements. This is the supported toolchain's layout accounting,
+not a new stable standard-library ABI claim. The ordinary Arc conversion remains
+its existing infallible standard-library allocation; do not claim fallible OOM
+recovery or add unsafe allocation code. Validate the layout before conversion,
+price staging and shared PCM while both coexist, and preserve the original empty,
+ragged, length, finite-value and digest laws. Keep existing prepared_bytes report
+semantics; the new storage quote/accessor is separate. PreparedSample's stored
+representation and size stay unchanged; input capacity is quoted during construction
+and is not retained as a new field. Constructor input buffering
+and allocator metadata are not silently folded into that old report field.
+
+SamplerResourceBank keeps its allocation-free capture constructor. Replace its
+BTreeMap cache with an exact sorted AssetId/SampleRef array and reserve sample/cache
+candidate arrays at the full captured sampling-definition count, not old length
+plus an incremental batch. Distinct reachable
+PCM identities cannot exceed that count. Per-map staged asset references, source
+leases, zones and decoded headers use exact fallible arrays bounded by zone count.
+Assign new SampleRefs in original first-appearance order and keep sorted cache
+lookup/replacement meaning. Decode one exact f32 buffer at a time, validate its
+granted capacity before fill and convert with the ordinary PreparedSample path.
+No retained buffer may grow implicitly.
+
+All new cache state is prepared in a separate candidate. After the original map,
+zone, selector, tuning, PCM and node checks, clone existing immutable sample handles
+into fixed candidate headers, move decoded samples, and merge staged AssetIds
+through bounded insertion. Check every capacity before mutating an accepted bank.
+Only a complete candidate replaces samples/cache/used together; no fallible work
+follows the first replacement, and old headers are destroyed cold. A failed first
+or later preparation preserves entries, SampleRefs, payload total and existing
+bank capacities. Reused PCM is not decoded or copied into a second payload.
+Candidate/old header overlap and independently retained PCM handles are separate
+logical charges even where the allocator physically shares the PCM.
+
+SamplerBankStorageQuote reads borrowed captured map/sample/asset metadata without
+leasing, decoding, executing a source or issuing identities. Count all bank and
+per-map array Layouts, retained decoded PCM, source-lease header/payload charges,
+new Arc PCM and the largest simultaneously staged scalar buffer. It may count
+all zone references conservatively rather than deduplicating in the quote. Missing
+or incompatible references acquire no earlier semantic validation point; actual
+preparation still refuses them before any unpriced successful decode. Add complete
+old-PCM handle charges for candidate overlap; source snapshot ownership stays a
+separate required charge. Publish current bank/returned map backing accessors and
+make the component's new-allocation versus inherited/logical-retention scope clear.
+No whole native compiler peak is compared with this partial quote.
+
+Falsifiers are allocating quotation or source leasing while counting, an unlisted
+bank/staging/Arc owner, changed first error or PCM/digest/zone/SampleRef law, implicit
+growth or excess grant, successful payload-limit reinterpretation, new copies of
+cached PCM, partial cache mutation on refusal, actual construction/retention above
+its stated component quote, or leaked failed arrays. Freeze ea7c476a's sample
+constructor and bank preparation with declared import/caller/type/visibility
+adapters. Compare cold and warm/shared/aliased maps, successive new PCM, semantic
+and allocation failures, both channel layouts and actual native rendered graphs.
+Measure public PCM construction separately from bank/array construction with
+inherited deallocation and logical shared-owner charges identified. Semantic parity is
+checked with adequate allocation; new typed reservation failures may precede the
+old semantic diagnostic and receive separate fault/cleanup witnesses. Fault every
+fallible array path; preserve the existing Arc OOM limitation explicitly. Run the
+core/evidence gate and bounded design/code/evidence reads; boundary repairs receive
+focused rereads. False bounds, behavior changes and contract holes block acceptance;
+optional detail does not. Core compiler and remaining preparation owners, complete
+native grant, actual combined-host/private PCM qualification, recording replace/
+recovery, jobs/adapters and all 10C–10E obligations remain required; no phase exit.

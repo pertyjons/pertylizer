@@ -615,3 +615,60 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
         }
     }
 }
+
+#[test]
+fn actual_native_sampler_graph_audio_matches_frozen_bank_under_both_ownership_modes() {
+    use crate::owned_patch::{self, MixPolicy};
+    use crate::owned_patch_cases::{capture, fixture as native_fixture, limits, profile, requests};
+    let (data, assets) = native_fixture();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        let new = owned_patch::sources::compile(
+            &snapshot,
+            &selected,
+            profile(),
+            limits(),
+            policy,
+            owned_patch::VoiceOwnership::Exclusive,
+        )
+        .unwrap();
+        let old = owned_patch::sources::sampler_original::compile_original_sampler(
+            &snapshot,
+            &selected,
+            profile(),
+            limits(),
+            policy,
+            owned_patch::VoiceOwnership::Exclusive,
+        )
+        .unwrap();
+        owned_patch::source_storage::tests::compare(&new, &old);
+        #[cfg(feature = "mixed-source-rehearsal")]
+        {
+            let split = owned_patch::MixedVoiceSplit::new(
+                HeldNoteCount::measured(1),
+                HeldNoteCount::measured(1),
+            )
+            .unwrap();
+            let new = owned_patch::sources::compile(
+                &snapshot,
+                &selected,
+                profile(),
+                limits(),
+                policy,
+                owned_patch::VoiceOwnership::Mixed(split),
+            )
+            .unwrap();
+            let old = owned_patch::sources::sampler_original::compile_original_sampler(
+                &snapshot,
+                &selected,
+                profile(),
+                limits(),
+                policy,
+                owned_patch::VoiceOwnership::Mixed(split),
+            )
+            .unwrap();
+            owned_patch::source_storage::tests::compare(&new, &old);
+        }
+    }
+}

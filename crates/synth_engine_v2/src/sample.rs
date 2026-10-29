@@ -28,10 +28,16 @@ use crate::quantities::{
     Cents, ChannelLayout, GainFactor, KeyIdentity, NoteVelocity, QuantityError, SampleRate,
 };
 pub(crate) mod preparation;
+mod storage;
+pub use storage::{PreparedSampleStorageQuote, SampleStorageError, SampleValueCount};
 /// Plan-owned generic map storage and owner-checked voice cursors.
 pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.
 pub mod selection;
+#[cfg(test)]
+mod storage_original;
+#[cfg(test)]
+mod storage_tests;
 
 use std::sync::Arc;
 use thiserror::Error;
@@ -39,6 +45,8 @@ use thiserror::Error;
 /// Why a sample, a zone or a map could not be built.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum SampleError {
+    #[error(transparent)]
+    Storage(#[from] SampleStorageError),
     /// The audio holds no frames.
     #[error("a sample needs at least one frame")]
     Empty,
@@ -221,6 +229,10 @@ impl PreparedSample {
                 hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
             }
         }
+        let _layout = PreparedSampleStorageQuote::for_buffer(
+            SampleValueCount::new(frames.len()),
+            SampleValueCount::new(frames.capacity()),
+        )?;
         Ok(Self {
             frames: Arc::from(frames),
             channels,
@@ -230,6 +242,15 @@ impl PreparedSample {
         })
     }
 
+    /// Shared PCM allocation including its control header, excluding this inline record.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, SampleStorageError> {
+        Ok(
+            PreparedSampleStorageQuote::for_values(SampleValueCount::new(self.frames.len()))?
+                .retained_backing_bound(),
+        )
+    }
     /// The interleaved frames.
     #[must_use]
     pub fn frames(&self) -> &[f32] {
@@ -638,6 +659,16 @@ impl SampleMap {
         self.policy
     }
 
+    /// Actual owned zone backing, excluding this inline map header and sample payloads.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, SampleStorageError> {
+        let layout = std::alloc::Layout::array::<SampleZone>(self.zones.capacity())
+            .map_err(|_| SampleStorageError::Layout)?;
+        u64::try_from(layout.size())
+            .map(crate::quantities::PreparedBytes::measured)
+            .map_err(|_| SampleStorageError::Layout)
+    }
     /// The zones, in order.
     pub fn zones(&self) -> &[SampleZone] {
         &self.zones

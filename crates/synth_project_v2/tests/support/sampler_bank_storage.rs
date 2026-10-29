@@ -1,0 +1,255 @@
+//! Bank/PCM/lease backing. Capture ownership and later IR/plan pins remain separate.
+use super::*;
+use std::{alloc::Layout, sync::atomic::AtomicUsize};
+use synth_project_v2::assets::{CanonicalAsset, CanonicalAssetLease};
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SamplerBankEntries(usize);
+impl SamplerBankEntries {
+    pub const fn new(value: usize) -> Self {
+        Self(value)
+    }
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SamplerBankStorageQuote {
+    bank: SamplerBankEntries,
+    zones: SamplerBankEntries,
+    before: PreparedBytes,
+    arrays: PreparedBytes,
+    leases: PreparedBytes,
+    new_pcm: PreparedBytes,
+    staging: PreparedBytes,
+    construction: PreparedBytes,
+    retained: PreparedBytes,
+}
+impl SamplerBankStorageQuote {
+    pub(super) fn for_map(bank: &SamplerResourceBank, node: &SamplerDefinition) -> Result<Self> {
+        let snapshot = &bank.capture;
+        let data = snapshot.document().data();
+        let map = data
+            .sampling
+            .maps()
+            .iter()
+            .find(|map| map.id() == node.map)
+            .ok_or(BridgeError::Unsupported("map identity"))?;
+        let entries = SamplerBankEntries::new(data.sampling.samples().len());
+        let zones = SamplerBankEntries::new(map.zones().len());
+        let bank_arrays = add(
+            bytes::<PreparedSample>(entries)?,
+            bytes::<(AssetId, SampleRef)>(entries)?,
+        )?;
+        let mut arrays = bank_arrays;
+        for term in [
+            bytes::<(AssetId, SampleRef)>(zones)?,
+            bytes::<CanonicalAssetLease>(zones)?,
+            bytes::<SampleZone>(zones)?,
+            bytes::<PreparedSample>(zones)?,
+        ] {
+            arrays = add(arrays, term)?;
+        }
+        let mut new_pcm = PreparedBytes::NONE;
+        let mut staging = PreparedBytes::NONE;
+        let mut leases = PreparedBytes::NONE;
+        for zone in map.zones() {
+            // Invalid references retain their original zone-loop refusal point.
+            let Some(sample) = data
+                .sampling
+                .samples()
+                .iter()
+                .find(|sample| sample.id() == zone.sample())
+            else {
+                continue;
+            };
+            let Ok(asset) = snapshot
+                .assets()
+                .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
+            else {
+                continue;
+            };
+            let Some(shape) = asset.pcm_shape() else {
+                continue;
+            };
+            let count = shape
+                .frames()
+                .as_u64()
+                .checked_mul(u64::from(shape.channels().as_u32()))
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or(BridgeError::Layout("PCM scalar count"))?;
+            let pcm = PreparedSampleStorageQuote::for_values(SampleValueCount::new(count))?;
+            new_pcm = add(new_pcm, pcm.retained_backing_bound())?;
+            staging = staging.max(pcm.staging_backing_bound());
+            leases = add(leases, lease_bytes(asset)?)?;
+        }
+        let before = bank.storage_backing_bytes()?;
+        let old_pcm = bank.pcm_backing_bytes()?;
+        // Candidate handles independently retain all old PCM even where Arc shares allocation.
+        let mut construction = add(add(before, arrays)?, old_pcm)?;
+        for term in [new_pcm, staging, leases] {
+            construction = add(construction, term)?;
+        }
+        let retained = add(
+            add(add(bank_arrays, old_pcm)?, new_pcm)?,
+            bytes::<SampleZone>(zones)?,
+        )?;
+        Ok(Self {
+            bank: entries,
+            zones,
+            before,
+            arrays,
+            leases,
+            new_pcm,
+            staging,
+            construction,
+            retained,
+        })
+    }
+    pub const fn bank_entries(self) -> SamplerBankEntries {
+        self.bank
+    }
+    pub const fn zone_entries(self) -> SamplerBankEntries {
+        self.zones
+    }
+    pub const fn inherited_bank_backing(self) -> PreparedBytes {
+        self.before
+    }
+    pub const fn array_backing_bound(self) -> PreparedBytes {
+        self.arrays
+    }
+    pub const fn source_lease_backing_bound(self) -> PreparedBytes {
+        self.leases
+    }
+    pub const fn new_pcm_backing_bound(self) -> PreparedBytes {
+        self.new_pcm
+    }
+    pub const fn scalar_staging_backing_bound(self) -> PreparedBytes {
+        self.staging
+    }
+    /// Includes inherited bank, candidate shared-handle and source-lease logical charges.
+    pub const fn construction_backing_bound(self) -> PreparedBytes {
+        self.construction
+    }
+    /// Bank plus returned map; captured snapshot/inline headers and later copies are separate.
+    pub const fn retained_backing_bound(self) -> PreparedBytes {
+        self.retained
+    }
+}
+pub(super) fn bytes<T>(entries: SamplerBankEntries) -> Result<PreparedBytes> {
+    let layout =
+        Layout::array::<T>(entries.get()).map_err(|_| BridgeError::Layout("bank array"))?;
+    u64::try_from(layout.size())
+        .map(PreparedBytes::measured)
+        .map_err(|_| BridgeError::Layout("bank array"))
+}
+pub(super) fn add(a: PreparedBytes, b: PreparedBytes) -> Result<PreparedBytes> {
+    a.get()
+        .checked_add(b.get())
+        .map(PreparedBytes::measured)
+        .ok_or(BridgeError::Layout("bank bytes"))
+}
+fn lease_bytes(asset: &CanonicalAsset) -> Result<PreparedBytes> {
+    let arc = Layout::new::<[AtomicUsize; 2]>()
+        .extend(Layout::new::<CanonicalAsset>())
+        .map_err(|_| BridgeError::Layout("source lease"))?
+        .0
+        .pad_to_align()
+        .size();
+    arc.checked_add(asset.bytes().len())
+        .and_then(|n| u64::try_from(n).ok())
+        .map(PreparedBytes::measured)
+        .ok_or(BridgeError::Layout("source lease"))
+}
+pub(super) fn reserve<T>(entries: SamplerBankEntries, what: &'static str) -> Result<Vec<T>> {
+    reserve_with(entries, what, |out, count| out.try_reserve_exact(count))
+}
+pub(super) fn reserve_with<T>(
+    entries: SamplerBankEntries,
+    what: &'static str,
+    allocate: impl FnOnce(
+        &mut Vec<T>,
+        usize,
+    ) -> std::result::Result<(), std::collections::TryReserveError>,
+) -> Result<Vec<T>> {
+    let _layout = bytes::<T>(entries)?;
+    #[cfg(test)]
+    if entries.get() > 0 && faults::refuse() {
+        return Err(BridgeError::Allocation {
+            what,
+            source: faults::allocation_error(),
+        });
+    }
+    let mut out = Vec::new();
+    allocate(&mut out, entries.get()).map_err(|source| BridgeError::Allocation { what, source })?;
+    if !out.is_empty() || (size_of::<T>() != 0 && out.capacity() != entries.get()) {
+        return Err(BridgeError::Capacity(what));
+    }
+    Ok(out)
+}
+pub(super) fn push<T>(out: &mut Vec<T>, value: T, what: &'static str) -> Result<()> {
+    if out.len() == out.capacity() {
+        return Err(BridgeError::Capacity(what));
+    }
+    out.push(value);
+    Ok(())
+}
+pub(super) fn get(out: &[(AssetId, SampleRef)], id: AssetId) -> Option<SampleRef> {
+    out.binary_search_by_key(&id, |(asset, _)| *asset)
+        .ok()
+        .and_then(|i| out.get(i))
+        .map(|(_, r)| *r)
+}
+pub(super) fn insert(
+    out: &mut Vec<(AssetId, SampleRef)>,
+    id: AssetId,
+    value: SampleRef,
+    what: &'static str,
+) -> Result<()> {
+    match out.binary_search_by_key(&id, |(asset, _)| *asset) {
+        Ok(i) => {
+            let Some((_, old)) = out.get_mut(i) else {
+                return Err(BridgeError::Capacity(what));
+            };
+            *old = value;
+        }
+        Err(i) => {
+            if out.len() == out.capacity() {
+                return Err(BridgeError::Capacity(what));
+            }
+            out.insert(i, (id, value));
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+pub(super) mod faults {
+    use std::cell::Cell;
+    thread_local! {static LEFT:Cell<Option<usize>>=const{Cell::new(None)};}
+    struct Reset(Option<usize>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            LEFT.with(|v| v.set(self.0));
+        }
+    }
+    pub(super) fn refuse() -> bool {
+        LEFT.with(|v| match v.get() {
+            None => false,
+            Some(0) => true,
+            Some(n) => {
+                v.set(Some(n - 1));
+                false
+            }
+        })
+    }
+    pub(super) fn allocation_error() -> std::collections::TryReserveError {
+        Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err()
+    }
+    pub(in super::super) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
+        let reset = Reset(LEFT.with(|v| v.replace(Some(n))));
+        let out = body();
+        drop(reset);
+        out
+    }
+}

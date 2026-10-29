@@ -455,11 +455,13 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_native_dsp.rs".to_owned(),
             "tests/support/owned_patch_native_kinds.rs".to_owned(),
             "tests/support/owned_patch_note_corpus.rs".to_owned(),
+            "tests/support/owned_patch_sampler_original.rs".to_owned(),
             "tests/support/owned_patch_saved_passes.rs".to_owned(),
             "tests/support/owned_patch_saved_resources.rs".to_owned(),
             "tests/support/owned_patch_source_storage.rs".to_owned(),
             "tests/support/owned_patch_source_storage_tests.rs".to_owned(),
             "tests/support/owned_patch_sources.rs".to_owned(),
+            "tests/support/sampler_bank_original.rs".to_owned(),
             "tests/support/sampler_core_bridge.rs".to_owned(),
         ],
         "only the named integration conformance tests may name Sound Core; normal model sources may not"

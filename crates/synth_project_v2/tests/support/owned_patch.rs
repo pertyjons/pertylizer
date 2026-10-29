@@ -71,6 +71,9 @@ mod graph_aux_original;
 #[cfg(test)]
 #[path = "owned_patch_ir_original.rs"]
 mod ir_original;
+#[cfg(test)]
+#[path = "owned_patch_sampler_original.rs"]
+mod sampler_original;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixPolicy {

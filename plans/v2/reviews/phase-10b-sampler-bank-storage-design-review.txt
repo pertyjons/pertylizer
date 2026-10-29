@@ -1,0 +1,25 @@
+I found **no concrete blockers** in the new Sampler-bank section of `plans/v2/phase-10b-audio-custody-frame.md`. I checked it against the code at `ea7c476a` (current HEAD, the commit the frame says to freeze). I didn't edit, test or delegate anything.
+
+**Array and overlap bounds**
+- **Cache arrays bounded by the sampling-definition count:** this holds. Each sample definition names exactly one PCM asset, so the number of distinct assets can't exceed that count. The bank's capture never changes over its lifetime, so the bound covers repeated `prepare` calls too. New SampleRefs are `samples.len() + leases.len()`, assigned in the order assets first appear (`sampler_core_bridge.rs:173-181`), which the frame keeps.
+- **Per-map arrays bounded by zone count:** this holds. `SampleMap::first_match` keeps the zones `Vec` as it is (`sample.rs:630`), so an exactly reserved zone array isn't copied again. `SelectionRequirements::for_map` and `prepare_tuning` don't allocate.
+- **Arc layout:** this holds. Converting a `Vec` to `Arc<[f32]>` always makes a new allocation of the 16-byte two-atomic header plus `4·len`, padded to 8, then frees the `Vec`. So "staging buffer and new Arc coexist" is the true peak. The existing pattern in `audio_import/budget.rs:427` and `:476` extends the same way.
+- **Granted capacity:** `try_reserve_exact` with the global allocator records exactly the requested capacity. Decoded length comes from `bytes.len()`, which `validate_pcm` (`assets.rs:347-351`) ties to the shape, so the quote's shape-based count equals what the decoder actually allocates.
+
+**Snapshot and lease separation**
+- The quote can read metadata without leasing through `CanonicalAssets::get` (`assets.rs:461`).
+- `lease()` is only an `Arc` clone (`assets.rs:486`), so lease charges are logical overlap, not new allocations. The frame's "new allocation versus inherited/logical retention" wording fits this.
+- `ProjectSnapshot::clone` copies two `Arc`s (`revision.rs:222`), so the claim that the constructor doesn't allocate is true.
+- Every check on a missing or incompatible reference happens in the zone loop, before any decode. "Refused before any unpriced successful decode" therefore holds with the existing order.
+
+**Atomic candidate and first error**
+- Cloning `PreparedSample` only clones an `Arc`, and swapping `samples`, the cache and `used` can't fail. So "no fallible work after the first replacement" is achievable.
+- Existing staged keys never collide with the cache, because the cache is checked first, so cache entries are never replaced.
+- Preserving bank capacity on failure is stricter than today: `self.samples.try_reserve_exact` at `:249` currently grows the accepted bank before the decode and direction failures. That's an intended improvement, not a broken law.
+
+**Std Arc limitation:** the frame states it correctly. `Arc::from` aborts on out-of-memory, so no partial bank state can be seen and nothing falsely claims recovery.
+
+**Optional clarifications (not blockers):**
+1. **`prepared_bytes` could change by accident.** It includes `size_of::<PreparedSample>()` (`sample.rs:266-270`). If the "actual scalar-buffer capacity" accessor is built by storing the input capacity in `PreparedSample`, the struct grows from 40 to 48 bytes. That would change every plan's prepared total while the formula stays "the same". The frame could say the input capacity is quoted when the sample is built and not stored, or that the `PreparedSample` size stays unchanged.
+2. **"Up to the sampling-definition count" has two readings:** exactly old + new, or a full reservation of the count. A quote built from old samples + zone count is only an upper bound under the first reading.
+3. **Allocation versus semantic errors under fault injection:** zone-count arrays have to be reserved before the zone loop. Under an injected fault, the allocation error would come before the old first semantic error. The frozen baseline can't judge those cases, so it may be worth saying so.
