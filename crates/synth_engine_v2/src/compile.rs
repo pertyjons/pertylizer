@@ -9,6 +9,9 @@
 mod lookup;
 #[cfg(test)]
 mod lookup_original;
+mod note_binding;
+#[cfg(test)]
+mod note_binding_original;
 mod post_lowering;
 #[cfg(test)]
 mod post_lowering_original;
@@ -2396,21 +2399,20 @@ fn lower(
 
     // `SOUND-INV-021`'s binding, and it runs here rather than inside the walk because a
     // scope's destinations are only complete once every node of that scope is scheduled.
-    let mut note_magnitudes = Vec::new();
-    let mut prepared_tunings = Vec::new();
-    if let Err(error) = bind_note_magnitudes(
+    let note_binding::Output {
+        note_magnitudes,
+        prepared_tunings,
+        fault: binding_fault,
+    } = note_binding::Inputs {
         ir,
         plan_id,
-        &node_slots,
-        &prepared_slots,
-        &parameter_targets,
-        &note_addresses,
-        &mut note_targets,
-        &mut note_magnitudes,
-        &mut prepared_tunings,
-    ) {
-        fault = fault.or(Some(error));
+        node_slots: &node_slots,
+        prepared_slots: &prepared_slots,
+        parameter_targets: &parameter_targets,
+        note_addresses: &note_addresses,
     }
+    .bind(&mut note_targets)?;
+    fault = fault.or(binding_fault);
 
     // `SOUND-INV-027`: the pre-pass is the sources' steps, their own compositions, and then
     // every composition into a target outside it — all before the first main-walk step.
@@ -2596,177 +2598,6 @@ fn lower(
         },
         prepass,
     })
-}
-
-/// Bind each note target to the magnitude destinations its execution scope declares.
-///
-/// `SOUND-INV-021`'s answer to how a key reaches a node that is not the played one: a
-/// producer names a node, and admission collects — from every node **kind** within that
-/// node's scope — the controls that kind declares as a pitch or velocity destination. The
-/// caller never names a destination, so `SOUND-INV-016`'s ownership is untouched; what
-/// changes is that one note-on now resolves to more than one control write.
-///
-/// Three refusals live here, and each is the narrowest rule that is implementable now:
-///
-/// - two playable nodes in one island of the voice scope, which the rule above cannot tell apart because
-///   `ExecutionScope::Voice` names a kind rather than an instance;
-/// - a note scope declaring no velocity destination, because the Phase 4 gate says a
-///   fixed-velocity render cannot satisfy it and a typed velocity reaching nothing is that
-///   render with extra steps;
-/// - a pitch destination whose scope states no tuning, because a key with nothing to
-///   resolve against has no frequency and this crate may not invent one.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the binder reads the lowering's tables by name; bundling them would hide which \
-              of them a destination is resolved against"
-)]
-fn bind_note_magnitudes(
-    ir: &GraphIr,
-    plan_id: crate::plan::PlanId,
-    node_slots: &lookup::NodeBindings<NodeSlot>,
-    prepared_slots: &lookup::NodeBindings<crate::plan::PreparedSlot>,
-    parameter_targets: &[ParameterTarget],
-    note_addresses: &[NoteAddress],
-    note_targets: &mut [NoteTarget],
-    note_magnitudes: &mut Vec<NoteMagnitudeTarget>,
-    prepared_tunings: &mut Vec<crate::tuning::PreparedTuning>,
-) -> Result<(), CompileError> {
-    let scopes: HashMap<NodeId, crate::ir::ExecutionScope> = ir
-        .nodes()
-        .iter()
-        .map(|node| (node.id(), node.scope()))
-        .collect();
-    // `P08-S002`: a note's destinations are its **island's** — the nodes of its scope it is
-    // connected to — so a whole project's instruments, each its own island in the one voice
-    // scope, are bound apart.
-    let islands = ir.note_islands();
-    // The slot of each (node, control), indexed once: a destination is resolved by one
-    // lookup rather than a search over the target table per destination, which an
-    // independent review found quadratic in the node count for a scope of many pitch
-    // destinations — and lowering runs before the exact budget refusal.
-    let slot_of: HashMap<(NodeSlot, crate::node::kernels::ControlIndex), ParameterSlot> =
-        parameter_targets
-            .iter()
-            .enumerate()
-            .map(|(index, target)| {
-                (
-                    (target.node, target.control),
-                    ParameterSlot::new(plan_id, index),
-                )
-            })
-            .collect();
-
-    // Two playable nodes in one island share one set of destinations, so playing either
-    // would move the other's velocity. Checked over the note addresses, which is exactly
-    // the set of playable nodes. The invariant states the rule over the voice scope — that
-    // is where two instruments land — and the check is over every scope's islands because
-    // the reason is: the binding merges within an island, whichever scope it is in.
-    let mut played: Vec<(crate::ir::NoteIsland, NodeId)> = Vec::new();
-    for address in note_addresses {
-        let (Some(scope), Some(island)) = (
-            scopes.get(&address.node).copied(),
-            islands.get(&address.node).copied(),
-        ) else {
-            continue;
-        };
-        if let Some((_, first)) = played.iter().find(|(held, _)| *held == island) {
-            return Err(CompileError::AmbiguousNoteScope {
-                first: *first,
-                second: address.node,
-                scope,
-            });
-        }
-        played.push((island, address.node));
-    }
-
-    for address in note_addresses {
-        let (Some(scope), Some(island)) = (
-            scopes.get(&address.node).copied(),
-            islands.get(&address.node).copied(),
-        ) else {
-            continue;
-        };
-        let start = note_magnitudes.len();
-        let mut has_velocity = false;
-        // Every node of the island, in the plan's declaration order, so the expansion a note
-        // produces is the same list on every admission of one plan.
-        for node in ir.nodes() {
-            if islands.get(&node.id()).copied() != Some(island) {
-                continue;
-            }
-            let (Some(descriptor), Some(slot)) =
-                (ir.descriptor(node.kind()), node_slots.get(&node.id()))
-            else {
-                continue;
-            };
-            for spec in &descriptor.controls {
-                let Some(magnitude) = spec.magnitude else {
-                    continue;
-                };
-                let tuning = match magnitude {
-                    NoteMagnitude::Velocity => {
-                        has_velocity = true;
-                        None
-                    }
-                    // ADR-0026 clause 5: an edge, resolved through nothing.
-                    NoteMagnitude::Trigger | NoteMagnitude::Source(_) => None,
-                    NoteMagnitude::Pitch => {
-                        let Some(tuning) = ir.tuning_of(scope) else {
-                            return Err(CompileError::ScopeWithoutTuning {
-                                node: node.id(),
-                                scope,
-                            });
-                        };
-                        // Deduplicated by comparing the tables themselves: `SOUND-INV-021`
-                        // charges one prepared table once however many nodes reference it,
-                        // so two scopes naming one scale must not become two tables in the
-                        // report. **Not by digest** — that is a 64-bit hash, and a collision
-                        // would make the second scope resolve every key through the first
-                        // scale. Off the audio thread, once per destination.
-                        let index = prepared_tunings
-                            .iter()
-                            .position(|held: &crate::tuning::PreparedTuning| held == tuning)
-                            .unwrap_or_else(|| {
-                                prepared_tunings.push(tuning.clone());
-                                prepared_tunings.len() - 1
-                            });
-                        Some(crate::plan::TuningSlot::new(plan_id, index))
-                    }
-                };
-                // Composed through the control's own slot, so a destination a note reaches
-                // is one a `SetParameter` reaches the same way. A magnitude on a control
-                // with no slot is a declaration the tests forbid; refused here, not skipped.
-                let Some(parameter) = slot_of.get(&(*slot, spec.control)).copied() else {
-                    return Err(CompileError::DestinationWithoutSlot { node: node.id() });
-                };
-                let prepared = prepared_slots
-                    .get(&node.id())
-                    .copied()
-                    .ok_or(CompileError::MagnitudeWithoutPreparedRecord { node: node.id() })?;
-                note_magnitudes.push(NoteMagnitudeTarget {
-                    node: *slot,
-                    prepared: crate::plan::NotePreparedBinding::new(plan_id, *slot, prepared),
-                    control: spec.control,
-                    parameter,
-                    magnitude,
-                    tuning,
-                });
-            }
-        }
-        if !has_velocity {
-            return Err(CompileError::NoteScopeWithoutVelocity {
-                node: address.node,
-                scope,
-            });
-        }
-        if let Some(target) = note_targets.get_mut(address.slot.index()) {
-            target.magnitudes = crate::plan::NoteMagnitudeRange::new(
-                start,
-                note_magnitudes.len().saturating_sub(start),
-            );
-        }
-    }
-    Ok(())
 }
 
 /// Schedule the plan's output: the widening it needs, then one write per channel.

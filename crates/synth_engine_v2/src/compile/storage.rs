@@ -1,5 +1,6 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
 pub use super::lookup::{LoweringLookupShape, LoweringLookupStorageQuote};
+pub use super::note_binding::{NoteBindingShape, NoteBindingStorageQuote};
 pub use super::post_lowering::PostLoweringStorageQuote;
 pub use super::sample_selection::SampleSelectionStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
@@ -18,6 +19,7 @@ pub enum PreparationStage {
     Lowering,
     LoweringLookup,
     SampleSelection,
+    NoteBinding,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

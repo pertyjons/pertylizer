@@ -197,7 +197,11 @@ documented same-family waiver after Claude's weekly quota.
 The [sample-reference selection](reviews/phase-10b-sample-selection.md) now bounds
 reach flags, reference slots and shared-PCM record capacity. Core/release/MSRV
 gates and fresh code/evidence reads pass under the documented same-family waiver.
-Remaining nested/binder/routing maps, other lowering arrays, warnings and renderer/
+The [note-magnitude binder](reviews/phase-10b-note-binding.md) now bounds parameter/
+island scratch and magnitude/tuning outputs while preserving ordinary partial
+results and typed storage-failure precedence. Core/release/MSRV and fresh design/
+code/evidence reads pass under the documented same-family waivers.
+Remaining voice/aligned/routing maps, other lowering arrays, warnings and renderer/
 shared/nested owners, later copies and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

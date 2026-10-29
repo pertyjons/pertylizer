@@ -2705,3 +2705,44 @@ gate and relevant release/MSRV controls and obtain fresh code/evidence reads;
 identify the same-family waiver if no qualifying different-family reader is
 available. A false claim, contradiction or contract hole blocks acceptance;
 optional detail does not. Remaining 10B owners stay open; stop before 10C-E.
+
+
+## Note-magnitude binder storage
+
+Bound the binder's parameter index, played-island scratch and magnitude/tuning
+outputs, replacing copied scopes with borrowed immutable queries. Preserve the
+old last-duplicate parameter key's value with a full-key sort and logarithmic
+lookup; sorted position must never supply a slot or authored identity. Preserve
+note-address ambiguity order, IR-order expansion, first semantic error, partial
+arrays/ranges and full-content tuning deduplication. The private carrier may
+change under the approved internal API break; no compatibility shim is required.
+
+After the ambiguity pass accepts at most one played address per island, each
+authored node/control can contribute at most once. Bound magnitude output by the
+checked sum of all declared magnitude controls, not notes times controls. Bound
+distinct tuning records by authored scope-tuning count; their table is inline,
+not a nested Arc/Box owner. Reserve outputs after ambiguity checking. Charge spare
+capacity, including empty/unplayed output. All pushes/reservations must be checked
+at NoteBinding without hidden growth/shrink or an allocating sort. Quote parameter
+and played scratch plus output overlap; price retained output capacities separately.
+No allocator overhead/RSS, other owner or complete native grant follows.
+
+Ordinary semantic faults retain partial output and fold behind an earlier node
+fault as before. A new storage failure must instead abort lowering with its typed
+cause and estimated report, never disappear behind the earlier fault. Frame and
+review that precedence explicitly before implementation. Freeze the entire old
+binder body with only declared input-carrier aliases and compare positive faults
+and partial arrays/ranges as well as success. A whole old lowerer checks complete
+cold plan/fault/warning parity; do not infer native rendering fidelity from it.
+
+Falsifiers are changed ordering, slots, duplicate resolution, first ordinary
+error/partial output; a failed unique-island magnitude bound, underquoted actual
+capacity/peak, nested allocation in inline tuning clone, allocating quote/index
+query, swallowed storage cause, exact report after incomplete arena or leaked
+partial owner. Sweep every positive storage refusal in sticky/one-shot modes
+through first success, including an earlier node fault and positively witnessed
+post-conversion cleanup. Cover empty/unplayed/spare capacity and zero/overflow.
+Run core and relevant release/MSRV controls plus fresh design/code/evidence reads;
+identify the same-family waiver when no qualifying different-family reader is
+available. False claims, contradictions or contract holes block acceptance;
+optional detail does not. Remaining 10B stays open; stop before 10C-E.
