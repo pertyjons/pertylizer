@@ -1,5 +1,8 @@
 //! Authored sample metadata and ordered zone maps; no prepared audio objects.
 
+#[path = "snapshot_storage/sampling.rs"]
+mod snapshot_backing;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer, Serialize, de};

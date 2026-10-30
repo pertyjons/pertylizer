@@ -1,4 +1,7 @@
 //! Checked authoring quantities; runtime capability admission is separate.
+#[path = "../snapshot_storage/native/values.rs"]
+mod snapshot_backing;
+
 use crate::{
     sampling::UnitValue,
     values::{BipolarAmount, ValueError, parse_scalar, scalar, scalar_unit},
@@ -36,6 +39,7 @@ macro_rules! positive {
         #[serde(transparent)]
         #[must_use]
         pub struct $name(f32);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn as_f32(self) -> f32 {
                 self.0
@@ -144,6 +148,7 @@ macro_rules! checked_integer {
         #[serde(try_from=$serde_type,into=$serde_type)]
         #[must_use]
         pub struct $name($raw);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $accessor(self) -> $raw {
                 self.0

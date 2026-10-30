@@ -1,6 +1,9 @@
 //! Instrument-neutral authored notes. Editor lanes and occurrence identity are
 //! deliberately separate; saved Note Grid configuration remains unfinished.
 
+#[path = "snapshot_storage/notes.rs"]
+mod snapshot_backing;
+
 use serde::{Deserialize, Serialize};
 use synth_core::MidiNote;
 use thiserror::Error;

@@ -3,6 +3,9 @@
 //! These are authoring data, not a qualified routing compiler. In particular,
 //! Script text never resolves graph identity by a legacy module address.
 
+#[path = "snapshot_storage/mod_matrix.rs"]
+mod snapshot_backing;
+
 use serde::{Deserialize, Serialize, de};
 use synth_core::params::{MacroSource, ModMatrixGridSize};
 use thiserror::Error;

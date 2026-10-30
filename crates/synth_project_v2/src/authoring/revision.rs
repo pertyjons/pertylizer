@@ -225,6 +225,19 @@ pub struct ProjectSnapshot {
     owner: Arc<()>,
 }
 impl ProjectSnapshot {
+    /// Complete retained requested backing for one pin, including its inline
+    /// handle and all reachable owners without sharing credit. This is separate
+    /// from encoded-size admission. See snapshot_storage's supported-build Arc
+    /// assumption and allocator-overhead exclusions before using it as a grant.
+    pub fn retained_storage_bytes(
+        &self,
+    ) -> Result<
+        crate::snapshot_storage::SnapshotStorageBytes,
+        crate::snapshot_storage::SnapshotStorageError,
+    > {
+        use crate::snapshot_storage::{HeapBacking, bytes};
+        self.heap_backing()?.add(bytes::<Self>(1)?)
+    }
     pub(super) fn shares_lifetime(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.owner, &other.owner)
     }
@@ -241,6 +254,18 @@ impl ProjectSnapshot {
         &self.content.assets
     }
 }
+
+crate::snapshot_storage::scalar!(ProjectRevision);
+crate::snapshot_storage::fields!(SnapshotContent {
+    document,
+    assets,
+    encoded
+});
+crate::snapshot_storage::fields!(ProjectSnapshot {
+    revision,
+    content,
+    owner
+});
 
 /// Privileged publication primitive. 10B must still admit typed operation effects
 /// and fresh creation IDs; a high-water floor alone cannot distinguish ID reuse
@@ -601,6 +626,27 @@ impl InitialDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snapshot_storage_arc_layout_matches_the_isolated_request() {
+        let (candidate, assets) = crate::canonical_test_fixture::fixture();
+        let content = SnapshotContent {
+            document: candidate.validate(&assets).unwrap(),
+            assets,
+            encoded: Vec::new().into_boxed_slice(),
+        };
+        let mut pin = None;
+        let actual = allocation_counter::measure(|| {
+            pin = Some(Arc::new(content));
+        });
+        assert_eq!(actual.count_total, 1);
+        assert_eq!(
+            u64::try_from(actual.bytes_current).unwrap(),
+            crate::snapshot_storage::arc_body::<SnapshotContent>()
+                .unwrap()
+                .as_u64()
+        );
+        drop(pin);
+    }
     #[test]
     fn token_encoding_is_exact_and_preconditions_are_not_registry_admission() {
         let registry = OpenInstanceRegistry::new(OpenInstanceCount::new(4));

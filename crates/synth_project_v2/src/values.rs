@@ -1,5 +1,8 @@
 //! Checked authored values, independent of renderer admission and GUI ranges.
 
+#[path = "snapshot_storage/values.rs"]
+mod snapshot_backing;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use synth_core::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
 use thiserror::Error;
@@ -85,6 +88,7 @@ macro_rules! scalar_unit {
         #[serde(transparent)]
         #[must_use]
         pub struct $name($unit);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $accessor(self) -> $unit {
                 self.0
@@ -214,6 +218,7 @@ macro_rules! key {
         #[serde(try_from = "String")]
         #[must_use]
         pub struct $name(String);
+        crate::snapshot_storage::tuple!($name);
         impl Serialize for $name {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 serializer.serialize_str(&self.0)
@@ -302,6 +307,7 @@ macro_rules! positive_count {
         #[serde(transparent)]
         #[must_use]
         pub struct $name(std::num::NonZeroU32);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn as_u32(self) -> u32 {
                 self.0.get()

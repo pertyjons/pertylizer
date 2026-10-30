@@ -1,6 +1,9 @@
 //! Checked retained Script history and authored values for Script definitions.
 //! Source compilation and active-range admission are deliberately separate.
 
+#[path = "snapshot_storage/script_parameters.rs"]
+mod snapshot_backing;
+
 use crate::{
     scripts::{ScriptDataError, ScriptParameterHistory, ScriptParameterId},
     values::{ParameterKey, ValueError, scalar},

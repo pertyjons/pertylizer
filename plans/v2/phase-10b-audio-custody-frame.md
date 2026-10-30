@@ -3184,3 +3184,64 @@ dependency, feature, unsafe code or persisted/wire meaning. Use core/release/MSR
 and fresh design/code/evidence reads with explicit same-family waivers if no
 qualifying reader is available. False claims, contradictions and contract holes
 block acceptance; optional detail does not. Finish all 10B, then stop before10C-E.
+
+
+## Canonical snapshot retained backing
+
+Implementation from c537592d passes core/release/MSRV controls and fresh
+design/code/evidence waiver reads;
+[the component report](reviews/phase-10b-snapshot-storage.md) retains its design,
+controls, review dispositions and limitations. No whole native grant or phase
+exit is claimed.
+
+The falsifier is an owned reachable allocation absent from the quote, retained
+Vec/String spare capacity omitted, sharing credit, silently omitted heap-owning
+schema evolution, allocating pricing, unchecked arithmetic or a supported asset
+semantic change. A direct ProjectSnapshot pin now exposes checked typed requested
+backing for the complete captured ownership closure: inline handle, content and
+lifetime Arc bodies/controls, canonical document descendants, exact encoded Box,
+selected asset collection and complete immutable asset leases. Owner-only history
+is outside the pin's reach. The counting path borrows without cloning, encoding,
+executing, issuing IDs or allocating. Its value is a measurement quote, not a
+resource entitlement.
+
+Requested allocation Layout bytes exclude allocator metadata, size-class slack
+and stack; the quote additionally charges one inline pin header for its eventual
+owner, even when a fixture currently keeps that handle on stack. Arc layout follows the existing aligned two-counter supported-build
+assumption, not a portable std promise. Isolated Arc::new controls measure each
+exact reachable body (SnapshotContent, CanonicalAsset, ()) on current and MSRV
+builds; a new toolchain or target must pass them before this quote can admit
+storage. Native host integration must retain this qualification limitation.
+
+Every non-Copy owned schema value is visited with exhaustive fields/variants;
+scalar implementations require Copy so heap owners cannot silently enter them.
+Macro-generated native/domain types acquire the same checked traversal. A new
+Copy enum variant does not by itself invalidate the absence-of-ownership proof.
+
+The private asset index is a sorted Vec with observable capacity. Cold insertion
+is linear; lookup, sorted iteration, collision/encoding refusal, immutable lease
+identity, reference selection and admitted-history semantics are compared with
+the complete frozen parent store. No persisted/wire meaning or dependency edge
+changes. Allocation-counter controls independently compare actual retained
+backing for real canonical and sampler snapshots, complete asset stores, spare
+capacities and nested authored definitions. Separate controls cover no-allocation
+pricing, shared pins, empty storage and arithmetic/layout refusal.
+
+Fresh Terra design review found two claims requiring repair: portable Arc layout
+and exhaustive scalar-variant evolution. Explicit supported-build qualification
+and the narrower heap-ownership claim resolve them; the focused repair read and
+fresh code read found no further concrete blocker. They are same-family waivers
+because Claude's recorded weekly quota remains unavailable before November 2;
+the user approved Terra fallback and forbids Gemini/agy.
+
+All 19 core commands and seven additional controls pass against fifty-one frozen
+Rust source hashes. The four default/release/current/MSRV snapshot_ runs execute
+twelve tests each. Fresh evidence review verifies the complete log/source and
+parent/ignored-fixture controls and reruns the complete parent token audit; it
+does not rerun the gates. The fast document gate is recorded separately.
+Existing recording pin_bytes
+remains logical encoded-size admission; it is not silently relabeled physical.
+Whole native source/IR/program/header/renderer/host composition, sealed managed
+reservations, concrete native PCM/host qualification and other unfinished 10B
+operations/adapters/recording/jobs remain required. Finish all 10B, then stop
+before 10C-E.

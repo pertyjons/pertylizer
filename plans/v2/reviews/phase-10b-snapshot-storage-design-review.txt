@@ -1,0 +1,13 @@
+Fresh GPT-6.1 Terra design waiver read, 2026-10-30. No delegation.
+
+Initial final report:
+The proposed quote has one physical-accounting blocker: `Arc`’s control-block layout is private and is not a stable standard-library contract. Counting two atomic counters plus an aligned body cannot establish a portable upper bound without a supported layout assumption or a measurable owned representation. The accounting definition also needs to say whether allocator metadata and allocation rounding are excluded.
+
+The proposed exhaustive evolution guard also has a gap: treating `Copy` enums as leaves allows new variants to compile without an exhaustive match. Such variants cannot own heap allocations while remaining `Copy`, but they violate the stated falsifier. Match schema enums explicitly or narrow that claim.
+
+I found no concrete semantic blocker in replacing the private asset map with a sorted vector, provided its existing collision and encoding checks, reference-selection order, lease identity, and sorted iteration are preserved. This was a same-family waiver review, not a qualifying different-family independent review.
+
+Focused repair final report:
+The repairs resolve my two reported blockers within the stated requested-allocation-byte and tested-build scope. I found no additional concrete safety blocker in the appended design.
+
+The `Arc` witnesses need to isolate each allocation request and cover each exact reachable body type. The supported-build limitation should remain explicit wherever the quote is used.

@@ -3,6 +3,9 @@
 //! Source text is inert provenance. It cannot fill missing mapping entries or
 //! override the normalized authored definition at preparation/save time.
 
+#[path = "snapshot_storage/tuning.rs"]
+mod snapshot_backing;
+
 use std::{cmp::Ordering, num::NonZeroU32};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};

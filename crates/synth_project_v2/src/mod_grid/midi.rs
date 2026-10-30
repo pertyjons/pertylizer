@@ -1,4 +1,7 @@
 //! Saved channel requests and the separately derived V1 cell selection.
+#[path = "../snapshot_storage/mod_grid/midi.rs"]
+mod snapshot_backing;
+
 use serde::{Deserialize, Serialize};
 use synth_core::MidiChannel;
 

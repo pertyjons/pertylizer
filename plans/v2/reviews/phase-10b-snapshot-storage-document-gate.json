@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T03:10:26.238713+00:00",
+  "artifact_hashes_at_start": {
+    "plans/v2/NOW.md": "3292960048a8c0747af7d1880e4ae66c53139671d3248b376ffa8914b2412e72",
+    "plans/v2/phase-10b-audio-custody-frame.md": "e4126ac4df7cf56040aa39b1ad849574ea018aabe60b954d1774694bf7575ef3",
+    "plans/v2/reviews/phase-10b-snapshot-storage.md": "2bb22220487aa671a10f98374158c808bda33870fbf3441d559924905349cf9a",
+    "plans/v2/reviews/phase-10b-snapshot-storage-design-review.txt": "de788d2c9caa1778a9d576f8c1fbddc45f4dec3b5dcbc198bf2368e636361d32",
+    "plans/v2/reviews/phase-10b-snapshot-storage-code-review.txt": "084cbdea8a3e12acaf37745878d3996c7f7f2a014ed175230ba858bd89ee7663",
+    "plans/v2/reviews/phase-10b-snapshot-storage-evidence-review.txt": "0179150cb76b780ec25a899bad4d6c4137af7648218142b43d777bd91c068598",
+    "plans/v2/reviews/phase-10b-snapshot-storage-quality-results.json": "b9c13a4216b79a06e9626e81589ce9dcafecc25262a5cc9bd94dd1c30f83520f"
+  },
+  "source_manifest_sha256": "b17ca62e8f1b7cff4246a5f6b155e8b62a78b852d6225550e6860c79b1a3fbfc",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 15.917,
+      "log": "/tmp/phase10-snapshot-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.258,
+      "log": "/tmp/phase10-snapshot-doc-final/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.014,
+      "log": "/tmp/phase10-snapshot-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T03:10:42.434135+00:00",
+  "artifact_hashes_after": {
+    "plans/v2/NOW.md": "3292960048a8c0747af7d1880e4ae66c53139671d3248b376ffa8914b2412e72",
+    "plans/v2/phase-10b-audio-custody-frame.md": "e4126ac4df7cf56040aa39b1ad849574ea018aabe60b954d1774694bf7575ef3",
+    "plans/v2/reviews/phase-10b-snapshot-storage.md": "2bb22220487aa671a10f98374158c808bda33870fbf3441d559924905349cf9a",
+    "plans/v2/reviews/phase-10b-snapshot-storage-design-review.txt": "de788d2c9caa1778a9d576f8c1fbddc45f4dec3b5dcbc198bf2368e636361d32",
+    "plans/v2/reviews/phase-10b-snapshot-storage-code-review.txt": "084cbdea8a3e12acaf37745878d3996c7f7f2a014ed175230ba858bd89ee7663",
+    "plans/v2/reviews/phase-10b-snapshot-storage-evidence-review.txt": "0179150cb76b780ec25a899bad4d6c4137af7648218142b43d777bd91c068598",
+    "plans/v2/reviews/phase-10b-snapshot-storage-quality-results.json": "b9c13a4216b79a06e9626e81589ce9dcafecc25262a5cc9bd94dd1c30f83520f"
+  }
+}

@@ -3,6 +3,9 @@
 //! Lexical selectors never resolve project identity. Targets are explicit and
 //! graph-local; port/range/layout execution admission belongs to the compiler.
 
+#[path = "snapshot_storage/script_bindings.rs"]
+mod snapshot_backing;
+
 use serde::{Deserialize, Serialize};
 use synth_script::{compile::SourceInput, lexer::TokenKind};
 use thiserror::Error;

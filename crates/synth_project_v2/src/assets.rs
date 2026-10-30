@@ -4,8 +4,10 @@
 //! readers must enforce trusted streaming/read/allocation budgets before owning
 //! these bytes. This module does not read files, extract archives or relink paths.
 
+#[path = "snapshot_storage/assets.rs"]
+mod snapshot_backing;
+
 use std::{
-    collections::BTreeMap,
     fmt,
     num::{NonZeroU32, NonZeroU64},
     str::FromStr,
@@ -16,6 +18,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sha2::{Digest, Sha256};
 use synth_core::audio::DeviceSampleRate;
 use thiserror::Error;
+#[cfg(test)]
+#[path = "snapshot_storage/assets_original.rs"]
+mod storage_original;
 
 #[derive(Debug, Error)]
 pub enum AssetError {
@@ -364,7 +369,7 @@ fn validate_pcm(bytes: &[u8]) -> Result<PcmShape, AssetError> {
 #[derive(Clone, Default)]
 #[must_use]
 pub struct CanonicalAssets {
-    assets: BTreeMap<AssetId, Arc<CanonicalAsset>>,
+    assets: Vec<(AssetId, Arc<CanonicalAsset>)>,
 }
 
 impl fmt::Debug for CanonicalAssets {
@@ -397,6 +402,18 @@ impl PartialEq for CanonicalAssetLease {
 impl Eq for CanonicalAssetLease {}
 
 impl CanonicalAssets {
+    fn find(&self, id: AssetId) -> Option<&Arc<CanonicalAsset>> {
+        self.assets
+            .binary_search_by_key(&id, |(key, _)| *key)
+            .ok()
+            .and_then(|index| self.assets.get(index).map(|(_, asset)| asset))
+    }
+    fn insert_shared(&mut self, id: AssetId, asset: Arc<CanonicalAsset>) {
+        match self.assets.binary_search_by_key(&id, |(key, _)| *key) {
+            Ok(index) => self.assets[index].1 = asset,
+            Err(index) => self.assets.insert(index, (id, asset)),
+        }
+    }
     /// Stage complete asset admission on a new snapshot. A failed item drops
     /// the candidate and leaves this store unchanged. Application must publish
     /// this together with its document/allocation candidate under its revision.
@@ -416,7 +433,7 @@ impl CanonicalAssets {
     /// Equal digest entries still compare bytes; hashes never prove equality.
     pub fn insert(&mut self, asset: CanonicalAsset) -> Result<AssetId, AssetError> {
         let id = asset.id;
-        if let Some(existing) = self.assets.get(&id) {
+        if let Some(existing) = self.find(id) {
             if existing.bytes != asset.bytes {
                 return Err(AssetError::DigestCollision(id));
             }
@@ -429,7 +446,7 @@ impl CanonicalAssets {
             }
             return Ok(id);
         }
-        self.assets.insert(id, Arc::new(asset));
+        self.insert_shared(id, Arc::new(asset));
         Ok(id)
     }
 
@@ -438,7 +455,7 @@ impl CanonicalAssets {
     pub fn insert_lease(&mut self, lease: CanonicalAssetLease) -> Result<AssetId, AssetError> {
         let asset = lease.0;
         let id = asset.id;
-        if let Some(existing) = self.assets.get(&id) {
+        if let Some(existing) = self.find(id) {
             if Arc::ptr_eq(existing, &asset) {
                 return Ok(id);
             }
@@ -454,12 +471,12 @@ impl CanonicalAssets {
             }
             return Ok(id);
         }
-        self.assets.insert(id, asset);
+        self.insert_shared(id, asset);
         Ok(id)
     }
 
     pub fn get(&self, id: AssetId, expected: AssetEncoding) -> Result<&CanonicalAsset, AssetError> {
-        let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+        let asset = self.find(id).ok_or(AssetError::Missing(id))?;
         if asset.encoding != expected {
             return Err(AssetError::EncodingMismatch {
                 id,
@@ -475,7 +492,7 @@ impl CanonicalAssets {
         id: AssetId,
         expected: AssetEncoding,
     ) -> Result<CanonicalAssetLease, AssetError> {
-        let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+        let asset = self.find(id).ok_or(AssetError::Missing(id))?;
         if asset.encoding != expected {
             return Err(AssetError::EncodingMismatch {
                 id,
@@ -491,9 +508,9 @@ impl CanonicalAssets {
         &self,
         references: impl IntoIterator<Item = (AssetId, AssetEncoding)>,
     ) -> Result<Self, AssetError> {
-        let mut selected = BTreeMap::new();
+        let mut selected = Self::default();
         for (id, expected) in references {
-            let asset = self.assets.get(&id).ok_or(AssetError::Missing(id))?;
+            let asset = self.find(id).ok_or(AssetError::Missing(id))?;
             if asset.encoding != expected {
                 return Err(AssetError::EncodingMismatch {
                     id,
@@ -502,43 +519,40 @@ impl CanonicalAssets {
                 });
             }
             // Repeated references select the same immutable Arc by construction.
-            selected.insert(id, Arc::clone(asset));
+            selected.insert_shared(id, Arc::clone(asset));
         }
-        Ok(Self { assets: selected })
+        Ok(selected)
     }
 
     /// Keep owner-lifetime collision evidence, including no-longer-referenced bytes.
     pub(crate) fn retain_admitted(&self, incoming: &Self) -> Result<Self, AssetError> {
         let mut candidate = self.clone();
         for (id, asset) in &incoming.assets {
-            match candidate.assets.entry(*id) {
-                std::collections::btree_map::Entry::Occupied(existing) => {
-                    // Shared immutable payloads already prove exact bytes/encoding;
-                    // independently admitted objects must still compare both.
-                    if Arc::ptr_eq(existing.get(), asset) {
-                        continue;
-                    }
-                    if existing.get().bytes != asset.bytes {
-                        return Err(AssetError::DigestCollision(*id));
-                    }
-                    if existing.get().encoding != asset.encoding {
-                        return Err(AssetError::EncodingMismatch {
-                            id: *id,
-                            expected: existing.get().encoding,
-                            actual: asset.encoding,
-                        });
-                    }
+            if let Some(existing) = candidate.find(*id) {
+                // Shared immutable payloads already prove exact bytes/encoding;
+                // independently admitted objects must still compare both.
+                if Arc::ptr_eq(existing, asset) {
+                    continue;
                 }
-                std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(Arc::clone(asset));
+                if existing.bytes != asset.bytes {
+                    return Err(AssetError::DigestCollision(*id));
                 }
+                if existing.encoding != asset.encoding {
+                    return Err(AssetError::EncodingMismatch {
+                        id: *id,
+                        expected: existing.encoding,
+                        actual: asset.encoding,
+                    });
+                }
+            } else {
+                candidate.insert_shared(*id, Arc::clone(asset));
             }
         }
         Ok(candidate)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &CanonicalAsset> {
-        self.assets.values().map(AsRef::as_ref)
+        self.assets.iter().map(|(_, asset)| asset.as_ref())
     }
 }
 
@@ -606,7 +620,7 @@ mod tests {
             pcm_shape: None,
         };
         let incoming = CanonicalAssets {
-            assets: BTreeMap::from([(id, Arc::new(collision))]),
+            assets: vec![(id, Arc::new(collision))],
         };
         assert!(
             matches!(lifetime.retain_admitted(&incoming),Err(AssetError::DigestCollision(found)) if found==id)

@@ -1,0 +1,81 @@
+//! Exhaustive ownership traversal; inline Copy values cannot own heap storage.
+use super::*;
+use crate::snapshot_storage::{HeapBacking, SnapshotStorageBytes, SnapshotStorageError};
+crate::snapshot_storage::scalar!(DspGraphRole);
+crate::snapshot_storage::fields!(OscillatorDefinition {
+    waveform,
+    frequency,
+    detune,
+    octave,
+    pulse_width,
+    level,
+    phase,
+    fm_mode,
+    fm_amount,
+    unison_voices,
+    unison_detune,
+    unison_spread,
+    unison_phase_random,
+    cross_mod_amount,
+    anti_alias,
+    glide_time
+});
+crate::snapshot_storage::fields!(AmplifierDefinition {
+    level,
+    pan,
+    cv_bipolar
+});
+crate::snapshot_storage::fields!(SamplerDefinition {
+    map,
+    pitch_tracking,
+    level,
+    play_mode,
+    direction,
+    velocity_sensitivity,
+    fine_tune,
+    start_offset
+});
+impl HeapBacking for NodeDefinition {
+    fn heap_backing(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
+        match self {
+            Self::LevelMeter(v0) => v0.heap_backing(),
+            Self::Oscilloscope(v0) => v0.heap_backing(),
+            Self::SignalMonitor(v0) => v0.heap_backing(),
+            Self::SpectrumAnalyzer(v0) => v0.heap_backing(),
+            Self::Script(v0) => v0.heap_backing(),
+            Self::Oscillator(v0) => v0.heap_backing(),
+            Self::Amplifier(v0) => v0.heap_backing(),
+            Self::Sampler(v0) => v0.heap_backing(),
+            Self::ModMatrix(v0) => v0.heap_backing(),
+            Self::AudioInput(v0) => v0.heap_backing(),
+            Self::Chorus(v0) => v0.heap_backing(),
+            Self::Compressor(v0) => v0.heap_backing(),
+            Self::Delay(v0) => v0.heap_backing(),
+            Self::Distortion(v0) => v0.heap_backing(),
+            Self::Envelope(v0) => v0.heap_backing(),
+            Self::Eq(v0) => v0.heap_backing(),
+            Self::Filter(v0) => v0.heap_backing(),
+            Self::Lfo(v0) => v0.heap_backing(),
+            Self::Limiter(v0) => v0.heap_backing(),
+            Self::Mixer(v0) => v0.heap_backing(),
+            Self::Mseg(v0) => v0.heap_backing(),
+            Self::Noise(v0) => v0.heap_backing(),
+            Self::Reverb(v0) => v0.heap_backing(),
+            Self::StereoOutput(v0) => v0.heap_backing(),
+            Self::WavetableOscillator(v0) => v0.heap_backing(),
+        }
+    }
+}
+crate::snapshot_storage::fields!(GraphNode {
+    id,
+    description,
+    definition
+});
+crate::snapshot_storage::fields!(GraphEndpoint { node, port });
+crate::snapshot_storage::fields!(GraphEdge { id, from, to });
+crate::snapshot_storage::fields!(GraphDefinition {
+    id,
+    nodes,
+    edges,
+    output
+});

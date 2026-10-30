@@ -5,6 +5,9 @@
 //! integrated before phase acceptance. Candidate DTO fields are public
 //! boundary data; a validated ProjectDocument exposes only immutable access.
 
+#[path = "snapshot_storage/document.rs"]
+mod snapshot_backing;
+
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};

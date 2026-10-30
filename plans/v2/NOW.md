@@ -244,6 +244,13 @@ release/MSRV/native controls and fresh design/code/focused/evidence reads pass
 under documented same-family waivers. Physical canonical/source/IR/program pins,
 headers, later host owners and the complete managed native grant remain open.
 
+The [canonical snapshot retained backing](reviews/phase-10b-snapshot-storage.md)
+now traverses actual document, selected asset, encoded and shared-header owners
+with checked retained capacities and isolated supported-build Arc witnesses.
+Core/release/MSRV controls and fresh design/focused/code/evidence reads pass
+under documented same-family waivers. This quote does not yet
+supply the whole native construction/host grant or its sealed ledger consumer.
+
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

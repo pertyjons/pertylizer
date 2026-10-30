@@ -1,6 +1,9 @@
 //! Saved Note Grid authoring data, independent of VM programs and runtime buffers.
 //! Topology analysis does not admit an event source or qualify V1 conversion.
 
+#[path = "snapshot_storage/note_grid.rs"]
+mod snapshot_backing;
+
 mod analysis;
 mod delay;
 pub use analysis::{
@@ -31,6 +34,7 @@ macro_rules! bounded {
         #[serde(try_from = $raw_name, into = $raw_name)]
         #[must_use]
         pub struct $name($raw);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn get(self) -> $raw {
                 self.0
@@ -92,6 +96,7 @@ macro_rules! integer_value {
         #[serde(transparent)]
         #[must_use]
         pub struct $name($raw);
+        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn new(value: $raw) -> Self {
                 Self(value)
