@@ -1,0 +1,4 @@
+Focused reread complete: no blocker or changed bound found. The 12 Shape fields wrap the same checked counts, and the quote, constructor, and extreme-count tests retrieve or construct the corresponding values consistently.
+
+Final response:
+No blocker or changed bound found in the focused typed-count reread.

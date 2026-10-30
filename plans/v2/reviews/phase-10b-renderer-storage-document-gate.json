@@ -1,0 +1,47 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T01:00:20.965735+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "5f47565b29ac6f2218450fdd9a338bef0d399b09ddbbee5c37fb0b3eaa3ead94",
+    "plans/v2/phase-10b-audio-custody-frame.md": "b40f1a63e609e7416ac1e431e5091839174a55d8d837fafa49ff1292d5cda316",
+    "plans/v2/reviews/phase-10b-renderer-storage.md": "04dda0ae20f1f9f0d487fc0af7b2af42ac2cd94057e7b88a37233a25a3814c80",
+    "plans/v2/reviews/phase-10b-renderer-storage-quality-results.json": "ff75a765ae75c8368d8436b491e70538bc3c4c78e7fa8d4b82bb96045bba00aa",
+    "plans/v2/reviews/phase-10b-renderer-storage-design-review.txt": "d0f3f90bf4e51ee59bf411ce89c37d4b07ab88341670e78ea9ea73a8e502c022",
+    "plans/v2/reviews/phase-10b-renderer-storage-code-review.txt": "bfd6d5b0c2010a875bc20a39166ee469891d718a82c13cbac2e8cb091bdb74d9",
+    "plans/v2/reviews/phase-10b-renderer-storage-code-focused-review.txt": "d866ba8d7792b9fcd1a713ddf258feb63fc1c6a1008381a089f2656ab20f8804",
+    "plans/v2/reviews/phase-10b-renderer-storage-evidence-review.txt": "959aadb4c91c09344005a42d61c5af33f30d00c0fe3fae4c83d301adcbfc03a8",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:00:20.966812+00:00",
+      "finished_utc": "2026-10-30T01:00:36.884066+00:00",
+      "log": "/tmp/phase10-renderer-storage-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:00:36.884783+00:00",
+      "finished_utc": "2026-10-30T01:00:37.143895+00:00",
+      "log": "/tmp/phase10-renderer-storage-doc-final/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:00:37.144605+00:00",
+      "finished_utc": "2026-10-30T01:00:37.156873+00:00",
+      "log": "/tmp/phase10-renderer-storage-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T01:00:37.157423+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

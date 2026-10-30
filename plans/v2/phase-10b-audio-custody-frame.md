@@ -3008,3 +3008,53 @@ the unchanged complete old lowerer and helper references. Run core/release/MSRV
 and fresh design/code/evidence reads with explicit same-family waivers when no
 qualifying reader is available. False claims, contradictions or contract holes
 block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.
+
+## Renderer construction storage
+
+Cover every array allocated by PreparedRenderer::prepare_mixed, including each
+scheduled history payload, plus composition of the existing live-registry and
+producer-runtime backing quotes. The input Arc<CompiledPlan>, its allocation,
+plan/sampler/PCM/source owners, mixed-partition ownership attached later, inline
+renderer/header bytes, allocator overhead/RSS and subsequent snapshots/copies
+remain separately charged. This is not the full native runtime grant.
+
+Count using only the borrowed compiled plan, without allocation, identity
+issuance, node-state initialization or DSP. Check every count, product, sum and
+Layout before constructing renderer arrays. Preserve the existing successful
+capacity formulas, sample-positioned expansion, per-record ramp grouping and
+voice Script seeds. Reject unrepresentable counts with a typed storage error;
+never turn overflow into a smaller admitted renderer. Compose actual registry
+and producer bounds with the local backing bound. Retained backing includes
+all capacity; construction additionally pays both per-record scratch tables.
+Sum scratch conservatively instead of assuming favorable destruction timing.
+
+Reserve each array once with exact fallible capacity and fill without growth.
+Keep history's existing Box slice owners: convert only a full exact-capacity
+Vec, so conversion cannot shrink or allocate. Empty owners allocate nothing.
+A partial failure destroys all previously constructed owners cold; the caller's
+borrowed plan remains valid, and a separate renderer over it continues sounding.
+The hot path, transfer ownership and history representation stay unchanged.
+Preserve existing successful reports and the earlier maximum-block validation;
+new storage/layout refusal can precede later registry/producer allocation
+failure, with the stage and role retained. No candidate is published on refusal.
+
+Freeze the entire parent prepare_mixed body with only the associated function
+name changed. Compare all renderer fields/initial state and finite, bit-equal,
+positive rendered audio for mono/stereo, stateless/stateful history, voice ramps,
+Scripts and actual producer plans. Positively exercise each nonempty role and
+record the complete role/rank inventory. Measure actual constructor peak and
+retained allocations against the quote with the input plan allocated outside
+measurement; no Arc allocation is credited. Sweep every renderer reservation
+rank in sticky and one-shot modes through first success, check typed role,
+partial cleanup, unchanged caller plan, zero/extreme layouts and allocation-free
+quotes. Check separate identity and producer failures too. Ordinary full-suite
+mixed/continuation/partition tests remain required; no unsupported producer
+render helper may supply a vacuous fidelity witness.
+
+Falsifiers are an allocating quote, unquoted owner/capacity/overlap, changed
+normal renderer/audio, infallible construction/growth, erased typed refusal,
+leaked partial ownership or a failed preparation affecting old sound. Core,
+release/MSRV controls and fresh design/code/evidence reads cover this scope;
+use the declared same-family waiver only when no qualifying reader is available.
+A false claim, contradiction or contract hole blocks acceptance, optional detail
+does not. Finish all 10B, then stop before 10C-E.

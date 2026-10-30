@@ -34,6 +34,7 @@ pub enum PreparationStage {
     LoweringModulation,
     LoweringInputs,
     Warnings,
+    Renderer,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

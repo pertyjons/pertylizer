@@ -27,6 +27,10 @@ pub use migration::GlobalMigrationError;
 #[cfg(feature = "simulated-ingress")]
 pub(crate) use migration::PreparedGlobalMigration;
 
+pub mod storage;
+#[cfg(test)]
+mod storage_original;
+
 use crate::diagnostics::{CompileError, DiagnosticsReport, RenderError};
 use crate::node::kernels::{NodeState, TimedControl};
 use crate::plan::{CompiledPlan, PlanOp};
@@ -990,28 +994,26 @@ impl PreparedRenderer {
         epoch: StreamEpoch,
         minter: crate::identity::TableId,
     ) -> Result<Self, CompileError> {
+        #[cfg(test)]
+        if storage_original::enabled() {
+            return Self::prepare_mixed_original(plan, anchor, epoch, minter);
+        }
+        let quote = storage::RendererStorageQuote::for_plan(&plan)?;
+        let shape = quote.shape;
+        let storage = storage::STORAGE;
         let quantum = QUANTUM_FRAMES as usize;
         let channels = plan.channel_layout().channels();
 
-        let max_block =
-            plan.maximum_block_size()
-                .as_usize()
-                .ok_or(CompileError::ReportUnitMismatch {
-                    field: crate::report::ResourceField::MaximumBlockSize,
-                })?;
-        let carry_frames_capacity = max_block.saturating_add(quantum);
+        let carry_samples = shape.carry_samples.get();
 
         // One state per prepared node, built from the prepared record so the two tables
         // are parallel by construction rather than by two counters agreeing.
         // One state per **scheduled step**, from the prepared record the step names: since
         // `P06-S001` a voice-scope node has one prepared record and one state per instance,
         // so the two tables are no longer parallel — the step is what pairs them.
-        let steps = plan
-            .ops()
-            .iter()
-            .filter(|op| matches!(op, PlanOp::Node(_)))
-            .count();
-        let mut node_states: Vec<NodeState> = vec![NodeState::Stateless; steps];
+        let steps = shape.records.get();
+        let mut node_states: Vec<NodeState> =
+            storage.filled(steps, NodeState::Stateless, "renderer node states")?;
         for op in plan.ops() {
             if let PlanOp::Node(step) = op
                 && let (Some(prepared), Some(state)) = (
@@ -1046,13 +1048,15 @@ impl PreparedRenderer {
             }
         }
         // One slot per target row, from the row itself, for the same reason.
-        let parameter_slots: Vec<slot::SlotState> = plan
-            .parameter_targets()
-            .iter()
-            .map(|target| {
-                slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base)
-            })
-            .collect();
+        let mut parameter_slots =
+            storage.reserve(shape.parameters.get(), "renderer parameter slots")?;
+        for target in plan.parameter_targets() {
+            storage.push(
+                &mut parameter_slots,
+                slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base),
+                "renderer parameter slots",
+            )?;
+        }
         // One quantum of values per quantum-rate slot, laid out **node by node**, each
         // node's buffers in the order its rows appear in the target table — which is its
         // declaration's control order, since the compiler pushes a node's controls in that
@@ -1065,55 +1069,72 @@ impl PreparedRenderer {
         // controls another instance's buffer. `P07-S001`'s LFO — two such controls, two
         // voices — is what found it: one instance read the other's depth as its rate.
         let records = node_states.len();
-        let mut per_node = vec![0_usize; records];
+        let mut per_node = storage.filled(records, 0_usize, "renderer ramp counts")?;
         for target in plan.parameter_targets() {
             if matches!(target.rate, crate::plan::ControlRate::Quantum)
                 && let Some(count) = per_node.get_mut(target.node.index())
             {
-                *count = count.saturating_add(1);
+                *count = storage::add(*count, 1)?;
             }
         }
-        let mut ramp_starts = vec![0_usize; records.saturating_add(1)];
+        let mut ramp_starts =
+            storage.filled(shape.record_ends.get(), 0_usize, "renderer ramp starts")?;
         let mut running = 0_usize;
         for (node, count) in per_node.iter().enumerate() {
-            running = running.saturating_add(count.saturating_mul(quantum));
-            if let Some(next) = ramp_starts.get_mut(node.saturating_add(1)) {
+            running = storage::add(running, storage::mul(*count, quantum)?)?;
+            if let Some(next) = ramp_starts.get_mut(storage::add(node, 1)?) {
                 *next = running;
             }
         }
-        let mut placed = vec![0_usize; records];
-        let mut ramp_offsets = Vec::with_capacity(parameter_slots.len());
+        let mut placed = storage.filled(records, 0_usize, "renderer ramp placed")?;
+        let mut ramp_offsets = storage.reserve(parameter_slots.len(), "renderer ramp offsets")?;
         for target in plan.parameter_targets() {
             match target.rate {
                 crate::plan::ControlRate::Quantum => {
                     let node = target.node.index();
                     let start = ramp_starts.get(node).copied().unwrap_or(0);
                     let already = placed.get(node).copied().unwrap_or(0);
-                    ramp_offsets.push(start.saturating_add(already.saturating_mul(quantum)));
+                    storage.push(
+                        &mut ramp_offsets,
+                        storage::add(start, storage::mul(already, quantum)?)?,
+                        "renderer ramp offsets",
+                    )?;
                     if let Some(count) = placed.get_mut(node) {
-                        *count = count.saturating_add(1);
+                        *count = storage::add(*count, 1)?;
                     }
                 }
-                crate::plan::ControlRate::Sample => ramp_offsets.push(usize::MAX),
+                crate::plan::ControlRate::Sample => {
+                    storage.push(&mut ramp_offsets, usize::MAX, "renderer ramp offsets")?
+                }
             }
         }
-        let ramp_buffers = vec![0.0_f32; running];
+        let ramp_buffers = storage.filled(running, 0.0_f32, "renderer ramp samples")?;
         // One owner per scheduled step, including empty buffers for stateless
         // nodes. Unlike an offset table, an owner table needs no terminator.
-        let mut history = vec![Box::<[f32]>::default(); records];
+        let mut history = storage.reserve(records, "renderer history owners")?;
+        for _ in 0..records {
+            storage.push(
+                &mut history,
+                Box::<[f32]>::default(),
+                "renderer history owners",
+            )?;
+        }
         for op in plan.ops() {
             if let PlanOp::Node(step) = op
                 && let Some(prepared) = plan.prepared_nodes().get(step.prepared().index())
                 && let Some(buffer) = history.get_mut(step.node().index())
             {
                 let frames = crate::node::kernels::history_frames(prepared);
-                let samples = frames.saturating_mul(step.out_layout().channels());
-                *buffer = vec![0.0_f32; samples].into_boxed_slice();
+                let samples = storage::mul(frames, step.out_layout().channels())?;
+                *buffer = storage
+                    .filled(samples, 0.0_f32, "renderer history samples")?
+                    .into_boxed_slice();
             }
         }
         // `SOUND-INV-027`: which rows the pre-pass composes, from the steps the lowering
         // built, so the two advance sites cannot both advance one row.
-        let mut modulated = vec![false; parameter_slots.len()];
+        let mut modulated =
+            storage.filled(parameter_slots.len(), false, "renderer modulation marks")?;
         for op in plan.ops() {
             if let PlanOp::Modulate(step) = op
                 && let Some(mark) = modulated.get_mut(step.row())
@@ -1121,44 +1142,22 @@ impl PreparedRenderer {
                 *mark = true;
             }
         }
-        let voices = plan.voice_instances().get() as usize;
-        let prepass_resets = vec![TimedControl::FILL; voices];
-        let prepass_reset_due = vec![false; voices];
-        let mut record_instance = vec![u16::MAX; node_states.len()];
+        let voices = shape.voices.get();
+        let prepass_resets =
+            storage.filled(voices, TimedControl::FILL, "renderer prepass resets")?;
+        let prepass_reset_due = storage.filled(voices, false, "renderer prepass reset marks")?;
+        let mut record_instance =
+            storage.filled(node_states.len(), u16::MAX, "renderer record instances")?;
         for first in plan.instance_groups() {
             for instance in 0..voices {
-                if let Some(entry) = record_instance.get_mut(first.index().saturating_add(instance))
+                if let Some(entry) = record_instance.get_mut(storage::add(first.index(), instance)?)
                 {
                     *entry = u16::try_from(instance).unwrap_or(u16::MAX);
                 }
             }
         }
 
-        // A call renders at most one quantum more than its frame count spans, so this
-        // bounds both the per-quantum tally and the event scratch.
-        let quanta_per_call = max_block.div_ceil(quantum).saturating_add(1);
-        let events_per_quantum = plan.max_events_per_quantum().as_usize().unwrap_or(0);
-        // What the widest of this plan's events writes: a note-on's expansion, gate included,
-        // or a sample-positioned parameter write fanned out over the instances of the widest
-        // group such a write can address (`P06-S001`).
-        let writes_per_note =
-            usize::try_from(widest_event_writes(&plan).get()).unwrap_or(usize::MAX);
-        // A mass release writes the gate and trigger destinations of each ended note.
-        // It does not expand a release group, fan a parameter across voices or steal.
-        let boundary_writes_per_note = plan.max_writes_per_note().get() as usize;
-        // One index entry per scheduled record, from the table the renderer already keeps
-        // one state per — so the two cannot be counted differently.
-
-        // The identity partition, which bounds how many notes one activation can end and so
-        // how many gate-downs a boundary can owe. Summed from the same declaration both
-        // identity halves are sized by.
-        let identity_indices: usize = plan
-            .note_producer_ranges()
-            .iter()
-            .map(|range| range.get() as usize)
-            .sum();
-
-        let mut output_carry = vec![0.0; carry_frames_capacity.saturating_mul(channels)];
+        let mut output_carry = storage.filled(carry_samples, 0.0, "renderer output carry")?;
         output_carry.fill(0.0);
 
         // ADR-0047 clause 3's identity partition, from what admission copied in. A plan with
@@ -1180,27 +1179,30 @@ impl PreparedRenderer {
             // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.
-            buffers: vec![0.0; plan.arena_samples()],
+            buffers: storage.filled(shape.arena.get(), 0.0, "renderer arena samples")?,
             mixed_partition: None,
             output_carry,
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
             live_notes,
-            input_carry: vec![0.0; carry_frames_capacity.saturating_mul(channels)],
+            input_carry: storage.filled(carry_samples, 0.0, "renderer input carry")?,
             node_states,
-            script_values: parameter_slots
-                .iter()
-                .take(if plan.prepared_scripts().is_empty() {
-                    0
-                } else {
-                    parameter_slots.len()
-                })
-                .map(|slot| crate::script::ParameterLayers {
-                    base: slot.base(),
-                    automated: slot.automated(),
-                    previous: slot.resolved(),
-                })
-                .collect(),
+            script_values: {
+                let mut values =
+                    storage.reserve(shape.script_values.get(), "renderer script values")?;
+                for slot in parameter_slots.iter().take(shape.script_values.get()) {
+                    storage.push(
+                        &mut values,
+                        crate::script::ParameterLayers {
+                            base: slot.base(),
+                            automated: slot.automated(),
+                            previous: slot.resolved(),
+                        },
+                        "renderer script values",
+                    )?;
+                }
+                values
+            },
             parameter_slots,
             ramp_buffers,
             ramp_offsets,
@@ -1211,39 +1213,39 @@ impl PreparedRenderer {
             prepass_reset_due,
             record_instance,
             has_output,
-            event_scratch: vec![DueEvent::FILL; events_per_quantum.saturating_mul(quanta_per_call)],
+            event_scratch: storage.filled(
+                shape.events.get(),
+                DueEvent::FILL,
+                "renderer event scratch",
+            )?,
             scratch_len: 0,
-            quantum_counts: vec![0; quanta_per_call],
+            quantum_counts: storage.filled(shape.quanta.get(), 0, "renderer quantum counts")?,
             // ADR-0001 clause 14's storage. One quantum at a time, because an edge is
             // applied inside the quantum it falls in and nothing outlives that. Sized on
             // what a note-on **expands** to since `SOUND-INV-021`, from the plan's own
             // figure, so preparation takes exactly what admission charged.
-            timed_controls: vec![
-                TimedControl::FILL;
-                events_per_quantum
-                    .saturating_mul(writes_per_note)
-                    .saturating_add(identity_indices.saturating_mul(boundary_writes_per_note))
-                    .saturating_add(plan.producer_programs.internal_bound.get() as usize)
-                    .saturating_add(plan.modulated_sample_positioned_rows() as usize)
-                    .saturating_add(records)
-            ],
-            // One gate-down per ended note plus, since ADR-0026, one per trigger
-            // destination of its scope: bounded by a note's width, which the charge uses.
-            adoption_gates: vec![
-                TimedControl::FILL;
-                identity_indices
-                    .saturating_mul(boundary_writes_per_note)
-                    .saturating_add(records)
-            ],
-            adoption_gate_slots: vec![
-                0;
-                identity_indices
-                    .saturating_mul(boundary_writes_per_note)
-                    .saturating_add(records)
-            ],
+            timed_controls: storage.filled(
+                shape.timed.get(),
+                TimedControl::FILL,
+                "renderer timed controls",
+            )?,
+            adoption_gates: storage.filled(
+                shape.adoption.get(),
+                TimedControl::FILL,
+                "renderer adoption gates",
+            )?,
+            adoption_gate_slots: storage.filled(
+                shape.adoption.get(),
+                0,
+                "renderer adoption slots",
+            )?,
             adoption_gate_len: 0,
-            control_starts: vec![0; records.saturating_add(1)],
-            control_fill: vec![0; records],
+            control_starts: storage.filled(
+                shape.record_ends.get(),
+                0,
+                "renderer control starts",
+            )?,
+            control_fill: storage.filled(records, 0, "renderer control fill")?,
             plan,
             epoch,
             anchor,
