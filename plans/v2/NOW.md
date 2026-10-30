@@ -251,6 +251,14 @@ Core/release/MSRV controls and fresh design/focused/code/evidence reads pass
 under documented same-family waivers. This quote does not yet
 supply the whole native construction/host grant or its sealed ledger consumer.
 
+The [complete placement source backing](reviews/phase-10b-placement-storage.md)
+now composes the captured source pipeline before native graph construction,
+including checked shaping/interval/duplicate/error owners and per-request pins.
+Capacity-only pricing preserves ordinary validation order. Core/release/MSRV
+controls and fresh design/focused/code/evidence reads pass under documented
+same-family waivers. Complete program/sampler/renderer/host composition and the sealed
+managed consumer remain open.
+
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

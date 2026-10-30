@@ -21,7 +21,7 @@ pub(super) fn limits() -> NoteTransformLimits {
         work: NoteTransformWork::new(1_000_000),
     }
 }
-fn setup(configs: &[String], shared: bool) -> (ProjectDocument, PlacementId) {
+pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, PlacementId) {
     let (mut data, assets) = fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();

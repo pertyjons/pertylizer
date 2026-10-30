@@ -1,5 +1,9 @@
 //! Post-graph note-shape scalars, with input intent separate from effective data.
 
+#[cfg(test)]
+#[path = "note_shaping_pipeline_original.rs"]
+mod pipeline_parent;
+
 use synth_core::MidiNote;
 
 use crate::{
@@ -160,6 +164,8 @@ impl PreparedShapedNoteTransforms {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteShapeError {
+    #[error(transparent)]
+    Storage(#[from] crate::note_intervals::NoteIntervalStorageError),
     #[error("native note shaping requires a supported arithmetic environment: {0}")]
     Environment(#[from] synth_script::PortableNoteEvaluationError),
     #[error("pre-expression note transformation failed: {0}")]
@@ -171,7 +177,7 @@ pub enum NoteShapeError {
     },
     #[error("post-graph scalar arithmetic is unrepresentable for {occurrence:?}")]
     Arithmetic {
-        occurrence: Box<LogicalNoteOccurrence>,
+        occurrence: crate::note_intervals::NoteOccurrenceDiagnostic,
     },
 }
 
@@ -240,10 +246,15 @@ impl ProjectDocument {
             .and_then(|n| n.checked_add(input.notes.len()))
             .filter(|n| *n <= limits.work.get())
             .ok_or_else(work_error)?;
-        let mut notes = Vec::with_capacity(input.notes.len());
+        let mut notes = crate::note_intervals::storage::reserve(
+            NoteMaterialCount::new(input.notes.len()),
+            "shaped notes",
+        )?;
         for note in input.notes {
-            let arithmetic = || NoteShapeError::Arithmetic {
-                occurrence: Box::new(note.occurrence().clone()),
+            let arithmetic = || match crate::note_intervals::storage::copy_error(note.occurrence())
+            {
+                Ok(occurrence) => NoteShapeError::Arithmetic { occurrence },
+                Err(error) => NoteShapeError::Storage(error),
             };
             let expression = note.expression();
             let mut operations = 0usize;
@@ -268,11 +279,15 @@ impl ProjectDocument {
                 }
                 (duration, _) => duration,
             };
-            notes.push(ShapedNoteRecord {
-                input: note,
-                velocity: EffectiveNoteVelocity(velocity),
-                duration: EffectiveNoteDuration(duration),
-            });
+            crate::note_intervals::storage::push(
+                &mut notes,
+                ShapedNoteRecord {
+                    input: note,
+                    velocity: EffectiveNoteVelocity(velocity),
+                    duration: EffectiveNoteDuration(duration),
+                },
+                "shaped notes",
+            )?;
         }
         Ok(PreparedShapedNoteTransforms {
             stream_rejections: input.stream_rejections,

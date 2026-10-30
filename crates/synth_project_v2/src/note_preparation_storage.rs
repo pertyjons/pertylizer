@@ -39,6 +39,10 @@ pub struct NotePreparationStorageQuote {
     entries: NotePreparationEntries,
     backing: NotePreparationStorageBytes,
 }
+enum ReferenceValidation {
+    Required,
+    Deferred,
+}
 impl NotePreparationStorageQuote {
     pub const fn raw_hosts(self) -> NoteSourceCount {
         self.hosts
@@ -62,6 +66,29 @@ impl NotePreparationStorageQuote {
             }
             .into());
         }
+        Self::for_shape(
+            document,
+            Some(pattern),
+            limits,
+            ReferenceValidation::Required,
+        )
+    }
+    /// Pure backing bound: ordinary host/reference validation remains at its
+    /// original execution point. Oversized host input refuses before allocation.
+    pub(super) fn for_capacity(
+        document: &ProjectDocument,
+        pattern: Option<&crate::patterns::Pattern>,
+        limits: NoteTransformLimits,
+    ) -> Result<Self, NoteTransformError> {
+        Self::for_shape(document, pattern, limits, ReferenceValidation::Deferred)
+    }
+    fn for_shape(
+        document: &ProjectDocument,
+        pattern: Option<&crate::patterns::Pattern>,
+        limits: NoteTransformLimits,
+        validation: ReferenceValidation,
+    ) -> Result<Self, NoteTransformError> {
+        let n = pattern.map_or(0, |p| p.notes.len().min(limits.sources.get()));
         let h = n.checked_add(1).ok_or(NoteTransformError::StorageLayout)?;
         let nodes = usize::try_from(limits.graph.nodes.get())
             .map_err(|_| NoteTransformError::StorageLayout)?;
@@ -78,17 +105,24 @@ impl NotePreparationStorageQuote {
             NotePreparationEntries::new(h),
         )?)?
         .add(bytes::<LocalNoteTick>(n)?)?;
-        for graph in pattern
-            .note_graph
-            .into_iter()
-            .chain(pattern.notes.iter().filter_map(|note| note.note_graph))
-        {
-            let graph = document
+        for graph in pattern.into_iter().flat_map(|pattern| {
+            pattern
+                .note_graph
+                .into_iter()
+                .chain(pattern.notes.iter().filter_map(|note| note.note_graph))
+        }) {
+            let found = document
                 .data()
                 .note_graphs
                 .iter()
-                .find(|candidate| candidate.id == graph)
-                .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))?;
+                .find(|candidate| candidate.id == graph);
+            let Some(graph_data) = found else {
+                if matches!(validation, ReferenceValidation::Required) {
+                    return Err(NoteGridAnalysisError::NotNoteGraph(graph).into());
+                }
+                continue;
+            };
+            let graph = graph_data;
             let entries = NotePreparationEntries::new(graph.nodes.len().min(nodes));
             backing = backing
                 .add(ControlGraph::required_heap(entries)?)?

@@ -1,7 +1,16 @@
 //! Candidate musical intervals, before sample projection and source admission.
 //! Onset selection never moves a start; a separate boundary limits releases.
 
-use std::collections::BTreeSet;
+#[cfg(test)]
+#[path = "note_intervals_pipeline_original.rs"]
+mod pipeline_parent;
+
+#[path = "note_interval_storage.rs"]
+pub(crate) mod storage;
+pub use storage::{
+    NoteIntervalStorageBytes, NoteIntervalStorageError, NoteIntervalStorageQuote,
+    NoteOccurrenceDiagnostic,
+};
 
 use synth_core::MidiNote;
 use thiserror::Error;
@@ -313,6 +322,8 @@ impl PreparedNoteIntervals {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteIntervalError {
+    #[error(transparent)]
+    Storage(#[from] NoteIntervalStorageError),
     #[error("onset selection end {end:?} precedes {start:?}")]
     ReversedSelection {
         start: LocalNoteTick,
@@ -337,11 +348,11 @@ pub enum NoteIntervalError {
     },
     #[error("note endpoint overflows for {occurrence:?}")]
     Endpoint {
-        occurrence: Box<LogicalNoteOccurrence>,
+        occurrence: NoteOccurrenceDiagnostic,
     },
     #[error("a logical note occurrence is repeated: {occurrence:?}")]
     DuplicateOccurrence {
-        occurrence: Box<LogicalNoteOccurrence>,
+        occurrence: NoteOccurrenceDiagnostic,
     },
 }
 
@@ -401,25 +412,20 @@ impl ProjectDocument {
                 capacity: limits.work,
                 node: None,
             })?;
-        {
-            let mut seen = BTreeSet::new();
-            for note in &input.notes {
-                if !seen.insert(note.occurrence()) {
-                    return Err(NoteIntervalError::DuplicateOccurrence {
-                        occurrence: Box::new(note.occurrence().clone()),
-                    });
-                }
-            }
-        }
-        let mut dispositions = Vec::with_capacity(input.notes.len());
+        storage::check_occurrences(&input.notes)?;
+        let mut dispositions = storage::reserve(
+            NoteMaterialCount::new(input.notes.len()),
+            "interval dispositions",
+        )?;
         for note in input.notes {
             let resolved = resolve_interval(
                 note.onset(),
                 note.duration().as_optional_span(),
                 request.scope,
             )
-            .ok_or_else(|| NoteIntervalError::Endpoint {
-                occurrence: Box::new(note.occurrence().clone()),
+            .ok_or_else(|| match storage::copy_error(note.occurrence()) {
+                Ok(occurrence) => NoteIntervalError::Endpoint { occurrence },
+                Err(error) => NoteIntervalError::Storage(error),
             })?;
             let disposition = match resolved {
                 ResolvedInterval::Positive { end, release } => {
@@ -434,7 +440,7 @@ impl ProjectDocument {
                     NoteIntervalDisposition::Suppressed(SuppressedNoteInterval { note, reason })
                 }
             };
-            dispositions.push(disposition);
+            storage::push(&mut dispositions, disposition, "interval dispositions")?;
         }
         Ok(PreparedNoteIntervals {
             namespace: self.data().allocation.namespace(),

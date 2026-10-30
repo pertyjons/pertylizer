@@ -1,0 +1,16 @@
+Fresh GPT-6.1 Terra same-family design waiver, 2026-10-30. No delegation.
+
+Initial final report:
+Review findings sent to the parent agent:
+
+- The existing metadata quote can return ordinary source-capacity and missing-graph errors before checks that currently precede it.
+- Quoting every request before `lower_graph` can also change failure order across graph, tempo, and placement preparation.
+
+First focused repair final report:
+The capacity-only repair addresses the ordinary-validation ordering issues I reported. One safety gap remains: `copy_error` uses `Box::new`, so allocation failure for the occurrence header cannot produce the typed refusal promised by the design.
+
+Second focused repair detail:
+Focused helper review: no remaining concrete allocation-safety blocker found. Exact nonzero capacity plus one guarded push makes the Vec full before boxed-slice conversion; the checked occurrence copy and header reservation both propagate typed failures, and the fixed-array conversion preserves ownership.
+
+Final focused repair report:
+No remaining concrete allocation-safety blocker found in the revised helper.

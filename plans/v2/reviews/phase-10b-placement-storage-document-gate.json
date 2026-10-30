@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T04:04:55.245914+00:00",
+  "artifact_hashes_at_start": {
+    "plans/v2/NOW.md": "376dbca09b4abf447aba7388646306cdeac4f658983376fad19ba3835702b82a",
+    "plans/v2/phase-10b-audio-custody-frame.md": "c8e4ff0c545b29ed424a7b92425ac785ee82acfed1e7b62aa80a0d47f933e6a5",
+    "plans/v2/reviews/phase-10b-placement-storage.md": "b123b8a18ca11379d7549a75b9fa23808043fbf75004b91e43e6d9ca7bb759d8",
+    "plans/v2/reviews/phase-10b-placement-storage-design-review.txt": "0a74ae72203717530cdcaa8045a2f64a9ea69198c67dc7b4eafc573891d14960",
+    "plans/v2/reviews/phase-10b-placement-storage-code-review.txt": "3e67d8125bb91ddccf5cf1762d5f4156e13f4edcc0a1080861829b8d4a337c8d",
+    "plans/v2/reviews/phase-10b-placement-storage-evidence-review.txt": "ae6c1b11d42dbbff0322dd4cecd0bae38f98af9f81ebaa64fe65cbdb860fc937",
+    "plans/v2/reviews/phase-10b-placement-storage-quality-results.json": "c32c42e3cee54f05d894d0fbf69880429ed423edb7402f7d503130127e31fc4b"
+  },
+  "source_manifest_sha256": "fcc4f47ff432f68c99f0f33b71c0fe7d1520d0a2c722bf18ccdc0e18be6f8d4a",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 16.479,
+      "log": "/tmp/phase10-placement-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.256,
+      "log": "/tmp/phase10-placement-doc-final/02.log",
+      "log_sha256": "df5d36ba69a98117677439358a3a2a29b34278e186eb6aedf4d02411e42f7829",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.011,
+      "log": "/tmp/phase10-placement-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T04:05:11.996832+00:00",
+  "artifact_hashes_after": {
+    "plans/v2/NOW.md": "376dbca09b4abf447aba7388646306cdeac4f658983376fad19ba3835702b82a",
+    "plans/v2/phase-10b-audio-custody-frame.md": "c8e4ff0c545b29ed424a7b92425ac785ee82acfed1e7b62aa80a0d47f933e6a5",
+    "plans/v2/reviews/phase-10b-placement-storage.md": "b123b8a18ca11379d7549a75b9fa23808043fbf75004b91e43e6d9ca7bb759d8",
+    "plans/v2/reviews/phase-10b-placement-storage-design-review.txt": "0a74ae72203717530cdcaa8045a2f64a9ea69198c67dc7b4eafc573891d14960",
+    "plans/v2/reviews/phase-10b-placement-storage-code-review.txt": "3e67d8125bb91ddccf5cf1762d5f4156e13f4edcc0a1080861829b8d4a337c8d",
+    "plans/v2/reviews/phase-10b-placement-storage-evidence-review.txt": "ae6c1b11d42dbbff0322dd4cecd0bae38f98af9f81ebaa64fe65cbdb860fc937",
+    "plans/v2/reviews/phase-10b-placement-storage-quality-results.json": "c32c42e3cee54f05d894d0fbf69880429ed423edb7402f7d503130127e31fc4b"
+  }
+}

@@ -672,3 +672,150 @@ fn actual_native_sampler_graph_audio_matches_frozen_bank_under_both_ownership_mo
         }
     }
 }
+
+#[test]
+fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_errors() {
+    let (data, assets) = fixture();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let quote = NativeProgram::source_storage_quote(&snapshot, &selected, limits()).unwrap();
+    let old_quote = source_storage::pipeline_reference::with_parent(|| {
+        NativeProgram::source_storage_quote(&snapshot, &selected, limits()).unwrap()
+    });
+    assert_eq!(
+        quote.own_array_backing_bound(),
+        old_quote.own_array_backing_bound()
+    );
+    assert!(
+        quote.construction_backing_bound().as_u64()
+            > old_quote.construction_backing_bound().as_u64()
+    );
+    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+        let current = sources::compile(
+            &snapshot,
+            &selected,
+            profile(),
+            limits(),
+            policy,
+            VoiceOwnership::Exclusive,
+        )
+        .unwrap();
+        let parent = source_storage::pipeline_reference::with_parent(|| {
+            sources::compile(
+                &snapshot,
+                &selected,
+                profile(),
+                limits(),
+                policy,
+                VoiceOwnership::Exclusive,
+            )
+            .unwrap()
+        });
+        let a = render(&current, 512);
+        let b = render(&parent, 512);
+        assert!(a.iter().all(|v| v.is_finite()));
+        assert!(a.iter().any(|v| v.abs() > 1.0e-5));
+        assert_eq!(
+            a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            b.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+    }
+    for graph_failure in [false, true] {
+        let (mut data, assets) = fixture();
+        data.seed = None;
+        if graph_failure {
+            data.instruments[0].performance.oversampling =
+                synth_project_v2::document::Oversampling::Two;
+        }
+        let snapshot = capture(data, assets);
+        let selected = requests(&snapshot);
+        let current = sources::compile(
+            &snapshot,
+            &selected,
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+            VoiceOwnership::Exclusive,
+        )
+        .unwrap_err();
+        let parent = source_storage::pipeline_reference::with_parent(|| {
+            sources::compile(
+                &snapshot,
+                &selected,
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom,
+                VoiceOwnership::Exclusive,
+            )
+        })
+        .unwrap_err();
+        assert_eq!(format!("{current:?}"), format!("{parent:?}"));
+    }
+}
+
+#[test]
+fn upfront_pipeline_quote_defers_tempo_and_multi_request_failures() {
+    let (mut data, assets) = fixture();
+    data.seed = None;
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let mut capacity = limits();
+    capacity.clock = NoteClockSegmentCount::new(0);
+    let current = sources::compile(
+        &snapshot,
+        &selected,
+        profile(),
+        capacity,
+        MixPolicy::FloatHeadroom,
+        VoiceOwnership::Exclusive,
+    )
+    .unwrap_err();
+    let parent = source_storage::pipeline_reference::with_parent(|| {
+        sources::compile(
+            &snapshot,
+            &selected,
+            profile(),
+            capacity,
+            MixPolicy::FloatHeadroom,
+            VoiceOwnership::Exclusive,
+        )
+    })
+    .unwrap_err();
+    assert_eq!(format!("{current:?}"), format!("{parent:?}"));
+    let good = selected[0];
+    let bad = PlacementSourceRequest::new(
+        good.placement(),
+        synth_project_v2::occurrence::PlacementPass::new(u64::MAX),
+        good.transport_pass(),
+        good.stop(),
+    );
+    let mut failures = Vec::new();
+    for selected in [[bad, good], [good, bad]] {
+        let mut capacity = limits();
+        capacity.source.sources = NoteSourceCount::new(0);
+        let current = sources::compile(
+            &snapshot,
+            &selected,
+            profile(),
+            capacity,
+            MixPolicy::FloatHeadroom,
+            VoiceOwnership::Exclusive,
+        )
+        .unwrap_err();
+        let parent = source_storage::pipeline_reference::with_parent(|| {
+            sources::compile(
+                &snapshot,
+                &selected,
+                profile(),
+                capacity,
+                MixPolicy::FloatHeadroom,
+                VoiceOwnership::Exclusive,
+            )
+        })
+        .unwrap_err();
+        let current = format!("{current:?}");
+        assert_eq!(current, format!("{parent:?}"));
+        failures.push(current);
+    }
+    assert_ne!(failures[0], failures[1]);
+}

@@ -27,6 +27,12 @@ pub use material_storage::{
 mod script_storage;
 pub use script_storage::{NoteScriptCacheStorageBytes, NoteScriptCacheStorageQuote};
 
+#[path = "placement_source_storage.rs"]
+mod pipeline_storage;
+pub use pipeline_storage::{
+    PlacementSourceStorageBytes, PlacementSourceStorageError, PlacementSourceStorageQuote,
+};
+
 use synth_core::MidiNote;
 use thiserror::Error;
 

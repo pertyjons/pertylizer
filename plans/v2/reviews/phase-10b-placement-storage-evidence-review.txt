@@ -1,0 +1,11 @@
+Fresh GPT-6.1 Terra same-family evidence waiver, 2026-10-30. No delegation.
+
+Detail:
+Read-only evidence review: no concrete defect found in checks completed. Verified all 18 current hashes, both initial and all 29 after-censuses, all log SHA-256s, recorded zero exits, warning/error lines and test summaries; compared all ignored rows/reasons and both distinct retained parent log hashes; verified six files against Git 9344f2c0 and reran four-method parent token audit successfully. Inspected source quote aggregation before lower_graph and diagnostic checked owner. This is same-family waiver, not qualifying independent review; I did not rerun the gates.
+
+Final report:
+No concrete defect found in the evidence checks completed.
+
+Verified the 18 current source hashes; the initial and all 29 post-command source censuses; log hashes, recorded exits, warning and error lines, and test summaries. Compared ignored test rows and reasons with the two distinct retained parent logs, verified six unchanged files against Git parent `9344f2c0`, and reran the four-method parent token audit. Also inspected the source quote’s aggregation before `lower_graph` and the fallible diagnostic owner.
+
+I did not rerun the gate commands. This review is a **same-family waiver**, not a qualifying different-family independent review.

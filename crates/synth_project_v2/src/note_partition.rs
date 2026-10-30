@@ -22,6 +22,14 @@ fn bytes<T>(count: usize) -> Result<NotePartitionStorageBytes, NoteTransformErro
         .map(NotePartitionStorageBytes)
         .map_err(|_| NoteTransformError::StorageLayout)
 }
+/// Authored expansion appends at most one ornament step before partitioning.
+pub(super) fn for_capacity(
+    count: NoteSourceCount,
+) -> Result<NotePartitionStorageBytes, NoteTransformError> {
+    bytes::<PartitionEntry>(count.get())?
+        .add(bytes::<NoteSourceRecord>(count.get())?)?
+        .add(bytes::<EmissionStep>(count.get())?)
+}
 impl PreparedNoteSources {
     /// Upper bound for partition construction and host transfer only. Input
     /// source bodies and subsequent transform/merge storage remain separate.

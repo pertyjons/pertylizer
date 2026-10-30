@@ -1,0 +1,5 @@
+Fresh GPT-6.1 Terra same-family code waiver, 2026-10-30. No delegation.
+
+No concrete defects found in the captured placement pipeline change.
+
+This fresh same-family review is a waiver under the repository’s review rules, not a qualifying different-family independent review.

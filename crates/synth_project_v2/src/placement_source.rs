@@ -1,5 +1,12 @@
 //! Capture-qualified full placement-pass preparation, before renderer admission.
 //! Standalone signed-window components remain independent of this saved playback mode.
+#[cfg(test)]
+#[path = "placement_source_original.rs"]
+mod pipeline_parent;
+
+pub use crate::note_transforms::{
+    PlacementSourceStorageBytes, PlacementSourceStorageError, PlacementSourceStorageQuote,
+};
 use crate::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
     automation::SongTick,

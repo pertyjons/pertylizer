@@ -1,4 +1,8 @@
-//! Native assembly arrays and previously bounded downstream stages, not the full compiler grant.
+//! Native source pipeline and assembly backing; graph/Core/host owners are separate.
+#[cfg(test)]
+#[path = "owned_patch_source_quote_original.rs"]
+mod pipeline_parent;
+
 use super::*;
 use std::{alloc::Layout, collections::TryReserveError};
 use synth_engine_v2::{
@@ -24,6 +28,8 @@ impl SourceStorageEntries {
 }
 #[derive(Debug, Error)]
 pub enum SourceStorageError {
+    #[error(transparent)]
+    Placement(#[from] synth_project_v2::placement_source::PlacementSourceStorageError),
     #[error("native source backing layout overflows for {0}")]
     Layout(&'static str),
     #[error("native source allocation refused for {name}: {source}")]
@@ -70,6 +76,12 @@ impl SourceAssemblyStorageQuote {
         timing: TimingSiteStorageQuote,
         ownership: VoiceOwnership,
     ) -> Result<Self> {
+        #[cfg(test)]
+        if pipeline_reference::active() {
+            return Self::for_binding_parent(
+                snapshot, binding, requests, limits, timing, ownership,
+            );
+        }
         let data = snapshot.document().data();
         let shape = ownership.producer_shape(VoiceCount::measured(
             binding.instance.performance.max_voices.as_u32(),
@@ -135,6 +147,24 @@ impl SourceAssemblyStorageQuote {
         ] {
             retained = add(retained, RuntimeBytes::new(backing))?;
         }
+        for request in requests {
+            let quote =
+                synth_project_v2::placement_source::PlacementSourceStorageQuote::for_request(
+                    snapshot,
+                    *request,
+                    limits.source,
+                    limits.clock,
+                )
+                .map_err(SourceStorageError::from)?;
+            construction = add(
+                construction,
+                RuntimeBytes::new(quote.construction_backing_bound().as_u64()),
+            )?;
+            retained = add(
+                retained,
+                RuntimeBytes::new(quote.retained_backing_bound().as_u64()),
+            )?;
+        }
         Ok(Self {
             contexts,
             inputs,
@@ -175,6 +205,26 @@ impl SourceAssemblyStorageQuote {
             return Err(SourceStorageError::ProducerMetadata.into());
         }
         Ok(())
+    }
+}
+#[cfg(test)]
+pub(super) mod pipeline_reference {
+    use std::cell::Cell;
+    thread_local! { static PARENT: Cell<bool> = const { Cell::new(false) }; }
+    pub(super) fn active() -> bool {
+        PARENT.with(Cell::get)
+    }
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PARENT.with(|p| p.set(self.0));
+        }
+    }
+    pub(in super::super) fn with_parent<T>(body: impl FnOnce() -> T) -> T {
+        let reset = Reset(PARENT.with(|p| p.replace(true)));
+        let out = body();
+        drop(reset);
+        out
     }
 }
 pub(super) fn bytes<T>(count: SourceStorageEntries, name: &'static str) -> Result<RuntimeBytes> {

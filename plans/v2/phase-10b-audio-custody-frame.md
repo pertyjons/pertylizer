@@ -3245,3 +3245,60 @@ Whole native source/IR/program/header/renderer/host composition, sealed managed
 reservations, concrete native PCM/host qualification and other unfinished 10B
 operations/adapters/recording/jobs remain required. Finish all 10B, then stop
 before 10C-E.
+
+
+## Complete captured placement source backing
+
+Implementation from 9344f2c0 closes the remaining placement source owners needed
+by whole native program reservation. [The component report](reviews/phase-10b-placement-storage.md)
+retains qualification and oracle scope. Core/release/MSRV controls and fresh design/code/evidence waiver reads pass;
+no whole native program/host grant or phase exit is claimed.
+
+Falsifiers are an absent reachable owner, guessed per-program bytes, omitted
+capacity/path/header/diagnostic storage, sharing credit, allocating/source-executing
+pricing, unchecked arithmetic, musical behavior changes or ordinary failure-order
+changes. Optional tighter bounds do not block acceptance.
+
+The borrowed request/snapshot quote composes authored source/partition, metadata,
+Script/cache/diagnostic and overlapping analysis, material/rejection/path,
+clock/observation, shaping/interval/duplicate/error owners and one complete capture
+pin. Construction is a conservative sum of peaks; retained bounds may include
+unused material/diagnostic carrier capacity. This is requested backing with the
+existing supported-build Arc qualification, not allocator resident size. Native
+source assembly actually adds every request's bound before lower_graph. Other
+input/program pins, request buffers, graph/IR/Core/sampler and renderer/host
+owners still require explicit whole-program composition and managed admission.
+
+Capacity-only metadata/source/partition/clock forms defer ordinary input checks.
+The validating metadata path preserves its original errors. This prevents source
+or later-request errors from overtaking graph, tempo, environment, seed, binding,
+stop or earlier-request failures merely because counting moved earlier.
+
+Shaping and interval arrays use checked exact reservation and guarded pushes.
+The duplicate table is a fixed sorted vector of borrowed full occurrences; first
+repeated input is unchanged. Error identities use a typed one-element diagnostic
+owner with fallible exact header/path construction and unchanged Debug content.
+No unsafe or existing serialized meaning changes are introduced.
+
+Four complete frozen parent methods and explicit adapters cover the library's
+placement/interval/shaping chain and native source quote prefix. The validating metadata quote refactor is shared with the parent pipeline and
+covered separately by its existing exact metadata controls. The new error
+representation adapter shares checked capture allocation; independent value and
+allocation/refusal controls bound that limitation. Native prefix controls share
+the musical tail, which the library's full parent pipeline checks separately.
+Positive controls compare real allocation peaks/retention and finite bit-equal
+audio, and preserve competing failures, diagnostic content, empty preparation,
+first duplicate, exact/error grants and cold cleanup.
+
+Fresh design review's error-order and infallible-header findings were reported
+and repaired; focused reads and fresh code review found no remaining concrete
+blocker. These are user-authorized same-family Terra waivers while Claude's
+recorded weekly quota is unavailable, not qualifying different-family reviews.
+All 19 core commands and ten extra release/MSRV/native controls pass against
+eighteen frozen Rust source hashes. Four library runs execute five controls each;
+four native runs execute two each. Evidence review verifies the complete current/
+per-command source and log records, distinct-parent ignored rows and unchanged
+upstream files, and reruns the four-method parent token audit. It inspects actual
+pre-graph aggregation and the diagnostic owner without rerunning gate commands.
+The fast document gate is recorded separately. Finish all remaining 10B, then
+stop before 10C-E.

@@ -30,6 +30,13 @@ pub struct NoteSourceStorageQuote {
     retained: NoteSourceStorageBytes,
 }
 impl NoteSourceStorageQuote {
+    /// Shape-only bound. Successful authored preparation cannot exceed this
+    /// source count; seed selection and ordinary validation remain with execution.
+    /// Each array pays the full capacity independently; record getters are
+    /// ceilings for this form, rather than counts of actual prepared records.
+    pub fn for_capacity(capacity: NoteSourceCount) -> Result<Self, NoteSourceError> {
+        Self::layout(capacity.get(), capacity.get(), capacity.get())
+    }
     pub const fn raw_records(self) -> NoteSourceCount {
         self.raw
     }

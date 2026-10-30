@@ -33,6 +33,15 @@ pub struct NoteClockStorageQuote {
     retained: NoteClockStorageBytes,
 }
 impl NoteClockStorageQuote {
+    /// Storage only; an unused clock must not validate transport capacity early.
+    pub fn for_capacity(capacity: NoteClockSegmentCount) -> Result<Self, NoteClockError> {
+        let retained = bytes::<Segment>(capacity.get())?;
+        Ok(Self {
+            count: capacity,
+            peak: bytes::<TempoPoint>(capacity.get())?.add(retained)?,
+            retained,
+        })
+    }
     pub const fn segments(self) -> NoteClockSegmentCount {
         self.count
     }
@@ -62,12 +71,7 @@ impl NoteClockStorageQuote {
                 capacity,
             });
         }
-        let retained = bytes::<Segment>(count)?;
-        Ok(Self {
-            count: NoteClockSegmentCount::new(count),
-            peak: bytes::<TempoPoint>(count)?.add(retained)?,
-            retained,
-        })
+        Self::for_capacity(NoteClockSegmentCount::new(count))
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
