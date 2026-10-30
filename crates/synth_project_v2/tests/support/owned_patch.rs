@@ -65,6 +65,13 @@ pub use graph_storage::GraphAuxiliaryStorageQuote;
 #[path = "owned_patch_ir_storage.rs"]
 mod ir_storage;
 pub use ir_storage::NativeGraphArrayStorageQuote;
+#[path = "owned_patch_core_storage.rs"]
+mod core_storage;
+pub use core_storage::NativeCoreStorageQuote;
+#[cfg(test)]
+#[path = "owned_patch_core_original.rs"]
+mod core_original;
+
 #[cfg(test)]
 #[path = "owned_patch_graph_aux_original.rs"]
 mod graph_aux_original;
@@ -104,6 +111,8 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error(transparent)]
+    CoreStorage(#[from] synth_engine_v2::compile::storage::CompilationStorageError),
     #[error(transparent)]
     IrStorage(#[from] synth_engine_v2::ir::IrStorageError),
     #[error(transparent)]
@@ -361,6 +370,39 @@ pub struct NativeProgram {
     dispositions: Vec<Disposition>,
 }
 impl NativeProgram {
+    /// Core backing only, priced from the captured snapshot before constructing an IR.
+    pub fn core_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        policy: MixPolicy,
+    ) -> Result<NativeCoreStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        let graph = NativeGraphArrayStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            policy,
+            VoiceOwnership::Exclusive,
+        )?;
+        NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, VoiceOwnership::Exclusive)
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub fn mixed_core_storage_quote(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: NativeLimits,
+        policy: MixPolicy,
+        split: MixedVoiceSplit,
+    ) -> Result<NativeCoreStorageQuote> {
+        let binding = binding(snapshot, requests, &limits)?;
+        let graph = NativeGraphArrayStorageQuote::for_binding(
+            snapshot,
+            &binding,
+            policy,
+            VoiceOwnership::Mixed(split),
+        )?;
+        NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, VoiceOwnership::Mixed(split))
+    }
     pub fn binding_table_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -1103,6 +1145,12 @@ fn lower_graph(
     policy: MixPolicy,
     ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
+    #[cfg(test)]
+    if core_storage::hooks::parent() {
+        return core_original::lower_graph_original(
+            snapshot, binding, host, limits, policy, ownership,
+        );
+    }
     let data = snapshot.document().data();
     let instance = binding.instance;
     let graph = &instance.patch.graph;
@@ -1110,6 +1158,8 @@ fn lower_graph(
     let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
     let graph_quote =
         NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy, ownership)?;
+    let core_quote =
+        NativeCoreStorageQuote::for_binding(snapshot, binding, graph_quote, ownership)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -1414,6 +1464,9 @@ fn lower_graph(
             .declaring(ownership.declarations(voices)?)
             .build(),
     )?;
+    core_quote.check_graph(&ir)?;
+    #[cfg(test)]
+    core_storage::hooks::core_entry();
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;
     let mut lowered_nodes = source_storage::reserve(graph_quote.node_entries(), "lowered nodes")?;
     for node in ir.nodes() {

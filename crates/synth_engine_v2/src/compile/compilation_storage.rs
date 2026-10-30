@@ -1,4 +1,11 @@
 //! Whole compiler backing from borrowed IR, before allocating validation or latency analysis.
+mod native;
+pub use native::{
+    NativeCompilationStorageQuote, NativeCompilationStorageShape, NativeSamplerStorageShape,
+};
+#[cfg(test)]
+mod ir_original;
+
 use super::*;
 use storage::*;
 
@@ -18,6 +25,10 @@ fn mul(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
 /// Quote errors preserve the original component cause; no compilation or identity is issued.
 #[derive(Debug, thiserror::Error)]
 pub enum CompilationStorageError {
+    #[error("native static compiler shape refuses {0}")]
+    UnsupportedNative(&'static str),
+    #[error("native selector storage quote: {0}")]
+    NativeSelector(#[source] crate::sample::selection::SelectionError),
     #[error(transparent)]
     Preparation(#[from] PreparationStorageError),
     #[error(transparent)]
@@ -241,6 +252,64 @@ impl CompilationStorageQuote {
         let samples = SampleSelectionStorageQuote::for_graph(ir)?;
         let warnings = CompilerWarningStorageQuote::for_graph(ir)?;
         let tail = PostLoweringStorageQuote::for_graph(ir, c.steps)?;
+        let (mut construction, mut retained) = Components {
+            c,
+            validation,
+            latency,
+            report,
+            routing,
+            samples,
+            warnings,
+            tail,
+        }
+        .backing()?;
+        let (sampler_construction, sampler_retained) = sampler_backing(ir)?;
+        construction = STORAGE.add(construction, sampler_construction)?;
+        retained = STORAGE.add(retained, sampler_retained)?;
+        let mut source_leases = PreparedBytes::NONE;
+        for sample in ir.samples() {
+            source_leases = STORAGE.add(source_leases, sample.storage_backing_bytes()?)?;
+        }
+        Ok(Self {
+            construction,
+            retained,
+            source_leases,
+        })
+    }
+    pub const fn construction_backing_bound(self) -> PreparedBytes {
+        self.construction
+    }
+    pub const fn retained_backing_bound(self) -> PreparedBytes {
+        self.retained
+    }
+    /// Each IR reference pays its complete PCM allocation, with no sharing/reach credit.
+    pub const fn source_lease_backing_bound(self) -> PreparedBytes {
+        self.source_leases
+    }
+}
+
+struct Components {
+    c: Ceilings,
+    validation: crate::validate::ValidationStorageQuote,
+    latency: crate::latency::LatencyStorageQuote,
+    report: crate::report::ReportStorageQuote,
+    routing: RoutingStorageQuote,
+    samples: SampleSelectionStorageQuote,
+    warnings: CompilerWarningStorageQuote,
+    tail: PostLoweringStorageQuote,
+}
+impl Components {
+    fn backing(self) -> Result<(PreparedBytes, PreparedBytes), PreparationStorageError> {
+        let Self {
+            c,
+            validation,
+            latency,
+            report,
+            routing,
+            samples,
+            warnings,
+            tail,
+        } = self;
         let mut construction = PreparedBytes::NONE;
         for term in [
             validation.construction_backing_bound(),
@@ -279,28 +348,7 @@ impl CompilationStorageQuote {
         ] {
             retained = STORAGE.add(retained, term)?;
         }
-        let (sampler_construction, sampler_retained) = sampler_backing(ir)?;
-        construction = STORAGE.add(construction, sampler_construction)?;
-        retained = STORAGE.add(retained, sampler_retained)?;
-        let mut source_leases = PreparedBytes::NONE;
-        for sample in ir.samples() {
-            source_leases = STORAGE.add(source_leases, sample.storage_backing_bytes()?)?;
-        }
-        Ok(Self {
-            construction,
-            retained,
-            source_leases,
-        })
-    }
-    pub const fn construction_backing_bound(self) -> PreparedBytes {
-        self.construction
-    }
-    pub const fn retained_backing_bound(self) -> PreparedBytes {
-        self.retained
-    }
-    /// Each IR reference pays its complete PCM allocation, with no sharing/reach credit.
-    pub const fn source_lease_backing_bound(self) -> PreparedBytes {
-        self.source_leases
+        Ok((construction, retained))
     }
 }
 

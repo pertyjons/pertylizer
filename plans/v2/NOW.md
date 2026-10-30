@@ -237,6 +237,12 @@ composes all compiler-created backing before validation and separately charges
 PCM leases. Core/release/MSRV gates and fresh design/focused/code/evidence reads
 pass under the documented same-family waivers. Native pre-IR counting and the
 managed ledger consumer remain required before a whole native grant is claimed.
+The [native Core price before IR](reviews/phase-10b-native-core-storage.md) now
+prices the Core portion from captured snapshot counts before native buffers,
+and the actual lowerer guards its built IR before Core compilation. Core gates,
+release/MSRV/native controls and fresh design/code/focused/evidence reads pass
+under documented same-family waivers. Physical canonical/source/IR/program pins,
+headers, later host owners and the complete managed native grant remain open.
 
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

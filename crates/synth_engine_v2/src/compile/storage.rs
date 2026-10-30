@@ -1,5 +1,8 @@
 //! Checked cold preparation backing, shared by latency and arena passes.
-pub use super::compilation_storage::{CompilationStorageError, CompilationStorageQuote};
+pub use super::compilation_storage::{
+    CompilationStorageError, CompilationStorageQuote, NativeCompilationStorageQuote,
+    NativeCompilationStorageShape, NativeSamplerStorageShape,
+};
 pub use super::input_work::{InputWorkShape, InputWorkStorageQuote};
 pub use super::lookup::{LoweringLookupShape, LoweringLookupStorageQuote};
 pub use super::lowering_schedule::{LoweringScheduleShape, LoweringScheduleStorageQuote};

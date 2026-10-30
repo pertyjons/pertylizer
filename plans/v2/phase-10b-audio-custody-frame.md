@@ -3126,3 +3126,61 @@ Use core/release/MSRV gates and fresh design/code/evidence reads, with explicit
 same-family waivers only when no qualifying reader is available. False claims,
 contradictions and contract holes block acceptance; optional detail does not.
 Finish all 10B, then stop before 10C-E.
+
+## Native Core quote before IR construction
+
+The borrowed-IR aggregate is complete for the engine compiler but cannot justify
+credit before the native builder's IR allocations. Add a separate native-static
+count shape from the actual immutable snapshot's existing native graph-array
+quote: nodes, cables, modulations, tunings, sample references, sampler instances,
+maximum source-zone count, runtime voices, note-producer and authored-source
+declaration counts. Derive per-node port,
+writable-control, tap and magnitude ceilings by borrowing the existing closed
+node registry, never from a guessed per-program byte constant or profile limits.
+Conservatively price every node as voice-instanced, playable, tapped and capable
+of each native routing role; every cable may widen/compensate/sum. Use checked
+counts/layouts and the same component composition as the borrowed-IR quote.
+
+This form explicitly excludes generated Scripts and runtime/internal producer
+programs; the present native compiler supports none. Reject those declarations
+and nonzero Script shape inputs rather than silently assigning zero cost.
+Source PCM lease backing stays with the native resource/source quote; the new
+static form prices compiler-created arrays and sampler payloads/selector Arc
+only. Inline headers, canonical snapshot/asset physical ownership, IR/source
+construction, later clones, renderer/host preparation and whole native ledger
+grants remain separate obligations. Encoded snapshot length is not a physical
+capacity bound and cannot be relabeled as this missing pin quote.
+
+Expose typed count-shape construction and a native compiler quote with a
+nonallocating check of a built GraphIr. Before any native IR/effect/binding/bank
+construction, the native lowerer obtains its Core quote from the actual captured
+snapshot and borrowed configuration. It needs no temporary/dummy IR, DSP, source
+execution, identity issuance, PCM decode, owned snapshot clone or asset lease.
+Use all source-map candidates even if later graph activation selects fewer;
+charge one prepared sampler map/selector per possible sampler instance. Share
+the existing producer-range/header quote formula for static declarations.
+
+Immediately after the bounded native IR build and before compile_core, check
+actual node/edge/modulation/tuning/sample/catalog/sampler counts, runtime voices,
+producer and authored-source declaration counts,
+zone extents and absence of generated programs against the quoted shape. A
+mismatch returns a typed storage diagnostic; it never silently exceeds credit or
+reaches Core compilation. This is an actual native compiler consumer and guard,
+not proof of a whole-program ledger grant. That grant must later compose the
+other physical owners and follow the real program through retirement.
+
+Falsifiers are allocation or identity/DSP during pricing, unsupported generated
+state accepted, shape-underestimate reaching compile_core, a registry change
+escaping its ceiling, missed map/selector multiplicity, changed supported native
+output/refusal, or claiming canonical/native ownership still unpriced. Check
+zero/extreme shapes and every underestimated field, native/built-IR aggregate
+component dominance, admitted positive ordinary/mixed native cases with sampler,
+effects/modulation and voice variations, real pre-IR quote allocation counts,
+whole native-compiler parity against complete parent bodies, and an actual
+too-small guard refusal before Core identity issuance. Preserve existing raw
+compilation APIs for other development tests; the future managed P remains a
+separate sealed wrapper with mandatory reservation. This change adds no shipping
+dependency, feature, unsafe code or persisted/wire meaning. Use core/release/MSRV
+and fresh design/code/evidence reads with explicit same-family waivers if no
+qualifying reader is available. False claims, contradictions and contract holes
+block acceptance; optional detail does not. Finish all 10B, then stop before10C-E.

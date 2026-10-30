@@ -3099,6 +3099,10 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
 
 #[path = "owned_patch_effect_cases.rs"]
 mod effect_cases;
+// Shared actual saved effect-chain input for pre-IR compiler storage witnesses.
+pub(crate) fn effect_storage_fixture() -> ProjectSnapshot {
+    converted_sampler_graph::captured_dsp_source(&effect_cases::storage_source())
+}
 
 #[test]
 fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocity_after_round_trip()

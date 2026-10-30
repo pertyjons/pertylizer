@@ -50,15 +50,14 @@ impl PostLoweringStorageQuote {
     ) -> Result<Self, storage::PreparationStorageError> {
         let s = StorageContext::new(PreparationStage::Finalization);
         let d = ir.declarations();
-        let mut retained = PreparedBytes::NONE;
-        for term in [
-            s.bytes::<HeldNoteCount>(d.note_producers.len())?,
-            s.bytes::<EventCount>(d.note_producers.len())?,
-            s.bytes::<crate::ir::AuthoredSourceDeclaration>(d.authored_sources.len())?,
+        let mut retained = Self::declaration_backing(
+            storage::PreparationEntries::new(d.note_producers.len()),
+            storage::PreparationEntries::new(d.authored_sources.len()),
+        )?;
+        retained = s.add(
+            retained,
             s.bytes::<crate::script::PreparedScript>(ir.scripts().len())?,
-        ] {
-            retained = s.add(retained, term)?;
-        }
+        )?;
         for program in ir.scripts() {
             retained = s.add(retained, program.preparation_backing_bound()?)?;
         }
@@ -66,6 +65,30 @@ impl PostLoweringStorageQuote {
         Ok(Self {
             construction: s.add(retained, producers.construction_backing_bound())?,
             retained: s.add(retained, producers.retained_backing_bound())?,
+        })
+    }
+    fn declaration_backing(
+        producers: storage::PreparationEntries,
+        authored: storage::PreparationEntries,
+    ) -> Result<PreparedBytes, storage::PreparationStorageError> {
+        let s = StorageContext::new(PreparationStage::Finalization);
+        s.add(
+            s.add(
+                s.bytes::<HeldNoteCount>(producers.get())?,
+                s.bytes::<EventCount>(producers.get())?,
+            )?,
+            s.bytes::<crate::ir::AuthoredSourceDeclaration>(authored.get())?,
+        )
+    }
+    // Only static copied declarations. Callers must reject Scripts and runtime/internal programs.
+    pub(super) fn for_native_counts(
+        producers: storage::PreparationEntries,
+        authored: storage::PreparationEntries,
+    ) -> Result<Self, storage::PreparationStorageError> {
+        let retained = Self::declaration_backing(producers, authored)?;
+        Ok(Self {
+            construction: retained,
+            retained,
         })
     }
     pub const fn construction_backing_bound(self) -> PreparedBytes {

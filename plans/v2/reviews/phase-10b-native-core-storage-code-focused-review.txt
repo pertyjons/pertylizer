@@ -1,0 +1,6 @@
+Focused reread found no blocker: the three exact, sorted entries register existing test-support consumers; manifest assertions and model-source exclusion remain intact, with no new shipping dependency edge. The revised report explicitly discloses the shared declaration-header helper and its separate physical-retention controls. Same-family waiver applies.
+
+Final response:
+The focused reread found no blocker. The three exact allowlist entries cover the new test-support consumers, while the manifest and model-source boundary checks remain intact. The report now discloses the shared declaration-header helper and its separate physical-retention controls.
+
+This is a same-family waiver review.

@@ -1,0 +1,6 @@
+Design read: no concrete blocking contradiction found in the proposed scope. The existing post-lowering quote also prices authored-source declarations, so the static shape/guard must establish their native count (currently native declarations appear to leave them empty) rather than implicitly assume an unverified zero. Verify component dominance for zero/one voices and output nodes as well as registry-backed kinds.
+
+Final response:
+No concrete blocking contradiction found in the proposed design.
+
+The implementation should explicitly establish and guard the native authored-source declaration count: the existing post-lowering quote prices those declarations, although the proposed shape lists only producer counts. Component-dominance tests should also cover output nodes and zero- or one-voice boundaries.

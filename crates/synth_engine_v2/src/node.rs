@@ -2395,6 +2395,11 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
+/// Borrow the closed registry for cold metadata accounting.
+pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
+    &DECLARED
+}
+
 static DECLARED: [&NodeDeclaration; 47] = [
     &SCRIPT,
     &AUDIO_SCRIPT,

@@ -40,6 +40,9 @@ fn source(channel: Vec<serde_json::Value>, master: Vec<serde_json::Value>) -> Ds
         synth_project_v2::authoring::copy::legacy_modules::effects::LegacyEffectOrderCount::new(8);
     source
 }
+pub(super) fn storage_source() -> DspSource {
+    source(vec![distortion(), delay()], vec![compressor()])
+}
 fn audio(source: &DspSource, policy: MixPolicy, frames: usize) -> Vec<f32> {
     render(&compile(&captured_dsp_source(source), policy), frames)
 }
