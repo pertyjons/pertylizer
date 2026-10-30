@@ -2918,6 +2918,53 @@ and fresh design/code/evidence reads with explicit same-family waivers when no
 qualifying reader is available. False claims, contradictions or contract holes
 block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.
 
+## Compiler warning backing and failure visibility
+
+Bound one warning array for compilation and the returned outcome. Count Script
+programs, output nodes, advisory fields, internal-clear warning presence and
+conservative conversion sites. Pay matching input declaration occurrences times
+instances in both resolution passes, plus feedback tail widening; descriptorless
+outputs may conservatively pay both passes. Check count/layout/byte arithmetic
+without allocation or DSP. Charge the full retained capacity and spare separately
+from headers, inline failure state and all other compiler/plan owners. Remove
+implicit infallible outcome cloning at the unstable Rust boundary.
+
+Record collection failure explicitly in a sticky inline typed marker, destroying
+partial backing cold. Cleanup must not erase it; subsequent collection must not
+allocate replacement storage or imply complete findings. The public warning
+slice must show incompleteness. Every outcome passes a private constructor that
+keeps an established primary refusal or destroys an otherwise successful plan
+and refuses for warning storage. No incomplete collection may admit a plan.
+
+Run necessary structural/path/preflight checks before the early failure check.
+Errors already established by that executed path keep priority with the marker
+visible. Warning factory failure precedes unexamined node faults and exact-only
+report limits, and must not issue a plan ID or prepare DSP to discover them.
+Later capacity failure may continue private cold work before the outcome veto;
+do not conflate these timings. HOST-INV-006 and every advisory continuation/detail
+promise must name diagnostic backing failure separately from advisory exceedance.
+No advisory field becomes an admission-checked budget through this exception.
+
+Freeze complete parent compiler/scan/post-lowering warning algorithms with
+declared name/visibility/import/local-Vec-outcome adapters; retain unchanged old
+lowerer/helpers. Compare reports, warning order/multiplicity, plans, primary
+errors and Debug. Positively witness all ordinary warning classes and exhaustive
+variant/advisory-field inventory. Render valid producer plans through their
+mixed owner, rather than an offline helper that refuses them; both vectors must
+be finite and bit-equal, with positive samples. No invalid fixture may be used
+as a vacuous warning or fidelity witness.
+
+Falsifiers are hidden or erased collection failure, unknown later errors claimed
+preserved, admitted incomplete diagnostics, false report exactness, changed normal
+results, allocating count/mutation after reservation, hidden growth, unquoted
+spare or leaked partial ownership. Sweep the one positive factory rank in both
+modes through success, including real compiler structural/preflight priority,
+node/exact-limit precedence and zero issue counters. Check late capacity veto,
+cleanup, zero/layout/count overflow and other storage refusals. Run core/release/
+MSRV and fresh design/code/evidence reads with explicit same-family waivers when
+no qualifying reader is available. False claims, contradictions or contract holes
+block acceptance; optional detail does not. Finish all 10B, then stop before 10C-E.
+
 ## Flat lowerer input/output work
 
 Replace the remaining voice/aligned maps and nested source/buffer/bound/summed/

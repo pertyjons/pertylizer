@@ -6,7 +6,7 @@ pub(super) fn prepare(
     ir: &GraphIr,
     profile: &HostProfile,
     paths: crate::latency::PathLatencies,
-    warnings: &mut Vec<CompileWarning>,
+    warnings: &mut impl warning_storage::Collector,
 ) -> Result<CompiledPlan, CompileError> {
     let scheduled = storage::PreparationEntries::new(
         lowered
@@ -26,7 +26,7 @@ pub(super) fn prepare(
     plan.install_scripts(scripts);
     let programs = crate::producer_programs::ProducerPrograms::prepare(ir.declarations(), &plan)?;
     if !programs.internal.is_empty() {
-        warnings.push(CompileWarning::InternalClearCostUnqualified {
+        warnings.record_warning(CompileWarning::InternalClearCostUnqualified {
             samples_per_quantum: programs.internal_clear_work,
         });
     }

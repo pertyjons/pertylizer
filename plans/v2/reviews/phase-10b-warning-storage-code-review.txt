@@ -1,0 +1,3 @@
+No concrete blocking defects, contradictions, or contract holes found in the reviewed warning-storage implementation and specification changes.
+
+This is a same-family review waiver, not a qualifying independent review. I did not run tests or gates; the core, release, MSRV, evidence, and documentation gates remain pending.

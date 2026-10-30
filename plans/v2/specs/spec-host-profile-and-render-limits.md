@@ -105,7 +105,8 @@ diagnostic. Admission happens off the audio thread, once per prepared plan.
 **Advisory budget**
 
 A limit that is reported and never enforced. Exceeding it produces a `CompileWarning`, never a `CompileError`. It is the
-`Warning threshold` class of ADR-0021 part 1.
+`Warning threshold` class of ADR-0021 part 1. Diagnostic backing can independently fail under HOST-INV-006; that is a
+storage refusal with an explicit incomplete-warning marker, not enforcement of the advisory threshold.
 
 ## Accepted decisions
 
@@ -230,6 +231,13 @@ open owner is a starting point recorded honestly, not a rule invented here.
 6. **HOST-INV-006** — Compilation returns a `ResourceReport` naming, for every field, the requested amount, the
    available amount, and the dominant contributor to the request. The report is produced whether admission succeeded or
    failed; a refusal is a report plus an error, never an error alone.
+
+   Warning backing is fallible. If it cannot be reserved or its bounded capacity is violated, the warning slice
+   explicitly marks its details incomplete and no plan is admitted. An error already established before the
+   warning-storage check keeps its priority; a storage refusal before lowering takes priority over node faults or
+   exact-report limit failures that lowering has not examined. Later collection failure cannot be erased by warning
+   cleanup or turn a refused candidate into success. This operational storage failure is separate from an advisory
+   budget being exceeded.
 7. **HOST-INV-007** — A plan exceeding a render limit is refused with a `CompileError` naming the field, the requested
    amount, the available amount, and the authored object responsible. Admission never truncates, clamps, or drops to
    make a plan fit, per ADR-0021 part 2.
@@ -372,7 +380,9 @@ open owner is a starting point recorded honestly, not a rule invented here.
     against a process-level measurement. V1 computes no such aggregate anywhere (`LIMIT-0073`); producing one is part of
     what admission is.
 15. **HOST-INV-015** — An advisory budget never refuses a plan. It emits a `CompileWarning` carrying the predicted and
-    permitted values, and compilation continues.
+    permitted values, and compilation continues when diagnostic storage is available. If that backing independently
+    fails, HOST-INV-006 requires an explicit incomplete-warning marker and a refusal; no advisory field thereby becomes
+    an admission-checked limit.
 16. **HOST-INV-016** — A profile whose fields are mutually inconsistent fails validation at construction, before any
     plan is compiled, naming the two fields that disagree. Construction is fallible; there is no partially valid
     profile and no clamping constructor.
@@ -1347,6 +1357,7 @@ Three properties of this field are deliberate:
 
 - **It never refuses** (HOST-INV-015). The cost model is a prediction from EVD-0002's per-block overhead and EVD-0003's
   per-voice slope, both measured on V1 and on one machine. A prediction that weak may warn; it may not decide.
+  Independent diagnostic-storage failure follows HOST-INV-006 and is not a cost-budget refusal.
 - **It is a ratio of times, not of frames** (HOST-INV-011). The quantum's budget is `Q / sample_rate` seconds, so the
   same plan at 192 kHz is measured against a budget one quarter the size — which is exactly the asymmetry EVD-0003 found
   and warned that a frame-based policy would invert.
@@ -1469,7 +1480,8 @@ the use-site audit showed `LIMIT-0014` is an egress ring, and back to **seven** 
 | Two profile fields are mutually inconsistent | Profile construction fails, naming both fields | Caller error |
 | A plan exceeds a render limit that is checkable at admission | `CompileError` naming the field, requested, available, and the authored object responsible | `ResourceReport` plus the error |
 | A plan exceeds a node's declared intrinsic capacity | `CompileError` naming the node and the capacity; not raisable by any profile setting | `ResourceReport` plus the error |
-| A plan's predicted cost exceeds the advisory budget | `CompileWarning` naming the predicted and permitted ratio; compilation continues | `ResourceReport` |
+| A plan's predicted cost exceeds the advisory budget and diagnostic storage is available | `CompileWarning` naming the predicted and permitted ratio; compilation continues | `ResourceReport` |
+| Warning backing cannot be reserved or its bounded capacity is violated | Explicit incomplete-warning marker; preserve an already established primary error, otherwise refuse for diagnostic storage | `ResourceReport`, warning slice and error; no admitted plan |
 | A live bounded queue overflows at runtime, or an offered live note-on cannot acquire its producer release hold or an identity from its producer's range | The item is dropped before acceptance and counted against the offered queue; the report names which of slot, hold or identity was exhausted (HOST-INV-009) | Structured diagnostics report |
 | A live note edge names an identity that is free, whose generation has moved on, or whose index has been retired | **Refused, not dropped**, and counted as an **orphan** against the producer that offered it. It resolves to no note. The distinction from a drop is load-bearing: a drop loses an event the producer was entitled to send, while this one names a note that does not exist, and counting it as a drop would make a healthy producer look starved | Structured diagnostics report |
 | A live note edge is offered whose note-on was dropped, so its producer holds no identity for it | **Refused, not dropped**, and counted as **never-minted**. Distinct from an orphan: an orphan carries an identity that names no live note, this carries none at all, and the two point at different producer defects | Structured diagnostics report |
@@ -1650,7 +1662,7 @@ obligations owned by the phase in the rightmost column.
 | HOST-INV-012 | Callback sizes from 1 frame to `maximum_block_size`, including non-multiples of `Q`, render identically to a single large block — the partition-invariance suite of ADR-0001. Plus one profile whose `maximum_block_size` is **below** `Q`, which must be admitted and must render identically | 3 |
 | HOST-INV-013 | An ingress event one frame beyond the horizon is rejected and counted; a compiled event hours ahead remains in the plan and publishes normally; and a live event accepted into a queue snapshot is not checked again after waiting makes it late | 3 |
 | HOST-INV-014 | The compiler's aggregate equals the sum of node-declared prepared bytes for a plan built from known nodes | 2 |
-| HOST-INV-015 | A plan over the cost budget compiles and warns; no advisory field can produce a `CompileError` | 1 |
+| HOST-INV-015 | With diagnostic backing available, a plan over the cost budget compiles and warns; no advisory field produces a budget refusal. Independent backing failure follows HOST-INV-006 | 1 |
 | HOST-INV-016 | A profile with `forward_event_horizon < maximum_block_size + Q` fails construction naming both fields — **and the default profile satisfies it at every admissible `maximum_block_size`**, including one above a second's worth of frames, which is the case the flat one-second default failed. Plus the `accepted_sample_rates` relation, in four cases: a `sample_rate` below the range and one above it each fail naming both fields, and each **inclusive endpoint** is accepted, since a fixed-rate host is a range one rate wide | 1 |
 | HOST-INV-017 | The profile carries two fields and rejects a construction with `script_host_slots_per_voice < mod_matrix_slots_per_voice`, naming both; raising the host slots alone is accepted, which is what V1's `<=` assertion permits and the single-field model forbade. The assertion in `synth_modules` is gone | 7 |
 | HOST-INV-018 | Every **quantity** field's type has a private field and a fallible constructor; no such field is a bare primitive, and `HeldNoteCount` does not convert to or from `VoiceCount`. The two **kind** fields, `channel_layout` and `source`, are asserted to be closed enums instead — the test enumerates both sets, so a new field must be classified rather than silently escaping the check | 1 |

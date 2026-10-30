@@ -1,0 +1,7 @@
+Message:
+Design review finding: the proposed early factory-failure check necessarily changes error priority for later node preparation faults and exact-report limits: compile.rs:338–451 currently discovers lowered.fault and exact arena/field refusals after plan ID and lowering. The frame's broad claim that an 'existing Err preserves primary structural/semantic/limit error' is false for those faults when factory failure is injected. Narrow the contract explicitly to errors established before the check, and specify/test storage failure precedence over later node faults and exact-only limits; otherwise preserving those errors conflicts with forbidding DSP preparation/plan ID issuance. Also update all normative HOST-INV-015 statements that promise compilation continues/emits the detailed warning to explicitly cover diagnostic-storage failure, not only HOST-INV-006.
+
+Final response:
+The design has one priority conflict: an early warning-storage failure check prevents the compiler from discovering later node-preparation faults and exact-report limit failures. The specification should state that previously established errors retain priority, while warning-storage failure takes priority over errors that would require lowering to discover.
+
+The planned normative clarification also needs to cover HOST-INV-015's promise that an advisory warning is emitted and compilation continues when diagnostic storage fails.

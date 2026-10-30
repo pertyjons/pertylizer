@@ -876,9 +876,14 @@ pub enum PreparationFault {
     },
 }
 
-/// Something worth saying about a plan that was nevertheless admitted.
+/// Compilation findings, including advisories and explicit incomplete diagnostic storage.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CompileWarning {
+    /// Warning details could not be retained. This marker always accompanies a refusal;
+    /// an error already established by compilation may remain the primary error.
+    WarningStorageUnavailable {
+        cause: crate::compile::storage::PreparationStorageError,
+    },
     /// Periodic full-history clears have no calibrated CPU coefficient.
     InternalClearCostUnqualified {
         samples_per_quantum: synth_core::SampleCount,
@@ -931,6 +936,10 @@ pub enum CompileWarning {
 impl std::fmt::Display for CompileWarning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::WarningStorageUnavailable { cause } => write!(
+                f,
+                "warning details are incomplete because diagnostic storage is unavailable: {cause}"
+            ),
             Self::InternalClearCostUnqualified {
                 samples_per_quantum,
             } => write!(

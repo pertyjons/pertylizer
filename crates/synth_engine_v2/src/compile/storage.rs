@@ -10,6 +10,7 @@ pub use super::note_binding::{NoteBindingShape, NoteBindingStorageQuote};
 pub use super::post_lowering::PostLoweringStorageQuote;
 pub use super::routing::{RoutingShape, RoutingStorageQuote};
 pub use super::sample_selection::SampleSelectionStorageQuote;
+pub use super::warning_storage::CompilerWarningStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
 pub use crate::plan::step_storage::NodeStepStorageQuote;
 pub use crate::producer_programs::storage::{ProducerRuntimeStorageQuote, ProducerStorageQuote};
@@ -32,6 +33,7 @@ pub enum PreparationStage {
     LoweringSchedule,
     LoweringModulation,
     LoweringInputs,
+    Warnings,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

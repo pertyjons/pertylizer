@@ -220,8 +220,13 @@ same-family waivers.
 The [flat lowerer input/output work](reviews/phase-10b-input-work.md) now bounds
 all remaining voice/aligned/source/buffer/bound/summed/resolved/output work.
 Core/release/MSRV gates and fresh design/code/evidence reads pass under the
-documented same-family waivers. Warnings, other compiler/renderer/shared/nested owners, later
-copies and the complete native grant still need coverage.
+documented same-family waivers.
+The [compiler warning storage](reviews/phase-10b-warning-storage.md) now bounds
+its outcome array and exposes sticky inline collection failure, preserving
+established errors and refusing otherwise successful incomplete outcomes.
+Core/release/MSRV gates and fresh initial/focused design, code and evidence reads
+pass under the documented same-family waivers. Other compiler/renderer/shared/nested owners, later copies
+and the complete native grant still need coverage.
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
 compile/prepare/render/collect and lifecycle paths with checked confirmation.

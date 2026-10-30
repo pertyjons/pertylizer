@@ -369,7 +369,7 @@ impl Lowering {
         edge: EdgeId,
         conversion: crate::validate::Conversion,
         role: NodeRole,
-        warnings: &mut Vec<CompileWarning>,
+        warnings: &mut impl warning_storage::Collector,
     ) -> Result<BufferSlot, PreparationStorageError> {
         let copy = node::copy_descriptor();
         let prepared = self.prepare(node::prepare_copy())?;
@@ -381,7 +381,7 @@ impl Lowering {
             role,
         )?;
         self.record_inserted()?;
-        warnings.push(CompileWarning::ConversionInserted { edge, conversion });
+        warnings.record_warning(CompileWarning::ConversionInserted { edge, conversion });
         Ok(out)
     }
 }

@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T00:29:23.347456+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "7543a96fba553b5da75442ac828cfe2cb09945f9b9c03a4770d6312c7a3f7910",
+    "plans/v2/phase-10b-audio-custody-frame.md": "e5bf5433dc298fad8e11714da88139b6afccffa5a7ae08a8d9b2909807ff3b3e",
+    "plans/v2/specs/spec-host-profile-and-render-limits.md": "1ec3b65f0855c818601e04841eb853ef91fbd2c404439fdc9c296b551eedc794",
+    "plans/v2/reviews/phase-10b-warning-storage.md": "f24008db1242f02d2c2e627ce0532ef1353d323d4dce93b25c6433446fb1992e",
+    "plans/v2/reviews/phase-10b-warning-storage-quality-results.json": "df13ed158a9207c9ff7d14f4a129ebaf4ddf6d08ad73425f1775c28d02fb68de",
+    "plans/v2/reviews/phase-10b-warning-storage-design-initial-review.txt": "f9cedeca327e76cd0bb88aa155b1eebb3cccd9b60cdc01f737e4710000bd7dce",
+    "plans/v2/reviews/phase-10b-warning-storage-design-focused-review.txt": "40607f2550b88e421e5aa506524c1fb78caac5f6c8b6a9af1349455ff472465e",
+    "plans/v2/reviews/phase-10b-warning-storage-code-review.txt": "dd3d9ceffb654f684ca868ea756b332ea6b27e18605f1c5281e623e65a90e53b",
+    "plans/v2/reviews/phase-10b-warning-storage-evidence-review.txt": "8e9f6ace1ec3c54f6a94930029442d49828db18dd72526e7dd611a5e01e65e74",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T00:29:23.348686+00:00",
+      "finished_utc": "2026-10-30T00:29:38.830928+00:00",
+      "log": "/tmp/phase10-warning-storage-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T00:29:38.831855+00:00",
+      "finished_utc": "2026-10-30T00:29:39.098444+00:00",
+      "log": "/tmp/phase10-warning-storage-doc-final/02.log",
+      "log_sha256": "918556ee1cd72cd3abeca68b4ba55d1155af9247960d03ce38042203f48ab875",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T00:29:39.099387+00:00",
+      "finished_utc": "2026-10-30T00:29:39.112179+00:00",
+      "log": "/tmp/phase10-warning-storage-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T00:29:39.112914+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

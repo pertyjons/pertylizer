@@ -30,6 +30,10 @@ mod routing;
 #[cfg(test)]
 mod routing_original;
 mod sample_selection;
+mod warning_storage;
+#[cfg(test)]
+mod warning_storage_original;
+use warning_storage::Collector as _;
 #[cfg(test)]
 mod step_input_tests;
 pub mod storage;
@@ -89,23 +93,41 @@ impl RenderConfig {
 /// Everything compilation has to say.
 ///
 /// The report is present whether or not a plan came out, which is `HOST-INV-006`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 #[must_use]
 pub struct CompileOutcome {
     report: ResourceReport,
-    warnings: Vec<CompileWarning>,
+    warnings: warning_storage::Warnings,
     plan: Result<CompiledPlan, CompileError>,
 }
 
 impl CompileOutcome {
+    fn new(
+        report: ResourceReport,
+        warnings: warning_storage::Warnings,
+        plan: Result<CompiledPlan, CompileError>,
+    ) -> Self {
+        let plan = match (plan, warnings.failure()) {
+            (Ok(prepared), Some(cause)) => {
+                drop(prepared);
+                Err(cause.into())
+            }
+            (plan, _) => plan,
+        };
+        Self {
+            report,
+            warnings,
+            plan,
+        }
+    }
     /// What the plan asked for and what was available.
     pub const fn report(&self) -> &ResourceReport {
         &self.report
     }
 
-    /// Advisory findings. An admitted plan may still have them.
+    /// Findings. A refused outcome can mark warning details as incomplete.
     pub fn warnings(&self) -> &[CompileWarning] {
-        &self.warnings
+        self.warnings.as_slice()
     }
 
     /// The prepared plan, or why there is none.
@@ -116,7 +138,7 @@ impl CompileOutcome {
         }
     }
 
-    /// Take the prepared plan, dropping the report.
+    /// Take the prepared plan, dropping the report and warning findings.
     pub fn into_plan(self) -> Result<CompiledPlan, CompileError> {
         self.plan
     }
@@ -214,13 +236,13 @@ fn compile_with_preparation(
     sampler_preparation: &mut dyn crate::sample::preparation::SamplerPreparation,
 ) -> CompileOutcome {
     let profile = config.host_profile();
-    let mut warnings = Vec::new();
+    let mut warnings = warning_storage::Warnings::new(ir);
     for program in ir.scripts() {
         if let Some(scope) = ir.scope_of(program.node())
             && let Some(estimate) = program.audio_cost(scope, profile)
             && estimate.per_quantum > estimate.warning_threshold
         {
-            warnings.push(CompileWarning::AudioScriptWork { estimate });
+            warnings.record_warning(CompileWarning::AudioScriptWork { estimate });
         }
     }
 
@@ -248,11 +270,7 @@ fn compile_with_preparation(
         Ok(validated) => validated,
         Err(error) => {
             first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
-            return CompileOutcome {
-                report: preflight,
-                warnings,
-                plan: Err(error),
-            };
+            return CompileOutcome::new(preflight, warnings, Err(error));
         }
     };
 
@@ -273,14 +291,14 @@ fn compile_with_preparation(
         });
     if let Some((node, _)) = forbidden {
         first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
-        return CompileOutcome {
-            report: preflight,
+        return CompileOutcome::new(
+            preflight,
             warnings,
-            plan: Err(CompileError::SamplerSelection {
+            Err(CompileError::SamplerSelection {
                 node,
                 message: "FirstMatch trigger cannot be modulated or driven by an authored parameter source",
             }),
-        };
+        );
     }
     let paths = match crate::latency::analyze(
         ir,
@@ -291,22 +309,14 @@ fn compile_with_preparation(
         Ok(paths) => paths,
         Err(error) => {
             first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
-            return CompileOutcome {
-                report: preflight,
-                warnings,
-                plan: Err(error),
-            };
+            return CompileOutcome::new(preflight, warnings, Err(error));
         }
     };
     let report_paths = match paths.try_copy_for_report() {
         Ok(copy) => copy,
         Err(error) => {
             first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
-            return CompileOutcome {
-                report: preflight,
-                warnings,
-                plan: Err(error.into()),
-            };
+            return CompileOutcome::new(preflight, warnings, Err(error.into()));
         }
     };
     // Rebuild the preflight with the analysis's inserted records and history. These
@@ -336,11 +346,13 @@ fn compile_with_preparation(
     // here: a later field must not be reported ahead of a scratch overrun the exact
     // figure would have found, because a plan over two limits is refused on the first.
     if let Some(error) = first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena) {
-        return CompileOutcome {
-            report: preflight,
-            warnings,
-            plan: Err(error),
-        };
+        return CompileOutcome::new(preflight, warnings, Err(error));
+    }
+
+    // Earlier validation/path/preflight errors retain priority. Do not issue identity or
+    // prepare nodes to discover later faults once diagnostic backing is unavailable.
+    if let Some(cause) = warnings.failure() {
+        return CompileOutcome::new(preflight, warnings, Err(cause.into()));
     }
 
     let mut sampler_maps = Vec::new();
@@ -366,23 +378,23 @@ fn compile_with_preparation(
         };
         if let Some(message) = failure {
             warnings.extend_from_slice(validated.warnings());
-            return CompileOutcome {
-                report: preflight,
+            return CompileOutcome::new(
+                preflight,
                 warnings,
-                plan: Err(CompileError::SamplerSelection {
+                Err(CompileError::SamplerSelection {
                     node: node.id(),
                     message,
                 }),
-            };
+            );
         }
     }
     let Some(plan_id) = issue() else {
         warnings.extend_from_slice(validated.warnings());
-        return CompileOutcome {
-            report: preflight,
+        return CompileOutcome::new(
+            preflight,
             warnings,
-            plan: Err(CompileError::PlanIdentityExhausted),
-        };
+            Err(CompileError::PlanIdentityExhausted),
+        );
     };
     // Resource rows are recomputed after lowering; the static program workload is unchanged.
     warnings.retain(|warning| matches!(warning, CompileWarning::AudioScriptWork { .. }));
@@ -408,11 +420,7 @@ fn compile_with_preparation(
             warnings.extend_from_slice(validated.warnings());
             let refusal =
                 first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena).unwrap_or(error.into());
-            return CompileOutcome {
-                report: preflight,
-                warnings,
-                plan: Err(refusal),
-            };
+            return CompileOutcome::new(preflight, warnings, Err(refusal));
         }
     };
     let report_paths = match paths.try_copy_for_report() {
@@ -421,11 +429,11 @@ fn compile_with_preparation(
             warnings.retain(|warning| matches!(warning, CompileWarning::AudioScriptWork { .. }));
             warnings.extend_from_slice(validated.warnings());
             first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
-            return CompileOutcome {
-                report: preflight,
+            return CompileOutcome::new(
+                preflight,
                 warnings,
-                plan: Err(lowered.fault.unwrap_or_else(|| error.into())),
-            };
+                Err(lowered.fault.unwrap_or_else(|| error.into())),
+            );
         }
     };
     let report = build_report(
@@ -456,11 +464,7 @@ fn compile_with_preparation(
         None => post_lowering::prepare(lowered, ir, profile, paths, &mut warnings),
     };
 
-    CompileOutcome {
-        report,
-        warnings,
-        plan,
-    }
+    CompileOutcome::new(report, warnings, plan)
 }
 
 /// How far through the field order a pass may refuse.
@@ -480,7 +484,7 @@ enum RefuseUpTo {
 /// describe the same plan.
 fn first_refusal(
     report: &ResourceReport,
-    warnings: &mut Vec<CompileWarning>,
+    warnings: &mut impl warning_storage::Collector,
     scope: RefuseUpTo,
 ) -> Option<CompileError> {
     let mut refusal = None;
@@ -503,7 +507,7 @@ fn first_refusal(
             }
             Fit::Exceeds => {
                 if field.is_advisory() {
-                    warnings.push(CompileWarning::AdvisoryBudgetExceeded {
+                    warnings.record_warning(CompileWarning::AdvisoryBudgetExceeded {
                         field,
                         predicted: row.requested(),
                         permitted: row.available(),
@@ -1704,7 +1708,7 @@ fn lower(
     ir: &GraphIr,
     profile: &HostProfile,
     validated: &Validated,
-    warnings: &mut Vec<CompileWarning>,
+    warnings: &mut impl warning_storage::Collector,
     policy: ArenaPolicy,
     paths: &crate::latency::PathLatencies,
     preparation: PlanPreparation<'_>,
@@ -2444,7 +2448,7 @@ fn lower_output(
     ir: &GraphIr,
     profile: &HostProfile,
     validated: &Validated,
-    warnings: &mut Vec<CompileWarning>,
+    warnings: &mut impl warning_storage::Collector,
     state: &mut Lowering,
     slots: &lookup::NodeBindings<BufferSlot>,
     id: NodeId,
@@ -2492,7 +2496,7 @@ fn lower_output(
             // Clause 9's third requirement. The schedule and the buffer count carry the
             // conversion; without this a reader of the outcome would have to infer from
             // the operation list that the compiler widened their signal.
-            warnings.push(CompileWarning::ConversionInserted {
+            warnings.record_warning(CompileWarning::ConversionInserted {
                 edge: widening.edge,
                 conversion: widening.conversion,
             });
