@@ -126,7 +126,9 @@ impl SamplerPreparation for Probe {
 fn fixture() -> (GraphIr, HostProfile, SelectionRequirements) {
     fixture_with_policy(true)
 }
-fn fixture_with_policy(selection: bool) -> (GraphIr, HostProfile, SelectionRequirements) {
+pub(super) fn fixture_with_policy(
+    selection: bool,
+) -> (GraphIr, HostProfile, SelectionRequirements) {
     let key = |raw| crate::quantities::KeyIdentity::new(raw).unwrap();
     let first = zone().selected_by_keys(crate::sample::KeyRange::new(key(60), key(61)).unwrap());
     let second = crate::sample::SampleZone::new(SampleRef::new(1), first.root(), first.region())

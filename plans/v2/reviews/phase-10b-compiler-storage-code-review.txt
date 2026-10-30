@@ -1,0 +1,6 @@
+Read-only code and semantic review completed: no concrete blockers found in the declared compiler-storage scope. Checked ceiling formulas against schedule/input/table shape implementations, aggregate owner composition, sampler prefix/selector and lease claims, and stated scope exclusions. This is a fresh same-family review and remains a waiver, not qualifying different-family independence.
+
+Final response:
+No concrete blockers found in the declared compiler-storage scope. The ceiling formulas, aggregate owner composition, sampler accounting, source-lease claims, and stated scope exclusions were consistent with the reviewed implementation.
+
+This was a fresh same-family review and therefore requires the stated waiver; it is not qualifying different-family independence.

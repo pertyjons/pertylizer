@@ -213,6 +213,41 @@ impl SelectionRequirements {
     pub const fn prepared(self) -> PreparedBytes {
         self.prepared
     }
+    /// Physical backing retained by one Arc-owned selector, excluding resolved map zones.
+    /// Logical admission figures and inline scratch headers remain unchanged.
+    pub fn retained_backing_bound(self) -> Result<PreparedBytes, SelectionError> {
+        use std::{alloc::Layout, sync::atomic::AtomicUsize};
+        let shared = Layout::new::<[AtomicUsize; 2]>()
+            .extend(Layout::new::<FirstMatchSelector>())
+            .map_err(|_| SelectionError::SizeOverflow)?
+            .0
+            .pad_to_align();
+        let zones = usize::try_from(self.zones.get()).map_err(|_| SelectionError::SizeOverflow)?;
+        let zone_layout =
+            Layout::array::<SampleZone>(zones).map_err(|_| SelectionError::SizeOverflow)?;
+        let run_layout =
+            Layout::array::<VelocityRun>(self.runs).map_err(|_| SelectionError::SizeOverflow)?;
+        let bytes = [shared.size(), zone_layout.size(), run_layout.size()]
+            .into_iter()
+            .try_fold(0_u64, |sum, n| {
+                add(
+                    sum,
+                    u64::try_from(n).map_err(|_| SelectionError::SizeOverflow)?,
+                )
+            })?;
+        Ok(PreparedBytes::measured(bytes))
+    }
+    /// Conservative selector construction overlap, including boundary payload scratch.
+    /// The selector's stack value and the scratch Vec header are not heap allocations.
+    pub fn construction_backing_bound(self) -> Result<PreparedBytes, SelectionError> {
+        let scratch = std::alloc::Layout::array::<u32>(self.boundaries)
+            .map_err(|_| SelectionError::SizeOverflow)?;
+        Ok(PreparedBytes::measured(add(
+            self.retained_backing_bound()?.get(),
+            u64::try_from(scratch.size()).map_err(|_| SelectionError::SizeOverflow)?,
+        )?))
+    }
+
     /// Full retained map layout: selector, resolved zones and map header.
     /// Shared ownership control blocks and allocator metadata are excluded.
     /// # Errors

@@ -6,6 +6,7 @@
 //! limit may not rewrite authored data — and it returns a resource report either
 //! way, because a refusal is a report plus an error and never an error alone.
 
+mod compilation_storage;
 mod input_work;
 mod lookup;
 mod lowering_schedule;

@@ -1,0 +1,47 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T01:31:41.682845+00:00",
+  "artifacts_sha256": {
+    "plans/v2/NOW.md": "d726d838dac909875590fe962c3e13851ffac13497604c420a30a2142a31ca6e",
+    "plans/v2/phase-10b-audio-custody-frame.md": "9f065fe96550fd3c0d666a5ae07aa65663662728d618688c0130e3d1e02486a2",
+    "plans/v2/reviews/phase-10b-compiler-storage.md": "f21e091c0d7945e16548c15b71805893c60cd45517b4e7a16592970dd6eb5f95",
+    "plans/v2/reviews/phase-10b-compiler-storage-quality-results.json": "7ad29286ecace8db7b90014fbed3df7d9c6793272e27f731b02249c3366b14e5",
+    "plans/v2/reviews/phase-10b-compiler-storage-design-review.txt": "89a82b59d62c7b0b33dacdf850b6ecb439e2875d4a45ac1a21ae61dcbfe8d967",
+    "plans/v2/reviews/phase-10b-compiler-storage-design-focused-review.txt": "dbb08c2e0ab86185b97381855b4e0273df0fe0a3fa62f86c48d0a7d75fb55fdc",
+    "plans/v2/reviews/phase-10b-compiler-storage-code-review.txt": "f45e59531fded5bc433f76edd94d045e0d6e50f228110c23589dd8e52ead07e0",
+    "plans/v2/reviews/phase-10b-compiler-storage-evidence-review.txt": "d819f3bb9e9c57525937907c7e04b4e5bb67d83bbb51c7526c27ffcfbdd17cd1",
+    "plans/v2/reviews/phase-10b-lowering-lookup-claude-unavailable.txt": "602e99011149c801ae333a35d1ec58b4d87c61947f4d3e38aca6f488a4d33544"
+  },
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:31:41.683863+00:00",
+      "finished_utc": "2026-10-30T01:31:57.540237+00:00",
+      "log": "/tmp/phase10-compiler-storage-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:31:57.540970+00:00",
+      "finished_utc": "2026-10-30T01:31:57.802390+00:00",
+      "log": "/tmp/phase10-compiler-storage-doc-final/02.log",
+      "log_sha256": "034410afd27574cf27d74e0ee9603fd59541ff7e6dc889ac7e2300a48f7c2c2c",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "started_utc": "2026-10-30T01:31:57.803155+00:00",
+      "finished_utc": "2026-10-30T01:31:57.813279+00:00",
+      "log": "/tmp/phase10-compiler-storage-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T01:31:57.813919+00:00",
+  "artifacts_unchanged_during_checks": true,
+  "final_rust_source_hashes_match_quality_receipt": true
+}

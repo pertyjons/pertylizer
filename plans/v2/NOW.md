@@ -232,6 +232,11 @@ bounds all local arrays/history and composes registry/producer backing quotes.
 Core/release/MSRV gates and fresh design/code/focused/evidence reads pass under
 the documented same-family waivers. The passed plan, later bindings and copies,
 and the complete native grant remain separate.
+The [whole Core compilation quote](reviews/phase-10b-compiler-storage.md) now
+composes all compiler-created backing before validation and separately charges
+PCM leases. Core/release/MSRV gates and fresh design/focused/code/evidence reads
+pass under the documented same-family waivers. Native pre-IR counting and the
+managed ledger consumer remain required before a whole native grant is claimed.
 
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

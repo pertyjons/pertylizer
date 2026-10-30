@@ -1,0 +1,8 @@
+Final evidence read: no concrete blocker found. Verified current six source SHA-256s and each of 19 core plus 3 release/MSRV receipt log hashes, recorded zero exits, empty warning/error arrays, and matching per-command source hashes. Compared actual complete ignored rows and reasons to distinct preceding renderer logs and confirmed both hashes. Targeted log hash and seven-control receipt match; inspected test assertions for 16 cases, 11 positive finite bit-equal audio cases, 15 component comparisons with widening/compensation, 14 stages, four selector sizes, three PCM references, and four partial failures. The four-body audit script compares complete ast-grep byte ranges against Git 566cd094; reviewed its recorded results. Borrowed-IR and separate PCM scope/remaining native work and same-family waiver are explicitly bounded. This is a fresh same-family evidence read, not independent different-family review; I did not rerun gates.
+
+Final response:
+No concrete evidence or contract blocker found.
+
+The recorded hashes and outcomes match the current sources and logs for all 19 core commands, three release/MSRV controls, and the targeted controls. The complete ignored-test rows match the preceding renderer logs. The body audit records byte-identical compiler, sampler preparation, selector, and selection-limit bodies against Git `566cd094`.
+
+The report bounds the claim to compiler backing from borrowed IR, with PCM leases separate, and leaves native pre-IR custody and the remaining Phase 10B work open. This was a fresh same-family evidence review under the stated waiver; I did not rerun the gates.

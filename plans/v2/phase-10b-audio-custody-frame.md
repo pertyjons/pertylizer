@@ -3058,3 +3058,71 @@ release/MSRV controls and fresh design/code/evidence reads cover this scope;
 use the declared same-family waiver only when no qualifying reader is available.
 A false claim, contradiction or contract hole blocks acceptance, optional detail
 does not. Finish all 10B, then stop before 10C-E.
+
+## Whole Core compilation storage quote
+
+Compose one allocation-free quote over a borrowed immutable GraphIr before
+structural validation, latency analysis, identity issuance or DSP preparation.
+This is the engine compiler's construction/returned-outcome backing, not the
+native snapshot-to-IR construction or the native program/runtime ledger grant.
+The latter still needs a pre-IR consumer derived from the actual queued snapshot,
+plus graph/source/lease/program/header and later host-preparation composition.
+An already constructed IR is not evidence of reservation before native buffers.
+
+Derive conservative ceilings without running allocating analysis: every cable
+may convert, and every latency-eligible cable may need compensation. Count input
+and writable-control declaration occurrences, target instances, summed ports,
+feedback tails, authored nodes, voice boundaries, modulation landings and all
+binding multiplicities. Include both potential widening walks conservatively.
+Quote the actual existing component capacities with those upper shapes rather
+than guessing a per-program constant or treating profile limits as byte grants.
+Unknown malformed targets need no lowered work because validation refuses them;
+the validator's own complete shape still covers the whole graph. Check arithmetic
+and layouts; quote failure is typed and never silently saturates a smaller grant.
+
+Compose validation, original latency workspace/result, two possible report-path
+copies, primary indexes, schedule/step inputs, lowering tables, flat input and
+modulation work, routing, note binding, arena, sample selection, warnings and the
+post-lowering Script/producer tail. Sum component construction bounds rather
+than assuming favorable destruction. Returned backing includes warnings/report,
+plan tables/regions/steps/paths/sampler/Script/producer owners; conservatively
+retaining an existing component's broader bound is permitted when documented.
+No compiler body or first-refusal order changes merely to produce this quote.
+
+Cover the exact sampler-bank prefix, resolved zone boxes, selector zone/run
+arrays, boundary scratch and the selector Arc
+allocation with its two-atomic control header and alignment. Add physical backing
+accessors to SelectionRequirements without changing logical admission/report
+figures. Ordinary Arc allocation remains infallible; this is pre-reservation
+accounting, not recovery from global allocator OOM. Supported std Arc layout is
+the same declared model used by PreparedSampleStorageQuote and needs actual
+public-constructor allocation witnesses. Shared source maps are charged
+per authored sampler, so no sharing credit is assumed. Every successful authored
+sampler appends its own prepared map, including when IR maps are shared. Success
+fills the exact prefix capacity before Box conversion; any node fault drops the
+prefix rather than shrinking it. One prefix allocation suffices. Zero owned arrays allocate
+nothing; source shapes and selector layouts must reject unrepresentable extents.
+
+Expose source-lease backing separately from newly constructed storage: count
+each IR sample reference's complete shared PCM allocation conservatively, even
+when references share backing or are unreached. It is not a new allocation during
+compile, and its pin can outlive the borrowed IR through the prepared plan.
+Borrowed IR/header/program assets not retained by output, inline outcome/plan
+headers, allocator overhead/RSS, renderer and later clones remain separate.
+No aggregate quote grants custody by itself or substitutes for an actual ledger.
+
+Falsifiers are an allocating quote or hidden compilation, a missing physical
+owner/control block/spare/overlap, underestimated component capacity, overflow
+saturation, false whole-native coverage, changed successful compiler behavior,
+or invalid/refused witnesses presented as positive fidelity. Check actual full
+compiler peak and retained allocations on empty/malformed/limit/node failures
+and admitted mono/stereo, voice/steal, widening/compensation/feedback, routing,
+Script, ordinary/FirstMatch sampler (including shared source-map references) and
+actual producer cases. Require positive cases for every claimed branch, compare
+subquotes to their actual lowerer shapes, keep every existing first refusal and
+finite audio, and measure allocation-free quoting even under component failure
+hooks. Exercise source leases with real shared PCM pins and cold cleanup.
+Use core/release/MSRV gates and fresh design/code/evidence reads, with explicit
+same-family waivers only when no qualifying reader is available. False claims,
+contradictions and contract holes block acceptance; optional detail does not.
+Finish all 10B, then stop before 10C-E.
