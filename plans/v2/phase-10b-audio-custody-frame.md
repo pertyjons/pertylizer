@@ -3302,3 +3302,52 @@ upstream files, and reruns the four-method parent token audit. It inspects actua
 pre-graph aggregation and the diagnostic owner without rerunning gate commands.
 The fast document gate is recorded separately. Finish all remaining 10B, then
 stop before 10C-E.
+
+## Managed native compiler product storage
+
+The whole compiler product is priced from the same borrowed snapshot, requests,
+limits, policy and voice ownership before any compiler-owned buffer exists.
+The falsifier is an unpriced capacity, source pin, decoded PCM view or owned
+failure; a grant issued after construction; ordinary first-error reordering;
+raw native input accepted as a managed program; or credit returned before cold
+payload destruction. Such a hole blocks acceptance; optional tighter bounds do
+not. The fresh construction consultation used the documented
+same-family waiver because the qualifying Claude reader was quota-unavailable.
+
+The price composes complete placement sources, returned graph arrays and fixed
+IR construction, Core compilation and all authored sampler candidates. Sampler
+pricing borrows canonical maps and PCM shapes without creating a resource bank,
+cloning a pin, acquiring a source lease or decoding PCM. Inactive and repeated
+references deliberately overcharge. Per-map peaks include an inherited complete
+bank ceiling and candidate/source/staging owners. Two additional decoded PCM
+views pay for simultaneous IR and compiled-plan handles; retention pays for the
+plan view. Three full snapshot charges cover compiler output, management capture
+and temporary bank capture; retention keeps two. Source contexts already pay for
+their own full snapshot pins. No shared-allocation credit is taken. Existing
+supported-build Arc layout assumptions and allocator-overhead exclusions remain.
+
+The allocation-free prefix follows the original binding, timing, source,
+binding-table, graph auxiliary/array and Core order. Its original typed failure becomes
+a retained compilation failure under the grant. New aggregate-layout or sampler
+pricing impossibility refuses the grant. Forwarded compiler causes are typed
+instead of allocated display strings; ordinary Display remains, while Rust error
+variants and Debug representations change under the standing API-break approval.
+The frozen tempo oracle has the same explicitly disclosed error-representation
+adapter and is not an independent control for that shared representation helper.
+
+The opaque managed owner privately retains the actual compiler Result, captured
+snapshot and checked request copy in RuntimeStorage's payload-before-reservation
+wrapper. RuntimeStorage additionally charges that exact generic inline header.
+The constructor prices its own input and exposes no caller-supplied entitlement,
+owned payload extraction or mutable payload. Both successful programs and failed
+compiler diagnostics retain the grant until actual cold Drop. Supplemental
+native grants remain in the same ledger and can outlive the compiler owner.
+Ledger role transitions in controls are accounting witnesses, not native adoption.
+
+The [component report](reviews/phase-10b-native-program-storage.md) records the
+complete gate and direct controls. This is still a development compiler consumer.
+The queued-before-ticket coordinator hook, actual native prepare/adopt/retire PCM
+host, production service integration, recording replace/recovery, operations,
+adapters, concrete jobs and the eight-exit audit remain required. No native
+backend or whole Phase 10B exit is accepted. Finish all 10B, then stop before
+10C-E.

@@ -68,6 +68,9 @@ pub use ir_storage::NativeGraphArrayStorageQuote;
 #[path = "owned_patch_core_storage.rs"]
 mod core_storage;
 pub use core_storage::NativeCoreStorageQuote;
+#[path = "owned_patch_program_storage.rs"]
+mod program_storage;
+pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
 #[cfg(test)]
 #[path = "owned_patch_core_original.rs"]
 mod core_original;
@@ -111,6 +114,35 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error(transparent)]
+    Quantity(#[from] synth_engine_v2::quantities::QuantityError),
+    #[error(transparent)]
+    Identity(#[from] synth_engine_v2::logical::LogicalIdentityError),
+    #[error(transparent)]
+    OwnerIdentity(#[from] synth_engine_v2::logical::LogicalOwnerIdentityError),
+    #[error(transparent)]
+    DerivedIdentity(#[from] synth_engine_v2::logical::DerivedIdentityError),
+    #[error(transparent)]
+    Selector(#[from] synth_engine_v2::sample::selection::SelectionError),
+    #[error(transparent)]
+    SampleStorage(#[from] synth_engine_v2::sample::SampleStorageError),
+    #[error(transparent)]
+    Ir(#[from] synth_engine_v2::ir::IrError),
+    #[error(transparent)]
+    Tempo(#[from] synth_engine_v2::tempo::TempoError),
+    #[error(transparent)]
+    PlacementClock(#[from] synth_project_v2::note_placement_clock::PlacementNoteClockError),
+    #[error(transparent)]
+    Environment(#[from] synth_script::PortableNoteEvaluationError),
+    #[error(transparent)]
+    ProjectionInterval(#[from] synth_engine_v2::tempo::projection::InvalidProjectionInterval),
+    #[error(transparent)]
+    NoteGraph(#[from] synth_project_v2::note_grid::NoteGridAnalysisError),
+    #[cfg(test)]
+    #[error(transparent)]
+    LegacyJson(#[from] serde_json::Error),
+    #[error(transparent)]
+    Tuning(#[from] sampler_core_bridge::BridgeError),
     #[error(transparent)]
     CoreStorage(#[from] synth_engine_v2::compile::storage::CompilationStorageError),
     #[error(transparent)]
@@ -201,8 +233,11 @@ pub enum Fault {
         #[source]
         source: sampler_core_bridge::BridgeError,
     },
-    #[error("{0}")]
-    Detail(String),
+    #[error("tempo needs {} segments, capacity {limit:?}", .required.get())]
+    ClockSegments {
+        required: NoteClockSegmentCount,
+        limit: NoteClockSegmentCount,
+    },
     #[error("placement {placement}: {source}")]
     Source {
         placement: synth_project_v2::identity::PlacementId,
@@ -223,8 +258,8 @@ fn unsupported<I: PersistentId>(owner: I, field: &'static str) -> Fault {
         field,
     }
 }
-fn checked<T, E: std::fmt::Display>(result: std::result::Result<T, E>) -> Result<T> {
-    result.map_err(|error| Fault::Detail(error.to_string()))
+fn checked<T, E: Into<Fault>>(result: std::result::Result<T, E>) -> Result<T> {
+    result.map_err(Into::into)
 }
 fn amplitude(value: f32) -> Result<Amplitude> {
     checked(Amplitude::new(value))

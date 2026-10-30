@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "started_utc": "2026-10-30T05:20:51.465214+00:00",
+  "artifact_hashes_at_start": {
+    "plans/v2/NOW.md": "3bc3c1985d88b59ebe04cc792fb5d97739e0c13cc5fe10117e2bba5edaf70073",
+    "plans/v2/phase-10b-audio-custody-frame.md": "6bde9b3cde08fedb47e8a3581a2d7ec3089f8a145953aafcf0112b6e0b193f77",
+    "plans/v2/reviews/phase-10b-native-program-storage.md": "88e01e3491886fc319e71bf10de120120deda07f4394cec414626fd240b55849",
+    "plans/v2/reviews/phase-10b-native-program-storage-design-review.txt": "50748ea0580b95ad607e524aeb1f1b2ea83baee3a7c059994e43873c78b61bae",
+    "plans/v2/reviews/phase-10b-native-program-storage-code-review.txt": "b8f5e5b08abfde778338115b9280c32195ee84ce676ab3942af4dc7e01df45c2",
+    "plans/v2/reviews/phase-10b-native-program-storage-evidence-review.txt": "576f2c8d3550eb4079276a5b40e871ab48ee096b78a17c453ff633e476eca51b",
+    "plans/v2/reviews/phase-10b-native-program-storage-quality-results.json": "e6f2886b3c434a0051dcf97b927eca209b78bef953e979c0487db5b4869e39ee"
+  },
+  "source_manifest_sha256": "4314477d58be8223afd3a2a1dada90834ce2a51a7b85ddce3b1f9632ad6110a9",
+  "commands": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 15.4,
+      "log": "/tmp/phase10-native-program-doc-final/01.log",
+      "log_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+      "warning_error_lines": []
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.262,
+      "log": "/tmp/phase10-native-program-doc-final/02.log",
+      "log_sha256": "d3dc85e2007665c2ff4ac058916af028cced96365032ae5723a59f7248f2c530",
+      "warning_error_lines": []
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.01,
+      "log": "/tmp/phase10-native-program-doc-final/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "warning_error_lines": []
+    }
+  ],
+  "finished_utc": "2026-10-30T05:21:07.140893+00:00",
+  "artifact_hashes_after": {
+    "plans/v2/NOW.md": "3bc3c1985d88b59ebe04cc792fb5d97739e0c13cc5fe10117e2bba5edaf70073",
+    "plans/v2/phase-10b-audio-custody-frame.md": "6bde9b3cde08fedb47e8a3581a2d7ec3089f8a145953aafcf0112b6e0b193f77",
+    "plans/v2/reviews/phase-10b-native-program-storage.md": "88e01e3491886fc319e71bf10de120120deda07f4394cec414626fd240b55849",
+    "plans/v2/reviews/phase-10b-native-program-storage-design-review.txt": "50748ea0580b95ad607e524aeb1f1b2ea83baee3a7c059994e43873c78b61bae",
+    "plans/v2/reviews/phase-10b-native-program-storage-code-review.txt": "b8f5e5b08abfde778338115b9280c32195ee84ce676ab3942af4dc7e01df45c2",
+    "plans/v2/reviews/phase-10b-native-program-storage-evidence-review.txt": "576f2c8d3550eb4079276a5b40e871ab48ee096b78a17c453ff633e476eca51b",
+    "plans/v2/reviews/phase-10b-native-program-storage-quality-results.json": "e6f2886b3c434a0051dcf97b927eca209b78bef953e979c0487db5b4869e39ee"
+  }
+}

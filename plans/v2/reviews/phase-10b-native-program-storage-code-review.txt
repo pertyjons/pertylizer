@@ -1,0 +1,1 @@
+Same-family review waiver: no concrete defects found in the requested compiler pricing and retained-storage scope. This fresh review does not satisfy the different-model-family independence requirement.

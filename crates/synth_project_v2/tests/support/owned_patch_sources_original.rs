@@ -20,9 +20,10 @@ fn tempo(
         .checked_add(baseline)
         .ok_or(Fault::Overflow("tempo segments"))?;
     if required > limit.get() {
-        return Err(Fault::Detail(format!(
-            "tempo needs {required} segments, capacity {limit:?}"
-        )));
+        return Err(Fault::ClockSegments {
+            required: NoteClockSegmentCount::new(required),
+            limit,
+        });
     }
     let changes: Vec<_> = transport
         .tempo_changes

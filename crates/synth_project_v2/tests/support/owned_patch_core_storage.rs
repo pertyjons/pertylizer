@@ -123,7 +123,7 @@ pub(super) mod hooks {
             ENTRIES.with(|v| v.set(self.entries));
         }
     }
-    pub(super) fn with<T>(
+    pub(in super::super) fn with<T>(
         shape: Option<NativeCompilationStorageShape>,
         parent: bool,
         body: impl FnOnce() -> T,

@@ -256,8 +256,14 @@ now composes the captured source pipeline before native graph construction,
 including checked shaping/interval/duplicate/error owners and per-request pins.
 Capacity-only pricing preserves ordinary validation order. Core/release/MSRV
 controls and fresh design/focused/code/evidence reads pass under documented
-same-family waivers. Complete program/sampler/renderer/host composition and the sealed
-managed consumer remain open.
+same-family waivers. Its remaining whole-program and host work is tracked below.
+
+The [managed native compiler product](reviews/phase-10b-native-program-storage.md)
+now composes sources, graph/IR, Core, sampler work, PCM views and complete capture
+pins before construction, and retains the actual compiler result under one cold
+RuntimeStorage reservation. Native preparation still needs an additional grant
+from the same ledger. Coordinator/backend integration, actual native PCM/adoption,
+production consumers and the remaining 10B streams stay open.
 
 The
 [managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner

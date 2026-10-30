@@ -36,6 +36,22 @@ impl SamplerBankStorageQuote {
             .iter()
             .find(|map| map.id() == node.map)
             .ok_or(BridgeError::Unsupported("map identity"))?;
+        Self::for_map_shape(
+            snapshot,
+            map,
+            bank.storage_backing_bytes()?,
+            bank.pcm_backing_bytes()?,
+        )
+    }
+    /// Borrowed shape only. Inherited owners are independently established
+    /// ceilings; no bank, capture clone, lease or decoded source is constructed.
+    pub(crate) fn for_map_shape(
+        snapshot: &ProjectSnapshot,
+        map: &synth_project_v2::sampling::SampleMap,
+        before: PreparedBytes,
+        old_pcm: PreparedBytes,
+    ) -> Result<Self> {
+        let data = snapshot.document().data();
         let entries = SamplerBankEntries::new(data.sampling.samples().len());
         let zones = SamplerBankEntries::new(map.zones().len());
         let bank_arrays = add(
@@ -84,8 +100,6 @@ impl SamplerBankStorageQuote {
             staging = staging.max(pcm.staging_backing_bound());
             leases = add(leases, lease_bytes(asset)?)?;
         }
-        let before = bank.storage_backing_bytes()?;
-        let old_pcm = bank.pcm_backing_bytes()?;
         // Candidate handles independently retain all old PCM even where Arc shares allocation.
         let mut construction = add(add(before, arrays)?, old_pcm)?;
         for term in [new_pcm, staging, leases] {
@@ -135,6 +149,67 @@ impl SamplerBankStorageQuote {
     /// Bank plus returned map; captured snapshot/inline headers and later copies are separate.
     pub const fn retained_backing_bound(self) -> PreparedBytes {
         self.retained
+    }
+}
+
+/// All authored sampler candidates; inactive or repeated references overcharge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct SamplerProgramStorageQuote {
+    construction: PreparedBytes,
+    pcm: PreparedBytes,
+}
+impl SamplerProgramStorageQuote {
+    pub fn for_nodes(
+        snapshot: &ProjectSnapshot,
+        nodes: &[synth_project_v2::graph::GraphNode],
+    ) -> Result<Self> {
+        let data = snapshot.document().data();
+        let mut pcm = PreparedBytes::NONE;
+        for node in nodes {
+            if let synth_project_v2::graph::NodeDefinition::Sampler(node) = &node.definition
+                && let Some(map) = data.sampling.maps().iter().find(|map| map.id() == node.map)
+            {
+                pcm = add(
+                    pcm,
+                    SamplerBankStorageQuote::for_map_shape(
+                        snapshot,
+                        map,
+                        PreparedBytes::NONE,
+                        PreparedBytes::NONE,
+                    )?
+                    .new_pcm_backing_bound(),
+                )?;
+            }
+        }
+        let entries = SamplerBankEntries::new(data.sampling.samples().len());
+        let bank = add(
+            add(
+                bytes::<PreparedSample>(entries)?,
+                bytes::<(AssetId, SampleRef)>(entries)?,
+            )?,
+            pcm,
+        )?;
+        let mut construction = PreparedBytes::NONE;
+        for node in nodes {
+            if let synth_project_v2::graph::NodeDefinition::Sampler(node) = &node.definition
+                && let Some(map) = data.sampling.maps().iter().find(|map| map.id() == node.map)
+            {
+                construction = add(
+                    construction,
+                    SamplerBankStorageQuote::for_map_shape(snapshot, map, bank, pcm)?
+                        .construction_backing_bound(),
+                )?;
+            }
+        }
+        Ok(Self { construction, pcm })
+    }
+    pub const fn construction_backing_bound(self) -> PreparedBytes {
+        self.construction
+    }
+    /// One whole decoded PCM view; callers charge each additional IR/plan view.
+    pub const fn pcm_backing_bound(self) -> PreparedBytes {
+        self.pcm
     }
 }
 pub(super) fn bytes<T>(entries: SamplerBankEntries) -> Result<PreparedBytes> {

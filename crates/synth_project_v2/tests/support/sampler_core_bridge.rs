@@ -28,7 +28,7 @@ use synth_project_v2::{
 use thiserror::Error;
 #[path = "sampler_bank_storage.rs"]
 mod storage;
-pub use storage::{SamplerBankEntries, SamplerBankStorageQuote};
+pub use storage::{SamplerBankEntries, SamplerBankStorageQuote, SamplerProgramStorageQuote};
 #[cfg(test)]
 #[path = "sampler_bank_original.rs"]
 pub(crate) mod original;
