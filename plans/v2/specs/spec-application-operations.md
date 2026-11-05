@@ -170,8 +170,10 @@ No runtime SampleTime, epoch or retry ledger enters native project content.
 
 ## Failure and diagnostics
 
-StaleRevision, ForeignInstance, InvalidOperation, ReferenceMissing, ReferenceInUse, ResourceLimit,
-CounterExhausted and InternalFailure return None after admission with the actual unchanged revision.
+StaleRevision, StalePreparation, ForeignInstance, InvalidOperation, ReferenceMissing,
+ReferenceInUse, ResourceLimit, CounterExhausted and InternalFailure return None
+after admission with the actual unchanged revision. StalePreparation means the
+history preparation epoch changed, even when the canonical revision did not.
 ReferenceMissing means
 the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
 another kind or an entity lacking the required role or owner. Use the requested typed target as its
@@ -244,8 +246,29 @@ grant refuses new edits rather than evicting undo data. These requested-backing
 grants are not unique memory, transient preparation peaks, allocator overhead or
 RSS limits. All fallible work precedes the final publication capability.
 
-This slice supplies no gesture grouping, saved marker, eviction or orphan
-collection. Owner-lifetime admitted assets remain retained under the existing
-asset budget. ADR-0019's external-author policy remains open until its slice;
+An opaque Application gesture retains its original owner token, expected revision
+and preparation epoch. The token retains no document or asset content. Each update
+replaces one complete prepared atomic edit under
+the ordinary budgets; pointer-event count never accumulates stored edits. A
+failed latest update cannot publish an earlier valid value. Finishing yields an
+ordinary PreparedOperation, not a committed receipt or audible preview. Final
+reservation/publication and runtime scheduling remain the ordinary Application
+path. Drop, stale work, a latest no-op or refusal cannot truncate redo.
+
+History-state identity is an open-instance/committed-operation pair, with ordinal
+zero naming the initial history root. It is independent of cursor indices and
+fresh undo/redo revision labels, and is not by itself opaque owner provenance.
+Explicit cold trim removes exactly an applied prefix, preserving canonical data,
+revision, identity floors, current state identity, redo and reserved array
+capacity. The base state identity survives trimming. Requests past the applied
+cursor and epoch exhaustion refuse without changes; zero trim is a no-op.
+Every actual trim advances a checked preparation epoch. Outstanding forward,
+undo/redo, no-op and gesture preparations from an older epoch are refused even
+when the canonical revision is unchanged. Foreign capabilities remain foreign
+and are returned unchanged before checking the epoch. This explicit metadata
+reclamation is non-undoable; it is not automatic eviction or orphan collection.
+
+Saved markers and asset collection remain later work. Owner-lifetime admitted
+assets remain retained under the existing asset budget. ADR-0019's external-author policy remains open until its slice;
 no remote adapter is added. Storage acceptance does not qualify the remaining
 10C work or frontend migration.

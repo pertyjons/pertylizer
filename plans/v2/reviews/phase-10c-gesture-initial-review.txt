@@ -1,0 +1,46 @@
+I found no blocking defects in the code paths you named. Ownership, stale and foreign handling, latest-update failure and no-op semantics, trim and epoch ordering, stable IDs through trim and branching, redo, and Application scheduling all hold up when traced through `reserve`, `prepare_change` and `publish_captured`. The defects I found are one contract gap in the spec, one retention issue, one wording issue in a diagnostic, and some missing tests. I didn't run any gate commands.
+
+## Contract defects
+
+**1. The normative failure catalogue leaves out `StalePreparation`.**
+- The change adds the public variant `DiagnosticCode::StalePreparation` (`operations.rs:343`).
+- The spec's new history paragraph relies on it (`spec-application-operations.md:262-264`).
+- But "Failure and diagnostics" still lists the full closed set of codes that "return None after admission with the actual unchanged revision" (`spec-application-operations.md:173-174`). `StalePreparation` is not in that list.
+- So the spec now contradicts itself about which refusal codes exist. Add it to the list with its meaning: the history or epoch changed, even though the revision may be unchanged.
+
+**2. `GestureDraft` keeps a second snapshot alive that no budget or claim covers.**
+- `GestureDraft.source` holds the snapshot from when the gesture began, for the draft's whole life (`gesture.rs:13`, `:79`). Each update's `PreparedOperation.before` separately holds the snapshot current at that update.
+- Once another commit, an undo or a trim happens while the gesture is open, the draft holds two different complete captures. The older one can be content that `trim_history` just released, including its PCM.
+- Some consequences:
+  - This contradicts "One prepared update is retained between calls" (work doc `:17`).
+  - It isn't counted by `PreparedOperation::retained_bytes`. That is the only measurement the falsifier test uses (`gesture/tests.rs:52`), so the "no accumulated retention" test can't see it.
+  - A stale draft that keeps receiving updates keeps trimmed history alive indefinitely.
+- `source` is only used for the `shares_lifetime` ownership check and the `source()` accessor. Either derive the ownership check from something that doesn't pin old content, or state and charge this second pin explicitly.
+
+**3. The `stale_preparation()` message claims something that can't happen yet.**
+- It reads "history or asset ownership changed after this work was prepared" (`history.rs:336-341`).
+- This slice does no asset collection, and the work doc and spec both say so. The only thing that advances the epoch is history trimming.
+- This message is user-visible, so it should mention only history reclamation until an asset fence exists.
+
+## Missing tests for stated contracts
+
+**4. "Foreign is checked before the epoch" is claimed but not tested.**
+- The spec says foreign capabilities "are returned unchanged before checking the epoch" (`spec:264-265`), and the work doc says the same (`:49`).
+- Every core starts at `PreparationEpoch::ZERO`. A real test therefore has to trim the receiving core first, then submit another owner's preparation and check that `reserve` returns `Foreign`, not `Refused(StalePreparation)`. No test does this.
+- The gesture test `foreign_update_preserves_the_draft_and_receiving_counter` only covers `update_gesture`'s own check.
+
+**5. The trim test's name claims floors but doesn't check them.**
+- `explicit_trim_preserves_current_identity_floors_revision_capacity_and_redo` compares only `document()` and `revision()`.
+- `document()` equality does cover the current allocation high-water mark. It does not cover the owner's `script_floors`, and it never tests a creation after a trim.
+- The work-doc falsifier "Trim changes canonical data/floors" is therefore only partly covered.
+- PID-INV-002's named obligation `delete_undo_trim_reload_never_reuses_committed_id` (`spec-project-stable-identity.md:109`) names trim. A within-open check would be: create an entity, undo, trim, create again, and assert the new ID is fresh.
+
+**6. Stale gestures aren't checked against redo.**
+- The work-doc falsifier says abandonment, stale work or a foreign owner must not truncate redo or move canonical state (`:57`). The spec says the same for gestures (`:253`).
+- `dropping_and_rejected_or_noop_latest_updates_preserve_redo` covers drop, no-op and refusal only.
+- The two stale-gesture tests (`concurrent_edit_stales_a_finished_draft_without_losing_the_new_edit` and `reclamation_stales_gesture_updates_even_when_revision_did_not_change`) never set up a redo suffix or check position and length afterwards.
+- Stale forward preparations are covered with redo in `trim_fences_old_forward_noop_undo_and_redo_preparations`. A gesture-specific stale case with redo is not.
+
+## Scope
+
+I don't take the excluded save/lifecycle findings (D1–D3) to be resolved by this change. The diff doesn't claim they are, and it doesn't claim a full-phase exit. The spec text still marks saved markers and asset collection as later work.

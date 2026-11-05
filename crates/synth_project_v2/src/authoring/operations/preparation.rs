@@ -13,6 +13,7 @@ use crate::authoring::revision::{PreparedDocumentSnapshot, ReservedDocumentSnaps
 #[derive(Debug)]
 #[must_use]
 pub struct PreparedOperation {
+    pub(super) epoch: super::history::PreparationEpoch,
     pub(super) before: ProjectSnapshot,
     pub(super) result: OperationResult,
     pub(super) change: Option<PreparedChange>,
@@ -193,6 +194,7 @@ impl ApplicationCore {
         let (before, mut result) = self.admit_preparation()?;
         result.diagnostics.push(error);
         Ok(PreparedOperation {
+            epoch: self.preparation_epoch,
             before,
             result,
             change: None,
@@ -208,6 +210,7 @@ impl ApplicationCore {
             return OperationReservation::Foreign(prepared);
         }
         let PreparedOperation {
+            epoch,
             before,
             mut result,
             change,
@@ -219,6 +222,14 @@ impl ApplicationCore {
             .map(revision_diagnostic);
         if let Some(error) = invalid {
             refuse(&mut result, self.owner.snapshot(), error);
+            return OperationReservation::Refused(result);
+        }
+        if epoch != self.preparation_epoch {
+            refuse(
+                &mut result,
+                self.owner.snapshot(),
+                super::history::stale_preparation(),
+            );
             return OperationReservation::Refused(result);
         }
         if change.as_ref().is_some_and(|change| {

@@ -31,11 +31,16 @@ completed its separate committed-source rerun, with all controls passing and
 330 source hashes matching that commit. Independent semantic review passes;
 [ADR-0015](decisions/ADR-0015-history-representation.md) is accepted for storage,
 with explicit conservative overcharge and edit-refusal consequences.
+The [gesture and explicit history-trim delivery](phase-10c-gesture-history-work.md#delivery-record)
+qualifies replaceable atomic gesture drafts, stable history-state IDs and cold
+applied-prefix reclamation with preparation-epoch fencing. Its complete
+repository gate and independent focused reread pass; it supplies no audible
+preview, saved marker or asset collection.
 Remaining save/recovery and lifecycle design is undergoing independent
 consultation before the next implementation slices. The original product exit
 clauses remain in force while their phase ownership awaits a maintainer decision.
-Gesture grouping, saved-position tracking, save, autosave, recovery and explicit
-reclamation remain required. 10D and 10E are not activated. No Phase 10C exit
+External-author policy, saved markers/dirty state, save, autosave, recovery and
+orphan asset collection remain required. 10D and 10E are not activated. No Phase 10C exit
 is claimed.
 
 ## Phase 10B — complete

@@ -263,6 +263,7 @@ fn undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids() {
         }))
     }
     let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
     let initial = core.snapshot();
     let original_limits = core.limits;
     core.limits.history_bytes = super::super::HistoryByteCount::new(0);
@@ -303,11 +304,18 @@ fn undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids() {
     }));
     assert_eq!(
         core.snapshot().document().data().tracks,
-        core.history()[0].after().document().data().tracks
+        core.history()[1].after().document().data().tracks
     );
     assert_eq!(
         travel(&mut core, HistoryDirection::Undo).effect(),
         OperationEffect::Complete
+    );
+    let _trim = core
+        .trim_history(super::super::HistoryUnitCount::new(1))
+        .unwrap();
+    assert_eq!(
+        core.snapshot().document().data().allocation.high_water(),
+        high_water
     );
     let next = core
         .execute(core.snapshot().revision().expected(), creation())
@@ -454,6 +462,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         values::ParameterKey,
     };
     let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
     let graph = core.snapshot().document().data().master.effects.id;
     let alpha = ParameterKey::try_from("alpha".to_owned()).unwrap();
     let beta = ParameterKey::try_from("beta".to_owned()).unwrap();
@@ -540,7 +549,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
     let prepared = core
         .prepare_history(with_names.revision().expected(), HistoryDirection::Undo)
         .unwrap();
-    let target = core.history()[1]
+    let target = core.history()[2]
         .before()
         .document()
         .data()
@@ -579,7 +588,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
     assert_eq!(position_only.compile_impact(), CompileImpact::None);
     assert_eq!(core.snapshot().document(), with_names.document());
     assert!(core.snapshot().revision().ordinal() > with_names.revision().ordinal());
-    assert_eq!(core.history_position().get(), 1);
+    assert_eq!(core.history_position().get(), 2);
     core.limits.restoration_bytes = restoration_limit;
     assert_eq!(
         travel(&mut core, HistoryDirection::Undo).effect(),
@@ -595,6 +604,9 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
             .iter()
             .all(|node| node.id != id)
     );
+    let _trim = core
+        .trim_history(super::super::HistoryUnitCount::new(1))
+        .unwrap();
     assert_eq!(
         travel(&mut core, HistoryDirection::Redo).effect(),
         OperationEffect::Complete
@@ -884,5 +896,183 @@ fn exact_branch_grant_counts_the_prefix_and_replacement_but_not_redo() {
     assert_eq!(
         travel(&mut core, HistoryDirection::Redo).effect(),
         OperationEffect::None
+    );
+}
+
+#[test]
+fn explicit_trim_preserves_current_identity_floors_revision_capacity_and_redo() {
+    let mut core = super::super::tests::core();
+    let root = core.history_state().unwrap();
+    assert_eq!(root.operation_ordinal().as_u64(), 0);
+    set_pitch(&mut core, 62);
+    let first = core.snapshot();
+    let first_state = core.history_state().unwrap();
+    set_pitch(&mut core, 63);
+    let second = core.snapshot();
+    let second_state = core.history_state().unwrap();
+    set_pitch(&mut core, 64);
+    let third = core.snapshot();
+    let third_state = core.history_state().unwrap();
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.history_state().unwrap(), second_state);
+    let before = core.snapshot();
+    let capacity = core.history.capacity();
+    let report = core
+        .trim_history(super::super::HistoryUnitCount::new(1))
+        .unwrap();
+    assert_eq!(report.removed().get(), 1);
+    assert_eq!(report.base(), first_state);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.snapshot().document(), before.document());
+    assert_eq!(core.history_state().unwrap(), second_state);
+    assert_eq!(core.history.capacity(), capacity);
+    assert_eq!(core.history_position().get(), 1);
+    assert_eq!(core.history().len(), 2);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.snapshot().document(), first.document());
+    assert_eq!(core.history_state().unwrap(), first_state);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::None
+    );
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Redo).effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.snapshot().document(), second.document());
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Redo).effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.snapshot().document(), third.document());
+    assert_eq!(core.history_state().unwrap(), third_state);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    set_pitch(&mut core, 65);
+    assert_ne!(core.history_state().unwrap(), third_state);
+    assert_eq!(core.history_position().get(), 2);
+}
+
+#[test]
+fn trim_fences_old_forward_noop_undo_and_redo_preparations() {
+    let mut core = super::super::tests::core();
+    for value in [62, 63, 64] {
+        set_pitch(&mut core, value);
+    }
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    let before = core.snapshot();
+    let expected = before.revision().expected();
+    let undo = core
+        .prepare_history(expected, HistoryDirection::Undo)
+        .unwrap();
+    let redo = core
+        .prepare_history(expected, HistoryDirection::Redo)
+        .unwrap();
+    let edit = core.prepare(expected, pitch(&core, 65)).unwrap();
+    let noop = core.prepare(expected, AtomicEdit::new(vec![])).unwrap();
+    let _report = core
+        .trim_history(super::super::HistoryUnitCount::new(1))
+        .unwrap();
+    for prepared in [undo, redo, edit, noop] {
+        let result = core.finish_preparation(prepared).unwrap();
+        assert_eq!(result.effect(), OperationEffect::None);
+        assert_eq!(
+            result.diagnostics()[0].code,
+            DiagnosticCode::StalePreparation
+        );
+        assert_eq!(core.snapshot().revision(), before.revision());
+        assert_eq!(core.snapshot().document(), before.document());
+        assert_eq!(core.history_position().get(), 1);
+        assert_eq!(core.history().len(), 2);
+    }
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Redo).effect(),
+        OperationEffect::Complete
+    );
+}
+
+#[test]
+fn zero_trim_and_refused_trim_preserve_epoch_and_outstanding_work() {
+    let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 63))
+        .unwrap();
+    let epoch = core.preparation_epoch;
+    assert_eq!(
+        core.trim_history(super::super::HistoryUnitCount::new(2))
+            .unwrap_err(),
+        HistoryControlError::BeyondAppliedPrefix
+    );
+    let report = core
+        .trim_history(super::super::HistoryUnitCount::new(0))
+        .unwrap();
+    assert_eq!(report.removed().get(), 0);
+    assert_eq!(core.preparation_epoch, epoch);
+    assert_eq!(
+        core.finish_preparation(prepared).unwrap().effect(),
+        OperationEffect::Complete
+    );
+}
+
+#[test]
+fn exhausted_epoch_refuses_trim_without_losing_history_or_invalidating_work() {
+    let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
+    core.preparation_epoch = PreparationEpoch(u64::MAX);
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 63))
+        .unwrap();
+    let state = core.history_state().unwrap();
+    assert_eq!(
+        core.trim_history(super::super::HistoryUnitCount::new(1))
+            .unwrap_err(),
+        HistoryControlError::EpochExhausted
+    );
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.history_state().unwrap(), state);
+    assert_eq!(core.history().len(), 1);
+    assert_eq!(core.history_position().get(), 1);
+    assert_eq!(
+        core.finish_preparation(prepared).unwrap().effect(),
+        OperationEffect::Complete
+    );
+}
+
+#[test]
+fn foreign_owner_precedes_a_different_receiving_preparation_epoch() {
+    let mut source = super::super::tests::core();
+    let prepared = source
+        .prepare(source.snapshot().revision().expected(), pitch(&source, 64))
+        .unwrap();
+    let mut receiving = super::super::tests::core();
+    set_pitch(&mut receiving, 62);
+    let _trim = receiving
+        .trim_history(super::super::HistoryUnitCount::new(1))
+        .unwrap();
+    assert_ne!(source.preparation_epoch, receiving.preparation_epoch);
+    let counter = receiving.last_operation;
+    let before = receiving.snapshot();
+    let OperationReservation::Foreign(prepared) = receiving.reserve(prepared) else {
+        panic!("a foreign capability must survive even when its epoch differs");
+    };
+    assert_eq!(receiving.last_operation, counter);
+    assert_eq!(receiving.snapshot().revision(), before.revision());
+    assert_eq!(
+        source.finish_preparation(prepared).unwrap().effect(),
+        OperationEffect::Complete
     );
 }

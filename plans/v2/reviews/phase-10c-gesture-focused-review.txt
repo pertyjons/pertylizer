@@ -1,0 +1,24 @@
+I found no defects. All six findings from `phase-10c-gesture-initial-review.txt` are repaired, and the repairs did not introduce new problems. This was a static reread only: I didn't run any gate or test commands, so the new tests have not been executed as part of this review.
+
+**1. `StalePreparation` in the failure catalogue — repaired.** "Failure and diagnostics" in `spec-application-operations.md` now lists it. Its meaning is stated there: the history preparation epoch changed even though the revision did not.
+
+**2. Second snapshot pinned by the draft — repaired.**
+- `GestureDraft` now holds only `lifetime`, `expected`, `epoch` and the latest `prepared` (`gesture.rs:12-17`). It no longer has a source snapshot field or a source accessor.
+- `SnapshotLifetime` wraps only the owner's `Arc<()>` (`revision.rs:238`). Its `matches` uses the same pointer-equality check as `check_capture` and `shares_lifetime`, so ownership is checked exactly as before.
+- The `PreparedOperation::source()` that `begin_gesture` calls was already there before this change, and the draft doesn't keep the snapshot it returns.
+- The new test in `revision.rs` traces correctly. After the trim, the only remaining pin on the original content is the draft's latest `before`. `update_gesture` clears `draft.prepared` before preparing the refusal, so the `Weak` stops upgrading even though the lifetime token is still alive. That shows the token doesn't keep content alive.
+- **Reserve semantics:** `reserve` checks the foreign owner first and returns `Foreign` unchanged, then checks the capture/revision, then the epoch. That is the order the spec states. A stale draft refused after a trim carries the new epoch but has no change, so publishing it returns `None` and the history is untouched.
+
+**3. Diagnostic wording — repaired.** `stale_preparation()` now says only "history was reclaimed after this work was prepared".
+
+**4. Foreign checked before the epoch — repaired.** The new test `foreign_owner_precedes_a_different_receiving_preparation_epoch` trims the receiving core so its epoch differs from the source's. It then asserts that `reserve` returns `Foreign`, that the receiving counter and revision are unchanged, and that the source can still publish the preparation.
+
+**5. Floors after trim — repaired.**
+- **ID freshness:** `undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids` now does undo, trim, then a new creation. It asserts the allocation high-water mark survives the trim, the new IDs don't overlap the earlier ones, and the high-water mark increases.
+- **Script floors:** `script_name_reservations_survive_undo_absence_and_identical_content_restoration` now trims while the Script node is absent from the current document. Redoing the original alpha-only creation still yields the document with both names. That can only come from the owner's `script_floors`, which `trim_history` doesn't touch.
+
+**6. Stale gestures and redo — repaired.**
+- `stale_gesture_reservation_or_update_preserves_the_entire_redo_suffix` covers both a stale finish and a stale update followed by finish. It checks revision, document, position 0 and length 2, then redoes both entries.
+- `reclamation_stales_gesture_updates_even_when_revision_did_not_change` now checks position and length after the trim and ends with a successful redo.
+
+**Scope:** the save/lifecycle completion frame and `.codex/` stay out of scope and unaccepted. Nothing in this change claims a full-phase exit, and the spec still lists saved markers and asset collection as later work.

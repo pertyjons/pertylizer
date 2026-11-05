@@ -1,4 +1,4 @@
-//! Provisional bounded snapshot history; storage policy is internal to 10C.
+//! Bounded snapshot history under ADR-0015; no persisted history encoding.
 use super::{
     ApplicationCore, CommittedChange, CompileImpact, DiagnosticCode, DiagnosticPath,
     OperationAdmissionError, OperationEffect, PreparedOperation, asset_byte_length, diagnostic,
@@ -128,6 +128,7 @@ impl ApplicationCore {
             }
         };
         Ok(PreparedOperation {
+            epoch: self.preparation_epoch,
             before,
             result,
             change,
@@ -273,4 +274,111 @@ fn entry_storage_bytes(entry: &CommittedChange) -> Option<u64> {
             )
             .ok()?,
         )
+}
+
+/// Stable within an open lifetime, independent of cursor indices and revisions.
+/// Ordinal zero names the initial root rather than an admitted operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct HistoryStateId(super::OperationId);
+impl HistoryStateId {
+    pub(super) fn root(revision: super::ProjectRevision) -> Self {
+        Self(super::OperationId {
+            instance: revision.instance(),
+            ordinal: super::OperationOrdinal(0),
+        })
+    }
+    pub const fn instance(self) -> super::OpenInstanceId {
+        self.0.instance()
+    }
+    pub const fn operation_ordinal(self) -> super::OperationOrdinal {
+        self.0.ordinal()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PreparationEpoch(u64);
+impl PreparationEpoch {
+    pub(super) const ZERO: Self = Self(0);
+    fn next(self) -> Result<Self, HistoryControlError> {
+        self.0
+            .checked_add(1)
+            .map(Self)
+            .ok_or(HistoryControlError::EpochExhausted)
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum HistoryControlError {
+    #[error("history cursor does not identify a retained applied state")]
+    InvalidPosition,
+    #[error("cannot trim more entries than the applied history prefix")]
+    BeyondAppliedPrefix,
+    #[error("preparation epoch is exhausted; history was not reclaimed")]
+    EpochExhausted,
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct HistoryTrimReport {
+    removed: super::HistoryUnitCount,
+    base: HistoryStateId,
+}
+impl HistoryTrimReport {
+    pub const fn removed(&self) -> super::HistoryUnitCount {
+        self.removed
+    }
+    pub const fn base(&self) -> HistoryStateId {
+        self.base
+    }
+}
+
+pub(super) fn stale_preparation() -> super::OperationDiagnostic {
+    diagnostic(
+        DiagnosticCode::StalePreparation,
+        DiagnosticPath::History,
+        "history was reclaimed after this work was prepared",
+    )
+}
+
+impl ApplicationCore {
+    pub fn history_state(&self) -> Result<HistoryStateId, HistoryControlError> {
+        match self.history_position.get().checked_sub(1) {
+            None => Ok(self.history_base),
+            Some(index) => self
+                .history
+                .get(index)
+                .map(|entry| HistoryStateId(entry.operation))
+                .ok_or(HistoryControlError::InvalidPosition),
+        }
+    }
+
+    /// Explicit, non-undoable cold reclamation of exactly an applied prefix.
+    /// Current content and redo survive; outstanding preparations are fenced.
+    pub fn trim_history(
+        &mut self,
+        count: super::HistoryUnitCount,
+    ) -> Result<HistoryTrimReport, HistoryControlError> {
+        let _current = self.history_state()?;
+        let count_value = count.get();
+        if count_value > self.history_position.get() {
+            return Err(HistoryControlError::BeyondAppliedPrefix);
+        }
+        if let Some(index) = count_value.checked_sub(1) {
+            let base = self
+                .history
+                .get(index)
+                .map(|entry| HistoryStateId(entry.operation))
+                .ok_or(HistoryControlError::InvalidPosition)?;
+            let epoch = self.preparation_epoch.next()?;
+            drop(self.history.drain(..count_value));
+            self.history_base = base;
+            self.history_position = HistoryPosition(self.history_position.get() - count_value);
+            self.preparation_epoch = epoch;
+        }
+        Ok(HistoryTrimReport {
+            removed: count,
+            base: self.history_base,
+        })
+    }
 }

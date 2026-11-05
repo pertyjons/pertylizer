@@ -1,0 +1,61 @@
+Two blocking defects remain, plus one contract hole that also allows a false clean state. B1, B2, B3, G1–G3, repair 1 and repairs 4–5 are resolved. Repair 2 is only partly resolved, and the fix for repair 3 now contradicts an existing spec invariant. B4 is still open as you intended: the frame doesn't adopt the proposed owners and doesn't allow the phase to be claimed complete (`phase-10c-completion-frame.md:165-175`).
+
+## Blocking
+
+**D1. The repair-3 policy contradicts PID-INV-002.**
+- The frame lets a document close as clean and drop "unsaved allocation/Script-floor increases from abandoned branches". It says reopening is "a new allocation lifetime" (`:53-57`).
+- PID-INV-002 says "no committed ordinal is reused" and "Deletion, undo, history trimming and reload cannot lower that mark" (`spec-project-stable-identity.md:38-41`). Its named test is `delete_undo_trim_reload_never_reuses_committed_id` (`:109`).
+- Counterexample:
+  1. Save with the allocation mark at 10.
+  2. Create entity 11, which commits.
+  3. Undo; the document reports clean.
+  4. Close and reload; the mark is 10 again.
+  5. The next creation commits ordinal 11 a second time.
+- An Export Copy taken in step 2 now has ID 11 meaning something different.
+- The frame says "no within-open identity can be reused". That covers only one open, while the spec covers reload too.
+- One of two things must change:
+  - Floor growth beyond the saved mark is surfaced before close, as a dirty state or a save-on-close obligation, so the reloaded mark is never lower.
+  - Or PID-INV-002 is amended with independent review, which is a normative spec change. The frame cannot settle this by itself.
+
+**D2. Repair 2: the retirement rule is narrower than V1's.**
+- The frame retires a recovery capture "only when its state identity equals the saved identity" (`:116-118`).
+- V1 deletes the project's recovery slot after every successful manual save (`recovery.rs:310-330`). That is the "recovery lifecycle behavior" the 10C work says must be kept (`master-plan.md:2149-2150`).
+- Under the frame's rule, an earlier autosave X (unequal) stays on disk after Save(Y). After a crash, whether it is offered depends only on V1's wall-clock check `saved_at_unix > mtime` (`recovery.rs:134-145`). Lines `:115-116` say a timestamp is exactly what must not decide this.
+- Shared request ordering already gives the right rule: a successful manual save retires every recovery capture whose request comes before it. Equality is just one case of that. Captures requested after the save stay.
+- The frame also assigns "Durable recovery metadata/decoding" to 10D (`:118-120`). 10D's work and exit text (`master-plan.md:2166-2264`) has no recovery-metadata or crash-supersession obligation.
+- That is the same unowned-carry pattern as B4. Either add it to the pending carried-owner list, or state that 10C delivers only the in-process rule.
+
+## Contract hole (allows a false clean state)
+
+**D3. Save ordering is per open lifetime, but APP-INV-006 requires per document.**
+- The frame serializes saves "per open lifetime" and rechecks the lifetime at publication (`:78-81`). APP-INV-006 says "in request order per document" (`spec-application-operations.md:110-112`).
+- The whole `write_with` call happens after the lifetime recheck and cannot be cancelled (`:101-103`).
+- Sequence:
+  1. Save(A) to P1 is inside the write.
+  2. The document is closed, and P1 is reopened or recovery-opened.
+  3. The new lifetime initializes its saved marker from the file as it was before the rename.
+  4. The rename lands.
+  5. The new lifetime reports clean while P1 holds A.
+- Close with queued saves is also undefined: are they abandoned silently, awaited, or reported?
+- The frame must say that close, open and recovery-open of a destination either drain or fence in-flight and queued publications for that destination, and that abandoned saves are reported.
+
+## Repairs confirmed resolved
+
+- **B1:** ADR-0019 is now a prerequisite that needs independent acceptance (`:35-37`). The register still says Proposed (`ADR.md:71`).
+- **B2:** Recovery is now a non-undoable lifecycle open. It starts dirty, binds the original path, and inherits no history (`:122-126`). Rollback is limited to same-lifetime, Application-issued captures (`:128-134`). This matches `prepare_history_restore`'s `shares_lifetime` check (`revision.rs:422`).
+- **B3:** A queued Save resolves the active path at its turn in the publication order (`:83-85`). The Export Copy alias check now happens at publication.
+- **G1, G2, G3:** The gesture draft is replaceable and bounded by ordinary operation limits. A stale gesture is refused visibly and never rebased. 10C supplies no audible preview path.
+- **Repair 1:** A preparation epoch fences prepared edits, restorations and gesture drafts across reclamation (`:62-65`). This fits the code: prepared history restores carry a `HistoryPosition` index (`history.rs:117-121`), and publication swaps `admitted_assets` wholesale (`revision.rs:545`).
+- **Repairs 4 and 5:** Resolved. Repair 5 checks out: `synth_project_v2` is a dev-dependency at `crates/pertylizer/Cargo.toml:165`, and permission inheritance only logs on failure (`atomic.rs:246-262`).
+
+## Non-blocking
+
+- Lines `:33` and `:41-43` assume ADR-0019 will choose coherent history. If it picks the consent-gated option (`master-plan.md:3892`), both become false. Make them conditional on ADR-0019's accepted outcome.
+- Lines `:138-140` describe releasing a registry owner while external pins hold the blob. Lines `:141-144` forbid releasing it while any other strong handle remains, so the report's "registry removal vs final release" distinction never applies. Reword the first sentence.
+- The save queue is "bounded" (`:78`), but the frame doesn't say what happens when it is full. Because autosave shares the queue, autosaves could fill it and get a manual save refused. State who gets refused.
+
+## Remaining Application work
+
+Apart from D1–D3, the boundary is coherent and buildable. It adds no persisted format: codec output is explicitly not a format promise, and the V1 recovery metadata is unchanged. It adds no shipping dependency, because the real-writer tests use the existing dev-dependency. It adds no unsafe code. Host open and decoding stay with 10D/10E, as APP-INV-005 requires.
+
+I made no edits and delegated nothing.

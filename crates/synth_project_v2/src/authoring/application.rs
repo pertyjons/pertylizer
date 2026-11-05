@@ -92,6 +92,30 @@ impl<P> ApplicationService<P> {
     pub fn history_position(&self) -> super::operations::HistoryPosition {
         self.core.history_position()
     }
+    pub fn history_state(
+        &self,
+    ) -> Result<super::operations::HistoryStateId, super::operations::HistoryControlError> {
+        self.core.history_state()
+    }
+    pub fn trim_history(
+        &mut self,
+        count: super::operations::HistoryUnitCount,
+    ) -> Result<super::operations::HistoryTrimReport, super::operations::HistoryControlError> {
+        self.core.trim_history(count)
+    }
+    pub fn begin_gesture(
+        &mut self,
+        expected: ExpectedRevision,
+    ) -> Result<super::operations::GestureDraft, OperationAdmissionError> {
+        self.core.begin_gesture(expected)
+    }
+    pub fn update_gesture<'a>(
+        &mut self,
+        draft: &'a mut super::operations::GestureDraft,
+        edit: AtomicEdit,
+    ) -> Result<super::operations::GestureUpdate<'a>, super::operations::GestureError> {
+        self.core.update_gesture(draft, edit)
+    }
     /// Undo/redo shares canonical reservation, receipt and runtime scheduling
     /// with ordinary edits. It never mutates the retained transaction records.
     pub fn prepare_history(

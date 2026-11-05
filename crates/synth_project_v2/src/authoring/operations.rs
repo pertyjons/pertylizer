@@ -24,9 +24,13 @@ pub use locals::{
 pub use note_commit::{
     NoteCommit, NoteCommitMode, NoteCommitWindow, NoteCommitWindowError, RecordedNoteDraft,
 };
+mod gesture;
 mod history;
+pub use gesture::{GestureDraft, GestureError, GestureUpdate, GestureUpdateStatus};
 mod preparation;
-pub use history::{HistoryDirection, HistoryPosition};
+pub use history::{
+    HistoryControlError, HistoryDirection, HistoryPosition, HistoryStateId, HistoryTrimReport,
+};
 mod replacement;
 pub use factories::{
     BoundTrackDraft, ChannelDraft, FactoryConnection, FactoryEndpoint, GraphDraft, InstrumentDraft,
@@ -336,6 +340,7 @@ pub enum DiagnosticSeverity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticCode {
     StaleRevision,
+    StalePreparation,
     ForeignInstance,
     InvalidOperation,
     ReferenceMissing,
@@ -470,6 +475,8 @@ pub struct ApplicationCore {
     limits: ApplicationLimits,
     history: Vec<CommittedChange>,
     history_position: HistoryPosition,
+    history_base: HistoryStateId,
+    preparation_epoch: history::PreparationEpoch,
 }
 impl ApplicationCore {
     pub fn new(
@@ -501,6 +508,8 @@ impl ApplicationCore {
             limits,
             history,
             history_position: HistoryPosition::ZERO,
+            history_base: HistoryStateId::root(initial.revision()),
+            preparation_epoch: history::PreparationEpoch::ZERO,
         })
     }
     pub fn snapshot(&self) -> ProjectSnapshot {
@@ -537,6 +546,7 @@ impl ApplicationCore {
             }
         };
         Ok(PreparedOperation {
+            epoch: self.preparation_epoch,
             before,
             result,
             change,

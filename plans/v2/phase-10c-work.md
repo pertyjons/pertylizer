@@ -57,14 +57,16 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
    admission and [ADR-0015](decisions/ADR-0015-history-representation.md) storage
    acceptance are complete at the qualified committed candidate and its exact
    measured revision.
-   History reclamation remains separate. Include all
+   [Explicit applied-prefix trim](phase-10c-gesture-history-work.md#delivery-record)
+   is now qualified. Asset collection remains separate. Include all
    current document/history/save/recovery/compile/runtime owners before any
    asset collection; the existing owner-lifetime asset retention is not GC.
-2. Add gesture grouping at the Application transaction boundary and settle
-   ADR-0019 before exposing remote authorship semantics. Compound operations
+2. [Gesture grouping](phase-10c-gesture-history-work.md#delivery-record) is qualified
+   at the Application transaction boundary. Settle ADR-0019 before exposing
+   remote authorship semantics. Compound operations
    remain one history unit. Every persisted mutation must declare undoability.
-3. Add saved-history identity and dirty state independent of monotonic revision
-   labels. Test undo to saved, redo away, branch replacement and evicted markers.
+3. Stable in-memory history-state IDs now exist; add the saved marker and dirty
+   state independent of monotonic revision labels. Test undo to saved, redo away, branch replacement and evicted markers.
    Allocation floors must not prevent semantic clean-state recognition.
 4. Add revision-pinned manual save, Save As and Export Copy with ordered atomic
    publication and permission preservation. Failed saves preserve file/path/
@@ -87,7 +89,9 @@ is also qualified and committed at `9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`.
 Its exact committed-source retention rerun passes all controls and independent
 semantic review. ADR-0015 is accepted for bounded snapshot storage with explicit
 conservative overcharge/refusal consequences. No phase exit is claimed.
-Remaining design receives independent consultation before implementing gesture
-grouping, saved identity, save/recovery and explicit reclamation. No product exit
+[Gesture drafts, stable state IDs and explicit history trim](phase-10c-gesture-history-work.md#delivery-record)
+are also qualified, including checked epoch fencing of outstanding preparations.
+Remaining design receives independent consultation before implementing saved
+markers/dirty state, save/recovery and orphan asset collection. No product exit
 clause is amended without the maintainer's explicit decision. Every original
 work item and exit remains required.
