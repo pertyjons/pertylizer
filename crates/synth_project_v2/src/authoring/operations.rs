@@ -5,6 +5,11 @@
 //! The initial vocabulary is deliberately closed; additions need payload and
 //! conformance definitions. Compilation/activation and undo/redo are separate.
 
+mod asset_collection;
+pub use asset_collection::{
+    AssetCollectionEntry, AssetCollectionError, AssetCollectionLimits, AssetCollectionOutcome,
+    AssetCollectionPlan, AssetCollectionReport, AssetCollectionStatus,
+};
 mod audio_import;
 mod audit;
 pub use audio_import::{
@@ -91,6 +96,7 @@ macro_rules! count {
         }
     };
 }
+count!(AssetCollectionEntryCount);
 count!(OperationCount);
 count!(HistoryUnitCount);
 count!(DocumentByteCount);
@@ -117,8 +123,8 @@ byte_count!(PreparationByteCount);
 byte_count!(HistoryByteCount);
 
 /// Logical payload limits, not allocator/RSS or OS-OOM guarantees. Retained
-/// assets include all owner-lifetime admitted payloads, including history-only
-/// assets. Preparation counts encoded before/candidate documents and
+/// assets include all still-admitted payloads, including history-only assets.
+/// Explicit orphan collection credits payloads only after exclusive release. Preparation counts encoded before/candidate documents and
 /// incoming asset payload bytes; forks additionally count their source capture and
 /// intermediate copy document. History retains at most `history_units` transactions,
 /// with a separate conservative retained-backing grant and current-capture grant.
@@ -487,7 +493,7 @@ impl ApplicationCore {
             return Err(OperationAdmissionError::InitialDocumentLimit);
         }
         if asset_byte_length(owner.admitted_assets())
-            .is_none_or(|bytes| bytes > limits.retained_asset_bytes.as_u64())
+            .is_none_or(|bytes| bytes.as_u64() > limits.retained_asset_bytes.as_u64())
         {
             return Err(OperationAdmissionError::InitialAssetLimit);
         }
@@ -697,7 +703,7 @@ impl ApplicationCore {
                         })
                 });
         if asset_byte_length(prepared.admitted_assets())
-            .is_none_or(|bytes| bytes > self.limits.retained_asset_bytes.as_u64())
+            .is_none_or(|bytes| bytes.as_u64() > self.limits.retained_asset_bytes.as_u64())
             || preparation_bytes.is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
         {
             return Err(diagnostic(
@@ -1430,8 +1436,11 @@ fn identity_error_target(error: &IdentityTableError) -> EntityIdentity {
 #[path = "operations_tests.rs"]
 pub(super) mod tests;
 
-fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<u64> {
-    assets.iter().try_fold(0_u64, |total, asset| {
-        total.checked_add(u64::try_from(asset.bytes().len()).ok()?)
-    })
+fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<RetainedAssetByteCount> {
+    assets
+        .iter()
+        .try_fold(0_u64, |total, asset| {
+            total.checked_add(asset.payload_bytes().ok()?.as_u64())
+        })
+        .map(RetainedAssetByteCount::new)
 }

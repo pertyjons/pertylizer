@@ -58,12 +58,14 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
    acceptance are complete at the qualified committed candidate and its exact
    measured revision.
    [Explicit applied-prefix trim](phase-10c-gesture-history-work.md#delivery-record)
-   is now qualified. Asset collection remains separate. Include all
-   current document/history/save/recovery/compile/runtime owners before any
-   asset collection; the existing owner-lifetime asset retention is not GC.
+   is now qualified. [Orphan asset collection](phase-10c-asset-reclamation-work.md)
+   is qualified at the Application registry boundary. Save/recovery and delayed-job
+   consumer controls remain required when implemented; it must account for all owners;
+   ordinary admitted-registry retention alone is not GC.
 2. [Gesture grouping](phase-10c-gesture-history-work.md#delivery-record) is qualified
-   at the Application transaction boundary. Settle ADR-0019 before exposing
-   remote authorship semantics. Compound operations
+   at the Application transaction boundary. [ADR-0019](decisions/ADR-0019-coherent-authored-history.md)
+   now accepts coherent local/external history with immutable admission origin.
+   Implement and qualify origin metadata before exposing remote authorship. Compound operations
    remain one history unit. Every persisted mutation must declare undoability.
 3. Stable in-memory history-state IDs now exist; add the saved marker and dirty
    state independent of monotonic revision labels. Test undo to saved, redo away, branch replacement and evicted markers.
@@ -91,7 +93,9 @@ semantic review. ADR-0015 is accepted for bounded snapshot storage with explicit
 conservative overcharge/refusal consequences. No phase exit is claimed.
 [Gesture drafts, stable state IDs and explicit history trim](phase-10c-gesture-history-work.md#delivery-record)
 are also qualified, including checked epoch fencing of outstanding preparations.
-Remaining design receives independent consultation before implementing saved
-markers/dirty state, save/recovery and orphan asset collection. No product exit
+[Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
+is qualified, and ADR-0019 accepts coherent local/external history policy. Origin
+metadata implementation remains outstanding. Remaining design receives independent
+consultation before implementing saved markers/dirty state and save/recovery. No product exit
 clause is amended without the maintainer's explicit decision. Every original
 work item and exit remains required.

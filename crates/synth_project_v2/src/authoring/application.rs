@@ -92,6 +92,20 @@ impl<P> ApplicationService<P> {
     pub fn history_position(&self) -> super::operations::HistoryPosition {
         self.core.history_position()
     }
+    pub fn prepare_asset_collection(
+        &self,
+        expected: ExpectedRevision,
+        limits: super::operations::AssetCollectionLimits,
+    ) -> Result<super::operations::AssetCollectionPlan, super::operations::AssetCollectionError>
+    {
+        self.core.prepare_asset_collection(expected, limits)
+    }
+    pub fn collect_assets(
+        &mut self,
+        plan: super::operations::AssetCollectionPlan,
+    ) -> super::operations::AssetCollectionOutcome {
+        self.core.collect_assets(plan)
+    }
     pub fn history_state(
         &self,
     ) -> Result<super::operations::HistoryStateId, super::operations::HistoryControlError> {

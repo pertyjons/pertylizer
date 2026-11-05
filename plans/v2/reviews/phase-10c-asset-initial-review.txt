@@ -1,0 +1,40 @@
+I found no correctness defect in the collection logic. The findings are one documentation contradiction, one contract-wording gap and three low-severity issues.
+
+## Findings
+
+**1. Documentation contradiction (medium).** `plans/v2/decisions/ADR-0015-history-representation.md:50-51` still says "The independent owner-lifetime asset budget remains in force", and lines 121-124 again call it the "owner-lifetime asset budget". `plans/v2/phase-10c-retained-admission.md:25` says the same. Both are now false: admitted payloads can leave the registry before the owner is dropped, and the budget is credited when they do. The diff already rewords the matching text in `operations.rs:125-127` ("still-admitted payloads") and in `assets.rs` `retain_admitted`, but not in the ADR. Related:
+- `plans/v2/phase-10c-work.md:61-63` still describes asset collection as separate future work ("the existing owner-lifetime asset retention is not GC").
+- No document links to `phase-10c-asset-reclamation-work.md`, so it can't be reached from the phase plan.
+
+**2. Deferred candidates aren't reported as deferred (low).** `phase-10c-asset-reclamation-work.md:37` says "newly pinned candidates are reported deferred". In `asset_collection.rs`, a deferred candidate is relabelled `PinnedOrphan` at two points: line 219 (the pre-check) and lines 252-256 (after the removal pass). That makes it look the same as an orphan that was already pinned during the dry-run. The plan is consumed by collection, so a caller can only tell "authorized but deferred" from "never authorized" by copying the plan's entries before submitting it. Either add a distinct status or change the work doc to say what the code does.
+
+**3. Actual-capacity check is not tested (low).** The branch that verifies the real reservation (`asset_collection.rs:146-149`: `entries.capacity() < count || storage > limits.storage`) is never reached by a test. The injected-reserve test only covers allocation failure. A reserve that over-allocates (for example `try_reserve_exact(count + 1)`) with the exact quote as the storage limit should return `ReportLimit`. The work doc's "verify actual capacity before returning a report" depends on that branch.
+
+**4. Reimport of a collected asset is not tested (low).** Spec lines 290-291 and the new `retain_admitted` doc comment say that reimporting after collection is fresh admission, still checked against every retained entry. `released_payload_budget_credit_allows_a_new_distinct_import` only imports a different asset (value 0.5, `assert_ne!(old_id, new_id)`). No test:
+- reimports the collected bytes under the same `AssetId`, or
+- checks that a reimport still fails its collision or encoding check against an entry that is still retained (pinned) after a partial collection.
+
+**5. Wrong unit type for payload length (low, CLAUDE.md newtype rule).** `CanonicalAssets::exclusive_payload_bytes` (`assets.rs:446-458`) returns an asset's payload length as `SnapshotStorageBytes`, the unit for requested backing (storage quotes). The caller then adds raw `u64` values and reports them as `RetainedAssetByteCount` (`asset_collection.rs:210-216`). The domain value is payload bytes, so it should use `RetainedAssetByteCount` or a payload-specific type throughout.
+
+## Checked with no defect found
+- **Plan contents:**
+  - The sealed plan holds the owner token, expected revision and epoch, and no document or asset pins.
+  - The dry-run pins only for the duration of the call.
+- **Limits:** the entry-count and minimum-backing pre-check comes before any allocation, and the reservation is fallible.
+- **Order of checks:**
+  - Ownership is checked first, so a foreign plan is returned unchanged; this is covered by the test where two owners have the same instance, revision and digest.
+  - Revision and epoch are checked next.
+- **Releasing assets:**
+  - Only `Candidate` entries are selected.
+  - The removal itself is gated by `Arc::get_mut`.
+  - The unchecked `released_bytes +=` is safe: the released entries are a subset of those pre-checked as exclusive, and each entry's length equals that of the same registry `Arc`.
+- **Epoch:**
+  - A zero-byte release still advances the epoch.
+  - A no-op keeps it.
+  - An exhausted epoch refuses before any change.
+- **Old preparations:**
+  - Any preparation that holds a registry clone pins every orphan, so it can never be fenced and later republish a collected registry.
+  - Gesture, undo/redo, no-op and refused preparations are fenced through the shared epoch.
+- **Pins:**
+  - Compilation-ticket and snapshot/lease pins defer release in both drop orders.
+  - Dropping a pin does not add candidates to an existing plan.

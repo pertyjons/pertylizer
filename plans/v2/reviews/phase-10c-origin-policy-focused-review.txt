@@ -1,0 +1,38 @@
+The ADR still can't be accepted: the B1 repair introduced one new false claim. B2 and every non-blocking item from the initial review are repaired correctly.
+
+## Blocking
+
+**R1. The new B1 sentence is false for undo/redo.**
+`ADR-0019:57-58` says: "Each published Complete transaction, including a compound edit or a gesture's final preparation, is exactly one history unit, regardless of origin."
+- APP-INV-003 says a nonempty undo/redo is "Complete at a fresh revision" (`spec-application-operations.md:63-65`). Undo/redo also uses the ordinary prepare/reserve/publish path and mints an OperationId (`:225-227`).
+- The same spec says "Undo/redo never append another transaction or consume a history slot" (`:235`).
+- So a published Complete undo/redo produces no history unit, which contradicts the sentence as written. The ADR's later wording at `:61-64` treats undo/redo as a position move with its own receipt, which only makes the conflict clearer.
+- The initial review's suggested wording had the same flaw. The ADR adopted it.
+- Suggested repair: limit the sentence to forward edits. For example: "Each published Complete forward transaction (an ordinary or compound edit, or a gesture's final preparation) is exactly one history unit … Undo/redo moves the applied position and creates none."
+
+This blocks under the false-claim stopping rule. The fix is a single sentence and doesn't change the policy.
+
+## Verified repaired
+
+- **B1, the rest of it.** Refused, stale, dropped and no-op work creates no unit (`:58-59`), which matches APP-INV-003 and `spec:233-234, 257`. A Foreign preparation isn't published, so the word "published" already covers it.
+- **B2.** Origin is fixed at admission: `prepare`, `begin_gesture`, `prepare_history` and refusal preparation. "Refusal preparation" matches the real `prepare_refusal` at `gesture.rs:98`.
+  - Origin travels with the OperationId inside the opaque preparation.
+  - Reservation, publication and Foreign return can't reclassify it.
+  - Recording replay returns the stored origin, and delayed work carries the origin captured when the work was accepted (`:49-55`).
+  - Gestures are covered too. Each `update_gesture` call mints a fresh OperationId (`gesture.rs:69, 96`), and `:60` keeps the origin from begin anyway. `finish()` admits nothing new (`gesture.rs:25-27`).
+  - Undo/redo receipts get the origin bound at their own admission, while the original records keep the original origin (`:62-64`). That closes the reading the ADR's own falsifier warns about.
+- **Fresh entity identity.** `:33-34` now says "fresh entity identity", which no longer clashes with the fresh revision and OperationId APP requires.
+- **Scope.**
+  - The claims are limited to an ApplicationCore-owned lifetime, and the ADR cites the boundary that makes this safe: no mutable accessor to the owner, and standalone planners have no authority over the live Application (`:38-41`).
+  - The same limit appears in `:66` and `:86-87`.
+  - Import into an open document is now stated to be an ordinary Application operation (`:41-43`).
+- **Reclamation.** History trim and asset collection are classed as non-undoable metadata changes. The ADR grants no external access to them and leaves exposing or authorizing them to the 10E host (`:68-72`).
+- **Branch and gesture consequences.** An external commit after a local undo replaces the redo suffix, and an external commit makes a local in-progress gesture stale (`:76-78`). Both match `spec:233` and the gesture plan.
+- **Attribution.** The settle-before-exposing requirement is now credited to the 10C work plan (`:17-19`, `phase-10c-work.md:66`).
+- **Contract scope.** No wire, native, shipping-dependency or authorization change is made. Product migration stays in 10E, and no implementation is claimed (`:19-22`, `:88-89`, `:94-95`). The `ADR.md:71` row says Proposed, which is consistent with `spec:293`.
+
+## Non-blocking
+
+- In `:79`, the "its" in "Frontends can show its origin" has no clear antecedent; "a transaction's origin" would fix it.
+
+I didn't run the documentation gate, because this reread had no shell.

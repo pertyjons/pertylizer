@@ -61,6 +61,16 @@ pub enum AssetError {
     Allocation(#[from] std::collections::TryReserveError),
 }
 
+/// Exact canonical payload length, distinct from a requested allocation quote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[must_use]
+pub struct AssetPayloadBytes(u64);
+impl AssetPayloadBytes {
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+}
+
 /// Digest identity of exact uncompressed canonical bytes, not an entity ordinal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
@@ -348,6 +358,11 @@ impl CanonicalAsset {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+    pub fn payload_bytes(&self) -> Result<AssetPayloadBytes, AssetError> {
+        u64::try_from(self.bytes.len())
+            .map(AssetPayloadBytes)
+            .map_err(|_| AssetError::LengthOverflow)
+    }
     pub const fn pcm_shape(&self) -> Option<PcmShape> {
         self.pcm_shape
     }
@@ -434,6 +449,33 @@ impl PartialEq for CanonicalAssetLease {
 impl Eq for CanonicalAssetLease {}
 
 impl CanonicalAssets {
+    pub(crate) fn entry_count(&self) -> usize {
+        self.assets.len()
+    }
+    pub(crate) fn contains(&self, id: AssetId) -> bool {
+        self.find(id).is_some()
+    }
+
+    /// Only the private store and opaque strong leases can own these Arcs. No
+    /// Weak asset capability is exposed: count one cannot gain an external clone.
+    pub(crate) fn exclusive_payload_bytes(
+        &self,
+        id: AssetId,
+    ) -> Result<Option<AssetPayloadBytes>, AssetError> {
+        let asset = self.find(id).ok_or(AssetError::Missing(id))?;
+        if Arc::strong_count(asset) != 1 || Arc::weak_count(asset) != 0 {
+            return Ok(None);
+        }
+        Ok(Some(asset.payload_bytes()?))
+    }
+
+    /// Private cold collection cut. Selection is internal and cannot bypass the
+    /// exclusivity check; it runs only for objects still exclusively held here.
+    pub(crate) fn release_exclusive_where(&mut self, mut selected: impl FnMut(AssetId) -> bool) {
+        self.assets
+            .retain_mut(|(id, asset)| Arc::get_mut(asset).is_none() || !selected(*id));
+    }
+
     fn find(&self, id: AssetId) -> Option<&Arc<CanonicalAsset>> {
         self.assets
             .binary_search_by_key(&id, |(key, _)| *key)
@@ -556,7 +598,8 @@ impl CanonicalAssets {
         Ok(selected)
     }
 
-    /// Keep owner-lifetime collision evidence, including no-longer-referenced bytes.
+    /// Keep admitted collision evidence until explicit exclusive orphan collection,
+    /// including no-longer-referenced bytes. Reimport after collection is fresh admission.
     pub(crate) fn retain_admitted(&self, incoming: &Self) -> Result<Self, AssetError> {
         let mut candidate = self.clone();
         for (id, asset) in &incoming.assets {
@@ -591,6 +634,119 @@ impl CanonicalAssets {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn partial_collection_preserves_collision_and_encoding_checks_for_pinned_entries() {
+        let mut assets = CanonicalAssets::default();
+        let original = CanonicalAsset::from_pcm(
+            PcmShape::new(
+                SourceSampleRate::try_from(DeviceSampleRate::CD_QUALITY).unwrap(),
+                SourceChannelCount::try_from(1).unwrap(),
+                SourceFrameCount::try_from(1).unwrap(),
+            ),
+            &[0.25],
+        )
+        .unwrap();
+        let id = original.id();
+        let same_bytes_other_encoding = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            original.bytes().to_vec().into_boxed_slice(),
+        )
+        .unwrap();
+        assert_eq!(same_bytes_other_encoding.id(), id);
+        assert_eq!(assets.insert(original).unwrap(), id);
+        let unrelated = assets
+            .insert(
+                CanonicalAsset::from_bytes(
+                    AssetEncoding::SourceBytesV1,
+                    b"orphan".to_vec().into_boxed_slice(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let pin = assets.lease(id, AssetEncoding::PcmF32LeV1).unwrap();
+        assets.release_exclusive_where(|_| true);
+        assert!(!assets.contains(unrelated));
+        assert!(assets.contains(id));
+        assert!(
+            matches!(assets.insert(same_bytes_other_encoding), Err(AssetError::EncodingMismatch { id: found, .. }) if found == id)
+        );
+        let incoming_encoding = CanonicalAssets::default()
+            .admit_batch([CanonicalAsset::from_bytes(
+                AssetEncoding::SourceBytesV1,
+                pin.asset().bytes().to_vec().into_boxed_slice(),
+            )
+            .unwrap()])
+            .unwrap();
+        assert!(matches!(assets.retain_admitted(&incoming_encoding),
+            Err(AssetError::EncodingMismatch { id: found, .. }) if found == id));
+        let make_collision = || {
+            let mut asset = CanonicalAsset::from_bytes(
+                AssetEncoding::SourceBytesV1,
+                b"different".to_vec().into_boxed_slice(),
+            )
+            .unwrap();
+            asset.id = id;
+            asset
+        };
+        let incoming_collision = CanonicalAssets::default()
+            .admit_batch([make_collision()])
+            .unwrap();
+        assert!(matches!(assets.retain_admitted(&incoming_collision),
+            Err(AssetError::DigestCollision(found)) if found == id));
+        let mut same_lease = CanonicalAssets::default();
+        assert_eq!(same_lease.insert_lease(pin.clone()).unwrap(), id);
+        let same = assets.retain_admitted(&same_lease).unwrap();
+        assert_eq!(
+            same.get(id, AssetEncoding::PcmF32LeV1)
+                .unwrap()
+                .bytes()
+                .as_ptr(),
+            pin.asset().bytes().as_ptr()
+        );
+        // Private fault control stands in for unequal bytes with an equal digest.
+        let mut collision = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            b"different".to_vec().into_boxed_slice(),
+        )
+        .unwrap();
+        collision.id = id;
+        assert!(
+            matches!(assets.insert(collision), Err(AssetError::DigestCollision(found)) if found == id)
+        );
+        assert_eq!(
+            assets.get(id, AssetEncoding::PcmF32LeV1).unwrap().bytes(),
+            pin.asset().bytes()
+        );
+    }
+    #[test]
+    fn collection_requires_unique_strong_and_weak_ownership_at_the_removal_site() {
+        let mut assets = CanonicalAssets::default();
+        let id = assets
+            .insert(
+                CanonicalAsset::from_bytes(
+                    AssetEncoding::SourceBytesV1,
+                    b"exclusive".to_vec().into_boxed_slice(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let weak = Arc::downgrade(assets.find(id).unwrap());
+        assert!(assets.exclusive_payload_bytes(id).unwrap().is_none());
+        let mut selected = false;
+        assets.release_exclusive_where(|_| {
+            selected = true;
+            true
+        });
+        assert!(!selected);
+        assert!(assets.contains(id));
+        drop(weak);
+        assets.release_exclusive_where(|_| {
+            selected = true;
+            true
+        });
+        assert!(selected);
+        assert!(!assets.contains(id));
+    }
 
     #[test]
     fn lease_insertion_preserves_existing_ownership_on_collision_or_encoding_mismatch() {

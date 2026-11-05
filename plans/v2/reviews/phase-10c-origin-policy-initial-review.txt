@@ -1,0 +1,43 @@
+I don't think ADR-0019 can be accepted yet. Two problems block it. Both are small text repairs, and the policy direction itself holds up. I checked it against master-plan 10C (`:2114-2165`, `:3083-3104`, `:3892-3894`), the APP spec, `phase-10c-work.md`, `phase-10c-gesture-history-work.md`, REV-P10B, and the current `ApplicationCore`, `ApplicationService`, gesture, history, revision and recording-commit code. I didn't review the orphan asset component or the save/lifecycle draft, and I didn't run the documentation gate (no shell in this session).
+
+## Blocking
+
+**B1. False claim: a finished gesture is not always one history unit.**
+`ADR-0019:43-44` says "each atomic compound transaction and each successfully finished gesture is one history unit, regardless of origin."
+- `begin_gesture` stores an empty prepared edit (`gesture.rs:74-79`), so `finish()` returns `Ok` even when nothing was updated (`gesture.rs:25-27`).
+- The gesture work plan says "Empty gestures are truthful no-ops" (`phase-10c-gesture-history-work.md:26`). APP-INV-003 says "No-op publishes no history."
+- A finished preparation can also still be refused at reservation: stale revision, epoch change, or a refused latest update (`spec-application-operations.md:250-257`, `:266-268`). A refused compound transaction produces no unit either.
+
+As written, the sentence contradicts APP and the qualified gesture contract. Suggested repair: "Each published Complete transaction, including a gesture's final preparation, is exactly one history unit. Refused, stale, dropped and no-op work of any origin is none."
+
+**B2. Contract hole: the ADR never says when an ordinary operation's origin is fixed.**
+It fixes origin at begin for gestures (`:45-46`), but for everything else it only says "requests carry an explicit typed origin" and "Undo/redo receipts carry their request's origin" (`:38`, `:47`). Today admission and publication are two separate public calls:
+- `ApplicationService::prepare` admits the operation and assigns its `OperationId`. The public `reserve(PreparedOperation)` publishes it later, possibly from a different caller context (`application.rs:144-168`).
+- Undo/redo also goes through `prepare_history` followed by `reserve` (`application.rs:135-141`).
+- A recording is prepared and published inside its owner, and retried attempts get the stored historical result back (`recording/commit.rs:138-227`).
+
+So "their request" can mean the prepare caller or the reserve/replay caller, and the two readings record different origins. That is exactly the ADR's own falsifier, "changes the original commit's recorded origin" (`:33`), and nothing in the ADR picks between them. Suggested repair: origin is bound at admission (`prepare`, `begin_gesture`, `prepare_history`, refusal preparation) and travels inside the opaque preparation with its `OperationId`. Reservation, publication, `Foreign` return and recording replay neither accept a new origin nor change it.
+
+## Not blocking (worth tightening)
+
+1. **Ambiguous falsifier.** "receives a fresh identity on restoration" (`:33`) literally clashes with APP, which requires every undo/redo to get a fresh revision and a newly minted `OperationId` (`spec:226-231`, APP-INV-003). It should say "fresh entity identity".
+2. **Scope of the history claims.**
+   - "Every ordinary canonical operation is undoable" (`:50`) and "Current in-process callers already share one history" (`:65-66`) are true only inside an `ApplicationCore`-owned lifetime.
+   - The public `DocumentRevisionOwner::commit` (`revision.rs:480`) can still publish without history, together with its `prepare_*` primitives such as `prepare_pattern_note_rack` (`note_rack.rs:69`) and the copy and legacy-import planners.
+   - This is safe only because `ApplicationCore` takes ownership of the owner and exposes no accessor (`operations.rs:479-520`, REV-P10B `:45-50`). The ADR should cite that boundary.
+   - The master-plan question names "MCP/import transactions" (`:3892`), and the ADR never mentions import. One sentence would cover it: import into an open document is an ordinary transaction once it is an Application operation.
+3. **"never becomes a hidden remote edit" (`:53`) is undefined for reclamation.** Trim and collection carry no origin. An external caller trimming history permanently removes the user's undo. The ADR should either attribute those requests or state that authorizing them belongs to 10E.
+4. **Consequences that follow from existing contracts but aren't stated:**
+   - An external edit made after a local undo discards the local redo suffix (`spec:233`).
+   - An external commit makes any in-progress local gesture stale (`gesture-history-work.md:27`).
+5. **Minor attribution slip.** "requires an explicit policy before remote authorship is exposed" (`:17-18`) comes from `phase-10c-work.md:65`, not the master plan. The master plan only requires the policy to be defined (`:2146-2148`).
+6. **Optional detail.** The origin vocabulary isn't listed, for example where recording, symbolic composition and import land. Implementers can fill this in.
+
+## Claims I verified as true
+
+- No origin concept exists yet: `OperationResult` (`operations.rs:387`) and `CommittedChange` (`operations.rs:428-434`) have no origin field.
+- There is a single history `Vec` per `ApplicationCore` (`operations.rs:482`).
+- Recording (`commit.rs:171`, `owner.rs:205`) and symbolic composition (`symbolic.rs:363`) both publish through `ApplicationService`.
+- Undo/redo adds no records (`spec:235`).
+- The ADR adds no wire, native, dependency or authorization behavior and claims no product migration.
+- Its rejection of separate stacks, selective undo and consent-gated exclusion is consistent with master-plan `:2146-2148` and `:3892-3894`.

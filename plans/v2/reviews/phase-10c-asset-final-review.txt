@@ -1,0 +1,19 @@
+I found no defects. Both remaining gaps from the focused review are repaired, and I found no regression in the admission or accounting changes. I read the code only; I did not run any tests.
+
+**Gap 1: `partial_collection_preserves_collision_and_encoding_checks_for_pinned_entries` (`crates/synth_project_v2/src/assets.rs:638`) — repaired**
+- **Setup:** the test leases the PCM entry, then runs `release_exclusive_where(|_| true)`. The unrelated orphan is released (`:668`), and the pinned entry stays because its strong count is 2 (`:669`). Every check after that runs against a still-retained entry after a partial collection, which is the scenario the review asked for.
+- **Encoding mismatch through `retain_admitted` (`:673-681`):** the incoming entry has the same bytes but uses `SourceBytesV1`, so it reaches the encoding branch at `:615` and returns `EncodingMismatch` with the pinned ID.
+- **Unequal bytes through `retain_admitted` (`:682-695`):** the incoming entry is built with `admit_batch` and given the same ID. A separately allocated `Arc` skips the `ptr_eq` shortcut, so it reaches the byte comparison at `:612` and returns `DigestCollision`.
+- **Shared-`Arc` shortcut (`:696-705`):** the pin's own `Arc` is inserted with `insert_lease`, and `retain_admitted` succeeds. The pointer-equality assertion confirms the retained entry is still the pinned object.
+- **`insert` path:** the original checks through `insert` remain at `:670-672` and `:706-719`.
+
+**Gap 2: `asset_byte_length` (`crates/synth_project_v2/src/authoring/operations.rs:1439-1446`) — repaired**
+- **Single definition:** it now returns `Option<RetainedAssetByteCount>` and sums only `asset.payload_bytes()`. A `LengthOverflow` error becomes `None` and is rejected as over the limit, the same fail-closed result the old raw `u64::try_from` gave. No second, untyped length calculation remains on this path.
+- **All three call sites adapted:** grep finds only these three, and each compares `bytes.as_u64() > limits.retained_asset_bytes.as_u64()` with `is_none_or`. The error results are unchanged:
+  - `ApplicationCore::new` at `operations.rs:495-499` → `InitialAssetLimit`
+  - the candidate admission at `operations.rs:705-713` → `ResourceLimit` / `Candidate`
+  - the history restore at `operations/history.rs:90-91` → `ResourceLimit` / `History`
+- **Visibility:** `history.rs` imports the private function from its parent module, which Rust allows, so no visibility change was needed.
+- **Collection accounting:** the release credit in `asset_collection.rs` is computed separately with `exclusive_payload_bytes` → `payload_bytes`. Budget and credit now share one length definition.
+
+One test-strength note, not a defect: the shared-`Arc` assertion would also pass if the `ptr_eq` shortcut were removed, because the same bytes and encoding would still compare equal. That is harmless, since the shortcut only skips a comparison that cannot fail for the same object.

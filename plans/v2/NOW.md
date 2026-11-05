@@ -36,12 +36,16 @@ qualifies replaceable atomic gesture drafts, stable history-state IDs and cold
 applied-prefix reclamation with preparation-epoch fencing. Its complete
 repository gate and independent focused reread pass; it supplies no audible
 preview, saved marker or asset collection.
+[Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
+is qualified with final exclusive-release accounting and all 32 repository checks
+passing. [ADR-0019](decisions/ADR-0019-coherent-authored-history.md) accepts coherent
+local/external history; its immutable origin metadata is not yet implemented.
 Remaining save/recovery and lifecycle design is undergoing independent
 consultation before the next implementation slices. The original product exit
 clauses remain in force while their phase ownership awaits a maintainer decision.
-External-author policy, saved markers/dirty state, save, autosave, recovery and
-orphan asset collection remain required. 10D and 10E are not activated. No Phase 10C exit
-is claimed.
+External-author origin implementation, saved markers/dirty state, save, autosave,
+recovery and the corresponding asset-owner consumer controls remain required.
+10D and 10E are not activated. No Phase 10C exit is claimed.
 
 ## Phase 10B — complete
 

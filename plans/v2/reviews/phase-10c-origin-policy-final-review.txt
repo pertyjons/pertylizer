@@ -1,0 +1,20 @@
+I found no blocking defects. R1 is repaired, and the origin-at-admission, existing-scope and no-implementation claims still agree with each other and with `spec-application-operations.md`. I don't see any stopping-rule defect that should block acceptance.
+
+## R1 repaired
+
+- **Forward edits:** `ADR-0019:51-52` now limits the "one unit" claim to a published Complete *forward* edit, including compound edits and finished gestures. This matches APP-INV-004 (`spec:70-71`, one revision/history unit or nothing) and the before/after snapshots in `spec:221-223`.
+- **Undo/redo:** `:53-54` says undo/redo moves the applied position without appending any transaction, "even when its result is Complete". This matches APP-INV-003 (`spec:63-65`, Complete at a fresh revision) and `spec:235` (never append or consume a history slot). The contradiction from the previous review is gone.
+- **Work that creates nothing:** `:54-55` covers refused, stale, dropped and no-op work of either origin. This matches `spec:62-63` and `spec:233-234, 257`. Foreign preparations are never published, so "published" in `:51` still excludes them.
+
+## Other claims still consistent
+
+- **Origin at admission (`:44-49`):** unchanged from the version the previous review verified. Gesture origin is fixed at begin and draft updates can't change it (`:55-56`). Undo/redo receipts carry the origin from their own admission, while the original commit records keep the original origin (`:56-58`). Together these close the falsifier clause about changing "the original commit's recorded origin" (`:31`).
+- **Existing scope:** the limit to an ApplicationCore-owned lifetime is applied the same way at `:35-38`, `:60` and `:78-79`. Import into an open document is an ordinary operation (`:38-39`). Reclamation is classed as non-undoable metadata work with no external access granted (`:61-65`), which matches `spec:270` and `spec:289`.
+- **No-implementation claims:** there is no wire, native-format, shipping-dependency or authorization change (`:18-20`). Native serialization is unchanged and no frontend is claimed migrated (`:79-80`). Implementation qualification and phase exit stay separate (`:84-86`). The `ADR.md:71` row (Proposed, implementation qualification pending) and `spec:293` (policy open until its slice) are consistent with the Proposed status.
+- **Antecedent:** `:71` now reads "Frontends can show a transaction's origin".
+
+## Non-blocking
+
+- **Literal reading of `:53`:** "History undo/redo moves the applied position" could be read as saying every undo/redo moves it. That isn't true for an empty undo/redo, which is None and doesn't move (`spec:231`), or for refused or stale undo/redo, which keeps the position (`spec:233-235`). The next sentence and the spec make the intended meaning clear, so this is not a false claim about policy. If you want it airtight, "A nonempty undo/redo moves…" would fix it.
+
+I didn't run the fast documentation gate, because this reread had read-only tools and no shell. Acceptance still needs `python3 -B scripts/check_v2_docs.py` and `python3 -B -m unittest scripts/test_check_v2_docs.py`.

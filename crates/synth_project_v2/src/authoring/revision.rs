@@ -347,6 +347,12 @@ impl DocumentRevisionOwner {
     pub(super) fn admitted_assets(&self) -> &CanonicalAssets {
         &self.admitted_assets
     }
+    pub(super) fn release_exclusive_assets(
+        &mut self,
+        selected: impl FnMut(crate::assets::AssetId) -> bool,
+    ) {
+        self.admitted_assets.release_exclusive_where(selected);
+    }
     #[cfg(test)]
     pub(super) fn exhaust_revision_for_test(&mut self) {
         self.current.revision.ordinal = RevisionOrdinal(u64::MAX);

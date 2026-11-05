@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 0B/10A/10B/10C/10E |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-27 |
-| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0103 |
+| Last reviewed | 2026-11-05 |
+| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0103 |
 | Invariant prefix | APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -173,7 +173,8 @@ No runtime SampleTime, epoch or retry ledger enters native project content.
 StaleRevision, StalePreparation, ForeignInstance, InvalidOperation, ReferenceMissing,
 ReferenceInUse, ResourceLimit, CounterExhausted and InternalFailure return None
 after admission with the actual unchanged revision. StalePreparation means the
-history preparation epoch changed, even when the canonical revision did not.
+history or admitted-asset preparation epoch changed, even when the canonical
+revision did not.
 ReferenceMissing means
 the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
 another kind or an entity lacking the required role or owner. Use the requested typed target as its
@@ -268,7 +269,29 @@ when the canonical revision is unchanged. Foreign capabilities remain foreign
 and are returned unchanged before checking the epoch. This explicit metadata
 reclamation is non-undoable; it is not automatic eviction or orphan collection.
 
-Saved markers and asset collection remain later work. Owner-lifetime admitted
-assets remain retained under the existing asset budget. ADR-0019's external-author policy remains open until its slice;
-no remote adapter is added. Storage acceptance does not qualify the remaining
-10C work or frontend migration.
+Explicit cold orphan collection uses a sealed dry-run with opaque owner
+provenance, expected revision and preparation epoch. Its bounded sorted report
+classifies current/history references, pinned orphans and eligible registry
+entries without retaining document/asset pins of its own. Entry-count and
+requested-backing limits are prechecked, actual reserved capacity is verified
+before returning the report, and report allocation is fallible. These per-request
+limits do not replace the trusted host's bound on outstanding plans/reports.
+
+Collection consumes the sealed plan, checks private ownership first, then checks
+revision and epoch. A foreign plan is returned unchanged; stale plans refuse
+without registry changes. Only explicitly reported candidates may be collected.
+Final exclusivity is checked again at removal with Arc::get_mut; other strong or
+weak handles defer release and asset-budget credit. Dropping a pin cannot enlarge
+an old plan's authorized candidates. An actual release advances the checked
+preparation epoch, including release of a zero-byte source asset; a no-op keeps
+it unchanged. The result reports only actually released IDs and payload bytes,
+not allocator overhead or RSS. Current document/revision, history-state identity,
+cursor and redo never change. This releases registry ownership, never asset files.
+Fully collected entries leave admission; a later reimport is fresh admission,
+with normal digest/byte/encoding checks against all still-retained entries.
+
+Saved markers remain later work. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
+accepts coherent local/external history, with explicit origin fixed at admission
+and preserved through publication/replay. Origin implementation and conformance
+remain required before exposure; no remote adapter is added. Storage acceptance and these memory
+reclamation services do not qualify the remaining 10C work or frontend migration.

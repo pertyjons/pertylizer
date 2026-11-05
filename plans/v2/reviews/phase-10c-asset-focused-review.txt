@@ -1,0 +1,38 @@
+No blocking defects. Findings 1–3 are fully repaired. Findings 4 and 5 are repaired where the review pointed, but each leaves one low-severity gap on a path next to the one that was fixed. I edited nothing and did not delegate.
+
+## Finding 1: budget wording and phase-plan link — repaired
+- **ADR-0015:** the Decision section now says "still-admitted payload budget" and adds that collection gives credit only after exclusive release, with no credit for pinned objects. The Consequences section was reworded to match.
+- **`phase-10c-retained-admission.md:24-27`:** owner-lifetime retention is now described as true "at this delivery" only, and the paragraph links to the work doc.
+- **`phase-10c-work.md:61-64`:** now links to `phase-10c-asset-reclamation-work.md` and calls it an implemented candidate awaiting independent qualification. That matches the work doc's own status line.
+- **Remaining nit, not blocking:** two code comments still use the old term, at `authoring/copy/sampling.rs:13` ("owner-lifetime asset evidence") and `authoring/copy/admission.rs:30`. They are outside the named documents and neither is materially false.
+
+## Finding 2: distinct `DeferredCandidate` status — repaired
+- Both relabel sites now use `DeferredCandidate`: the precheck at `asset_collection.rs:218` and the sweep after removal at `:251-255`. `PinnedOrphan` is now produced only by the dry-run, so "authorized but deferred" and "never authorized" stay distinct in the report.
+- Two tests assert the new status: `new_preparation_pin_after_dry_run_defers_release…` and `a_mixed_candidate_set_releases_only_the_still_exclusive_payload`.
+- The work doc (lines 18-21) names the status.
+
+## Finding 3: actual-capacity tests — repaired
+- Over-reservation is tested: `try_reserve_exact(count + 1)` against the exact quote returns `ReportLimit`.
+- Under-reservation is tested: `|_, _| Ok(())`, so capacity is 0 while the count is 1, returns `ReportLimit`.
+- The exact-quote success case and the `report_storage(usize::MAX)` overflow case are both kept. Both arms of `asset_collection.rs:148` are now exercised.
+
+## Finding 4: reimport and retained-entry checks — partly repaired (low)
+- **Same-ID reimport:** repaired. `collected_bytes_can_be_reimported_with_the_same_asset_id_and_fresh_sample_identity` reimports through the real Application import and checks the same `AssetId`, an advanced allocation high-water mark and a fresh `CurrentAndHistory` classification.
+- **Remaining gap:** `partial_collection_preserves_collision_and_encoding_checks_for_pinned_entries` (`assets.rs:638`) checks collision and encoding through `CanonicalAssets::insert`. Application import does not use that method. It goes through `retain_admitted`, at `operations/samples.rs:147` and again at publication in `revision.rs:408`.
+  - `retain_admitted` has its own comparison code, including an `Arc::ptr_eq` shortcut.
+  - The existing `retain_admitted` collision test (`assets.rs:767-781`) covers an unreferenced entry, but not one that is still retained after a partial collection, and it does not cover encoding mismatch.
+  - So the spec's claim that a reimport gets "normal digest/byte/encoding checks against all still-retained entries" is not tested on the path that actually runs.
+  - **Fix:** run the same partial-collection scenario through `retain_admitted`, or through the Application import itself.
+
+## Finding 5: `AssetPayloadBytes` — partly repaired (low)
+- **What is correct:**
+  - The newtype at `assets.rs:64-72` has a private field, `#[must_use]` and an `as_u64` accessor. Its only constructor is the checked `CanonicalAsset::payload_bytes`.
+  - It is reachable publicly through `pub mod assets`.
+  - `exclusive_payload_bytes`, `AssetCollectionEntry` and the collection precheck all use it. `SnapshotStorageBytes` is kept for the report-backing quote only.
+  - The aggregate result is reported as `RetainedAssetByteCount`. The raw `u64` running totals are intermediate arithmetic, which is allowed.
+- **Remaining gap:** the budget that collection credits is still computed by `asset_byte_length` (`operations.rs:1439-1443`). It uses raw `u64::try_from(asset.bytes().len())` and returns `Option<u64>`. That is a second, untyped definition of payload length on the same accounting path. The two definitions agree today because both use `bytes().len()`. **Fix:** fold over `asset.payload_bytes()` so there is one definition.
+
+## No regression found
+- The stale-preparation diagnostic was reworded. The old text survives only in a historical review file.
+- The ADR.md row is a table line, so the docs checker's width rule exempts it.
+- `plans/v2/decisions/` is not an active-document directory, so the reflowed ADR-0015 lines are not width-checked.

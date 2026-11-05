@@ -88,7 +88,7 @@ impl ApplicationCore {
                 || preparation_bytes
                     .is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
                 || asset_byte_length(document.admitted_assets())
-                    .is_none_or(|bytes| bytes > self.limits.retained_asset_bytes.as_u64())
+                    .is_none_or(|bytes| bytes.as_u64() > self.limits.retained_asset_bytes.as_u64())
             {
                 return Err(diagnostic(
                     DiagnosticCode::ResourceLimit,
@@ -300,11 +300,10 @@ impl HistoryStateId {
 pub(super) struct PreparationEpoch(u64);
 impl PreparationEpoch {
     pub(super) const ZERO: Self = Self(0);
-    fn next(self) -> Result<Self, HistoryControlError> {
-        self.0
-            .checked_add(1)
-            .map(Self)
-            .ok_or(HistoryControlError::EpochExhausted)
+    #[cfg(test)]
+    pub(super) const EXHAUSTED: Self = Self(u64::MAX);
+    pub(super) fn checked_next(self) -> Option<Self> {
+        self.0.checked_add(1).map(Self)
     }
 }
 
@@ -337,7 +336,7 @@ pub(super) fn stale_preparation() -> super::OperationDiagnostic {
     diagnostic(
         DiagnosticCode::StalePreparation,
         DiagnosticPath::History,
-        "history was reclaimed after this work was prepared",
+        "history or admitted asset ownership was reclaimed after this work was prepared",
     )
 }
 
@@ -370,7 +369,10 @@ impl ApplicationCore {
                 .get(index)
                 .map(|entry| HistoryStateId(entry.operation))
                 .ok_or(HistoryControlError::InvalidPosition)?;
-            let epoch = self.preparation_epoch.next()?;
+            let epoch = self
+                .preparation_epoch
+                .checked_next()
+                .ok_or(HistoryControlError::EpochExhausted)?;
             drop(self.history.drain(..count_value));
             self.history_base = base;
             self.history_position = HistoryPosition(self.history_position.get() - count_value);
