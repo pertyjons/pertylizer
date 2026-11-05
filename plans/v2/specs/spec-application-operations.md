@@ -291,7 +291,21 @@ Fully collected entries leave admission; a later reimport is fresh admission,
 with normal digest/byte/encoding checks against all still-retained entries.
 
 Saved markers remain later work. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
-accepts coherent local/external history, with explicit origin fixed at admission
-and preserved through publication/replay. Origin implementation and conformance
-remain required before exposure; no remote adapter is added. Storage acceptance and these memory
-reclamation services do not qualify the remaining 10C work or frontend migration.
+accepts coherent local/external history. OperationOrigin is trusted host
+attribution (Local or External), never authorization or principal identity.
+The origin-aware prepare/execute, begin-gesture and history-preparation entry
+points bind it at admission; local convenience methods explicitly bind Local.
+Opaque preparations, receipts and retained original transactions expose readonly
+origin. Final reservation/publication accepts no replacement origin. Refused and
+no-op receipts preserve their admitted origin without adding history. Undo/redo
+receipts use their own admitted origin and never rewrite retained original
+transaction attribution. Both origins use the same runtime publication path.
+
+Gesture origin is fixed at begin and survives updates and stale/epoch refusals.
+Recording captures origin at accepted arm and carries it through delayed
+preparation, explicit successor attempts and immutable historical replay. Its
+later commit caller cannot reclassify the request. Current offline job workers
+publish no canonical Application mutation; future mutating consumers must capture
+origin when accepting work rather than infer it from worker/join context.
+No remote adapter is added. Storage acceptance and these memory reclamation
+services do not qualify the remaining 10C work or frontend migration.

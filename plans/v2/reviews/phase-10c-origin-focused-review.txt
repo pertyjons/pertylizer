@@ -1,0 +1,32 @@
+I found no defects in the repaired scope. All three gaps from the first read are closed, and the repairs keep the ADR-0019 and CLAUDE.md invariants. I only read code and ran no gate commands, so test pass/fail is not established here.
+
+**1. `TransposeProposal::apply_with_origin`** (`symbolic.rs:364-372`)
+- It goes through `ApplicationService::execute_with_origin`, which is the same prepare/reserve/publish/schedule path as `execute`.
+- `apply` now delegates to it with an explicit `Local`.
+- `symbolic_proposal_applies_through_the_authored_runtime_path` checks for External in three places: the receipt, `service.history()[0]` and the compilation ticket. A regression back to `execute` would fail the history assertion.
+
+**2. Foreign-return origin assertions** (`origin_tests.rs:180-186`)
+- After the round trip through the other core, the test now checks the returned capability, the published receipt and `core.history()[0]` for External.
+- Nothing on the foreign path can replace the origin. `reserve` takes none, and both `refuse()` (`preparation.rs:298-308`) and `refusal()` leave `result.origin` untouched.
+
+**3. Synthetic late refusal controls** (`audio_tests.rs:359-581`)
+- **Reserve:** the failure fires only inside the backend's `reserve`, after its observation/quiescence asserts pass. That reaches `reserved.refuse(...)` (`commit.rs:188-195`). `reserve_calls == 1` confirms the path.
+- **Active:** `has_active_capture` turns true only once `project_calls != 0`. The prepare-time check in `prepare_edit` runs before `project` and passes. The publish-time check (`commit.rs:149-150`) then refuses with `ActiveCapture`.
+  - If that recheck were removed, the backend's `assert!(!self.has_active_capture())` would panic, so the control can catch the regression.
+- **Quality:** the first refresh sees quality 1 and the publish refresh sees 2. That bumps `row.version` (`owner.rs:610-621`), so `prepared_quality` no longer matches and the receipt is an `Unresolved` refusal.
+  - If the version fence were removed, the backend's `reserve` would succeed and give `Complete`, and the `effect == None` assertion would fail.
+- In all three cases the test checks:
+  - origin is External on both the first reply and the `publish_commit` replay;
+  - the replay has the same `OperationId`;
+  - the revision is unchanged and history stays empty.
+
+**Invariants**
+- The only place origin is set is `admit_preparation`.
+- Reservation, publication, refusal and the Foreign return take no origin.
+- An undo/redo receipt carries its own origin, while retained entries keep theirs (checked again in `service_runtime_publication_and_history_receipts_keep_admission_origin`).
+- Recording origin comes from the accepted row, not from whoever calls commit.
+- Byte charges are based on `size_of`, so they include the new field.
+- No persisted, wire or dependency surface changed.
+- No `unwrap` was added to production code, and no `Result` is discarded.
+
+One note, not a defect: the late-refusal test only checks that diagnostics are non-empty, not the specific code. It still catches regressions because the outcomes differ, as described above. Asserting the diagnostic code would make the test easier to read, but it isn't needed for acceptance.

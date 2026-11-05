@@ -46,7 +46,16 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         direction: HistoryDirection,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation()?;
+        self.prepare_history_with_origin(expected, direction, super::OperationOrigin::Local)
+    }
+
+    pub fn prepare_history_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        direction: HistoryDirection,
+        origin: super::OperationOrigin,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        let (before, mut result) = self.admit_preparation(origin)?;
         let preparation = (|| {
             self.owner
                 .check_expected(expected)
@@ -101,6 +110,7 @@ impl ApplicationCore {
                 restoration_effect(before.document(), document.candidate())?;
             let history = Box::new(CommittedChange {
                 operation: result.id,
+                origin: result.origin,
                 before: before.clone(),
                 after,
                 affected: affected.clone(),

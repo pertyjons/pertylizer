@@ -356,7 +356,15 @@ fn same_lifetime_transport_relabel_is_refused_even_with_matching_confirmation() 
     assert_eq!(measured.count_total, 0);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LateFault {
+    None,
+    Reserve,
+    Active,
+    Quality,
+}
 struct AudioBackend {
+    fault: LateFault,
     base: ProjectSnapshot,
     pcm: CanonicalAssetLease,
     state: Option<super::super::CaptureState>,
@@ -386,6 +394,7 @@ impl super::super::CaptureBackend for AudioBackend {
     }
     fn has_active_capture(&self) -> bool {
         self.state == Some(super::super::CaptureState::ArmedOrActive)
+            || (self.project_calls != 0 && self.fault == LateFault::Active)
     }
     fn prepare_arm(
         &self,
@@ -413,7 +422,13 @@ impl super::super::CaptureBackend for AudioBackend {
             state: self
                 .state
                 .ok_or_else(|| BackendError::Message("no synthetic audio".into()))?,
-            quality: Some(1),
+            quality: Some(
+                if self.project_calls != 0 && self.fault == LateFault::Quality {
+                    2
+                } else {
+                    1
+                },
+            ),
             sources_quiescent: !self.has_active_capture(),
             saturated: false,
         })
@@ -447,6 +462,11 @@ impl super::super::CaptureBackend for AudioBackend {
         assert_eq!(self.observe(())?, expected);
         assert!(!self.has_active_capture());
         self.reserve_calls.set(self.reserve_calls.get() + 1);
+        if self.fault == LateFault::Reserve {
+            return Err(BackendError::Message(
+                "synthetic late reserve refusal".into(),
+            ));
+        }
         Ok(self)
     }
     fn discard(
@@ -469,6 +489,7 @@ fn audio_owner_uses_shared_preparation_source_loan_and_historical_replay() {
     let base = core.snapshot();
     let reserve_calls = std::rc::Rc::new(std::cell::Cell::new(0));
     let backend = AudioBackend {
+        fault: LateFault::None,
         base: base.clone(),
         pcm: pcm().into_lease(),
         state: None,
@@ -477,17 +498,36 @@ fn audio_owner_uses_shared_preparation_source_loan_and_historical_replay() {
     };
     let mut owner =
         RecordingOwner::new(ApplicationService::<()>::new(core), backend, limits()).unwrap();
-    let attempt = owner.arm(context, ()).unwrap();
+    let attempt = owner
+        .arm_with_origin(
+            context,
+            (),
+            crate::authoring::operations::OperationOrigin::External,
+        )
+        .unwrap();
     owner.input(attempt.capture(), ()).unwrap();
     owner.prepare_commit(&attempt, first).unwrap();
     assert_eq!(owner.read().snapshot().revision(), base.revision());
     let reply = owner.publish_commit(&attempt).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::Complete);
+    assert_eq!(
+        reply.historical.origin(),
+        crate::authoring::operations::OperationOrigin::External
+    );
     assert!(reply.projection.is_some());
     let binding = reply.binding.clone();
     let published = owner.read().snapshot().revision();
     assert_ne!(published, base.revision());
-    assert_eq!(owner.commit(&attempt, replay).unwrap().binding, binding);
+    let reply = owner.commit(&attempt, replay).unwrap();
+    assert_eq!(reply.binding, binding);
+    assert_eq!(
+        reply.historical.origin(),
+        crate::authoring::operations::OperationOrigin::External
+    );
+    assert_eq!(
+        owner.history()[0].origin(),
+        crate::authoring::operations::OperationOrigin::External
+    );
     assert_eq!(owner.read().snapshot().revision(), published);
     assert_eq!(owner.history().len(), 1);
     let crate::authoring::recording::RecordingClose::Retained(owner) = owner.close() else {
@@ -495,4 +535,47 @@ fn audio_owner_uses_shared_preparation_source_loan_and_historical_replay() {
     };
     assert_eq!(reserve_calls.get(), 1);
     assert_eq!(owner.history().len(), 1);
+}
+
+#[test]
+fn external_recording_origin_survives_late_source_and_quality_refusals() {
+    use crate::authoring::{
+        application::ApplicationService, operations::OperationOrigin, recording::RecordingOwner,
+    };
+    for fault in [LateFault::Reserve, LateFault::Active, LateFault::Quality] {
+        let core = crate::authoring::operations::tests::core();
+        let context = context(&core, RecordingQuantization::Off);
+        let draft = first(&context);
+        let base = core.snapshot();
+        let reserve_calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let backend = AudioBackend {
+            fault,
+            base: base.clone(),
+            pcm: pcm().into_lease(),
+            state: None,
+            project_calls: 0,
+            reserve_calls: reserve_calls.clone(),
+        };
+        let mut owner =
+            RecordingOwner::new(ApplicationService::<()>::new(core), backend, limits()).unwrap();
+        let attempt = owner
+            .arm_with_origin(context, (), OperationOrigin::External)
+            .unwrap();
+        owner.input(attempt.capture(), ()).unwrap();
+        owner.prepare_commit(&attempt, draft).unwrap();
+        let reply = owner.publish_commit(&attempt).unwrap();
+        assert_eq!(reply.historical.origin(), OperationOrigin::External);
+        assert_eq!(reply.historical.effect(), OperationEffect::None);
+        assert!(!reply.historical.diagnostics().is_empty());
+        let id = reply.historical.id();
+        assert_eq!(owner.read().snapshot().revision(), base.revision());
+        assert!(owner.history().is_empty());
+        let replay = owner.publish_commit(&attempt).unwrap();
+        assert_eq!(replay.historical.id(), id);
+        assert_eq!(replay.historical.origin(), OperationOrigin::External);
+        assert_eq!(
+            reserve_calls.get(),
+            usize::from(fault == LateFault::Reserve)
+        );
+    }
 }

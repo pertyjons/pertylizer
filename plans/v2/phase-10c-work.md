@@ -65,7 +65,8 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
 2. [Gesture grouping](phase-10c-gesture-history-work.md#delivery-record) is qualified
    at the Application transaction boundary. [ADR-0019](decisions/ADR-0019-coherent-authored-history.md)
    now accepts coherent local/external history with immutable admission origin.
-   Implement and qualify origin metadata before exposing remote authorship. Compound operations
+   [Origin metadata](phase-10c-operation-origin-work.md#delivery-record) is now qualified
+   through the common runtime and recording paths. Remote adapters retain their own migration gate. Compound operations
    remain one history unit. Every persisted mutation must declare undoability.
 3. Stable in-memory history-state IDs now exist; add the saved marker and dirty
    state independent of monotonic revision labels. Test undo to saved, redo away, branch replacement and evicted markers.
@@ -94,8 +95,9 @@ conservative overcharge/refusal consequences. No phase exit is claimed.
 [Gesture drafts, stable state IDs and explicit history trim](phase-10c-gesture-history-work.md#delivery-record)
 are also qualified, including checked epoch fencing of outstanding preparations.
 [Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
-is qualified, and ADR-0019 accepts coherent local/external history policy. Origin
-metadata implementation remains outstanding. Remaining design receives independent
+is qualified, and ADR-0019 accepts coherent local/external history policy.
+[Immutable origin metadata](phase-10c-operation-origin-work.md#delivery-record)
+is qualified, including compound/gesture attribution and delayed recording attempts. Remaining design receives independent
 consultation before implementing saved markers/dirty state and save/recovery. No product exit
 clause is amended without the maintainer's explicit decision. Every original
 work item and exit remains required.

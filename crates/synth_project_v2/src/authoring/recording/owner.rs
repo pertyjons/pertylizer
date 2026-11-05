@@ -53,6 +53,7 @@ pub struct CommitReply<'a, B: CaptureBackend> {
     pub quality_observation_failure: Option<&'a OperationDiagnostic>,
 }
 struct Row<B: CaptureBackend> {
+    origin: crate::authoring::operations::OperationOrigin,
     arm: B::Context,
     take: B::Take,
     charge: u64,
@@ -204,6 +205,16 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     ) -> Result<ApplicationOperationResult, RecordingError> {
         Ok(self.application.execute(expected, edit)?)
     }
+    pub fn edit_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        origin: crate::authoring::operations::OperationOrigin,
+    ) -> Result<ApplicationOperationResult, RecordingError> {
+        Ok(self
+            .application
+            .execute_with_origin(expected, edit, origin)?)
+    }
     pub fn charged_bytes(&self) -> RecordingBytes {
         RecordingBytes::new(self.charged)
     }
@@ -211,6 +222,19 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         &mut self,
         context: B::Context,
         input: B::ArmInput,
+    ) -> Result<AttemptCapability, RecordingError> {
+        self.arm_with_origin(
+            context,
+            input,
+            crate::authoring::operations::OperationOrigin::Local,
+        )
+    }
+    /// Capture request attribution before delayed preparation or retry can occur.
+    pub fn arm_with_origin(
+        &mut self,
+        context: B::Context,
+        input: B::ArmInput,
+        origin: crate::authoring::operations::OperationOrigin,
     ) -> Result<AttemptCapability, RecordingError> {
         context.validate_arm()?;
         let current = self.application.read();
@@ -269,6 +293,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             generation,
             disposed: None,
             row: Some(Row {
+                origin,
                 arm: context,
                 take,
                 charge,

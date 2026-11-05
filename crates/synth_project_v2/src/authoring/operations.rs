@@ -325,6 +325,14 @@ impl AtomicEdit {
     }
 }
 
+/// Trusted host attribution; this is neither identity nor authorization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum OperationOrigin {
+    Local,
+    External,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationEffect {
     Complete,
@@ -386,6 +394,7 @@ pub struct OperationDiagnostic {
 #[must_use]
 pub struct OperationResult {
     id: OperationId,
+    origin: OperationOrigin,
     base: ProjectRevision,
     result: ProjectRevision,
     effect: OperationEffect,
@@ -395,6 +404,9 @@ pub struct OperationResult {
     compile_impact: CompileImpact,
 }
 impl OperationResult {
+    pub const fn origin(&self) -> OperationOrigin {
+        self.origin
+    }
     pub const fn id(&self) -> OperationId {
         self.id
     }
@@ -427,12 +439,16 @@ impl OperationResult {
 #[must_use]
 pub struct CommittedChange {
     operation: OperationId,
+    origin: OperationOrigin,
     before: ProjectSnapshot,
     after: ProjectSnapshot,
     affected: Vec<AffectedReference>,
     compile_impact: CompileImpact,
 }
 impl CommittedChange {
+    pub const fn origin(&self) -> OperationOrigin {
+        self.origin
+    }
     pub const fn operation(&self) -> OperationId {
         self.operation
     }
@@ -530,7 +546,16 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<OperationResult, OperationAdmissionError> {
-        let prepared = self.prepare(expected, edit)?;
+        self.execute_with_origin(expected, edit, OperationOrigin::Local)
+    }
+
+    pub fn execute_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        origin: OperationOrigin,
+    ) -> Result<OperationResult, OperationAdmissionError> {
+        let prepared = self.prepare_with_origin(expected, edit, origin)?;
         self.finish_preparation(prepared)
     }
 
@@ -543,7 +568,17 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation()?;
+        self.prepare_with_origin(expected, edit, OperationOrigin::Local)
+    }
+
+    /// Fix trusted host attribution at admission, including refused/no-op work.
+    pub fn prepare_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        origin: OperationOrigin,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        let (before, mut result) = self.admit_preparation(origin)?;
         let change = match self.prepare_change(expected, edit, before.clone(), &mut result) {
             Ok(change) => change,
             Err(error) => {
@@ -561,6 +596,7 @@ impl ApplicationCore {
 
     fn admit_preparation(
         &mut self,
+        origin: OperationOrigin,
     ) -> Result<(ProjectSnapshot, OperationResult), OperationAdmissionError> {
         let ordinal = self
             .last_operation
@@ -575,6 +611,7 @@ impl ApplicationCore {
         };
         let result = OperationResult {
             id,
+            origin,
             base: before.revision(),
             result: before.revision(),
             effect: OperationEffect::None,
@@ -756,6 +793,7 @@ impl ApplicationCore {
         let after = prepared.publication_snapshot();
         let change = CommittedChange {
             operation: result.id,
+            origin: result.origin,
             before,
             after,
             affected: affected.clone(),
@@ -1444,3 +1482,6 @@ fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<Retained
         })
         .map(RetainedAssetByteCount::new)
 }
+
+#[cfg(test)]
+mod origin_tests;

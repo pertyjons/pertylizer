@@ -61,11 +61,12 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
                 .ok_or(RecordingError::Unresolved)?;
             B::Context::draft_base(fixed).revision().expected()
         };
+        let origin = self.row(index)?.origin;
         let prepared = match candidate {
-            Ok(edit) => self.application.prepare(expected, edit),
+            Ok(edit) => self.application.prepare_with_origin(expected, edit, origin),
             Err(error) => self
                 .application
-                .prepare_refusal(recording_diagnostic(&error)),
+                .prepare_refusal(recording_diagnostic(&error), origin),
         };
         let mut prepared = match prepared {
             Ok(prepared) => prepared,

@@ -8,7 +8,8 @@ use super::{
     },
     operations::{
         ApplicationCore, AtomicEdit, CommittedChange, OperationAdmissionError, OperationEffect,
-        OperationReservation, OperationResult, PreparedOperation, ReservedOperation,
+        OperationOrigin, OperationReservation, OperationResult, PreparedOperation,
+        ReservedOperation,
     },
     revision::{ExpectedRevision, ProjectSnapshot},
 };
@@ -73,8 +74,9 @@ impl<P> ApplicationService<P> {
     pub(in crate::authoring) fn prepare_refusal(
         &mut self,
         diagnostic: super::operations::OperationDiagnostic,
+        origin: OperationOrigin,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        self.core.prepare_refusal(diagnostic)
+        self.core.prepare_refusal(diagnostic, origin)
     }
     pub fn new(core: ApplicationCore) -> Self {
         let compilation = CompilationCoordinator::new(core.snapshot());
@@ -148,6 +150,45 @@ impl<P> ApplicationService<P> {
     ) -> Result<PreparedOperation, OperationAdmissionError> {
         self.core.prepare(expected, edit)
     }
+    pub fn prepare_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        origin: OperationOrigin,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core.prepare_with_origin(expected, edit, origin)
+    }
+    pub fn begin_gesture_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        origin: OperationOrigin,
+    ) -> Result<super::operations::GestureDraft, OperationAdmissionError> {
+        self.core.begin_gesture_with_origin(expected, origin)
+    }
+    pub fn prepare_history_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        direction: super::operations::HistoryDirection,
+        origin: OperationOrigin,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core
+            .prepare_history_with_origin(expected, direction, origin)
+    }
+    pub fn execute_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+        origin: OperationOrigin,
+    ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
+        let prepared = self.prepare_with_origin(expected, edit, origin)?;
+        match self.reserve(prepared) {
+            ApplicationReservation::Ready(reserved) => Ok(reserved.publish().schedule()),
+            ApplicationReservation::Refused(result) => Ok(result),
+            ApplicationReservation::Foreign(prepared) => Err(
+                OperationAdmissionError::ForeignPreparation(Box::new(prepared)),
+            ),
+        }
+    }
     pub fn reserve(&mut self, prepared: PreparedOperation) -> ApplicationReservation<'_, P> {
         match self.core.reserve(prepared) {
             OperationReservation::Ready(canonical) => {
@@ -171,14 +212,7 @@ impl<P> ApplicationService<P> {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
-        let prepared = self.prepare(expected, edit)?;
-        match self.reserve(prepared) {
-            ApplicationReservation::Ready(reserved) => Ok(reserved.publish().schedule()),
-            ApplicationReservation::Refused(result) => Ok(result),
-            ApplicationReservation::Foreign(prepared) => Err(
-                OperationAdmissionError::ForeignPreparation(Box::new(prepared)),
-            ),
-        }
+        self.execute_with_origin(expected, edit, OperationOrigin::Local)
     }
     pub fn begin_compilation(&mut self) -> Result<Option<CompilationTicket>, CoordinatorError> {
         self.compilation.begin_compilation()

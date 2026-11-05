@@ -353,6 +353,7 @@ fn projection_box_is_admitted_before_allocation_and_uses_its_actual_payload_head
 
 #[test]
 fn both_kinds_share_history_stale_refusal_successor_replay_and_row_limit() {
+    use crate::authoring::operations::OperationOrigin;
     let core = crate::authoring::operations::tests::core();
     let original = core.snapshot();
     let original_notes = original.document().data().patterns[0].notes.len();
@@ -367,16 +368,20 @@ fn both_kinds_share_history_stale_refusal_successor_replay_and_row_limit() {
         RecordingOwner::new(ApplicationService::<()>::new(core), backend, limits()).unwrap();
     let note = owner.arm(note_context, ()).unwrap();
     owner.input(note.capture(), ()).unwrap();
-    let audio = owner.arm(audio_context, ()).unwrap();
+    let audio = owner
+        .arm_with_origin(audio_context, (), OperationOrigin::External)
+        .unwrap();
     owner.input(audio.capture(), ()).unwrap();
     assert_eq!(owner.enumerate().unwrap().len(), 2);
     let charged = owner.charged_bytes();
     let reply = owner.commit(&note, note_draft).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::Complete);
+    assert_eq!(reply.historical.origin(), OperationOrigin::Local);
     let note_binding = reply.binding.clone();
     let after_note = owner.read().snapshot().revision();
     let reply = owner.commit(&audio, audio_draft).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::None);
+    assert_eq!(reply.historical.origin(), OperationOrigin::External);
     let audio_binding = reply.binding.clone();
     let Some(RecordingProjection::Audio(projection)) = reply.projection else {
         panic!("retained audio projection")
@@ -456,10 +461,15 @@ fn both_kinds_share_history_stale_refusal_successor_replay_and_row_limit() {
     owner.prepare_commit(&successor, replay).unwrap();
     let reply = owner.publish_commit(&successor).unwrap();
     assert_eq!(reply.historical.effect(), OperationEffect::Complete);
+    assert_eq!(reply.historical.origin(), OperationOrigin::External);
     let completed = reply.binding.clone();
     let after_audio = owner.read().snapshot().revision();
     assert_ne!(after_audio, after_note);
-    assert_eq!(owner.publish_commit(&successor).unwrap().binding, completed);
+    let replayed = owner.publish_commit(&successor).unwrap();
+    assert_eq!(replayed.binding, completed);
+    assert_eq!(replayed.historical.origin(), OperationOrigin::External);
+    assert_eq!(owner.history()[0].origin(), OperationOrigin::Local);
+    assert_eq!(owner.history()[1].origin(), OperationOrigin::External);
     assert_eq!(owner.read().snapshot().revision(), after_audio);
     assert_eq!(telemetry.projects.get(), [1, 2]);
     assert_eq!(owner.history().len(), 2);

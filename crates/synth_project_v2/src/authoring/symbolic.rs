@@ -13,7 +13,7 @@ use thiserror::Error;
 
 use super::{
     application::{ApplicationOperationResult, ApplicationService},
-    operations::{AtomicEdit, OperationAdmissionError, ProjectOperation},
+    operations::{AtomicEdit, OperationAdmissionError, OperationOrigin, ProjectOperation},
     revision::{ExpectedRevision, ProjectRevision, ProjectSnapshot},
 };
 use crate::{
@@ -359,8 +359,16 @@ impl TransposeProposal {
         self,
         application: &mut ApplicationService<P>,
     ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
+        self.apply_with_origin(application, OperationOrigin::Local)
+    }
+    /// The host supplies the origin captured when it accepted the proposal request.
+    pub fn apply_with_origin<P>(
+        self,
+        application: &mut ApplicationService<P>,
+        origin: OperationOrigin,
+    ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
         let (expected, edit) = self.into_request();
-        application.execute(expected, edit)
+        application.execute_with_origin(expected, edit, origin)
     }
 }
 

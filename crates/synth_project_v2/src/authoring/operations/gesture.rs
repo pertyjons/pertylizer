@@ -12,10 +12,14 @@ use crate::authoring::revision::{ExpectedRevision, SnapshotLifetime};
 pub struct GestureDraft {
     lifetime: SnapshotLifetime,
     expected: ExpectedRevision,
+    origin: super::OperationOrigin,
     epoch: PreparationEpoch,
     prepared: Option<PreparedOperation>,
 }
 impl GestureDraft {
+    pub const fn origin(&self) -> super::OperationOrigin {
+        self.origin
+    }
     pub const fn expected_revision(&self) -> ExpectedRevision {
         self.expected
     }
@@ -71,10 +75,19 @@ impl ApplicationCore {
         &mut self,
         expected: ExpectedRevision,
     ) -> Result<GestureDraft, OperationAdmissionError> {
-        let prepared = self.prepare(expected, AtomicEdit::new(Vec::new()))?;
+        self.begin_gesture_with_origin(expected, super::OperationOrigin::Local)
+    }
+
+    pub fn begin_gesture_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        origin: super::OperationOrigin,
+    ) -> Result<GestureDraft, OperationAdmissionError> {
+        let prepared = self.prepare_with_origin(expected, AtomicEdit::new(Vec::new()), origin)?;
         Ok(GestureDraft {
             lifetime: prepared.source().lifetime(),
             expected,
+            origin,
             epoch: self.preparation_epoch,
             prepared: Some(prepared),
         })
@@ -93,9 +106,9 @@ impl ApplicationCore {
         // Clear before admission so even counter exhaustion invalidates old work.
         draft.prepared = None;
         let prepared = if draft.epoch == self.preparation_epoch {
-            self.prepare(draft.expected, edit)?
+            self.prepare_with_origin(draft.expected, edit, draft.origin)?
         } else {
-            self.prepare_refusal(super::history::stale_preparation())?
+            self.prepare_refusal(super::history::stale_preparation(), draft.origin)?
         };
         draft.prepared = Some(prepared);
         match &draft.prepared {

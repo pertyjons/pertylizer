@@ -22,6 +22,9 @@ impl PreparedOperation {
     pub const fn id(&self) -> OperationId {
         self.result.id
     }
+    pub const fn origin(&self) -> super::OperationOrigin {
+        self.result.origin
+    }
     pub fn source(&self) -> &ProjectSnapshot {
         &self.before
     }
@@ -190,8 +193,9 @@ impl ApplicationCore {
     pub(in crate::authoring) fn prepare_refusal(
         &mut self,
         error: OperationDiagnostic,
+        origin: super::OperationOrigin,
     ) -> Result<PreparedOperation, super::OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation()?;
+        let (before, mut result) = self.admit_preparation(origin)?;
         result.diagnostics.push(error);
         Ok(PreparedOperation {
             epoch: self.preparation_epoch,

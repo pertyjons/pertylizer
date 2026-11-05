@@ -39,11 +39,13 @@ preview, saved marker or asset collection.
 [Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
 is qualified with final exclusive-release accounting and all 32 repository checks
 passing. [ADR-0019](decisions/ADR-0019-coherent-authored-history.md) accepts coherent
-local/external history; its immutable origin metadata is not yet implemented.
+local/external history. Its
+[qualified origin implementation](phase-10c-operation-origin-work.md#delivery-record)
+preserves immutable attribution through gestures, recording retries and runtime publication.
 Remaining save/recovery and lifecycle design is undergoing independent
 consultation before the next implementation slices. The original product exit
 clauses remain in force while their phase ownership awaits a maintainer decision.
-External-author origin implementation, saved markers/dirty state, save, autosave,
+Saved markers/dirty state, identity durability, save, autosave,
 recovery and the corresponding asset-owner consumer controls remain required.
 10D and 10E are not activated. No Phase 10C exit is claimed.
 
