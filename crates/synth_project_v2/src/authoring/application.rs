@@ -94,6 +94,29 @@ impl<P> ApplicationService<P> {
     pub fn history_position(&self) -> super::operations::HistoryPosition {
         self.core.history_position()
     }
+    pub fn capture(
+        &self,
+        expected: ExpectedRevision,
+        storage: crate::snapshot_storage::SnapshotStorageBytes,
+    ) -> Result<super::operations::CanonicalCapture, super::operations::CaptureError> {
+        self.core.capture(expected, storage)
+    }
+    pub fn prepare_rollback(
+        &mut self,
+        expected: ExpectedRevision,
+        capture: &super::operations::CanonicalCapture,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core.prepare_rollback(expected, capture)
+    }
+    pub fn prepare_rollback_with_origin(
+        &mut self,
+        expected: ExpectedRevision,
+        capture: &super::operations::CanonicalCapture,
+        origin: OperationOrigin,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core
+            .prepare_rollback_with_origin(expected, capture, origin)
+    }
     pub fn prepare_asset_collection(
         &self,
         expected: ExpectedRevision,

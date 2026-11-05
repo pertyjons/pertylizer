@@ -82,53 +82,13 @@ impl ApplicationCore {
                     (entry.after(), position + 1)
                 }
             };
-            let document = self
-                .owner
-                .prepare_history_restore(expected, target)
-                .map_err(revision_diagnostic)?;
-            // Reconciled identity floors can enlarge an older document. Apply
-            // the ordinary logical document/preparation/owner-asset budgets.
-            let preparation_bytes = u64::try_from(before.encoded_length())
-                .ok()
-                .and_then(|bytes| {
-                    bytes.checked_add(u64::try_from(document.encoded_length()).ok()?)
-                });
-            if document.encoded_length() > self.limits.document_bytes.get()
-                || preparation_bytes
-                    .is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
-                || asset_byte_length(document.admitted_assets())
-                    .is_none_or(|bytes| bytes.as_u64() > self.limits.retained_asset_bytes.as_u64())
-            {
-                return Err(diagnostic(
-                    DiagnosticCode::ResourceLimit,
-                    DiagnosticPath::History,
-                    "restored history exceeds application storage limits",
-                ));
-            }
-            let after = document.publication_snapshot();
-            let (affected, compile_impact) =
-                restoration_effect(before.document(), document.candidate())?;
-            let history = Box::new(CommittedChange {
-                operation: result.id,
-                origin: result.origin,
-                before: before.clone(),
-                after,
-                affected: affected.clone(),
-                compile_impact,
-            });
-            self.check_history_storage(
-                &history,
+            self.prepare_restoration_change(
+                expected,
+                &before,
+                &mut result,
+                target,
                 HistoryMovement::Restore(HistoryPosition(destination)),
-            )?;
-            result.result = history.after.revision();
-            result.effect = OperationEffect::Complete;
-            result.affected = affected;
-            result.compile_impact = compile_impact;
-            Ok(Some(PreparedChange {
-                document: Box::new(document),
-                history,
-                movement: HistoryMovement::Restore(HistoryPosition(destination)),
-            }))
+            )
         })();
         let change = match preparation {
             Ok(change) => change,
@@ -143,6 +103,78 @@ impl ApplicationCore {
             result,
             change,
         })
+    }
+    pub(super) fn prepare_restoration_change(
+        &self,
+        expected: ExpectedRevision,
+        before: &crate::authoring::revision::ProjectSnapshot,
+        result: &mut super::OperationResult,
+        target: &crate::authoring::revision::ProjectSnapshot,
+        movement: HistoryMovement,
+    ) -> Result<Option<PreparedChange>, super::OperationDiagnostic> {
+        let document = match movement {
+            HistoryMovement::Append => self.owner.prepare_capture_restore(expected, target),
+            HistoryMovement::Restore(_) => self.owner.prepare_history_restore(expected, target),
+        }
+        .map_err(revision_diagnostic)?;
+        // Reconciled identity floors can enlarge an older document. Apply
+        // the ordinary logical document/preparation/owner-asset budgets.
+        let preparation_bytes = u64::try_from(before.encoded_length())
+            .ok()
+            .and_then(|bytes| bytes.checked_add(u64::try_from(document.encoded_length()).ok()?));
+        if document.encoded_length() > self.limits.document_bytes.get()
+            || preparation_bytes.is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
+            || asset_byte_length(document.admitted_assets())
+                .is_none_or(|bytes| bytes.as_u64() > self.limits.retained_asset_bytes.as_u64())
+        {
+            return Err(diagnostic(
+                DiagnosticCode::ResourceLimit,
+                DiagnosticPath::History,
+                "restored history exceeds application storage limits",
+            ));
+        }
+        let after = document.publication_snapshot();
+        let (affected, compile_impact) =
+            restoration_effect(before.document(), document.candidate())?;
+        if matches!(movement, HistoryMovement::Append) {
+            use crate::authoring::revision::SnapshotEffect;
+            match (document.effect(), affected.is_empty()) {
+                (SnapshotEffect::Unchanged, true) => return Ok(None),
+                (SnapshotEffect::Published, false) => {}
+                _ => {
+                    return Err(diagnostic(
+                        DiagnosticCode::InternalFailure,
+                        DiagnosticPath::Candidate,
+                        "encoded and typed rollback effects disagree",
+                    ));
+                }
+            }
+            if self.history_position.get() >= self.limits.history_units.get() {
+                return Err(diagnostic(
+                    DiagnosticCode::ResourceLimit,
+                    DiagnosticPath::History,
+                    "retained history is full; no change was published",
+                ));
+            }
+        }
+        let history = Box::new(CommittedChange {
+            operation: result.id,
+            origin: result.origin,
+            before: before.clone(),
+            after,
+            affected: affected.clone(),
+            compile_impact,
+        });
+        self.check_history_storage(&history, movement)?;
+        result.result = history.after.revision();
+        result.effect = OperationEffect::Complete;
+        result.affected = affected;
+        result.compile_impact = compile_impact;
+        Ok(Some(PreparedChange {
+            document: Box::new(document),
+            history,
+            movement,
+        }))
     }
 }
 

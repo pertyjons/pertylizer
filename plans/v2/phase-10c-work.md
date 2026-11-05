@@ -31,7 +31,8 @@ but still checks the expected revision. A new successful edit replaces the redo
 suffix; failed, stale, dropped and no-op work cannot do so. A full history refuses
 new forward edits until undo makes room for branch replacement; eviction is not
 introduced here. Transactions from any current in-process caller use this same
-history. Remote authorship and user-facing undo policy await ADR-0019.
+history. The later accepted ADR-0019 and origin delivery settle explicit attribution
+within that shared history.
 
 Falsifiers, written before acceptance:
 
@@ -97,7 +98,9 @@ are also qualified, including checked epoch fencing of outstanding preparations.
 [Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
 is qualified, and ADR-0019 accepts coherent local/external history policy.
 [Immutable origin metadata](phase-10c-operation-origin-work.md#delivery-record)
-is qualified, including compound/gesture attribution and delayed recording attempts. Remaining design receives independent
-consultation before implementing saved markers/dirty state and save/recovery. No product exit
-clause is amended without the maintainer's explicit decision. Every original
+is qualified, including compound/gesture attribution and delayed recording attempts.
+[Canonical capture/rollback](phase-10c-canonical-capture-work.md#delivery-record)
+is qualified. The maintainer-approved PID scope and [save coordinator design](phase-10c-save-coordinator-work.md)
+pass independent consultation; implementation of saved markers/dirty state and
+save/recovery remains due. No product exit clause is amended without the maintainer's explicit decision. Every original
 work item and exit remains required.

@@ -1,0 +1,64 @@
+I reread the frame against the focused review, PID-INV-002, APP-INV-006, master-plan §10C/§10D and V1's `recovery.rs` and `autosave_flow.rs`. I edited nothing and delegated nothing.
+
+**Result:** D1 and D3 are only partly fixed, and both can still produce a false clean state. D2's retirement rule is fixed and its scope is now limited to 10C, but it doesn't keep V1's recovery behaviour on discard. B4 is still open: lines 190–203 only propose the carried clauses and forbid claiming 10C complete. The git status snapshot shows documentation changes only, so no code has been added.
+
+## Blocking
+
+**1. D1: the checkpoint's behaviour when the document is dirty isn't defined, and it allows a false clean state.**
+- Lines 60–63 say a checkpoint "writes the current canonical capture" and "retains its semantic saved identity". Line 100 requires a checkpoint at every normal close.
+- That only works when the current state is the saved state S.
+- Counterexample:
+  1. Save S; the floor is 10.
+  2. Create entity 11, so the current state is B (dirty).
+  3. Close. The checkpoint writes B to P1 and the marker stays at S.
+  4. A later close step fails, so the document stays open (lines 59–60).
+  5. Undo to S. The document reports clean, but P1 holds B.
+- Discard-close can't be implemented either. Throwing away B still leaves floor 11 to persist. Writing "saved content plus current floors" needs the capture of S, but the frame never retains it. Lines 67–69 let reclamation drop it, since markers only need to remain identities.
+- The frame must pick one of two rules:
+  - A checkpoint is only allowed when the current state is the saved identity. Otherwise close requires a Save (which moves the marker) or a discard.
+  - Or the frame says how discard persists the floors, including retaining S's capture under a budget, or a floors-only write.
+
+**2. D3: the exclusive authority covers too little of publication.**
+- Line 96 gives the exclusive authority to "the complete synchronous write_with call". Three other steps aren't stated to be inside that same critical section:
+  - the lifetime recheck (line 92);
+  - resolving the active path and checking for an Export Copy alias (lines 102–110);
+  - updating the marker and path, and retiring recovery captures (lines 101–103, 136).
+- Counterexample A:
+  1. Save(A)'s lifetime recheck passes.
+  2. Close takes the authority. No write is running yet, so it releases the owner.
+  3. A reopen reads P1.
+  4. A's `write_with` lands. The new lifetime reports clean against a file that changed.
+- Counterexample B: Save(A)'s write finishes and the authority is released. Save(B) then writes and marks B. A's late marker update then sets the marker to A while P1 holds B.
+- Fix: the authority must cover dequeue, recheck, path and alias resolution, the write, and the marker, path and retirement updates as one ordered critical section.
+
+## Contract holes
+
+**3. "Per document/destination" (line 87) conflicts with "share the ordered request stream" (line 133).**
+- Recovery captures go to a different destination than the project file (V1 keys slots by path or `untitled`, `recovery.rs:230-244`).
+- If streams are keyed by the (document, destination) pair, an earlier recovery capture is not ordered against a later manual save. D2's "requested before it" rule then has no order to rely on.
+- What a "document" is across open lifetimes is also undefined. A reopen of P1 is only fenced if it finds the coordinator by destination.
+- If several documents can be open at once (APP-INV-001 mentions concurrent opens), nothing fences a Save As or open onto another lifetime's active path. Export Copy only refuses its own active file (lines 106–108).
+- Fix: one request order per document across all its destinations, plus a host-wide exclusion per canonical destination. Alternatively, state that the host has only one active document.
+
+**4. "This preserves PID-INV-002" (line 64) is too strong.**
+- PID-INV-002 says reload cannot lower the mark, with no exceptions (`spec-project-stable-identity.md:38-41`).
+- Counterexample: save with the floor at 10, create 11, take an Export Copy, undo, then the process crashes before any checkpoint. Reopening P1 gives 10, and 11 is reused while the copy uses 11 for something else.
+- "Known committed floors" (line 65) quietly concedes this.
+- Fix: either require a checkpoint before an Export Copy publishes floors above the active file's, or declare the abnormal-termination limit. Declaring the limit needs a reviewed spec amendment, as the focused review said.
+
+**5. The "persisted capture" baseline is undefined in two cases (lines 57–58, 63, 148–150).**
+- A new document that was never saved has no persisted capture. Read literally, discarding it after any creation needs a destination (line 63).
+- A recovery-opened document binds the original path but never reads that file's floors.
+- Fix: say there is no obligation when no persisted file exists for the active path, and say where the recovery-open baseline comes from.
+
+**6. D2 doesn't keep V1's recovery behaviour, which master-plan 2149–2150 requires.**
+- V1 also retires the recovery slot on discard, load and reset (`egui_backend.rs:811-826`).
+- V1 refuses to retire or overwrite a previous session's snapshot while its recovery offer is unanswered (`autosave_flow.rs:235-241`).
+- The frame only retires on a successful manual save. A discard-close therefore leaves the capture, and the next launch offers it.
+- The frame also doesn't say whether Export Copy or a checkpoint retires captures. Export Copy must not, because it doesn't move the marker.
+
+## Minor
+
+- **Line 135:** "Capture ordering and identity … determine" no longer fits. Since lines 136–137, identity plays no part in retirement; this is leftover wording.
+- **Lines 93–100 vs 159–160:** 10C's coordinator must fence close, open and recovery open, and gate close on the checkpoint. But active-host open and retirement stay in 10D/10E. The frame should name which phase qualifies the fence and the gate, or the exit audit can't account for them, which is the same unowned-carry pattern as B4.
+- **Lines 88–91:** read as written, all requests can share one queue grant, so autosaves can fill it and get a manual save refused. The refusal is explicit, so this isn't a false state, but "their queue grant" should say whether grants are per source.

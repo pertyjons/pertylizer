@@ -1,0 +1,59 @@
+I found six blockers: three in the PID-INV-002 clarification and three in the save coordinator design. I made no edits and delegated nothing. I did not decide or rely on the product exit-clause handoff.
+
+## PID-INV-002 clarification vs. the approved decision
+
+**P1. The allowed ways to lose allocations miss the clean-close case.**
+- The new text says unsaved allocations "may be lost at crash or explicit discard" (`spec-project-stable-identity.md:44-45`).
+- The coordinator makes "undo to saved … clean despite raised allocation/Script floors" (`phase-10c-save-coordinator-work.md:75-76`).
+- Sequence: the file's mark is 10. The user creates entity 11, then undoes. The document is now clean, so closing (or opening another project) prompts nothing and saves nothing. On reload the file still says 10, so the next creation reuses 11. That loss came from neither a crash nor an explicit discard.
+- Read as a complete list, the spec text therefore requires persisting the mark on a clean close. That is the checkpoint or ledger the maintainer rejected.
+- The approved intent ("reload retains the file's recorded mark") allows this loss. The text as written does not, and it contradicts the coordinator's clean rule.
+
+**P2. "At least" is broader than the approved decision and contradicts the same spec.**
+- `:43` says "reload preserves **at least** the mark recorded in that file". That lets a loader raise the mark.
+- The approved decision says reload *retains* the recorded mark. The spec's own lifecycle text (`:96-97`) says reload "uses the persisted mark".
+- A loader that raises the mark also makes the opened content differ from the file bytes. That is the 10D load-save-load digest conflict the consultation raised (B6).
+
+**P3. Other documents still state the unscoped rule.**
+- The PID-INV-002 test name `delete_undo_trim_reload_never_reuses_committed_id` (`:118`) now asserts something the clarified scope permits: the P1 sequence reuses a committed ID after reload.
+- Accepted ADR-0014 item 5 still says "Never reuse committed IDs" without scope (`ADR-0014…md:43`).
+- The 0B acceptance check says "deletion/save/reload never reissues an old committed ID" (`phase-00b-decisions.md:103`).
+- ADR-0014 hands the normative rule to the spec, but these leftovers are still internal contradictions.
+
+Everything else in the clarification matches the decision: no new serialized field or input meaning, no ID log or discard checkpoint, PID-INV-004 governs divergence, and the consultation is referenced accurately.
+
+## Save coordinator blockers
+
+**C1. False clean state: a file can be overwritten between opening it and binding to it.**
+- Export Copy only refuses *active* destinations (`:42-43`). A path being opened is not active until its session binds.
+- The design does not require the loader's file read and the marker initialization (`:33-35`) to happen under the same root authority, or behind a reservation, relative to publications in the same host.
+- Sequence: session L2 reads unowned file P3. Session L1's Export Copy then replaces P3. L2 binds P3 with a saved marker. L2 reports clean, but the file holds L1's content.
+- The same gap reopens after a close releases a path and before the replacement open reads it. This is in-host mutation, so the "external filesystem mutation is not fenced" exclusion does not cover it.
+
+**C2. Delayed cleanup can delete a newer recovery capture in the same slot.**
+- Retirement is defined per capture: captures "requested before" a manual save are retired (`:98`). V1's slot layout, which the design keeps (`:108`), holds one file per slot (`recovery.rs:230-254`).
+- Cleanup can be deferred, either by a failure or by a pending offer, and is retried "without redoing the successful save" (`:101-104`, `:109-111`).
+- Nothing orders or fences that retry against autosaves requested after the save. Sequence: Save S on P succeeds, but cleanup of P's slot is deferred. A later autosave R writes P's slot. The retry then deletes R. R is a capture the design says "remain[s] eligible", and losing it is the design's own "retires the wrong slot" falsifier.
+- Cross-session variant: L1 does Save As from P1 to P2, and its cleanup of P1's slot is deferred. The P1 reservation is released (`:48-49`). L2 opens P1 and autosaves into P1's slot. L1's retry deletes L2's capture. Only the untitled slot is said to stay reserved after a failed retirement (`:107`).
+- Relatedly, an accepted previous-session capture sitting in the slot is not "requested" by the session, so the per-capture rule doesn't say whether a save retires it. V1 retires it because V1 retires by slot.
+
+**C3. A slot whose cleanup failed has no defined owner after close, and the untitled refusal has no defined target.**
+- The design says to "refuse a second untitled slot owner" (`:106`) but not what is refused: registering the session, its autosaves, or creating a new document.
+- A failed retirement keeps the untitled slot reserved "even after its session saves as a named file" (`:107`). Closing refuses pending work (`:49-51`), and the text does not say whether tracked cleanup counts as pending work.
+- Sequence: an untitled document is saved as P1, then its slot cleanup fails, and the user picks File > New.
+  - If cleanup counts as pending work, close is blocked.
+  - If close proceeds, the reserved slot has no owner left to retry it.
+  - Either way the new untitled document is refused, or runs without crash protection, with no stated outcome.
+- V1 only logs a failed retirement (`recovery.rs:316-330`), so this reservation is a new lifecycle rule and needs those answers.
+
+## Checked and not blocking
+
+- **APP-INV-006 is covered:** one request sequence per session, only the front request publishes, and the marker advances to exactly the captured identity after the write succeeds. Save As rebinds only on success, Export Copy changes neither path nor marker, and a failed save keeps the previous file, path and marker. The earlier blocker (D1, two lifetimes sharing one destination) is repaired at bind and at publication.
+- **V1 atomic contract:** any error from the writer means the destination is untouched (`atomic.rs:53-57`), and permission inheritance is best-effort (`:243-262`). This matches. V1 also never syncs the parent directory after the rename, so "persistence" here means V1's rename guarantee. That is unchanged from V1, so it's not a new defect.
+- **Recovery behaviour matches V1:** the single untitled-slot premise, tracking the obsolete path after Save As (`autosave_flow.rs:244-246`), a pending offer deferring all retirement (`:239-241`), and keeping clean-close-after-undo behaviour.
+- **Two non-blocking wording points:**
+  - V1's plain Save can change the active path through extension normalization (`project_flow.rs:1012-1024`), but the coordinator's Save never changes the path. It is fine to leave that to the 10D codec work, but it is an unrecorded V1 difference.
+  - "Does not silently rewrite symlinks" is ambiguous next to V1's rename, which replaces a symlink at the destination with a regular file.
+- **Product exit handoff:** both documents treat it as pending and say the coordinator alone cannot close 10C.
+
+**What blocks acceptance:** P1–P3 must be reconciled before the PID clarification is accepted. C1 is a false clean state. C2 and C3 lose or orphan an owner the design requires.

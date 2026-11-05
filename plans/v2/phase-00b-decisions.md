@@ -100,9 +100,12 @@ identity and require a versioned format change. Simplifying the allocator must
 not silently change the accepted script seed law. Reordering must preserve
 identity; undo restores an old entity rather than allocating a replacement.
 
-**Acceptance check:** deletion/save/reload never reissues an old committed ID;
-copy rewrites all internal references; same local IDs in different owners never
-alias; changed compact execution order never changes seed inputs.
+**Acceptance check (current scope under PID-INV-002):** committed IDs are not
+reissued within an open lifetime, and reload retains the saved file's recorded
+allocation mark. Copy rewrites all internal references; same local IDs in
+different owners never alias; changed compact execution order never changes
+seed inputs. The maintainer's 2026-11-05 clarification scopes this historical
+summary; it does not claim earlier 0B evidence executed the later 10C cases.
 
 ## 0B-03 — V2 package and explicit conversion
 

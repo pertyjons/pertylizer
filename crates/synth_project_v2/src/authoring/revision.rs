@@ -430,10 +430,9 @@ impl DocumentRevisionOwner {
             admitted_assets,
         })
     }
-    /// Only Application history may restore retained content. Reconciliation in
-    /// `prepare` preserves allocation and Script-name floors. Even a restoration
-    /// whose content is unchanged consumes a fresh revision, fencing old work.
-    pub(super) fn prepare_history_restore(
+    /// Restore only a retained Application source from the same private lifetime.
+    /// Ordinary rollback preserves no-op semantics after floor reconciliation.
+    pub(super) fn prepare_capture_restore(
         &self,
         expected: ExpectedRevision,
         snapshot: &ProjectSnapshot,
@@ -441,11 +440,21 @@ impl DocumentRevisionOwner {
         if !self.current.shares_lifetime(snapshot) {
             return Err(RevisionError::ForeignPreparation);
         }
-        let mut prepared = self.prepare(
+        self.prepare(
             expected,
             snapshot.document().candidate(),
             snapshot.assets().clone(),
-        )?;
+        )
+    }
+
+    /// Moving a nonempty undo/redo position is a real Application change even
+    /// when floor reconciliation leaves the canonical bytes unchanged.
+    pub(super) fn prepare_history_restore(
+        &self,
+        expected: ExpectedRevision,
+        snapshot: &ProjectSnapshot,
+    ) -> Result<PreparedDocumentSnapshot, RevisionError> {
+        let mut prepared = self.prepare_capture_restore(expected, snapshot)?;
         if prepared.next.is_none() {
             prepared.next = publication_ordinal(self.current.revision, true)?;
         }

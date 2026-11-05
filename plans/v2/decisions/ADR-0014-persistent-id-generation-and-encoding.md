@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 0B/10A |
 | Created | 2026-08-13 |
-| Last reviewed | 2026-10-21 |
+| Last reviewed | 2026-11-05 |
 | Related | 0B-02/03; ADR-0008, ADR-0016, ADR-0034; EVD-0023 |
 | Supersedes | — |
 | Superseded by | — |
@@ -40,7 +40,9 @@ clause anchors without retaining competing proposal semantics:
 2. Names, types, owners and collection order are independent of identity.
 3. Entity kinds use distinct newtypes; parameter/port keys and runtime slots are separate.
 4. One persisted document-wide allocation high-water mark, with no origin-history map.
-5. Never reuse committed IDs; undo restores identity without lowering allocation history.
+5. Within one open lifetime, never reuse committed IDs; undo restores identity without
+   lowering allocation history. Reload uses the file's persisted mark under PID-INV-002;
+   unpersisted allocation metadata requires no checkpoint or additional ledger.
 6. Validate identity uniqueness, allocator bounds and every typed/owned reference.
 7. V1 mapping qualifies old kind, owner and local identity before allocating/remapping.
 8. Copy/import remaps the complete owned closure; external bindings are explicit.
@@ -84,3 +86,15 @@ Fresh read-only Claude reviews this contract with the other 0B exit artifacts;
 REV-P00B owns the result. A false claim, contradiction, unfillable contract hole
 or safety/correctness defect blocks acceptance. Revisit if true project merging,
 seed-preserving independent copies or a new external identity consumer is needed.
+
+
+## Phase 10C allocation-scope clarification
+
+The maintainer approved persisted-file scope on 2026-11-05. The normative
+PID-INV-002 text and its named conformance obligation now distinguish within-open
+monotonicity from reloading a captured file. This includes a clean close after
+undo to saved semantic content: unpersisted allocation metadata can disappear.
+No serialized field or native input meaning changes. The
+[Phase 10C focused semantic review](../reviews/phase-10c-save-coordinator-design-focused-review.txt)
+passes on this clarification; earlier 0B evidence is not retroactively claimed
+to have tested it.

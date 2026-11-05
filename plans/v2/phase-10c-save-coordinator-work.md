@@ -1,0 +1,199 @@
+# Phase 10C ordered canonical save coordinator
+
+Status: Design consultation passes after repairs; implementation and consumer qualification pending.
+
+## Boundary and falsifiers
+
+Implement the remaining Application save/dirty/recovery authority using the
+qualified history identities and the canonical capture capability now under
+review. PID-INV-002 uses the maintainer-approved persisted-file scope; no ID log,
+checkpoint on discard or saved-baseline payload pin is introduced. Native codecs
+remain 10D; product migration clauses remain unchanged pending their separate
+maintainer decision. This design adds no shipping dependency or native/wire field.
+
+Falsifiers: a marker advances before successful atomic replacement; later edits
+become clean after an older capture is saved; a queue reorders accepted requests;
+a failed save changes file/path/marker; another live document can overwrite an
+active file; close/reopen races a queued publication; recovery loses required
+pins, uses a different canonical capture, retires the wrong slot or overwrites an
+unanswered offer; an unbounded owner is retained under a claimed bounded grant.
+
+## Root authority and document binding
+
+A SaveHost owns the backend, a bounded registry of live save sessions and their
+bounded queues. All publication, bind, rebind, cancellation and close methods
+require the same exclusive mutable host borrow. Workers may retain explicitly
+budgeted immutable captures/encoded work while Application edits continue. The
+entire backend atomic write remains synchronous under the root authority; audio
+uses independent immutable runtime owners and never acquires that authority.
+
+Each session has a host-issued opaque ID and private open-lifetime provenance,
+independent of namespace, vector position, display name or path. Foreign-host and
+expired IDs refuse. Registration checks the actual ApplicationService read and
+history identity; the same private lifetime cannot be registered twice. A trusted
+saved-file loader may initialize a marker; unsaved/recovered initialization has
+no saved marker, with an optional original active path for recovery. Loaded and
+recovered binding are lifecycle authority, never exposed as ordinary frontend
+mutation or a replacement for an actual save. Native decode/validation stays 10D.
+
+Saved/recovered open reserves the destination against active and pending owners
+before the backend reads it. The loader read, validation, Application creation,
+binding and initial marker assignment occur under one uninterrupted root authority
+(or one retained exclusive open reservation covering every step). No public bind
+accepts a snapshot read before that protection began. A failed load releases only
+its provisional reservation and creates no clean marker. Publications also refuse
+pending-open destinations. Closing and then reopening performs a fresh protected
+read; no earlier prepared file bytes can be rebound after an intervening write.
+
+An active destination has exactly one live session owner. Bind and every
+publication compare against all active destinations, using the backend's fresh
+filesystem alias comparison inside the root authority. Save As refuses another
+owner's destination. Export Copy refuses any live active destination, including
+its own. Mere serialized overwrites by another lifetime are forbidden. Comparison
+must handle existing aliases/hard links and prospective paths with a resolved
+parent; external filesystem mutation outside this host is not fenced. Alias comparison is conservative and does not retarget the output. The backend
+retains V1's actual atomic-rename path semantics, including replacement of a
+symlink at the destination by the new regular file.
+
+The selected codec resolves any extension normalization before destination
+ownership checks and writing. A successful manual Save can therefore rebind the
+normalized path as V1 does; generic model code chooses no native extension.
+Successful Save As or normalized Save changes path/marker together and only then
+releases the old active-path reservation. A failed Save As changes neither. Closing refuses
+pending work until it is published or explicitly cancelled with per-request
+outcomes. The host retains the path reservation through those operations; only
+then can a replacement generation bind/open it. The product host also obeys APP's
+runtime retirement preconditions before replacing the Application lifetime.
+
+## Capture, ordering, dirty state and storage
+
+Request admission reads Application's expected revision and captures its current
+canonical snapshot/history identity. It retains no frontend mirror. All manual
+Save, Save As, Export Copy and autosave requests share one checked monotonic
+sequence per session across every destination. Every accepted request has an
+explicit outcome. A full queue refuses; autosave cannot silently displace manual
+work. Only the front request publishes. No external completion callback can
+supply a replacement capture, marker or path.
+
+Save resolves the active path at its publication turn, after earlier Save As
+outcomes. Autosave similarly resolves its original-path/slot association at its
+turn. Explicit Save As/Export Copy destinations are immutable admitted absolute
+paths, with alias comparison repeated at publication. Same-lifetime edits after
+capture remain possible and do not alter queued content. An older named capture
+may succeed; its marker identifies exactly that capture, leaving later edits dirty.
+
+Dirty observation reads the actual ApplicationService under a shared borrow,
+validates the registered private lifetime and returns both observed revision and
+saved identity/revision. It compares stable history identities, never revision
+ordinal or fingerprints. Undo to saved is clean despite raised allocation/Script
+floors; redo away and branch replacement are dirty. A saved marker survives trim
+without retaining the old baseline payload. Rollback is an ordinary operation;
+it changes neither path nor marker merely by restoring captured content.
+
+Storage grants cover actual reserved registry/queue capacities, retained path
+capacities and conservative per-capture quotes with no sharing credit. Reserve
+fallibly, check actual capacities and precheck all arithmetic/receipt preparation
+before a write. Source/result/worker clones have separate explicit host budgets.
+Bounds are retained backing, not RSS, allocator slack or transient peaks. Backend
+buffers and variable error text need their own bounded contract. Metadata/result
+failures cannot turn a completed replacement into an "untouched file" error.
+
+## Backend and recovery lifecycle
+
+A trusted backend accepts only the sealed canonical capture and destination. Its
+write contract is the existing atomic replacement contract: Err before successful
+replacement preserves the previous destination. The complete temp/write/sync/
+rename call occurs inside publication authority; encoding alone may happen on a
+worker. Test conformance uses pertylizer's real existing atomic writer and its
+best-effort permission behavior, with an explicitly non-native test codec.
+No new production dependency edge is needed for that conformance.
+
+A successful manual save retires recovery captures requested before it, including
+unequal identities and old literal-path slots made obsolete by Save As. Export
+Copy does not retire them. Later autosaves remain eligible. Backend cleanup
+failure/deferred cleanup is reported separately from actual successful file,
+marker and path publication. Reserve bounded cleanup tracking before writing;
+if it cannot be retained, refuse before changing the file. Retry tracked cleanup
+without redoing the successful save.
+
+Every recovery slot has a host-owned lease and an in-memory incarnation for
+its actual head capture, including named literal-path slots. Each pending
+retirement records the exact incarnation and sequence frontier it may delete.
+The final lease/head check and physical deletion run synchronously under root
+authority. A newer successful autosave replaces the head and resolves older
+retirements as superseded; their retries perform no deletion. This protects later
+autosaves of the same session as well as different-session reuse. A previous-session
+capture explicitly accepted during recovery is an imported head preceding the new
+session's requests. Other previous-session leftovers that V1 does not offer are
+also historical heads, eligible for ordinary slot overwrite/retirement. Manual
+save retires both its new destination's slot and obsolete prior-path slots, as V1
+does, subject to the incarnation and unanswered-offer protections. An unanswered
+offer remains protected.
+
+Closing resolves/cancels queued writes, but failed/deferred cleanup does not block
+close. Already reserved, bounded root retirement records retain the obsolete head's
+pins and deletion token after the live session disappears. The root, not the closed
+Application, owns retry and reports failures. A slot is released only after removal
+or successful replacement; stale deletion tokens never authorize deleting a new
+head. Allocation/grant failure is handled before the preceding save publication or
+lifecycle transition, preserving the old owner if tracking cannot be retained.
+
+Preserve V1's one-live-untitled-project premise: registration of a second live
+untitled session refuses before creating/replacing an Application or retiring its
+runtime. The current session being replaced in the same controlled transition is
+excluded from that live-owner count; File > New from an untitled document remains
+possible. A logically retired obsolete slot from a successful save/discard is not
+a second live project and does not block File > New. Its lease can transfer to the
+new session under root authority while the old head/cleanup token remains tracked.
+A successful new autosave supersedes that old cleanup; until then a retry may only
+remove the exact obsolete head. Failed new writes leave its tracking unchanged.
+This retains V1's ability to create a new document after a logged cleanup failure,
+without allowing a delayed delete to remove the new backup. No per-lifetime
+on-disk slot layout is introduced.
+
+Unanswered previous-session offers prevent autosave overwrite and defer all
+retirement. A new document can still register, with explicit recovery-blocked
+status; no successful backup is claimed. Resolve the offer explicitly, then retry
+bounded pending cleanup. Discard/load/reset retire current-session recovery under
+the same rules. Clean close after undo preserves V1's existing possibility of
+leaving an older dirty recovery offer; no silent lifecycle policy change is added.
+
+Recovery reopen validates the native document/assets, creates a fresh Application
+lifetime and starts dirty. Same-open rollback uses only Application-issued
+captures and ordinary transaction publication. Durable crash supersession cannot
+be inferred from V1 timestamps; its new metadata prerequisite is part of the
+pending product phase-owner decision, not an adopted format change here.
+
+## Required qualification and stopping rule
+
+Use mixed local/external edits, undo/redo/branch/trim saved markers, failed/stale/
+foreign requests, Save As followed by Save, Export Copy aliases, concurrent live
+destinations, close/reopen fencing, recovery offers and deferred cleanup, exact/
+one-under storage and queue overflow. Retain large PCM across each actual queue,
+recovery and rollback consumer. Exercise compile failure and a real runtime render
+concurrent with the real atomic writer. For the same named revision, inspect the
+actual capture supplied by every consumer and compare semantic content/assets.
+Run the complete gate and independent uncommitted review before delivery. The
+original full product exit requires its own evidence or an explicitly approved
+phase handoff; this coordinator alone cannot close it. A false clean state,
+unfillable contract hole or lost required owner blocks acceptance.
+
+
+## Consultation record
+
+The [initial read](reviews/phase-10c-save-coordinator-design-initial-review.txt)
+found PID wording/summaries inconsistent with the approved scope and unsafe
+open/bind and recovery-cleanup ownership gaps. The
+[focused reread](reviews/phase-10c-save-coordinator-design-focused-review.txt)
+found no blockers after the protected-load and incarnation/retirement repairs.
+Its remaining V1 wording points receive author clarification above and must be
+exercised by the actual consumer tests. The bounded cleanup grant can refuse a
+manual save before writing when exhausted, whereas V1 only logs cleanup failure;
+this explicit admission consequence is deliberate, with no product budget chosen.
+Export Copy retires nothing and remains subject to its own queue/capture grants.
+
+Readers were fresh Claude Code sessions restricted to Read/Grep/Glob, with MCP
+and slash commands disabled and no delegation. They did not author this frame.
+This permits implementation of the reviewed in-process method; it accepts no
+native metadata codec, shipping dependency or pending product phase handoff.
+Implementation still requires the complete gate and independent uncommitted read.

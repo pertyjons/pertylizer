@@ -5,6 +5,8 @@
 //! The initial vocabulary is deliberately closed; additions need payload and
 //! conformance definitions. Compilation/activation and undo/redo are separate.
 
+mod capture;
+pub use capture::{CanonicalCapture, CaptureError};
 mod asset_collection;
 pub use asset_collection::{
     AssetCollectionEntry, AssetCollectionError, AssetCollectionLimits, AssetCollectionOutcome,

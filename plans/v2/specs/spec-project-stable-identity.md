@@ -5,7 +5,7 @@
 | Status | Current |
 | Phase | 0B/10A/10C/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-26 |
+| Last reviewed | 2026-11-05 |
 | Based on | ADR-0014, ADR-0102 |
 | Invariant prefix | PID |
 | Supersedes | — |
@@ -36,9 +36,16 @@ contract. Acceptance of a specification is not implementation qualification.
    is (namespace, ordinal, declared kind); kinds cannot be cast into each other.
    Names, owner indices, runtime slots and type prefixes are never identity.
 2. **PID-INV-002** — Persist namespace and one checked allocation high-water mark.
-   The empty high-water mark is zero; new ordinals start at one and increase; no committed ordinal is reused.
-   Deletion, undo, history trimming and reload cannot lower that mark. Undo
-   restores the original entity ID while retaining the maximum committed mark.
+   The empty high-water mark is zero; new ordinals start at one and increase.
+   Within one open lifetime, no committed ordinal is reused: deletion, undo and
+   history trimming cannot lower the maximum committed mark. Undo restores the
+   original entity ID while retaining that mark. A save persists its captured
+   mark; reload uses exactly the mark recorded in that file. Allocation history
+   not included in a persisted capture is unsaved metadata: it may disappear
+   at crash, explicit discard, or clean close/load after undo to the saved state.
+   No checkpoint or additional durable allocation ledger is required. Separately edited file copies and
+   diverging saved versions follow PID-INV-004, with fresh open-instance fencing
+   and no identity-preserving merge.
    Stage allocation privately; a failed operation publishes no candidates.
    Exhaustion refuses, without rotation, wrapping or deriving a cursor from survivors.
 3. **PID-INV-003** — Copy/import allocates fresh destination IDs for the complete
@@ -86,9 +93,12 @@ cross-document live reference is accepted.
 
 ## Lifecycle and timing
 
-Create/validate off audio; publish content and allocation atomically. History content restoration never
-restores a lower high-water mark. Save captures both. Converter uses (V1 kind, owner, old local ID) lookup and
-fresh V2 allocation, with no inference of deleted V1 history.
+Create/validate off audio; publish content and allocation atomically. History
+content restoration within an open lifetime never restores a lower high-water
+mark. Save captures both at its named revision; reload uses the persisted mark
+rather than reconstructing it from surviving entities. Converter uses
+(V1 kind, owner, old local ID) lookup and fresh V2 allocation, with no inference
+of deleted V1 history.
 
 ## Failure and diagnostics
 
@@ -106,7 +116,7 @@ limits. One counter replaces retained multi-origin history; retained history sna
 | Invariant | Named test obligation and first consumer |
 |---|---|
 | PID-INV-001 | identity_reorder_and_owner_qualification; required before 10A; specified conformance, not an executed V2 claim |
-| PID-INV-002 | delete_undo_trim_reload_never_reuses_committed_id; required before 10A/10C; specified conformance, not an executed V2 claim |
+| PID-INV-002 | within_open_monotonicity_and_reload_retains_persisted_mark; required before 10A/10C; specified conformance, not an executed V2 claim |
 | PID-INV-003 | copy_closure_and_missing_binding_atomicity; required before 10A; specified conformance, not an executed V2 claim |
 | PID-INV-004 | save_as_reload_and_independent_duplicate_identity; required before 10A/10D; specified conformance, not an executed V2 claim |
 | PID-INV-005 | full_logical_identity_seed_inputs_survive_reordering; required before 10A; specified conformance, not an executed V2 claim |
@@ -117,3 +127,17 @@ limits. One counter replaces retained multi-origin history; retained history sna
 No unresolved choice blocks this identity contract. Exact Rust field placement, traversal implementation and
 seed-byte mixer tests belong to 10A before canonical input is accepted. True branch merging or seed-preserving
 independent copies require a new decision.
+
+## Phase 10C scope clarification
+
+The maintainer approved persisted-file scope on 2026-11-05: reload preserves the
+file's recorded allocation floor; unpersisted allocation history may disappear
+when its open lifetime ends, including clean close after undo. Divergent copies
+retain PID-INV-004's restrictions. This clarifies
+PID-INV-002 without changing a serialized field or native input meaning. No extra
+ID log, save-on-discard checkpoint or global cross-copy allocator is introduced.
+The [durability consultation](../reviews/phase-10c-save-durability-consultation.txt)
+records the ambiguity and rejected broader authority. The
+[focused semantic review](../reviews/phase-10c-save-coordinator-design-focused-review.txt)
+passes after reconciling the ADR, historical summary and named conformance obligation.
+It accepts the scope clarification, not execution of the deferred native-format tests.

@@ -1,0 +1,97 @@
+I don't think the candidate durable-floor authority should be built yet. The frame first needs to settle what PID-INV-002 actually protects. That is a normative decision for the maintainer with an independent semantic review; it isn't mine to make. I found one separate defect in the save authority that allows a false clean state. I made no edits and delegated nothing. Product exit-clause ownership is untouched and none of these findings depend on it.
+
+## Facts checked in code
+
+- **Entity floors are already part of canonical content.** Every publication raises the allocation high-water to the larger of the candidate's and the current value, and that value is encoded with the document (`revision.rs:392-397`, `:410`). Script-name histories for nodes that are still present are merged into the content the same way (`:398-403`). So every snapshot, export or recovery capture already carries its own state's floors.
+- **Floors for deleted Script nodes exist only in owner memory** (`revision.rs:409`, `:487-500`). Rollback only accepts captures from the same lifetime (`revision.rs:441`).
+- **Undo to the saved state already reproduces it.** It goes back through `prepare` (`revision.rs:436-452`), so the current capture is S's content plus the raised floors. `history_state()` returns the original transaction's ID, not the fresh undo revision (`history.rs:354-363`).
+
+## A. Blocking: the candidate assumes a PID-INV-002 scope the specs don't establish
+
+**What the specs say:**
+- PID-INV-002 says "reload cannot lower that mark" (`spec-project-stable-identity.md:38-43`). The frame takes this as covering commits that only ever existed in memory.
+- The same spec also says:
+  - "Save captures both" (`:89-90`).
+  - Reloads and file copies may share a namespace and IDs, and can't be merged while keeping identity (PID-INV-004, `:54-59`).
+  - No global collision-free guarantee is assumed (`:76-78`).
+  - Live references between documents are a non-goal (`:20`).
+
+**What the candidate protects.** The same ordinal can already legitimately mean different things in two files of one namespace after any divergence point: Export Copy, Save As, a concurrent open (APP-INV-001 permits it, `spec-application-operations.md:40-41`), or a file copied by the user. The candidate only protects ordinals allocated *before* a divergence point:
+- After Save As(B, P2), the old P1 lineage and P2 can both allocate 12.
+- Export Copy E, opened later, allocates 12 against P1's 12.
+- The motivating counterexample (Export Copy at 11, then reopening S reuses 11) is the same kind of case as these.
+
+**The strict reading can't be delivered anyway:**
+- A host-local authority fails when the file is moved to another host or renamed externally.
+- A sidecar file that travels with the project fails when both copies keep being edited.
+- The frame's own requirement to bound the durable metadata means evicting entries, and eviction brings back the reuse it was built to prevent.
+
+**No victim is named.**
+- I found no consumer that observes reuse across lifetimes. Stale clients are fenced by fresh instance tokens (APP-INV-001). Copy and import remap IDs (PID-INV-003). Merging is forbidden.
+- The candidate has no falsifier naming who is harmed (review protocol items 1 and 3).
+
+**Decision needed (maintainer):**
+1. **Persisted-lineage scope.** The mark is what a save persists. Reload can't lower the mark a file records. In-memory allocations lost to a crash or discard are unsaved state, and divergence is governed by PID-INV-004/006. No new mechanism is needed.
+2. **Host-tracked lineage scope.** Keep the authority, but the spec must then define the lineage key, state that the guarantee is host-local, define eviction, and concede off-host and external copies.
+
+## B. Contract holes in the candidate, if it is chosen
+
+1. **The lineage key is undefined.**
+   - Keying by path breaks on external rename and makes Save As fork the lineage.
+   - Keying by namespace makes Export Copies share one counter.
+   - Each scenario below gives a different answer depending on the key.
+2. **Concurrent lifetimes reuse IDs.** Floors are merged only at reload. Two live lifetimes of one lineage both allocate 11. "Serialize concurrent admitted opens" must say either "refuse a second lifetime" or "shared live allocator", which means a read-modify-write under host-wide exclusion on every allocating preparation.
+3. **Untitled lineages aren't covered.** The candidate only covers file-bound lineages. Example:
+   1. An untitled document is autosaved as R at floor 10.
+   2. The user creates 11 and takes an Export Copy.
+   3. The process crashes, and R is recovered.
+   4. The next creation reuses 11. This is the same kind of case as the motivating example.
+4. **There is a Save As cut point.**
+   - A frozen Save As capture (A at floor 10) can publish while the live floor is 12. P2's authority must be set to the live maximum *before* the rename. A crash between the two reopens P2 at 10.
+   - Allocations after the rebind must go to P2 only, so P1 and P2 diverge from 13 by design.
+5. **The durable write sits on the edit path.**
+   - All fallible work must precede the final publication capability, so the write lands at preparation time.
+   - The frame must say whether gesture-draft updates and recording preparations each sync to disk, or only the gesture's finish does.
+   - A full disk or read-only directory then blocks every creating edit, including recording commits. TAKE's "known-no-effect" acknowledgement must classify that refusal.
+6. **It conflicts with 10D.** Merging an authority floor at open makes the opened content differ from the file bytes, and from the same file opened on another host. The 10D exit gate "load-save-load preserves the semantic project digest … stable identities" (`master-plan.md:2247-2249`) would then need to exclude allocation metadata, or name the environment it is tested in.
+7. **The Script-floor part is over-scoped.**
+   - Deleted nodes can't return after a reload: history isn't persisted, rollback is same-lifetime only, and copies remap.
+   - Present nodes already carry their histories in content.
+   - A durable Script store could hold up to 65,536 names for every node that ever existed, with no identified consumer.
+8. **No approval and no phase owner.**
+   - It is a new persisted contract, which needs specific approval.
+   - 10C "changes the data source, not the safety guarantees" (`master-plan.md:2149-2151`) and introduces no native file, so 10C has no native reload to protect.
+   - 10D's work list contains no floor-authority item.
+
+## C. Leftovers in the frame from the rejected close-checkpoint design
+
+- **"Retain the saved baseline under a separate storage grant"** only exists so a discard can write S plus the floors. Under either option in A, discard writes nothing. The grant has a real memory cost once trimming stops sharing S's capture with history.
+- **"Normal close/discard must satisfy the durable-floor obligation"** means nothing under the candidate. Under a close checkpoint it means writing the user's file after they chose "Don't save", and a failed write would block close.
+- **"Checkpoint only when clean" is just an ordinary Save.** It writes the current capture with the marker unchanged (see "Facts checked in code"). That needs no new mechanism and no baseline, and it doesn't cover a crash.
+
+## D. Save/recovery authority holes (apply whatever is decided in A)
+
+1. **Blocking, false clean state: two lifetimes can share one destination.**
+   - Host-wide exclusion serializes writes but never refuses them.
+   - Lifetime L1 of P1 saves and reports clean. L2 of P1 then saves, or another document Save As's or Export Copies onto P1. L1 is still reported clean, but P1 now holds someone else's content.
+   - Export Copy's refusal only covers its *own* active file.
+   - Fix: refuse any publication whose destination is another live lifetime's active path, and refuse (or explicitly fence) binding a second lifetime to a destination that is already owned.
+2. **The coordinator's "document" key is still undefined** across lifetimes, for untitled documents, and for reopening P1 after a Save As away from it.
+3. **Recovery slot keying breaks with more than one document.**
+   - V1 keys slots by a hash of the literal path and uses one fixed `untitled` slot, on the stated premise that only one untitled project is open at a time (`recovery.rs:215-244`).
+   - With several documents, two untitled lifetimes overwrite each other's capture, and one document's save retires the other's.
+   - Slots use literal paths while exclusion uses resolved paths, so path aliases get different slots.
+   - The frame must state the single-untitled premise. A per-lifetime slot would change V1's slot layout, which isn't authorized.
+   - Retirement must also cover captures stored under a path made obsolete by Save As. V1 handles this through `snapshotted_path` (`autosave_flow.rs:244-246`).
+4. **A pending previous-session offer blocks all retirement in V1**, including the current session's own captures (`autosave_flow.rs:239-241`). The frame must say whether current-session retirement is deferred and performed later, or skipped. If skipped, those captures leak.
+5. **Clean close after undo leaves a stale capture.**
+   - Sequence: autosave captures dirty state B, the user undoes back to saved S, then closes.
+   - Neither save, discard, load nor reset happened, so the frame's retirement list doesn't retire the capture of B. If it is newer than the file, the next launch offers the undone work.
+   - V1 behaves the same way (`egui_backend.rs:1563` with `:823-826`), so this matches V1. With identity-based clean state it is now detectable; the frame should either say it keeps this behaviour or fix it.
+
+## Verdict
+
+- **A narrower existing mechanism is enough if option 1 in A is adopted.** It consists of floors carried in canonical content, floors never decreasing within a lifetime, clean meaning saved-identity equality, and PID-INV-004/006's rules for diverging copies. The baseline grant, the close obligation and the authority can then all be removed.
+- **The candidate itself:** reject it as framed, or defer it to an approved and owned format decision with B1–B8 answered.
+- **What blocks acceptance:** A (a spec hole only the maintainer can fill) and D1 (false clean state).
+- **What is fillable with frame text:** D2–D5 and the leftovers in C.

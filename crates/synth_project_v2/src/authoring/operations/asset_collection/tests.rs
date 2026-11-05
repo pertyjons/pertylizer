@@ -697,3 +697,57 @@ fn collected_bytes_can_be_reimported_with_the_same_asset_id_and_fresh_sample_ide
         AssetCollectionStatus::CurrentAndHistory
     );
 }
+
+#[test]
+fn canonical_capture_pins_removed_pcm_through_trim_collection_and_rollback() {
+    let mut core = core();
+    let id = import(&mut core, 0.25);
+    let capture = core
+        .capture(
+            core.snapshot().revision().expected(),
+            SnapshotStorageBytes::new(u64::MAX),
+        )
+        .unwrap();
+    let original = capture
+        .snapshot()
+        .assets()
+        .get(id, AssetEncoding::PcmF32LeV1)
+        .unwrap()
+        .bytes()
+        .as_ptr();
+    remove_references(&mut core);
+    let count = core.history_position().get();
+    let _trim = core.trim_history(HistoryUnitCount::new(count)).unwrap();
+    let request = plan(&core);
+    assert_eq!(
+        request.entries()[0].status(),
+        AssetCollectionStatus::PinnedOrphan
+    );
+    assert_eq!(
+        collected(core.collect_assets(request))
+            .released_count()
+            .get(),
+        0
+    );
+    let prepared = core
+        .prepare_rollback(core.snapshot().revision().expected(), &capture)
+        .unwrap();
+    assert_eq!(
+        core.finish_preparation(prepared).unwrap().effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(
+        core.snapshot()
+            .assets()
+            .get(id, AssetEncoding::PcmF32LeV1)
+            .unwrap()
+            .bytes()
+            .as_ptr(),
+        original
+    );
+    drop(capture);
+    assert!(matches!(
+        plan(&core).entries()[0].status(),
+        AssetCollectionStatus::CurrentAndHistory
+    ));
+}

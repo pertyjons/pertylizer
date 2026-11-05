@@ -1,0 +1,47 @@
+I found one blocking defect, one minor admission inconsistency, and one test gap the work document's falsifiers require. The rest of the declared scope checked out.
+
+## Defects
+
+### 1. A rollback that changes no content still records a full transaction and discards redo (blocking: contradicts APP-INV-003)
+
+`capture.rs:93-111` only treats a rollback as a no-op when the current history identity equals the capture's (`history_state() == capture.state`). In every other case it calls `prepare_restoration_change(.., HistoryMovement::Append)`. Inside that, `DocumentRevisionOwner::prepare_history_restore` (`revision.rs:449-451`) always forces a new revision, even when the restored document is byte-identical to the current one.
+
+So the content can match while the history identity differs. For example: start at root content C and take a capture, then commit e1 (C→C1), e2 (C1→C) and e3 (C→C2), then undo e3. Content is back to C, but the history state is e2, and e3 sits in redo. Rolling back to the root capture then:
+- returns `Complete` at a new revision, with empty affected/created lists and `CompileImpact::None`;
+- appends an empty undoable transaction;
+- truncates the redo suffix (e3 is lost) when it publishes (`preparation.rs:177`).
+
+The same happens when the capture differs only in identity floors that reconciliation raises to the current values.
+
+This breaks APP-INV-003 (`spec-application-operations.md:61-66`): "Complete on actual change or None on … no-op", and "No-op publishes no history or IDs". That invariant exempts identical bytes only for "a nonempty undo/redo history-position change", and rollback is an append, not a position change. The ordinary edit path refuses this exact shape: Published with empty affected is an internal failure (`operations.rs:767-776`). The new APP section (lines 331-332) defines a no-op only by history identity, so it contradicts the invariant instead of extending it.
+
+An implementer can't satisfy both texts. Either the rollback path needs to detect "no authored record changed" and return None without touching history, or APP-INV-003 needs an explicit, justified exemption for rollback.
+
+### 2. A full history only refuses rollback at reservation, with a misleading message (minor)
+
+Ordinary appends refuse while preparing when `history_position >= history_units`, with "retained history is full; no change was published" (`operations.rs:778-784`). The rollback Append skips that check:
+- `prepare_restoration_change` builds the complete change and sets the result to `Complete`;
+- `PreparedOperation::changes_document()` returns true;
+- refusal only comes later in `reserve` (`preparation.rs:239-253`), reading "prepared history reservation is no longer available", which is wrong because the slot was never available.
+
+Redo is still preserved. But the diagnostic is wrong, and callers using `changes_document()` see an operation that looks like it will change the document when it can't.
+
+### 3. The tests don't exercise the frame's "failed/stale rollback changing history/redo" falsifier
+
+The work document lists that falsifier, but in `foreign_stale_epoch_and_storage_refusals_preserve_the_receiving_document_and_history` the history is only checked for the foreign case (`other.history().is_empty()`):
+- the stale, `history_bytes = 0` and epoch-fenced refusals assert only the diagnostic code or document equality, never `history().len()`, `history_position()` or `history_state()`;
+- none of these refusals runs with a redo suffix present.
+
+The only test with a redo suffix is the identity no-op case. So a regression that truncated redo on a refused rollback would pass the suite. The test name claims history is preserved, which isn't checked for three of the four refusals.
+
+## Checked with no defect found
+
+- **Capture:** it checks the expected revision without admitting an operation; `last_operation` is unchanged and it takes `&self`. The fields are private and it has no `Clone`.
+- **Storage quote:** it is checked against the grant; the exact and one-under-grant cases are tested. `ProjectSnapshot`'s inline handle is counted twice (once in `retained_storage_bytes`, again inside `bytes::<CanonicalCapture>`), but that overcharge is consistent with the "conservative" wording.
+- **Foreign captures:** the lifetime check uses `Arc::ptr_eq` before the identity comparison, and the equal-public-header case is tested.
+- **History extraction:** the restoration helper extraction is behaviour-preserving for undo and redo.
+- **Storage and epoch fencing:** the Append path charges the prefix plus the new entry. Trim and asset collection both advance the epoch, so outstanding rollbacks are fenced, and the asset-pin test covers trim, collection deferral, pointer identity and pin release.
+- **Floors:** allocation and Script-name floors are reconciled through `prepare`, and both are tested.
+- **Runtime path and wrappers:** rollback goes through `ApplicationService::reserve`/`schedule` like other edits, and the compile-failure test keeps the previous audible revision. The `ApplicationService` wrappers just pass through to the core.
+
+Cosmetic: the APP addition leaves two blank lines before `## Canonical capture and same-lifetime rollback` (`spec-application-operations.md:312-313`). I couldn't run the documentation checker, so I don't know whether its style rules flag that.

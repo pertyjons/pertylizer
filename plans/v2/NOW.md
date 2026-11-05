@@ -20,33 +20,22 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
 ## Phase 10C — active
 
-Activated by the maintainer on 2026-11-05. The bounded plan and falsifiers are in
-[the 10C work plan](phase-10c-work.md). The initial transaction-history slice
-is qualified by [the delivery record](reviews/phase-10c-history-delivery.md):
-undo/redo uses the existing Application publication and runtime boundary.
-The [retained backing admission](phase-10c-retained-admission.md) is qualified
-and committed at `9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`. The
-[retention experiment](evidence/phase-10c/EVD-0029-history-retention.md) has now
-completed its separate committed-source rerun, with all controls passing and
-330 source hashes matching that commit. Independent semantic review passes;
-[ADR-0015](decisions/ADR-0015-history-representation.md) is accepted for storage,
-with explicit conservative overcharge and edit-refusal consequences.
-The [gesture and explicit history-trim delivery](phase-10c-gesture-history-work.md#delivery-record)
-qualifies replaceable atomic gesture drafts, stable history-state IDs and cold
-applied-prefix reclamation with preparation-epoch fencing. Its complete
-repository gate and independent focused reread pass; it supplies no audible
-preview, saved marker or asset collection.
-[Orphan asset collection](phase-10c-asset-reclamation-work.md#delivery-record)
-is qualified with final exclusive-release accounting and all 32 repository checks
-passing. [ADR-0019](decisions/ADR-0019-coherent-authored-history.md) accepts coherent
-local/external history. Its
-[qualified origin implementation](phase-10c-operation-origin-work.md#delivery-record)
-preserves immutable attribution through gestures, recording retries and runtime publication.
-Remaining save/recovery and lifecycle design is undergoing independent
-consultation before the next implementation slices. The original product exit
-clauses remain in force while their phase ownership awaits a maintainer decision.
-Saved markers/dirty state, identity durability, save, autosave,
-recovery and the corresponding asset-owner consumer controls remain required.
+Activated by the maintainer on 2026-11-05 under [the 10C work plan](phase-10c-work.md).
+[History storage](decisions/ADR-0015-history-representation.md),
+[gestures/history trim](phase-10c-gesture-history-work.md#delivery-record),
+[orphan collection](phase-10c-asset-reclamation-work.md#delivery-record),
+[operation origin](phase-10c-operation-origin-work.md#delivery-record) and
+[canonical capture/rollback](phase-10c-canonical-capture-work.md#delivery-record)
+are qualified at the Application boundary.
+
+Selected next: implement [the reviewed save coordinator](phase-10c-save-coordinator-work.md),
+including saved-marker/dirty state, ordered publication and recovery ownership.
+The maintainer-approved
+[PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
+passes semantic review: no extra ID log or close checkpoint is introduced.
+[The remaining frame](phase-10c-completion-frame.md) tracks the original full exit
+and the still-unapproved product phase-owner handoff. Save/recovery consumers,
+actual render/atomic-writer witnesses and their asset-owner controls remain due.
 10D and 10E are not activated. No Phase 10C exit is claimed.
 
 ## Phase 10B — complete

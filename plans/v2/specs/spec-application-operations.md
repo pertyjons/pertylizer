@@ -309,3 +309,33 @@ publish no canonical Application mutation; future mutating consumers must captur
 origin when accepting work rather than infer it from worker/join context.
 No remote adapter is added. Storage acceptance and these memory reclamation
 services do not qualify the remaining 10C work or frontend migration.
+
+## Canonical capture and same-lifetime rollback
+
+Application issues an opaque CanonicalCapture containing one immutable canonical
+ProjectSnapshot, its stable history-state identity and visible asset pins. A
+capture validates the expected revision and its explicit conservative retained
+storage grant without admitting an operation or changing history. Its quote
+includes reachable snapshot backing and inline handles without sharing credit;
+it is not RSS or a transient-peak guarantee. Trusted hosts bound concurrent
+captures and any separately retained snapshot clones. Only Application constructs
+the capability; public revision fields do not confer source authority.
+
+Rollback accepts a capture from the same private open lifetime and an expected
+current revision. It uses ordinary operation admission, storage validation,
+reservation, epoch fencing and runtime publication. A successful restoration
+appends one undoable transaction, reconciles current allocation/Script-name floors
+and mints a fresh revision. It preserves restored entity identities, reports them
+as affected rather than created, and never adopts the source history identity.
+Rollback to the current history identity is a no-op after provenance and revision
+checks. Other rollbacks also preserve ordinary no-op semantics: identical content
+after floor reconciliation publishes no revision or history and preserves redo.
+An append checks available history capacity during preparation, before reservation.
+Failed/stale/foreign work cannot truncate redo or change canonical state.
+The capture survives explicit history trim; an already prepared rollback is
+fenced if reclamation advances its preparation epoch.
+
+Capture provides the common source capability for later save/recovery consumers;
+it does not itself persist anything, update a saved marker, qualify a cross-reload
+identity rule or migrate a frontend. Those consumers must actually use it before
+snapshot equivalence is claimed for their paths.

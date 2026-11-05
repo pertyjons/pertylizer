@@ -1,0 +1,79 @@
+The frame should not be accepted as written. I found four blocking problems and five required repairs that implementers could fill but the frame should state.
+
+I read the frame, master-plan 10C, 10D, 10E and Phase 11, `phase-10c-work.md`, `phase-10c-retained-admission.md`, the APP spec, ADR-0015, the ADR register, NOW, `ApplicationService`, `ApplicationCore`, `history.rs`, `revision.rs`, and the V1 writer, recovery, dirty-state and undo code. I made no edits and delegated nothing.
+
+## Blocking
+
+**B1. False claim: ADR-0019 has not been decided.**
+- The frame says "ADR-0019 selects coherent project history for local and externally authored transactions" (`phase-10c-completion-frame.md:28`).
+- `ADR.md:71` lists ADR-0019 as Proposed with no document. `plans/v2/decisions/` has no ADR-0019 file.
+- `phase-10c-work.md:62-63` makes settling ADR-0019 a step in the remaining work, and the master plan (`:3892-3894`) still lists a consent-gated non-undoable path as one of its options.
+- Implementers cannot cite a decision that doesn't exist. The frame must make "author ADR-0019 and accept it with independent review" a prerequisite step before origin semantics are implemented.
+
+**B2. Recovery is both an ordinary restoration and a lifecycle open.**
+- The frame says recovery stages "a validated ordinary restoration, with fresh revision" (`:85-86`). A fresh revision implies the same open lifetime, and an ordinary transaction is undoable.
+- But crash recovery happens in a new process, so it is an open. APP-INV-005 (`spec-application-operations.md:103-105`) says opening "is a document-lifecycle operation, not an ordinary within-instance mutation". The frame's own line 27 says lifecycle changes are declared non-undoable.
+- The frame then assigns decoding to 10D (`:87-88`). That leaves no defined 10C recovery operation for the exit bullet "Undo/redo, dirty state, and recovery remain correct" to test.
+- Saved-marker and path initialization covers only new unsaved and opened saved documents (`:44`). A recovered document is a third case: V1 reconnects it to its original path (`recovery.rs:87-104`) but it must stay dirty.
+- The frame must say:
+  - whether recovery is a lifecycle open or an undoable restoration;
+  - what a recovered document's marker and path start as;
+  - which sources rollback may restore from. Today publication is limited to retained history (`operations.rs:460-464`). A restore-capture operation needs a provenance rule, such as same-lifetime, Application-issued captures only. The current falsifier checks admission and expected revision, not provenance.
+
+**B3. Save As followed by Save can produce a false clean state.**
+- Sequence: request 1 is Save As to P2 at identity A; request 2 is Save at identity B.
+- If Save binds its destination when requested (P1), publication runs in order: P2 gets A, the active path becomes P2, then P1 gets B and the marker becomes B.
+- The document now reports clean while the active file P2 holds the older A.
+- Neither the frame (`:61-68`) nor APP-INV-006 says whether a queued Save targets the active path at publication time, or whether the marker is bound to (path, identity). None of the stated falsifiers catches this case. It is exactly the "false clean state" the frame names as blocking (`:11`).
+
+**B4. The GUI save and MCP save exit bullet would be silently reduced.**
+- The frame claims to "Complete every 10C work item and exit gate" (`:5`), yet puts product adapters out of scope (`:7-8`).
+- Exit bullet `master-plan.md:2159` names GUI save and MCP save. 10C can only prove that its capture API is equivalent across paths; the frame's own wording is that no path "reconstructs from runtime or GUI" (`:59`).
+- **10D obligations:** retained correctly. The native package encoding and crash decoding stay in 10D, and codec test output is stated not to be a format promise (`:70-75`, `:87-88`).
+- **10E and Phase 11 obligations:** not retained. The frame doesn't map the bullet's named paths to the gates that will carry them:
+  - MCP save and rollback → 10E exit (`master-plan.md:2325-2326`) and 10E work (`:2291-2293`).
+  - GUI save → Phase 11 exit "Saving never waits for, requests, or overlays state from a GUI frame" (`:2410`).
+  - Product autosave and recovery → Phase 11 work (`:2397-2399`).
+  - Not removing V1 fingerprints and untracked-mutation hatches → work item `:2131-2133` and "Project safety" (`:3808-3814`).
+- The same applies to "no frontend can bypass" (`:2155-2156`): V1 frontends still bypass, and that is owned by 10E and Phase 11 exits (`:2329`, `:2408`).
+- Without an explicit gate amendment or carried clause (the "carried, not claimed" pattern NOW.md uses for earlier phases), the exit audit would have to tick a checkbox the phase cannot meet.
+
+## Your gesture question
+
+Staged atomic gestures do deliver "one history entry" and "no partial history unit". They also qualify the boundary in principle, because canonical state doesn't change until the gesture finishes. Three things are reduced without saying so:
+
+- **G1 (blocking unless resolved): gesture length.** A gesture "accumulates typed operations under the ordinary operation count/storage limits" (`:20-21`), and the count limit is enforced at `operations.rs:583-588`. A long knob drag that appends one `SetParameterBase` per step is refused, so it produces no entry. The frame must say whether a gesture is a replaceable draft (final value per target) or an appended sequence, and what bounds its length.
+- **G2: concurrent edits void the gesture.** Any publication during a drag makes it stale: a recording commit, an external-origin edit, or an undo. "Stale gestures publish nothing" (`:21-22`) is correct optimistic concurrency, but it means a drag can commit zero entries. The frame should declare this as a refusal the frontend surfaces, and say whether resubmitting against the current revision is expected.
+- **G3: audible preview has no owner.** V1 mutates live state during a drag and records the undo entry on release (`undo.rs:926-1044`). The frame makes preview non-canonical but doesn't give it an owner. If a gesture is dropped or stale, the runtime keeps playing a value the canonical revision and any save do not contain, with no revert rule. Either state that 10C delivers no preview path and name its owner (a session-command or Phase 11 obligation that includes revert), or define the revert.
+
+## Required repairs (fillable, but should be in the frame)
+
+1. **Reclamation and collection don't fence outstanding preparations.**
+   - Prepared undo and redo store a history index (`history.rs:111,120`), and append truncates by index. Dropping an applied prefix without a revision or epoch fence lets an already-prepared operation restore the wrong entry.
+   - Publication also replaces the asset registry wholesale (`revision.rs:545`). An operation prepared before orphan collection and published after it silently brings the collected registry entries back.
+   - Both need an explicit fence or a "refuse while preparations or gestures are outstanding" rule, plus a falsifier.
+2. **Recovery ordering and retirement under asynchronous saves.**
+   - "Preserve the existing recovery lifecycle guarantees" (`:85`) assumes V1's synchronous save. V1 retires the snapshot after a manual save and judges "supersedes manual save" by write time (`recovery.rs:134-145`).
+   - Example: an autosave captured at X finishes after a Save at Y. It is written with a later timestamp, so after a crash it is offered over newer saved work.
+   - Retirement must also be keyed on identity: the snapshot is redundant only when its capture identity equals the saved identity.
+   - The frame should state whether autosave joins the ordered request stream.
+3. **Clean state versus persisted floors.**
+   - `allocation` is serialized in `ProjectCandidate` (`document.rs:567-569`). After undoing to the saved state with grown floors, the current document differs from the file, yet it reports clean (`:42-43`).
+   - Define "clean" as equality of history-state identity, and record that closing a clean document intentionally drops floor increments, plus what that means for Export Copy or recovery captures of discarded branches. Otherwise the "false clean state" rule (`:11`) contradicts line 42.
+4. **Asset budget credit timing.** Collection removes registry ownership while external pins (saves, jobs, plans) may still hold the blob (`:91-94`). Say whether `retained_asset_bytes` is credited at registry release or at final release. Crediting at registry release lets new imports push held bytes past the grant, unless the external owners' budgets are shown to charge those bytes. The retained-admission doc (`:31-33`) only asserts that they do.
+5. **Where the real-writer conformance lives.**
+   - The real writer is `pertylizer::io::atomic::write_with`. `synth_project_v2` is only a dev-dependency of `pertylizer` (`crates/pertylizer/Cargo.toml:165`), so the conformance tests must live in pertylizer's test tree.
+   - That writer does temp file, sync and rename in one call (`atomic.rs:154-211`). So only encoding can run in parallel; the whole `write_with` call must sit inside the ordered publication section.
+   - Permission inheritance is best-effort: a failure is only logged (`atomic.rs:245-262`). The permission test should state that.
+
+## Optional (not blocking)
+
+- How many gestures may be open at once, and whether intermediate draft updates are validated per step.
+- Whether "origin" is caller-asserted. Authorization is correctly left to 10E.
+
+## Stopping-rule summary
+
+- **False claim:** B1.
+- **Contradictions:** B2 and B4; repair 3 also contradicts as written.
+- **Contract holes implementers can't settle without a policy decision:** B3 and G1.
+- Everything else either needs explicit text and a falsifier (G2, G3, repairs 1–5) or is optional. The repairs don't block a design, but repairs 1 and 2 touch identity and persistence. Under the review protocol, their fixes should get a focused reread.

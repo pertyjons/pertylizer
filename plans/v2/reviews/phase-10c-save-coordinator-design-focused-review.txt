@@ -1,0 +1,50 @@
+# Focused reread: PID-INV-002 clarification (P1–P3) and save coordinator (C1–C3)
+
+I found no blockers. All six findings are repaired, and none of the repairs adds a new contradiction, false claim or contract hole that an implementer couldn't fill. I made no edits and delegated nothing. I read the files on disk and checked the V1 claims against `atomic.rs`, `recovery.rs`, `autosave_flow.rs`, `project_flow.rs` and `dialog_flow.rs`.
+
+## PID-INV-002 clarification
+
+- **P1 (losing allocations on a clean close): resolved.** The spec now lists "crash, explicit discard, or clean close/load after undo to the saved state" as the ways unsaved allocation history can be lost (`spec-project-stable-identity.md:44-46`). I looked for any other way a document could stay clean while its mark rises. A failed operation publishes nothing, and an abandoned gesture draft is never published either. A no-op at the maximum ordinal doesn't advance the mark. Trimming and orphan collection allocate nothing. Rollback, redo away from the saved state and branch replacement all leave the document dirty. So the list is now complete. It agrees with the coordinator's "undo to saved is clean" rule (`phase-10c-save-coordinator-work.md:88-89`) and with completion-frame lines 69-70.
+- **P2 (the exact recorded mark): resolved.** "At least" is gone. Every place now says reload uses the file's recorded mark, with no option to raise it:
+  - the invariant ("uses exactly", `:43`);
+  - the lifecycle section ("uses the persisted mark rather than reconstructing it", `:98-99`);
+  - the scope note (`:134-135`);
+  - ADR-0014 item 5 (`:44`);
+  - the 0B check (`phase-00b-decisions.md:104-105`);
+  - the completion frame (`:68`).
+- **P3 (other documents still stated the unscoped rule): resolved.**
+  - The renamed test obligation `within_open_monotonicity_and_reload_retains_persisted_mark` (`:119`) now matches the scoped invariant.
+  - ADR-0014 item 5 and the 0B acceptance check are scoped, and both say that earlier 0B evidence is not claimed to have tested the new cases.
+  - The application-operations spec's Script-name reservation rule (`spec-application-operations.md:132-134`) only covers restoring content within an open lifetime, so it doesn't conflict.
+  - The only remaining use of the old test name is in `phase-10a-work.md:3449`. That file's header says current specifications supersede it.
+
+## Save coordinator
+
+- **C1 (file overwritten between open and bind): resolved.**
+  - Opening a file reserves its path against active and pending owners before the read (`:39-46`).
+  - The read, validation, Application creation, binding and marker setup happen under one root authority, or under one exclusive reservation that covers every step.
+  - Publications refuse paths that are being opened, and no bind accepts a read taken before that protection began.
+  - Close-then-reopen requires a fresh protected read.
+  - The general comparison rule (`:52-54`) also applies alias comparison to these pending-open paths.
+- **C2 (delayed cleanup deleting a newer recovery capture): resolved.**
+  - Each pending retirement records the slot's exact head version and request frontier. The final check and the deletion run synchronously under root authority (`:119-128`).
+  - A later successful autosave, from the same session or another one, replaces the head and turns older retirements into no-ops. Both of the reviewer's sequences are now fenced.
+  - A previous-session capture that was accepted during recovery is treated as a head that came before the new session's requests, so a manual save retires it as V1 does.
+- **C3 (no owner after close; unclear untitled refusal): resolved.**
+  - Failed or deferred cleanup no longer blocks close. The root host keeps the retirement records, retries them and reports failures (`:130-136`).
+  - The refusal now has a defined target: registering a second live untitled session (`:138-147`).
+  - An obsolete untitled slot can hand its claim to the new session while the old cleanup stays tracked. Until the new session's first successful autosave, a retry can only remove the exact old capture. This keeps V1's ability to use File > New after a logged cleanup failure (`recovery.rs:316-330`).
+- **Extension normalization: matches V1.** V1's plain Save and Save As both normalize the extension and rebind the path on success (`project_flow.rs:1012-1024`, `dialog_flow.rs:282`). The design resolves normalization before the ownership checks, changes path and marker together, and leaves a failed save unchanged. Because the capture determines the normalization, an admitted Save As path can still be treated as fixed. V1 retires the recovery slot under the old path after normalization (`autosave_flow.rs:244-246`). The "captures requested before it" rule covers that.
+- **Symlinks: matches V1.** `persist` renames over the destination, so a symlink there is replaced by a regular file. Permission inheritance follows the link and is best-effort (`atomic.rs:200-202, 246-262`). The coordinator's alias comparison is stricter than the rename semantics: it refuses some writes that V1 would allow, never the other way round. It doesn't change where the file is written.
+- **Product exit handoff:** it is still pending and unapproved in both documents (coordinator `:159-160, 171-174`; frame `:225-238`).
+
+## Non-blocking observations
+
+Each of these has a clear fill from V1:
+
+1. **The second-untitled check could be read too broadly.** "Refuses before creating/replacing an Application" (`:138-140`) could be read as refusing File > New from a live untitled document, because the old session is still live when the check runs. The intended reading, that the session being replaced doesn't count, should be explicit.
+2. **Unoffered previous-session captures aren't covered.** V1 offers only the newest capture that is newer than its manual file (`recovery.rs:395-407`). Other leftover captures stay in their slots, and V1 overwrites or retires them by slot. The "imported head" rule only covers accepted captures, so whether an autosave or save may overwrite or retire an unoffered one is left implicit.
+3. **Two smaller V1 differences:**
+   - Cleanup tracking is reserved before writing (`:115-116`). So if that capacity runs out, a manual Save can refuse, where V1 never blocks a save on recovery cleanup. Export Copy still works because it retires nothing.
+   - After Save As, V1 also deletes whatever sits in the new path's slot (`autosave_flow.rs:243`). The per-capture rule wouldn't. That's harmless, because such a capture is older than the newly saved file and is not offered.
+4. **Tense mismatch between ADR and spec.** ADR-0014 says the semantic review "is retained with its delivery" (`:97-98`), but the spec says it "remains required" (`:140-141`).

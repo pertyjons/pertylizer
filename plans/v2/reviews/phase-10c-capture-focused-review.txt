@@ -1,0 +1,30 @@
+I found two defects. None of the code behaviour you asked about is wrong. I read the code and tests but couldn't run anything (read-only tools), so whether the suite passes is unverified.
+
+## Defects
+
+**1. A new spec line will fail the fast documentation gate.** `plans/v2/specs/spec-application-operations.md:333` is about 160 characters:
+
+> An append checks available history capacity during preparation, before reservation. Failed/stale/foreign work cannot truncate redo or change canonical state.
+
+`specs/` is one of the checked directories in `scripts/check_v2_docs.py:28`. `check_active_document_width` (`:838-861`) rejects any non-table prose line longer than `MAX_PROSE_WIDTH = 120`, so `check_v2_docs.py` will report it. The work frame has a similar line at `plans/v2/phase-10c-canonical-capture-work.md:21` (about 131 characters), but that file isn't in a checked directory, so it's cosmetic only.
+
+**2. The no-op tests can't tell a real no-op from a refusal.** The tests for the repaired no-op logic only assert `effect() == None`, an unchanged revision and unchanged history. A refusal produces exactly the same observations, so it would also pass. None of them checks that `diagnostics()` is empty:
+- `equal_content_at_another_history_identity_keeps_its_redo_and_revision` (`capture/tests.rs:416-421`)
+- the floor-only case in `captured_rollback_keeps_script_name_reservations_from_newer_commits` (`:320-325`)
+- the identity case in `rollback_noop_keeps_redo_and_successful_rollback_replaces_it` (`:176-180`)
+- the closing case in `full_history_refuses_changed_rollback_during_preparation_and_still_allows_noop` (`:496-500`)
+
+The repair's new match in `history.rs:141-151` returns an `InternalFailure` diagnostic ("encoded and typed rollback effects disagree") when the encoded and typed effects disagree, and the no-op paths can also hit `ResourceLimit` (`history.rs:125-135`). Either refusal leaves effect None, the revision and the history unchanged. So a regression that turned content-identical or floor-only rollback into one of those refusals would pass every no-op test.
+
+A related gap: no test covers a rollback whose content matches the current state but whose history identity differs, while history is full. The full-history test reaches its no-op through the identity shortcut (`capture.rs:93-102`), which returns before `prepare_restoration_change` runs. The code orders this correctly (the no-op return at `history.rs:142` comes before the capacity check at `:152`), but nothing tests that order.
+
+## Checked, no defect found
+- **Capture restore vs. forced history restore:** `prepare_capture_restore` (`revision.rs:435-448`) is the lifetime check plus ordinary `prepare`, so identical bytes produce no new revision. `prepare_history_restore` (`:452-462`) wraps it and still forces a fresh ordinal. `prepare_restoration_change` sends Append to the first and undo/redo to the second (`history.rs:115-118`).
+- **Undo/redo still gets a fresh revision:** the Append-only block (`history.rs:139-159`) never runs for undo/redo, so a floor-only undo/redo is still Complete at a fresh revision with empty affected/created lists and no compile impact. `history/tests.rs:582-591` still asserts this.
+- **APP-INV-003:**
+  - Content-identical and floor-only rollbacks return `Ok(None)`, so the reservation has no publication and nothing is truncated (`preparation.rs:171-188`).
+  - Published with empty affected is refused, the same as the ordinary edit path (`operations.rs:767-776`).
+  - Reconciliation can't produce a legitimate Published-with-empty-affected case. Allocation state is only namespace plus a high-water mark that never decreases, Script floors are deterministic, and every state in one lifetime comes from audited edits (`audit::unchanged_remainder`), so a byte difference always shows up as a changed entity.
+- **Full history at preparation:** the `history_units` check mirrors `operations.rs:778-784`, with the same message. `changes_document()` is false, which the test asserts. History capacity is reserved up to `history_units` at construction (`operations.rs:518-521`), so the reservation-time capacity check can't fire first.
+- **Refusal tests with a real redo suffix:** `failed_and_abandoned_rollbacks_preserve_a_real_redo_suffix` sets up e1 and e2, undoes, then covers stale, `history_bytes = 0` (ResourceLimit from storage, not units, since position 1 < 8), dropped (after asserting `changes_document()`) and epoch-fenced after trim. Each compares (ids, position, state) and a final redo proves e2 survived. Foreign is tested only without a redo suffix, which you didn't ask for.
+- **The initial review's three findings** are addressed in the code, the APP section and the work frame, and the two blank lines before the new APP heading are gone.
