@@ -72,6 +72,8 @@ fn limits() -> ApplicationLimits {
         operations: OperationCount::new(32),
         document_bytes: DocumentByteCount::new(2_000_000),
         history_units: HistoryUnitCount::new(16),
+        history_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(1 << 30),
+        restoration_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(8_000_000),
         copy_entities: CopyEntityCount::new(4096),

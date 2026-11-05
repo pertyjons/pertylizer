@@ -34,6 +34,10 @@ fn core_with_entropy(history: usize, entropy: u8) -> ApplicationCore {
             operations: OperationCount::new(8),
             document_bytes: DocumentByteCount::new(1_000_000),
             history_units: HistoryUnitCount::new(history),
+            history_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(
+                1 << 30,
+            ),
             retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
             preparation_bytes: PreparationByteCount::new(4_000_000),
             copy_entities: CopyEntityCount::new(4096),

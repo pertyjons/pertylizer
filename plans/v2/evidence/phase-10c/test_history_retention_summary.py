@@ -95,3 +95,126 @@ class SummaryControls(unittest.TestCase):
             with patch("sys.argv", ["summary", str(log), str(receipt)]):
                 with self.assertRaisesRegex(ValueError, "digest"):
                     main()
+
+class CommittedSourceControls(unittest.TestCase):
+    def test_modified_dependency_refuses(self):
+        import tempfile
+        from unittest.mock import patch
+        from collect_history_retention import require_committed_sources
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.rs"
+            source.write_bytes(b"modified")
+            with patch("collect_history_retention.ROOT", root), patch(
+                "collect_history_retention.subprocess.check_output", return_value=b"committed"
+            ):
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    require_committed_sources([source], "revision")
+
+    def test_identical_committed_dependency_passes(self):
+        import tempfile
+        from unittest.mock import patch
+        from collect_history_retention import require_committed_sources
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.rs"
+            source.write_bytes(b"committed")
+            with patch("collect_history_retention.ROOT", root), patch(
+                "collect_history_retention.subprocess.check_output", return_value=b"committed"
+            ):
+                require_committed_sources([source], "revision")
+
+class CommittedCollectionControls(unittest.TestCase):
+    def collect(self, *, changed_head=False, changed_source=False):
+        import contextlib
+        import io
+        import tempfile
+        from unittest.mock import patch
+        import collect_history_retention as collector
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.rs"
+            source.write_text("source")
+            old_log = root / "history-retention-exploratory.txt"
+            old_log.write_text("unchanged exploratory log")
+            def check_output(command, **kwargs):
+                if command[:3] == ["git", "rev-parse", "HEAD"]:
+                    return ("b" if changed_head and checks.call_count == 2 else "a") * 40
+                return "test environment"
+            def run(command, **kwargs):
+                self.assertEqual(checks.call_count, 1)
+                from types import SimpleNamespace
+                kwargs["stdout"].write("collected observations")
+                return SimpleNamespace(returncode=0)
+            def check_sources(paths, revision):
+                if changed_source and checks.call_count == 2:
+                    raise ValueError("changed measured source")
+            with patch.object(collector, "ROOT", root), patch.object(collector, "HERE", root), patch.object(
+                collector, "source_paths", return_value={source}
+            ), patch.object(collector, "require_committed_sources", side_effect=check_sources) as checks, patch.object(
+                collector.subprocess, "check_output", side_effect=check_output
+            ), patch.object(collector.subprocess, "run", side_effect=run), patch(
+                "sys.argv", ["collect", "--committed"]
+            ), contextlib.redirect_stdout(io.StringIO()):
+                if changed_head or changed_source:
+                    with self.assertRaisesRegex(ValueError, "HEAD changed|changed measured source"):
+                        collector.main()
+                    self.assertFalse((root / "history-retention-committed-source.json").exists())
+                    self.assertEqual((root / "history-retention-committed.txt").read_text(), "collected observations")
+                else:
+                    self.assertEqual(collector.main(), 0)
+                    receipt = json.loads((root / "history-retention-committed-source.json").read_text())
+                    self.assertEqual(receipt["source_revision"], "a" * 40)
+                    self.assertEqual(receipt["head"], "a" * 40)
+                    self.assertTrue(receipt["source_unchanged"])
+                    self.assertEqual((root / "history-retention-committed.txt").read_text(), "collected observations")
+                self.assertEqual(checks.call_count, 2)
+                self.assertEqual(old_log.read_text(), "unchanged exploratory log")
+
+    def test_committed_collection_checks_twice_and_preserves_exploration(self):
+        self.collect()
+
+    def test_head_change_after_collection_refuses(self):
+        self.collect(changed_head=True)
+
+    def test_source_change_after_collection_refuses(self):
+        self.collect(changed_source=True)
+
+
+class CommittedSummaryControls(unittest.TestCase):
+    def normalize(self, **overrides):
+        import contextlib
+        import io
+        import tempfile
+        from unittest.mock import patch
+        from history_retention_summary import main
+        base = Path(__file__).parent
+        receipt = json.loads((base / "history-retention-exploratory-source.json").read_text())
+        receipt.update(status="committed-source observation; acceptance requires independent review",
+                       source_revision="a" * 40, head="a" * 40)
+        receipt.update(overrides)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "source.json"
+            path.write_text(json.dumps(receipt))
+            output = io.StringIO()
+            with patch("sys.argv", ["summary", str(base / "history-retention-exploratory.txt"), str(path)]), contextlib.redirect_stdout(output):
+                main()
+            return json.loads(output.getvalue())
+
+    def test_valid_committed_observation_retains_revision_without_acceptance(self):
+        report = self.normalize()
+        self.assertEqual(report["source_revision"], "a" * 40)
+        self.assertIn("acceptance requires independent review", report["status"])
+
+    def test_bad_committed_revision_refuses(self):
+        for revision in [None, "bad", "z" * 40]:
+            with self.subTest(revision=revision), self.assertRaisesRegex(ValueError, "provenance"):
+                self.normalize(source_revision=revision)
+
+    def test_committed_head_mismatch_refuses(self):
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            self.normalize(head="b" * 40)
+
+    def test_committed_status_mismatch_refuses(self):
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            self.normalize(status="exploratory; no acceptance evidence")

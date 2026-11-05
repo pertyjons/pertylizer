@@ -264,6 +264,15 @@ fn undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids() {
     }
     let mut core = super::super::tests::core();
     let initial = core.snapshot();
+    let original_limits = core.limits;
+    core.limits.history_bytes = super::super::HistoryByteCount::new(0);
+    let refused = core
+        .execute(initial.revision().expected(), creation())
+        .unwrap();
+    assert_eq!(refused.effect(), OperationEffect::None);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().document(), initial.document());
+    core.limits = original_limits;
     let first = core
         .execute(initial.revision().expected(), creation())
         .unwrap();
@@ -476,6 +485,23 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .find(|node| matches!(node.definition, NodeDefinition::Script(_)))
         .unwrap();
     let id = node.id;
+    let original_limits = core.limits;
+    core.limits.history_bytes = super::super::HistoryByteCount::new(0);
+    let refused = core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetScriptSource {
+                graph: GraphTarget::Existing(graph),
+                node: NodeTarget::Existing(id),
+                source: "invalid text".to_owned().into(),
+                reserve_names: vec![ParameterKey::try_from("refused_name".to_owned()).unwrap()],
+            }),
+        )
+        .unwrap();
+    assert_eq!(refused.effect(), OperationEffect::None);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().document(), snapshot.document());
+    core.limits = original_limits;
     let commit = core
         .execute(
             snapshot.revision().expected(),
@@ -489,6 +515,61 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .unwrap();
     assert_eq!(commit.effect(), OperationEffect::Complete);
     let with_names = core.snapshot();
+    let NodeDefinition::Script(script) = &with_names
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .unwrap()
+        .definition
+    else {
+        panic!("Script expected")
+    };
+    assert_eq!(script.parameters().entries().len(), 2);
+    assert!(
+        script
+            .parameters()
+            .get(&ParameterKey::try_from("refused_name".to_owned()).unwrap())
+            .is_none()
+    );
+    // Script-name floors add a reservation to the alpha-only target. Charge
+    // the actual reconciled capture; spare capacities can differ between pins.
+    let prepared = core
+        .prepare_history(with_names.revision().expected(), HistoryDirection::Undo)
+        .unwrap();
+    let target = core.history()[1]
+        .before()
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .unwrap();
+    let NodeDefinition::Script(target_script) = &target.definition else {
+        panic!("Script expected")
+    };
+    assert_eq!(target_script.parameters().entries().len(), 1);
+    let reconciled_quote = prepared
+        .change
+        .as_ref()
+        .unwrap()
+        .history
+        .after
+        .retained_storage_bytes()
+        .unwrap()
+        .as_u64();
+    let restoration_limit = core.limits.restoration_bytes;
+    core.limits.restoration_bytes = super::super::HistoryByteCount::new(reconciled_quote - 1);
+    let refused = core.finish_preparation(prepared).unwrap();
+    assert_eq!(refused.effect(), OperationEffect::None);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().revision(), with_names.revision());
+    core.limits.restoration_bytes = super::super::HistoryByteCount::new(reconciled_quote);
     // Undo only the reservation: floor reconciliation keeps both names, so the
     // document can be identical while the history position and revision change.
     let position_only = travel(&mut core, HistoryDirection::Undo);
@@ -499,6 +580,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
     assert_eq!(core.snapshot().document(), with_names.document());
     assert!(core.snapshot().revision().ordinal() > with_names.revision().ordinal());
     assert_eq!(core.history_position().get(), 1);
+    core.limits.restoration_bytes = restoration_limit;
     assert_eq!(
         travel(&mut core, HistoryDirection::Undo).effect(),
         OperationEffect::Complete
@@ -571,4 +653,236 @@ fn editor_history_reports_actual_effects_without_requesting_compilation() {
             );
         }
     }
+}
+
+#[test]
+fn retained_byte_refusal_preserves_redo_and_document() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
+    set_pitch(&mut core, 63);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    let before = core.snapshot();
+    let retained = core.retained_history_bytes().unwrap();
+    core.limits.history_bytes = HistoryByteCount::new(capacity_bytes(&core.history).unwrap());
+    let refused = core
+        .execute(before.revision().expected(), pitch(&core, 64))
+        .unwrap();
+    assert_eq!(refused.effect(), OperationEffect::None);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.snapshot().document(), before.document());
+    assert_eq!(core.history_position().get(), 1);
+    assert_eq!(core.history().len(), 2);
+    assert_eq!(core.retained_history_bytes(), Some(retained));
+    core.limits.history_bytes = retained;
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Redo).effect(),
+        OperationEffect::Complete
+    );
+}
+
+#[test]
+fn exact_retained_byte_limit_allows_full_history_restoration() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    for index in 0..core.history.capacity() {
+        set_pitch(&mut core, if index % 2 == 0 { 62 } else { 63 });
+    }
+    assert_eq!(core.history.len(), core.history.capacity());
+    core.limits.history_bytes = core.retained_history_bytes().unwrap();
+    for direction in [HistoryDirection::Undo, HistoryDirection::Redo] {
+        let before = core.snapshot();
+        let prepared = core
+            .prepare_history(before.revision().expected(), direction)
+            .unwrap();
+        let quote = prepared
+            .change
+            .as_ref()
+            .unwrap()
+            .history
+            .after
+            .retained_storage_bytes()
+            .unwrap()
+            .as_u64();
+        core.limits.restoration_bytes = HistoryByteCount::new(quote - 1);
+        let result = core.finish_preparation(prepared).unwrap();
+        assert_eq!(result.effect(), OperationEffect::None);
+        assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+        assert_eq!(core.snapshot().revision(), before.revision());
+        core.limits.restoration_bytes = HistoryByteCount::new(quote);
+        assert_eq!(
+            travel(&mut core, direction).effect(),
+            OperationEffect::Complete
+        );
+    }
+}
+
+#[test]
+fn reservation_rechecks_retention_without_publishing_or_losing_redo() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    set_pitch(&mut core, 62);
+    set_pitch(&mut core, 63);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 64))
+        .unwrap();
+    core.limits.history_bytes = HistoryByteCount::new(0);
+    let OperationReservation::Refused(result) = core.reserve(prepared) else {
+        panic!("byte grant must be rechecked");
+    };
+    assert_eq!(result.effect(), OperationEffect::None);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.history_position().get(), 1);
+    assert_eq!(core.history().len(), 2);
+    assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+}
+
+#[test]
+fn initial_history_capacity_and_current_snapshot_are_admitted() {
+    use super::super::HistoryByteCount;
+    let core = super::super::tests::core();
+    let mut limits = core.limits;
+    limits.history_bytes = HistoryByteCount::new(0);
+    let owner = core.owner;
+    assert!(matches!(
+        ApplicationCore::new(owner, limits),
+        Err(super::super::OperationAdmissionError::InitialHistoryLimit)
+    ));
+    let core = super::super::tests::core();
+    limits = core.limits;
+    limits.restoration_bytes = HistoryByteCount::new(0);
+    assert!(matches!(
+        ApplicationCore::new(core.owner, limits),
+        Err(super::super::OperationAdmissionError::InitialHistoryLimit)
+    ));
+}
+
+#[test]
+fn replacement_at_physical_capacity_keeps_the_reserved_array() {
+    let mut core = super::super::tests::core();
+    let capacity = core.history.capacity();
+    for index in 0..capacity {
+        set_pitch(&mut core, if index % 2 == 0 { 62 } else { 63 });
+    }
+    assert_eq!(core.history.len(), capacity);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    set_pitch(&mut core, 64);
+    assert_eq!(core.history.len(), capacity);
+    assert_eq!(core.history.capacity(), capacity);
+}
+
+#[test]
+fn forward_history_admission_is_exact_and_one_byte_under_refuses() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 62))
+        .unwrap();
+    let quote = capacity_bytes(&core.history).unwrap()
+        + entry_storage_bytes(&prepared.change.as_ref().unwrap().history).unwrap();
+    core.limits.history_bytes = HistoryByteCount::new(quote - 1);
+    let result = core
+        .execute(before.revision().expected(), pitch(&core, 62))
+        .unwrap();
+    assert_eq!(result.effect(), OperationEffect::None);
+    assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert!(core.history().is_empty());
+    core.limits.history_bytes = HistoryByteCount::new(quote);
+    let result = core.finish_preparation(prepared).unwrap();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(core.retained_history_bytes().unwrap().as_u64(), quote);
+}
+
+#[test]
+fn initial_capacity_and_current_capture_accept_exact_grants() {
+    use super::super::HistoryByteCount;
+    let core = super::super::tests::core();
+    let mut limits = core.limits;
+    limits.history_bytes = core.retained_history_bytes().unwrap();
+    limits.restoration_bytes =
+        HistoryByteCount::new(core.snapshot().retained_storage_bytes().unwrap().as_u64());
+    let core = ApplicationCore::new(core.owner, limits).unwrap();
+    assert_eq!(core.retained_history_bytes(), Some(limits.history_bytes));
+    let mut insufficient = limits;
+    insufficient.history_bytes = HistoryByteCount::new(limits.history_bytes.as_u64() - 1);
+    assert!(matches!(
+        ApplicationCore::new(core.owner, insufficient),
+        Err(super::super::OperationAdmissionError::InitialHistoryLimit)
+    ));
+}
+
+#[test]
+fn forward_reservation_rechecks_current_capture_grant() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 62))
+        .unwrap();
+    core.limits.restoration_bytes = HistoryByteCount::new(0);
+    let result = core.finish_preparation(prepared).unwrap();
+    assert_eq!(result.effect(), OperationEffect::None);
+    assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert!(core.history().is_empty());
+}
+
+#[test]
+fn exact_branch_grant_counts_the_prefix_and_replacement_but_not_redo() {
+    use super::super::HistoryByteCount;
+    let mut core = super::super::tests::core();
+    for pitch_value in [62, 63, 64] {
+        set_pitch(&mut core, pitch_value);
+    }
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Undo).effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.history_position().get(), 2);
+    let before = core.snapshot();
+    let prepared = core
+        .prepare(before.revision().expected(), pitch(&core, 65))
+        .unwrap();
+    let quote = core
+        .history
+        .iter()
+        .take(2)
+        .fold(capacity_bytes(&core.history).unwrap(), |total, entry| {
+            total + entry_storage_bytes(entry).unwrap()
+        })
+        + entry_storage_bytes(&prepared.change.as_ref().unwrap().history).unwrap();
+    core.limits.history_bytes = HistoryByteCount::new(quote - 1);
+    let refused = core
+        .execute(before.revision().expected(), pitch(&core, 65))
+        .unwrap();
+    assert_eq!(refused.effect(), OperationEffect::None);
+    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
+    assert_eq!(core.snapshot().revision(), before.revision());
+    assert_eq!(core.history_position().get(), 2);
+    assert_eq!(core.history().len(), 3);
+    core.limits.history_bytes = HistoryByteCount::new(quote);
+    assert_eq!(
+        core.finish_preparation(prepared).unwrap().effect(),
+        OperationEffect::Complete
+    );
+    assert_eq!(core.retained_history_bytes().unwrap().as_u64(), quote);
+    assert_eq!(core.history_position().get(), 3);
+    assert_eq!(
+        travel(&mut core, HistoryDirection::Redo).effect(),
+        OperationEffect::None
+    );
 }

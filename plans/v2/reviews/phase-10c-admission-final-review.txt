@@ -1,0 +1,34 @@
+I found no blocking defects. There is one non-blocking test gap: the collector test doesn't prove that the second source/HEAD check runs after the run. I only read the code and ran nothing, so I'm assuming the new tests pass as their authors reported.
+
+## Gaps you asked me to confirm closed
+
+- **Prefix plus redo, exact and one-under** (`exact_branch_grant_counts_the_prefix_and_replacement_but_not_redo`): closed. The setup is 3 edits and 1 undo, so position 2 with one redo entry. The quote is the array plus the first two entries plus the new entry.
+  - One byte under is refused, and position, length and revision are unchanged.
+  - The exact grant publishes. Afterwards `retained_history_bytes() == quote` and redo is a no-op.
+  - If the charge counted `len` instead of the position, the exact grant would be refused. If it dropped the prefix, the one-under edit would be accepted. Either way the test fails.
+- **Redo refused at reservation** (`exact_retained_byte_limit_allows_full_history_restoration`): closed. The history is genuinely full (length equals capacity of 8).
+  - The quote comes from the actual undo or redo target. The limit is lowered after `prepare_history`, so the refusal at quote−1 comes from the recheck in `reserve()`.
+  - It asserts `ResourceLimit`, and a successful redo afterwards shows the redo entry survived.
+  - `reservation_rechecks_retention_without_publishing_or_losing_redo` now has a redo entry and checks the diagnostic.
+- **Separate file names, and refusal when HEAD or a source changes**: closed. The committed run writes `history-retention-committed*`, a failed run writes no receipt, and the exploratory log is checked unchanged.
+- **Normalizer, valid and invalid provenance**: closed. A valid receipt keeps the revision with a status that still says acceptance needs review. A `None`, malformed or non-hex revision, a `head` mismatch, or a status mismatch is rejected. The receipt it builds on (`history-retention-exploratory-source.json`) has `exit_code: 0` and `source_unchanged: true`, so the new branch is actually reached.
+
+## Removing the hook: preparation and publication still meet the contract
+
+- **The array cannot grow.** The only `history.push` is at `preparation.rs:173-174`, right after `truncate(history_position)`. `reserve()` (`preparation.rs:224-227`) refuses an append when position ≥ `history_units` or position ≥ capacity. So the push always fits in the reserved capacity, and the ready reservation keeps exclusive access until it publishes.
+- **The capacity is reserved once,** at construction (`operations.rs:487-490`). Construction failure maps to `HistoryCapacity` and is tested with `usize::MAX`.
+- **Nothing else changes the history.** No other code in `synth_project_v2/src` replaces, clears, reserves or shrinks it.
+- **The plan's claims hold.**
+  - The charges match `phase-10c-retained-admission.md`. A forward edit charges the array, the prefix and the new entry (`history.rs:222-232`). Undo or redo charges the array and every retained entry. `restoration_bytes` checks the snapshot that becomes current, after the reconciled floors are applied.
+  - Reservation rechecks the grant before it calls `owner.reserve`, so the plan's statement that the grant is "rechecked before borrowing" is true.
+- **The plan's stated limits are accurate.** Only a matching revision, HEAD and status earn the committed label. The normalizer does not recheck `source_sha256` against Git. A failure after collection can leave a new log beside an older receipt, and the digest check rejects that pair.
+
+## Remaining defect (non-blocking)
+
+**The collector test doesn't show the second check happens after the run** (`test_history_retention_summary.py`, `CommittedCollectionControls.collect`).
+
+- The test only asserts that the source check is called twice in total. In the failure cases it never asserts that the committed log was written, and the `run` mock never checks how many source checks have already happened.
+- So if someone moved the second source/HEAD check to before `subprocess.run`, every test would still pass. The code is correct today (`collect_history_retention.py:68-76`); this is about whether the test would catch that regression.
+- **Fix:** in the `run` mock, assert `checks.call_count == 1`, or in the failure cases assert that `history-retention-committed.txt` contains the collected output.
+
+I left aside the low items the earlier reread already accepted, such as construction only refusing `restoration_bytes` at 0 rather than at quote−1.

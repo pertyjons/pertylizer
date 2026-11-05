@@ -25,6 +25,8 @@ fn limits() -> ApplicationLimits {
         operations: OperationCount::new(16),
         document_bytes: DocumentByteCount::new(1_000_000),
         history_units: HistoryUnitCount::new(8),
+        history_bytes: HistoryByteCount::new(1 << 30),
+        restoration_bytes: HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(4_000_000),
         copy_entities: synth_project_v2::authoring::copy::CopyEntityCount::new(4096),
@@ -300,6 +302,8 @@ fn stale_and_foreign_preconditions_report_actual_revision_without_publication() 
 fn empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work() {
     let (mut core, node, _) = core(ApplicationLimits {
         history_units: HistoryUnitCount::new(0),
+        history_bytes: HistoryByteCount::new(1 << 30),
+        restoration_bytes: HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(4_000_000),
         copy_entities: synth_project_v2::authoring::copy::CopyEntityCount::new(4096),

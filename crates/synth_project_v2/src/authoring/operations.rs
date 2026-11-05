@@ -110,17 +110,23 @@ macro_rules! byte_count {
 }
 byte_count!(RetainedAssetByteCount);
 byte_count!(PreparationByteCount);
+byte_count!(HistoryByteCount);
 
 /// Logical payload limits, not allocator/RSS or OS-OOM guarantees. Retained
 /// assets include all owner-lifetime admitted payloads, including history-only
 /// assets. Preparation counts encoded before/candidate documents and
 /// incoming asset payload bytes; forks additionally count their source capture and
-/// intermediate copy document. History retains at most `history_units` captures.
+/// intermediate copy document. History retains at most `history_units` transactions,
+/// with a separate conservative retained-backing grant and current-capture grant.
 #[derive(Debug, Clone, Copy)]
 pub struct ApplicationLimits {
     pub operations: OperationCount,
     pub document_bytes: DocumentByteCount,
     pub history_units: HistoryUnitCount,
+    /// Conservative retained charge for history backing, excluding current capture.
+    pub history_bytes: HistoryByteCount,
+    /// Separate charge for the current capture, including floor-reconciled undo.
+    pub restoration_bytes: HistoryByteCount,
     pub retained_asset_bytes: RetainedAssetByteCount,
     pub preparation_bytes: PreparationByteCount,
     pub copy_entities: super::copy::CopyEntityCount,
@@ -443,6 +449,12 @@ pub enum OperationAdmissionError {
     InitialDocumentLimit,
     #[error("initial owner assets exceed the application retained-asset limit")]
     InitialAssetLimit,
+    #[error("initial current capture or history capacity exceeds retained storage limits")]
+    InitialHistoryLimit,
+    #[error("cannot reserve the configured history capacity")]
+    HistoryCapacity,
+    #[error("cannot quote initial current capture storage: {0}")]
+    InitialStorageQuote(#[from] crate::snapshot_storage::SnapshotStorageError),
 }
 
 /// Owns the sole mutable publication capability. One host owns this facade and
@@ -472,11 +484,22 @@ impl ApplicationCore {
         {
             return Err(OperationAdmissionError::InitialAssetLimit);
         }
+        let mut history = Vec::new();
+        history
+            .try_reserve_exact(limits.history_units.get())
+            .map_err(|_| OperationAdmissionError::HistoryCapacity)?;
+        let initial = owner.snapshot();
+        if initial.retained_storage_bytes()?.as_u64() > limits.restoration_bytes.as_u64()
+            || history::capacity_bytes(&history)
+                .is_none_or(|bytes| bytes > limits.history_bytes.as_u64())
+        {
+            return Err(OperationAdmissionError::InitialHistoryLimit);
+        }
         Ok(Self {
             owner,
             last_operation: OperationOrdinal(0),
             limits,
-            history: Vec::new(),
+            history,
             history_position: HistoryPosition::ZERO,
         })
     }
@@ -505,30 +528,8 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        self.prepare_with_reservation(expected, edit, |history| history.try_reserve(1))
-    }
-
-    // Private cold strategy preserves deterministic reservation-failure coverage.
-    #[cfg(test)]
-    fn execute_with_reservation(
-        &mut self,
-        expected: ExpectedRevision,
-        edit: AtomicEdit,
-        reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
-    ) -> Result<OperationResult, OperationAdmissionError> {
-        let prepared = self.prepare_with_reservation(expected, edit, reserve)?;
-        self.finish_preparation(prepared)
-    }
-
-    fn prepare_with_reservation(
-        &mut self,
-        expected: ExpectedRevision,
-        edit: AtomicEdit,
-        reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
-    ) -> Result<PreparedOperation, OperationAdmissionError> {
         let (before, mut result) = self.admit_preparation()?;
-        let change = match self.prepare_change(expected, edit, before.clone(), &mut result, reserve)
-        {
+        let change = match self.prepare_change(expected, edit, before.clone(), &mut result) {
             Ok(change) => change,
             Err(error) => {
                 result.diagnostics.push(error);
@@ -575,7 +576,6 @@ impl ApplicationCore {
         edit: AtomicEdit,
         before: ProjectSnapshot,
         result: &mut OperationResult,
-        reserve: impl FnOnce(&mut Vec<CommittedChange>) -> Result<(), std::collections::TryReserveError>,
     ) -> Result<Option<preparation::PreparedChange>, OperationDiagnostic> {
         self.owner
             .check_expected(expected)
@@ -727,13 +727,6 @@ impl ApplicationCore {
                 "retained history is full; no change was published",
             ));
         }
-        reserve(&mut self.history).map_err(|_| {
-            diagnostic(
-                DiagnosticCode::ResourceLimit,
-                DiagnosticPath::History,
-                "cannot reserve a committed history unit",
-            )
-        })?;
         let mut compile_impact = changes
             .iter()
             .map(|entity| entity.compile_impact(old, new))
@@ -752,6 +745,7 @@ impl ApplicationCore {
             affected: affected.clone(),
             compile_impact,
         };
+        self.check_history_storage(&change, history::HistoryMovement::Append)?;
         result.result = change.after.revision();
         result.effect = OperationEffect::Complete;
         result.created = state.created;

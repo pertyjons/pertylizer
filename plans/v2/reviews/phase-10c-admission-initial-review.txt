@@ -1,0 +1,40 @@
+I found one blocking defect: the claim that the history array never grows after construction is false, and a valid branch replacement can be refused. The rest are gaps in the required qualification tests plus two low-severity points. I did not run any gate commands, since I only had read-only tools.
+
+## 1. The history array can still grow during preparation (blocking)
+
+**Where:** `operations.rs:532`, `operations.rs:754`, `preparation.rs:224-227`
+
+The plan says the array "is reserved at construction and cannot grow during normal preparation." That isn't true.
+
+- **How it grows:** `prepare()` still passes `|history| history.try_reserve(1)`. Preparation checks space against `history_position`, but `try_reserve` checks against `len`, and `len` includes the redo suffix. Here is a reachable case:
+  1. Construct with `history_units = N`, so capacity is N.
+  2. Make N edits, so `len == capacity`.
+  3. Undo once, so the position is N−1.
+  4. Make a new edit. The check at line 747 passes, and `try_reserve(1)` reallocates. For N=1 the capacity goes from 1 to 4.
+- **Why it matters:**
+  - The growth happens before `check_history_storage`, which then charges the bigger capacity. So a branch replacement can be refused under a grant that exactly fits the configured array, even though `phase-10c-work.md` says a full history must allow branch replacement.
+  - The growth stays even when the edit is refused. Later undo/redo and new edits are then charged for the inflated capacity. This hits two of the plan's own falsifiers: "capacity grows outside admission" and "a refusal alters … allocation."
+- **Why removing `try_reserve` alone won't fix it:** the check in `reserve()` (`self.history.len() == self.history.capacity()`) also uses `len`. Once growth stops, that check would wrongly refuse the valid branch replacement. Today the growth in preparation hides this. Both places need to reason about the truncated length (the position), not `len`.
+- **Why no test catches it:** `a_full_history_allows_restoration_and_branch_replacement` and `exact_retained_byte_limit_allows_full_history_restoration` both build the core with `history_units = 8`, then lower `core.limits.history_units` to 1. The capacity stays at 8, so the array is never actually full. No test builds a core whose capacity equals its configured units and then forks after an undo.
+
+## 2. The required qualification tests are incomplete
+
+**Where:** `history/tests.rs:575-672`, against the plan's "Required qualification" section
+
+- **`history_bytes` is never tested one byte under.** The refusal test sets the grant to `capacity_bytes` alone, which is far below the requirement. Only `restoration_bytes` gets a one-byte-under test.
+- **No exact-boundary test for a forward edit.** Nothing shows an edit being accepted at exactly "retained prefix + candidate entry," or refused one byte below that. The only exact-boundary acceptance for `history_bytes` is for undo/redo.
+- **The "full-history restoration" test doesn't use a full history.** Capacity is 8 while the limit is set to 1 (see finding 1).
+- **The restoration-limit boundary relies on a coincidence.** `exact_retained_byte_limit_allows_full_history_restoration` takes `quote` from the current snapshot, but the undo target is a different snapshot. The one-byte-under refusal only works if the two quotes happen to be equal. The test also doesn't check that the refusal's diagnostic is `ResourceLimit`.
+- **The initial-construction test only covers refusal.** `initial_history_capacity_and_current_snapshot_are_admitted` never shows acceptance at exactly the initial capacity or initial snapshot quote, despite its name.
+- **The reservation recheck is only tested for one case.** It covers a forward edit with `history_bytes = 0`. Neither the `restoration_bytes` recheck nor a recheck for an undo/redo restoration is tested.
+- **The floor-preservation test can't detect a floor change.** `retained_byte_refusal_preserves_redo_document_and_identity_floors` refuses a pitch edit that mints no identities. Its document-equality assertion therefore can't show that allocation or Script-name floors survived the refusal.
+
+## 3. Snapshot-quote errors are reported as resource limits (low)
+
+**Where:** `history.rs:236-240`, `history.rs:252-258`, `operations.rs:490-497`
+
+`retained_storage_bytes().ok()` turns a `SnapshotStorageError` into `ResourceLimit` / `InitialHistoryLimit`. Nothing is silently lost, since the edit is refused. But a failure to compute the quote is reported as the user exceeding a configured budget, rather than as an internal or overflow failure.
+
+## 4. The new plan document isn't linked anywhere (low)
+
+`plans/v2/phase-10c-retained-admission.md` isn't referenced from `phase-10c-work.md`, whose line 84 still names retained-byte accounting as the next action, or from `NOW.md`. I couldn't run `check_v2_docs.py` to see whether it accepts an unlinked document.

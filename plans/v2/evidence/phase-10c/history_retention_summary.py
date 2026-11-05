@@ -115,6 +115,15 @@ def main():
     if receipt["output_sha256"] != hashlib.sha256(raw).hexdigest():
         raise ValueError("log digest disagrees with collection receipt")
     report = summarize(raw.decode())
+    if receipt["source_revision"] != "Pending":
+        revision = receipt["source_revision"]
+        if (not isinstance(revision, str) or len(revision) != 40
+                or any(character not in "0123456789abcdef" for character in revision)
+                or receipt["head"] != revision
+                or receipt["status"] != "committed-source observation; acceptance requires independent review"):
+            raise ValueError("invalid committed-source provenance")
+        report.update(status="committed-source observation; acceptance requires independent review",
+                      source_revision=revision)
     report.update(raw_log_sha256=hashlib.sha256(raw).hexdigest(),
                   source_receipt_sha256=hashlib.sha256(receipt_bytes).hexdigest())
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -1,0 +1,51 @@
+I found no blocking defects. The blocking finding and the two low findings from `/tmp/phase10c-admission-review.txt` are fixed in the current files. The test-coverage finding is only partly fixed, and the new `--committed` mode has a few gaps. I ran nothing; this is from reading the code only.
+
+## The earlier findings, checked against the current files
+
+1. **The history array no longer grows (fixed).**
+   - `prepare()` now passes `|_| Ok(())` instead of `try_reserve(1)` (`operations.rs:531`).
+   - `reserve()` now compares the position, not `len`, with the capacity (`preparation.rs:227`).
+   - Publishing truncates to the position before pushing (`preparation.rs:173-174`), so `len` can never exceed the capacity reserved at construction.
+   - Branch replacement is allowed: the forward charge counts only the prefix up to the position plus the new entry (`history.rs:222-232`). That is exactly what remains after publication.
+   - `replacement_at_physical_capacity_keeps_the_reserved_array` (`tests.rs:727`) fills a history whose capacity equals `history_units`, undoes once, makes a new edit, and checks the capacity is unchanged.
+2. **Test coverage (partly fixed).**
+   - Restoration now takes its quote from the actual undo/redo target and checks the `ResourceLimit` code (`tests.rs:663-684`). It runs on a genuinely full history. The refusal at quote−1 also exercises the reservation recheck for undo/redo.
+   - Construction is now tested accepting exact grants for both limits, and refusing one byte under for `history_bytes` (`tests.rs:768-784`).
+   - Allocation-floor and Script-name-floor preservation under a byte refusal are now tested properly (`tests.rs:267-275`, `488-537`). The Script test confirms the refused name never reaches the owner's floor.
+   - The remaining gaps are listed under the new defects below.
+3. **Quote errors are no longer reported as resource limits (fixed).** A failed quote now gives `InternalFailure` (`history.rs:235-246`). At construction it gives `InitialStorageQuote` (`operations.rs:492`). A capacity overflow would still be reported as `InitialHistoryLimit`, but that can't happen once the reservation has succeeded.
+4. **The plan document is linked (fixed),** from `phase-10c-work.md:52`.
+
+## New defects in the Rust change
+
+1. **(Medium) Forward exact/one-under is tested only with an empty history.** `forward_history_admission_is_exact_and_one_byte_under_refuses` starts with no history and no redo entries, so it never tests the rule that keeps a redo branch from blocking a new edit.
+   - The other relevant tests either use the 1 GiB grant (`replacement_at_physical_capacity…`) or refuse at the bare array cost, far below the requirement (`retained_byte_refusal…`).
+   - So a regression that charged `history.len()` for a new edit, or dropped the prefix entirely, would pass every test.
+   - What's missing: a test with prefix > 0 and a redo branch present that accepts a new edit at exactly "array + prefix + new entry" and refuses one byte under.
+2. **(Low) Smaller boundary and naming gaps.**
+   - At construction, `restoration_bytes` is only refused at 0, never at quote−1.
+   - `reservation_rechecks_retention_without_publishing_or_losing_redo` has no redo entries and doesn't check the diagnostic code, so it doesn't test what its name claims.
+   - `retained_byte_refusal_preserves_redo_document_and_identity_floors` mints no identities. Floors are now covered by other tests, so this is only a misleading name.
+3. **(Low) A dead fault path.**
+   - In production, `prepare_with_reservation`'s closure is now always a no-op, so the "cannot reserve a committed history unit" diagnostic (`operations.rs:753-759`) can only be reached from tests.
+   - `returned_history_reservation_failure_is_atomic_and_retryable` and its comment ("same pre-publication reservation helper") test a hook that production no longer uses.
+   - A test closure that succeeded could also still grow the capacity.
+
+## New defects in `--committed` mode, the normaliser and their tests
+
+The collector does check every listed source against one revision before and after collecting, and requires that HEAD is unchanged. It never accepts evidence automatically. Committed runs write separate `history-retention-committed*` files, so exploratory files are left alone. The source list covers everything the retention test actually compiles, including `yams.md`; the unhashed dev-dependencies aren't used by that test.
+
+1. **(Medium) None of the new behaviour has tests.** `CommittedSourceControls` only tests `require_committed_sources` with a mocked `check_output`. Nothing tests:
+   - the check after collection or the refusal when HEAD changes;
+   - the committed file names, or that exploratory files are left untouched;
+   - the normaliser's new branch (`history_retention_summary.py:118-126`): accepting a valid receipt, or rejecting a bad revision format, a `head` mismatch, or a status mismatch.
+
+   These are exactly the claims in the plan's last paragraph. `CLAUDE.md` also requires rejection tests for receipt fields.
+2. **(Low) The normaliser can't tell a committed receipt from an edited exploratory one.**
+   - An exploratory receipt already has `head` equal to the real HEAD. Setting `source_revision` to `head` and changing the status string is enough to get the "committed-source" label.
+   - The normaliser never checks `source_sha256` against `git show <revision>:<path>`, nor that the hashed set matches the collector's list.
+   - This doesn't grant acceptance, but whoever reviews the evidence must redo that check.
+3. **(Low) A failed run can leave mismatched files.**
+   - If the check after collection fails, `history-retention-committed.txt` has already been overwritten. No receipt is written, so a receipt from an earlier run stays next to the new log.
+   - The normaliser's digest check rejects that pair, so nothing passes silently. But the failed run leaves no record of its own.
+   - Separately, if a listed file is missing from the revision, the run stops with a `CalledProcessError` traceback rather than the clear "measurement source differs" message. It still fails.

@@ -49,7 +49,8 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
 
 ## Subsequent slices
 
-1. Extend restoration qualification to deletion/recreation and retained asset
+1. Qualify [retained backing admission](phase-10c-retained-admission.md).
+   Extend restoration qualification to deletion/recreation and retained asset
    pressure. The [retention experiment](evidence/phase-10c/EVD-0029-history-retention.md)
    supplies exploratory allocation controls. Qualify retained-byte accounting
    and admission under [proposed ADR-0015](decisions/ADR-0015-history-representation.md),

@@ -224,7 +224,7 @@ impl ApplicationCore {
         if change.as_ref().is_some_and(|change| {
             matches!(change.movement, super::history::HistoryMovement::Append)
         }) && (self.history_position.get() >= self.limits.history_units.get()
-            || self.history.len() == self.history.capacity())
+            || self.history_position.get() >= self.history.capacity())
         {
             refuse(
                 &mut result,
@@ -235,6 +235,13 @@ impl ApplicationCore {
                     "prepared history reservation is no longer available",
                 ),
             );
+            return OperationReservation::Refused(result);
+        }
+        if let Some(error) = change.as_ref().and_then(|change| {
+            self.check_history_storage(&change.history, change.movement)
+                .err()
+        }) {
+            refuse(&mut result, self.owner.snapshot(), error);
             return OperationReservation::Refused(result);
         }
         let publication = if let Some(change) = change {

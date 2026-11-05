@@ -17,6 +17,8 @@ pub(in crate::authoring) fn core() -> ApplicationCore {
             operations: OperationCount::new(8),
             document_bytes: DocumentByteCount::new(1_000_000),
             history_units: HistoryUnitCount::new(8),
+            history_bytes: crate::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: crate::authoring::operations::HistoryByteCount::new(1 << 30),
             retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
             preparation_bytes: PreparationByteCount::new(4_000_000),
             copy_entities: crate::authoring::copy::CopyEntityCount::new(4096),
@@ -86,24 +88,14 @@ fn revision_exhaustion_rolls_back_fresh_domain_ids_but_allows_noop() {
     assert_eq!(noop.result_revision(), before.revision());
 }
 #[test]
-fn returned_history_reservation_failure_is_atomic_and_retryable() {
-    // Real TryReserveError through the same pre-publication reservation helper.
-    let mut core = core();
-    let before = core.snapshot();
-    let refused = core
-        .execute_with_reservation(before.revision().expected(), edit(), |history| {
-            history.try_reserve(usize::MAX)
-        })
-        .unwrap();
-    assert_eq!(refused.effect(), OperationEffect::None);
-    assert_eq!(refused.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
-    assert!(refused.created().is_empty());
-    assert_eq!(core.snapshot().document(), before.document());
-    assert_eq!(core.snapshot().revision(), before.revision());
-    assert!(core.history().is_empty());
-    let retry = core.execute(before.revision().expected(), edit()).unwrap();
-    assert_eq!(retry.effect(), OperationEffect::Complete);
-    assert_eq!(core.history().len(), 1);
+fn initial_history_reservation_failure_is_reported() {
+    let core = core();
+    let mut limits = core.limits;
+    limits.history_units = HistoryUnitCount::new(usize::MAX);
+    assert!(matches!(
+        ApplicationCore::new(core.owner, limits),
+        Err(OperationAdmissionError::HistoryCapacity)
+    ));
 }
 
 #[test]

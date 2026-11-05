@@ -106,6 +106,10 @@ impl ApplicationCore {
                 affected: affected.clone(),
                 compile_impact,
             });
+            self.check_history_storage(
+                &history,
+                HistoryMovement::Restore(HistoryPosition(destination)),
+            )?;
             result.result = history.after.revision();
             result.effect = OperationEffect::Complete;
             result.affected = affected;
@@ -184,3 +188,89 @@ fn restoration_effect(
 
 #[cfg(test)]
 mod tests;
+
+// Requested backing, not allocator overhead or RSS. No sharing credit: every
+// retained pin charges all reachable owners (including shared PCM) independently.
+// This intentionally overcharges shared captures/assets and never copies them.
+pub(super) fn capacity_bytes(history: &Vec<CommittedChange>) -> Option<u64> {
+    u64::try_from(
+        history
+            .capacity()
+            .checked_mul(size_of::<CommittedChange>())?,
+    )
+    .ok()
+}
+
+impl ApplicationCore {
+    /// Conservative history charge, including unused reserved entry capacity.
+    /// External captures and preparations have their own host-owned budgets.
+    pub fn retained_history_bytes(&self) -> Option<super::HistoryByteCount> {
+        self.history
+            .iter()
+            .try_fold(capacity_bytes(&self.history)?, |bytes, entry| {
+                bytes.checked_add(entry_storage_bytes(entry)?)
+            })
+            .map(super::HistoryByteCount::new)
+    }
+
+    pub(super) fn check_history_storage(
+        &self,
+        change: &CommittedChange,
+        movement: HistoryMovement,
+    ) -> Result<(), super::OperationDiagnostic> {
+        let retained = (|| {
+            let count = match movement {
+                HistoryMovement::Append => self.history_position.get(),
+                HistoryMovement::Restore(_) => self.history.len(),
+            };
+            let mut bytes = capacity_bytes(&self.history)?;
+            for entry in self.history.iter().take(count) {
+                bytes = bytes.checked_add(entry_storage_bytes(entry)?)?;
+            }
+            if matches!(movement, HistoryMovement::Append) {
+                bytes = bytes.checked_add(entry_storage_bytes(change)?)?;
+            }
+            Some(bytes)
+        })();
+        let unquotable = || {
+            diagnostic(
+                DiagnosticCode::InternalFailure,
+                DiagnosticPath::History,
+                "cannot compute retained history storage charge",
+            )
+        };
+        let retained = retained.ok_or_else(unquotable)?;
+        let current = change
+            .after
+            .retained_storage_bytes()
+            .map_err(|_| unquotable())?;
+        if retained > self.limits.history_bytes.as_u64()
+            || current.as_u64() > self.limits.restoration_bytes.as_u64()
+        {
+            return Err(diagnostic(
+                DiagnosticCode::ResourceLimit,
+                DiagnosticPath::History,
+                "history backing or current restoration capture exceeds retained storage limits",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn entry_storage_bytes(entry: &CommittedChange) -> Option<u64> {
+    entry
+        .before
+        .retained_storage_bytes()
+        .ok()?
+        .as_u64()
+        .checked_add(entry.after.retained_storage_bytes().ok()?.as_u64())?
+        .checked_add(
+            u64::try_from(
+                entry
+                    .affected
+                    .capacity()
+                    .checked_mul(size_of::<super::AffectedReference>())?,
+            )
+            .ok()?,
+        )
+}

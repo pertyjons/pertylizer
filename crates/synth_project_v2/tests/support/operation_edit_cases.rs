@@ -1457,6 +1457,10 @@ fn fork_host_budgets_and_stale_revision_refuse_the_complete_prepared_copy() {
         },
         ApplicationLimits {
             history_units: HistoryUnitCount::new(0),
+            history_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(
+                1 << 30,
+            ),
             ..limits()
         },
         ApplicationLimits {

@@ -89,6 +89,10 @@ pub fn open(notes: FixtureNoteCount, frames: Option<SourceFrameCount>) -> Applic
             operations: OperationCount::new(8),
             document_bytes: DocumentByteCount::new(16 * 1024 * 1024),
             history_units: HistoryUnitCount::new(64),
+            history_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: synth_project_v2::authoring::operations::HistoryByteCount::new(
+                1 << 30,
+            ),
             retained_asset_bytes: RetainedAssetByteCount::new(32 * 1024 * 1024),
             preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
             copy_entities: CopyEntityCount::new(16_384),
