@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | ADR-0015 |
-| Status | Proposed |
+| Status | Accepted |
 | Phase | 10C |
 | Created | 2026-11-05 |
 | Last reviewed | 2026-11-05 |
@@ -13,139 +13,121 @@
 
 ## Durable boundary
 
-The history representation determines which immutable document and asset owners
-must survive undo, save/recovery, compilation and runtime jobs. That ownership
-boundary binds 10C and later 10D consumers. The next retained-byte admission
-slice needs a concrete representation to charge. Existing count, encoded-length
-and asset limits already constrain inputs, but do not directly admit the
-requested typed/encoded history backing measured here. The experiment does not
-derive a worst-case typed-backing bound from encoded size. A new byte policy
-must preserve these existing controls and must not silently discard undo data.
-
-This record is a proposal. Exploratory observations over an uncommitted
-worktree cannot satisfy the committed-source acceptance requirement in
-[the evidence rules](../evidence/README.md). No current persisted or protocol
-contract is changed, and the existing internal snapshot implementation remains
-provisional until acceptance. Default memory limits and eviction policy are not
-selected here.
-
-## Decision boundary
-
-Select a representation and its required admission policy for the current
-canonical transaction vocabulary. Preserve whole-transaction undo/redo, fresh
-restoration revisions, non-decreasing identity floors and immutable assets.
-Do not select a serialized history format, remote-author undo semantics,
-product defaults, garbage collection or a new project schema.
-
-## Evidence
-
-[EVD-0029](../evidence/phase-10c/EVD-0029-history-retention.md) frames the
-requested-allocation experiment. Its observations are explicitly exploratory,
-not accepted evidence. The existing [initial history qualification](../reviews/phase-10c-history-delivery.md)
-qualifies restoration behavior separately from storage selection.
-
-The current status quo retains complete typed document backing and encoded
-bytes for each distinct captured revision, while sharing immutable PCM blobs.
-The allocator experiment measures current behavior, not an alternative design's
-memory or execution cost. It cannot establish that snapshots are optimal.
+History determines which immutable document and asset owners must survive undo,
+save/recovery, compilation and runtime jobs. Retain whole-transaction undo/redo,
+fresh restoration revisions and non-decreasing entity and Script-name floors.
+This decision selects an in-memory representation and admission policy, not a
+serialized history format, product memory default, remote-author policy or GC.
+No persisted or protocol contract changes.
 
 ## Options
 
-1. **Typed inverses.** Store an inverse per operation. This could reduce scalar
-   edit retention, but the full creation/deletion/reference and Script-floor
-   vocabulary needs independently qualified inverse behavior. It is unbuilt and
-   unmeasured here; no claimed byte saving is an observation.
-2. **Before/after domain fragments.** Retain changed records and their reference
-   closure. This makes touched records the intended storage unit, but requires
-   restoration rules across all roots, ordering and identity floors. It is
-   unbuilt and unmeasured here.
-3. **Persistent document structures.** Share unchanged document substructure
-   between revisions. This could preserve snapshot semantics while reducing
-   duplication, but the current model does not supply general persistent sharing of its
-   editable collections.
-   Its retained cost and preparation cost need their own symmetric experiment.
-4. **Bounded complete-document snapshots with shared immutable assets.** Keep
-   the implemented representation, add a separate retained-byte admission limit,
-   and keep the existing history-unit, encoded-document, preparation and asset
-   limits as independent controls. This preserves the already qualified restoration path and has a
-   measured current cost; it accepts duplication of unchanged authored records.
+1. Typed inverses per operation could reduce scalar-edit retention, but need
+   qualified inverses for the complete creation/deletion/reference vocabulary.
+2. Before/after domain fragments could retain only changed records and their
+   reference closure, but need restoration rules across all roots and floors.
+3. Persistent document structures could share unchanged editable substructure;
+   the current model does not provide general persistent collection sharing.
+4. Bounded complete-document snapshots share immutable assets and preserve the
+   existing qualified restoration path, accepting duplication of unchanged
+   authored records and their encoding.
 
-## Proposed decision
+Only option 4 is implemented and measured. No memory or speed superiority over
+unbuilt alternatives is claimed.
 
-Recommend option 4 for the next implementation slice. Add direct retained-byte
-admission alongside the existing count and encoded-document limits; this is a
-more explicit memory policy, not a claim that current history is unbounded. Before accepting the
-representation or enabling larger histories, add independently reviewed
-retained-byte accounting and admission for the actual snapshot representation.
+## Decision
 
-The existing `ProjectSnapshot::retained_storage_bytes` already quotes complete
-reachable backing for one pin, without sharing credit. Adjacent ordinary history
-entries share a captured revision between after/before pins. Summing that quote
-per pin would deliberately overcharge shared captures and asset payloads; it
-must not be presented as unique retained memory. Evaluate this existing quote
-and its supported-build witnesses before introducing another counter.
+Select option 4 with the qualified retained backing admission implemented in
+`9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`.
 
-The charge must cover retained typed backing, encoded document bytes and
-history metadata/capacity. The existing owner-lifetime asset budget remains
-separate: immutable PCM must not be copied for every history entry. Any sharing
-credit must name and validate the shared owner; a conservative overcharge must
-be explicit. Logical requested-byte accounting does not promise an RSS limit.
+`history_units` bounds retained whole transactions. Construction reserves the
+entry array once. `history_bytes` separately charges its full capacity, every
+entry's affected-reference capacity, and both before/after snapshot storage
+quotes. Snapshot quotes include typed backing and encoded document bytes.
+Every pin independently charges its reachable owners, including shared PCM;
+inline handles are also overcharged alongside the entry array. This deliberately
+conservative charge grants no sharing credit and is not unique retained memory.
+It does not copy immutable asset bytes. The independent owner-lifetime asset
+budget remains in force.
 
-Admission and reservation must preserve the document, position, redo suffix and
-identity floors on refusal. Undo/redo needs a separately tested allowance for
-its reconciled current snapshot and preparation, including a full history and
-Script-floor growth. This proposal does not promise that an arbitrarily small
-new byte limit can accommodate every historical restoration.
+`restoration_bytes` separately admits the current capture, including actual
+allocation/Script-floor reconciliation. Forward edits and restorations check
+it in preparation and reservation. Undo/redo retains all original history
+entries. Forward edits charge the retained prefix and new entry; the redo suffix
+is discarded only after successful publication. Refusal preserves canonical
+content, identity floors, position and redo. The history grant is post-publication
+retention, not a transient peak bound while old and new captures coexist.
 
-No automatic eviction or asset collection follows from this choice. Current
-owner-lifetime admitted assets remain pinned. Saved positions, external
-snapshots, recovery, active compiles and jobs need explicit ownership and
-retention rules before reclamation is introduced.
+Existing encoded-document, logical preparation and admitted-asset limits remain
+independent. An insufficient current-capture grant may refuse a larger historical
+restoration. A full history still permits undo/redo and valid branch replacement
+when their separate grants suffice. Saved/recovery/external preparations and
+compiler/runtime/job captures retain separate host ownership and budgets.
+These grants exclude allocator overhead and RSS. Snapshot quoting uses the
+supported-build Arc model and its allocation witnesses.
 
-## Consequences and risks
+No automatic eviction or asset collection is implied. Reclamation must preserve
+all current/history/save/recovery/compiler/runtime/job asset owners and retain
+stable saved-state identities before it is introduced.
 
-- Accepted cost if selected: unchanged authored records and their encoding are
-  duplicated per captured revision; small edits can consume a full document's
-  backing. The first restoration can retain an additional unshared current
-  snapshot even though later cycles remain steady in the tested range. Its
-  allowance must cover that copy as well as preparation. A byte limit makes
-  supported history depth explicit.
-- Safety control: byte admission precedes publication and has refusal tests;
-  asset custody and non-decreasing identity floors retain their existing rules.
-- Revisit condition: representative projects require useful history depth that
-  cannot fit a selected product budget, or preparation cost becomes unacceptable.
-  Then measure fragments or persistent structure against the same semantics and
-  asset/owner controls before replacing the implementation.
+## Evidence and acceptance prerequisites
 
-## Specification update and acceptance prerequisites
+The [admission qualification](../phase-10c-retained-admission.md) retains the
+complete repository gate, affected repair rechecks and independent read-only
+reviews. The final production read found no blocking defect. Exact grants and
+one-byte-under refusals cover initial capacity, forward history, nonempty
+prefix/redo branch replacement and actual undo/redo candidates. Script-name and
+entity-floor refusals, reconciled Script restoration, full physical capacity,
+shared assets and allocation-free publication are also tested.
 
-On acceptance, update APP's provisional storage section with the implemented
-retention charge, limit and restoration policy. Until then APP is unchanged.
-This is a new in-memory policy, not approval to reinterpret native files.
+The complete candidate was committed before [EVD-0029's rerun](../evidence/phase-10c/EVD-0029-history-retention.md).
+The collector verified all measured source hashes against that unchanged
+revision before and after running. All 27 cases repeat three times with identical
+complete observations, and both asset drop orders pass. Lifecycle net backing
+returns to zero. At 2048 notes and 32 edits without PCM, added bytes per edit
+are 610,024 B against an open-owner 618,728 B (98.59%, above the 80% indicator).
+That result characterizes the tested full-snapshot cost, not typical workloads.
 
-Before acceptance, in this order:
+The ordered prerequisites are now:
 
-1. Implement and qualify retained-byte accounting, admission and restoration
-   allowance, with required gates and independent contract/code review.
-2. Commit the complete qualified candidate, preserving unrelated work. This
-   includes admission and the updated measurement harness/fixture.
-3. Rerun EVD-0029 against that exact committed admission revision. The earlier
-   pre-admission exploratory revision cannot qualify the final implementation.
-   Retain the committed-source result and obtain its independent semantic read.
-4. Accept the storage decision and update APP only after those prerequisites
-   pass. Documentation-only status updates do not replace the measured revision.
+1. Qualified admission and restoration allowance: complete.
+2. Complete candidate committed at the exact revision above: complete.
+3. Committed-source collection, normalized result and independent semantic read:
+   complete. The [focused read](../reviews/phase-10c-storage-focused-review.txt)
+   found no blocking issue after the charge/measurement attribution repair.
+4. Decision accepted and APP/current authorities reconciled. This is storage
+   acceptance only, not Phase 10C exit.
 
-The active 10C stream owns these prerequisites; none is discharged by this
-proposal. The current exploratory records remain Active/Pending.
+## Consequences and revisit condition
 
-## Review
+Small scalar edits can retain a full typed document and its encoding. The fixed
+entry array is paid at open. Restoration may retain an additional unshared
+current snapshot; it has a separate grant. Shared PCM still consumes one actual
+payload, even though the conservative quote may charge it many times.
 
-The method and proposal received independent read-only review with the
-exploratory record. The [final focused reread](../reviews/phase-10c-retention-final-rereview.txt)
-found no blocking defect after the substantive repairs. Three remaining minor
-wording corrections received author self-audit and the documentation gate.
-No Accepted status or phase exit is claimed.
+That overcharge directly limits editing depth. With N retained entries whose two
+pins each reach the same PCM payload of size P, the payload component alone
+charges 2 × N × P, although the actual payload is shared once. For example,
+32 such entries reaching an 8 MiB payload charge at least 512 MiB for that
+payload, before typed/encoded backing and metadata. This is arithmetic from the
+policy, not an observed charge in EVD-0029. At the history tip, exhausting the
+grant refuses new forward edits; it does not evict entries or promise additional
+editing depth merely because unique live bytes are small. Undo/redo and branch
+replacement remain subject to their actual grants. EVD-0029 records actual
+requested backing with permissive grants and does not measure this charge or
+qualify a product budget/depth. Accepting this conservative policy is a deliberate
+simplicity tradeoff, supported separately by code review and admission tests.
+
+The separate current/restoration quote also reaches visible PCM. Its grant must
+cover that payload as well as typed/encoded backing, in addition to the separate
+owner-lifetime asset budget and per-history-pin charges. All three grants can
+therefore charge the same physical payload; none is an RSS or unique-byte claim.
+
+Revisit when representative projects cannot retain useful history depth within
+a selected product budget, or preparation cost becomes unacceptable. Measure
+fragments or persistent structures against the same restoration and asset-owner
+controls before replacing the implementation.
 
 Stopping rule: a false conclusion-affecting premise, ownership/identity hole,
-unsound accounting or evidence that cannot support the selected claim blocks
-acceptance. Optional implementation detail does not.
+unsound charge or inadequate evidence blocks acceptance. Optional implementation
+detail does not. Storage acceptance does not complete other 10C obligations.

@@ -1,0 +1,19 @@
+{
+  "all_recorded_hashes_match_git": true,
+  "method": "For each recorded source: git show <source_revision>:<path>, SHA-256 compared to source_sha256; exact path-set comparison to collect_history_retention.source_paths(). No source changed during this check.",
+  "normalized_summary_sha256": "620e993e76578bf3b7b413f632088a79ec5bab8fa115f049d4ca0404c5c54031",
+  "normalizer_command": [
+    "python3",
+    "-B",
+    "plans/v2/evidence/phase-10c/history_retention_summary.py",
+    "plans/v2/evidence/phase-10c/history-retention-committed.txt",
+    "plans/v2/evidence/phase-10c/history-retention-committed-source.json"
+  ],
+  "normalizer_rerun_byte_identical": true,
+  "raw_log_sha256": "9ac1370487fde40dd5a745ee004484b50fa13f1e2931d846740c7ebdfb587de6",
+  "source_files_checked": 330,
+  "source_inventory_matches_collector": true,
+  "source_receipt_sha256": "f941677b31a6c469b496b74f42f72127be9823e49590726ae166ac56a960a004",
+  "source_revision": "9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7",
+  "verified_utc": "2026-11-05T14:30:10.750510+00:00"
+}

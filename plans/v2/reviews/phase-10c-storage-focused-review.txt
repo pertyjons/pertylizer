@@ -1,0 +1,22 @@
+I found no blocking issue for the stated representation choice. The blocking charge finding and both minor findings are repaired. Four minor defects remain. I couldn't run a shell, so I did not recompute the SHA-256 values or rerun the normalizer myself.
+
+## Repairs verified
+
+- **Defect 1 (charge vs. unique bytes): repaired.**
+  - EVD's Conclusion (`EVD-0029…md:239-245`) now limits itself to the actual requested backing. It says the run never records the charge, that the 1 GiB grants qualify no product budget or depth, and that admission correctness rests on the code review and unit tests.
+  - The Limitations section (`:232-234`) says the same.
+  - ADR `:107-118` states the 2 × N × P scaling and that a full grant refuses forward edits rather than evicting entries. Its arithmetic is right: 2 × 32 × 8 MiB = 512 MiB, and "at least" is correct because the canonical header adds bytes. It is labelled "not an observed charge in EVD-0029".
+  - The ADR's charge description matches the code. `entry_storage_bytes` charges both pins plus the `affected` capacity (`history.rs:260-276`). `capacity_bytes` covers the full entry-array capacity. `retained_storage_bytes` adds the inline handle on top of the reachable backing (`revision.rs:247`). An append charges only the prefix and the new entry (`history.rs:222-232`).
+  - The phrase "pins … reach PCM" is accurate. The snapshot's `owner` is `Arc<()>` (`revision.rs:233`), so a pin charges only the assets its content references, not every asset the owner has admitted.
+- **Defect 2 (provenance not linked): repaired.** EVD `:168-170` links `history-retention-committed-provenance.json`.
+- **Defect 3 (inventory coverage): repaired.** EVD `:152-154` now says the unused dev-dependency manifests are not hashed, and disclaims hashing every resolved dependency.
+- **Provenance contents:** revision 9dc5cb01, 330 files, all hashes match Git, the inventory matches the collector, and the normalizer rerun was byte-identical. Its `raw_log_sha256` and `source_receipt_sha256` match the summary (lines 189 and 949) and the digests in the earlier review.
+
+## Remaining defects (all minor)
+
+1. **One leftover grant claim in Results.** EVD `:197-199` says "The separate current/restoration grant accounts for the actual reconciled capture…". The run never observes that grant, which is the same kind of overstatement as defect 1. This line should be attributed to code review or the unit tests, or moved out of Results.
+2. **The restoration grant also pays for PCM, and the ADR doesn't say so.** `check_history_storage` compares `change.after.retained_storage_bytes()` with `restoration_bytes` (`history.rs:243-248`). That quote includes any PCM the new current snapshot reaches. So `restoration_bytes` must be at least about P for any edit or restoration while an asset is visible. That is a third charge on the same payload, alongside the owner-lifetime asset budget and the history grant. The ADR's Consequences cover only the history grant's 2 × N × P.
+3. **The provenance file doesn't pin down which summary it compared.** `normalizer_rerun_byte_identical: true` has no SHA-256 for the committed summary and no date or time for the check, so the record can't show which summary file the claim covers. The check has no reproduction script either; the method exists only as prose inside the JSON.
+4. **The EVD header's Artifacts row is incomplete.** `EVD-0029…md:15` lists the log, receipt and summary but not the provenance artifact that `:168-170` now relies on.
+
+None of these is a false premise behind the conclusion, an ownership or identity hole, or an unsound charge. Under the ADR's stopping rule, they don't block accepting option 4.

@@ -1,0 +1,45 @@
+I found one blocking defect, about the charge versus the actual unique bytes, and two minor ones. Everything else I checked is accurate.
+
+## Defects
+
+**1. The evidence never measures the charge, but the conclusion says it supports the representation under that charge. (Blocking as written.)**
+
+- **What was run.** The harness sets both `history_bytes` and `restoration_bytes` to 1 GiB (`history_retention_fixture.rs:92-95`). It never records `retained_history_bytes()`. So every number in EVD-0029 is unique requested backing, the grants never limited anything, and no charge was observed.
+- **The overstatement.** EVD's Conclusion says the result "supports the bounded complete-document representation under ADR-0015's explicit retained-history/current-capture grants". The run only supports the full-snapshot unique-byte cost. The charge rests entirely on the unit tests.
+- **My estimate of the gap** (inference, not measured). Each pin's quote reaches the shared PCM; the owner-first trace shows one pin alone retaining 8,394,254 B. At 1 note, 8 MiB PCM and 32 edits there are 64 charged pins:
+  - Charge: about 64 × 8.4 MB ≈ 537 MB. Measured history growth: 156,352 B. That is roughly 3,400× over.
+  - At 2048 notes without PCM: about 64 × 0.61 MB ≈ 39 MB charged against 19,520,768 B measured, roughly 2×.
+  - The fixture's own full history (64 units, so 128 pins, at 8 MiB) would charge about 1.074 × 10⁹ B, right at its 1 GiB grant.
+- **The missing consequence.** Running out of the grant refuses edits rather than evicting old entries. `check_history_storage` returns `ResourceLimit` (`history.rs:247-254`), and `reserve()` refuses appends at a full history (`preparation.rs:224-227`). In a PCM-heavy project, the overcharge decides how many edits are possible before forward editing is refused, not only how much memory is used. ADR's Consequences only says the quote "may charge it many times". It never states that the needed `history_bytes` grows with roughly 2 × entries × the PCM each pin reaches, or that hitting it refuses edits at the tip.
+- **Two ways to repair it:**
+  - Narrow EVD's Conclusion to the measured unique-byte cost, and add that consequence and its scaling to the ADR.
+  - Or record the charge per phase in the harness. The harness is in the inventory, so that needs a new commit and a rerun.
+
+**2. The hash-against-commit check isn't referenced anywhere. (Minor.)** EVD says acceptance review "must check the source hashes against the named commit". The root's report (`history-retention-committed-provenance.json`) is that check, but it is untracked and neither EVD nor the ADR links it. If the report isn't committed and linked, the accepted record keeps no trace of the required check.
+
+**3. The source inventory doesn't fully cover the test build. (Minor, non-blocking.)** The collector covers `synth_project_v2`, `synth_core` and `synth_script`, the root manifests and the harness. The test build also resolves the dev-dependencies `synth_engine_v2`, `synth_sequencer` and `synth_modules`, whose manifests take part in feature unification for third-party crates. I see no effect today: `synth_core` and `synth_script` declare no features, and `serde_json`'s features come from the root `Cargo.toml`. Strictly, though, "all measured sources" is a little broader than what the receipt proves.
+
+## Verified with no defect
+
+- **Inventory and digests:**
+  - The receipt lists 330 paths, matching `source_files_checked`. Its `source_revision` and `head` both equal 9dc5cb01; `source_unchanged` is true; exit code is 0.
+  - The receipt's `output_sha256` equals the summary's `raw_log_sha256`. The receipt digest in the summary equals the one in the provenance report.
+  - No `build.rs` or out-of-inventory `include_str!` affects the measured crates.
+- **Table:**
+  - 135,296 / 32 = 4,228; 2,536,672 / 32 = 79,271; 19,520,768 / 32 = 610,024.
+  - 610,024 / 618,728 = 98.59%.
+  - The open-owner bytes rose by 8,704 B (64 entries × 136 B for the reserved array), and the EVD discloses that change.
+- **First undo:** +610,008 / +79,255 / +4,212 B.
+- **Branch and cycles:** branch 1,838,760 → 1,228,752 B; retention flat through cycles 1, 4 and 16; zero-history null controls allocate nothing.
+- **PCM:** exactly +7,340,032 B in retained and application-phase peaks; identical allocation volumes for 1 MiB and 8 MiB.
+- **Asset traces:** 8,405,920 and 8,394,254 B retained; first drops free 5,518 and 17,184 B; pin creation allocates 0.
+- **Peak:** 22,638,071 B during branch replacement.
+- **Repeats and lifecycle:** three identical repeats; the test passed; every lifecycle ends at 0.
+- **ADR charge description** matches `capacity_bytes`, `entry_storage_bytes` and the prefix-only charge on append.
+- **Qualification claims** (exact and one-under grants for initial capacity, forward history, branch with redo, and undo/redo) match the tests at `history/tests.rs:660-826`.
+
+## Checks needing a shell
+
+1. `sha256sum` of `history-retention-committed.txt` and `history-retention-committed-source.json` against `9ac13704…` and `f941677b…`.
+2. Rerun the normalizer and diff its output against the committed summary.
+3. Optionally, print `retained_history_bytes()` at the 32-edit, 8 MiB phases to confirm or correct my estimate in defect 1.

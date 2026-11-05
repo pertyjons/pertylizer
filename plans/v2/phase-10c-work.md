@@ -13,12 +13,13 @@ blocks the relevant slice; optional implementation detail does not.
 ## First slice: transaction history
 
 Use the complete before/after captures already produced by 10B and an applied
-prefix cursor. This is a provisional internal snapshot implementation, not a
-persisted history format or final ADR-0015 storage selection. It avoids writing
+prefix cursor. The initial internal snapshot implementation has subsequently
+received [ADR-0015 storage acceptance](decisions/ADR-0015-history-representation.md).
+It defines no persisted history format. It avoids writing
 and maintaining an inverse for each operation while the canonical vocabulary is
 still developing. Immutable asset blobs are shared. Full document serialization
-is retained per distinct snapshot; total history cost needs qualification before
-selecting the final representation or enabling large histories.
+is retained per distinct snapshot. The later admission/retention qualification
+below selects storage, without choosing product budgets or useful history depth.
 
 Undo and redo use Application's existing opaque preparation/reservation path,
 so canonical publication and runtime scheduling retain their existing ordering.
@@ -52,10 +53,10 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
 1. Qualify [retained backing admission](phase-10c-retained-admission.md).
    Extend restoration qualification to deletion/recreation and retained asset
    pressure. The [retention experiment](evidence/phase-10c/EVD-0029-history-retention.md)
-   supplies exploratory allocation controls. Qualify retained-byte accounting
-   and admission under [proposed ADR-0015](decisions/ADR-0015-history-representation.md),
-   then commit the qualified admission candidate, rerun evidence at that exact
-   revision and settle final storage selection.
+   supplies committed-source allocation controls. Retained-byte accounting,
+   admission and [ADR-0015](decisions/ADR-0015-history-representation.md) storage
+   acceptance are complete at the qualified committed candidate and its exact
+   measured revision.
    History reclamation remains separate. Include all
    current document/history/save/recovery/compile/runtime owners before any
    asset collection; the existing owner-lifetime asset retention is not GC.
@@ -81,7 +82,12 @@ baseline, not authored by this slice. No commit may absorb that work implicitly.
 The first transaction-history slice is complete at the boundary recorded in
 [the delivery record](reviews/phase-10c-history-delivery.md). The complete
 repository gate, affected test-repair rechecks and independent reviews are
-retained there. No phase exit or final storage decision is claimed. The next
-bounded action is retained-byte accounting and admission. The allocation
-experiment and storage proposal are prepared, but formal storage acceptance
-requires admission qualification first, followed by its committed-source rerun.
+retained there. [Retained backing admission](phase-10c-retained-admission.md)
+is also qualified and committed at `9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`.
+Its exact committed-source retention rerun passes all controls and independent
+semantic review. ADR-0015 is accepted for bounded snapshot storage with explicit
+conservative overcharge/refusal consequences. No phase exit is claimed.
+Remaining design receives independent consultation before implementing gesture
+grouping, saved identity, save/recovery and explicit reclamation. No product exit
+clause is amended without the maintainer's explicit decision. Every original
+work item and exit remains required.

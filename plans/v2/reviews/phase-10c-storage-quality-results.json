@@ -1,0 +1,38 @@
+{
+  "artifacts": {
+    "plans/v2/evidence/phase-10c/history-retention-committed-provenance.json": "32c169b7e7938ae28035baca40e5999593829837408396e10e666dcc8afc907b",
+    "plans/v2/evidence/phase-10c/history-retention-committed-source.json": "f941677b31a6c469b496b74f42f72127be9823e49590726ae166ac56a960a004",
+    "plans/v2/evidence/phase-10c/history-retention-committed-summary.json": "620e993e76578bf3b7b413f632088a79ec5bab8fa115f049d4ca0404c5c54031",
+    "plans/v2/evidence/phase-10c/history-retention-committed.txt": "9ac1370487fde40dd5a745ee004484b50fa13f1e2931d846740c7ebdfb587de6"
+  },
+  "checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_status": 0,
+      "output_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_status": 0,
+      "output_sha256": "d3dc85e2007665c2ff4ac058916af028cced96365032ae5723a59f7248f2c530"
+    },
+    {
+      "command": "python3 -B -m unittest discover -s plans/v2/evidence/phase-10c -p 'test_*.py'",
+      "exit_status": 0,
+      "output_sha256": "9e4bff098f86faa7624c9041cbd3dfef66c49733bbcf03d0c18a570444be558c"
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_status": 0,
+      "output_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_status": 0,
+      "output_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+    }
+  ],
+  "independent_reader": "Claude Code read-only initial and focused semantic review; blocking attribution finding repaired; focused reread found no blocking issue; minor precisions self-audited",
+  "measured_source_revision": "9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7",
+  "scope": "ADR-0015 storage acceptance and EVD-0029 committed-source observations only; no Phase 10C exit"
+}

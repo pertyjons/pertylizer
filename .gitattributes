@@ -7,3 +7,5 @@ plans/v2/reviews/phase-9-software-qualification-results/*.log -text whitespace=-
 plans/v2/reviews/phase-10a-*.patch -whitespace
 # Preserve the exact exploratory history-retention command log.
 plans/v2/evidence/phase-10c/history-retention-exploratory.txt -text whitespace=-blank-at-eof
+# Preserve the exact committed-source history-retention command log.
+plans/v2/evidence/phase-10c/history-retention-committed.txt -text whitespace=-blank-at-eof

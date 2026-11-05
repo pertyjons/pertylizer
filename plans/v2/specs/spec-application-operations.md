@@ -211,12 +211,13 @@ representation; 10E defines exact protocol schemas and obtains approval for exis
 are consumer tasks, not holes in the initial result/revision contract. Shared streaming-job consumers
 follow accepted ADR-0028 and JOB; their implementation qualification remains separate.
 
-## Experimental transaction history (10C first slice)
+## Experimental transaction history (10C)
 
 The Application boundary retains an ordered sequence of committed whole
 transactions and an applied-prefix `HistoryPosition`. The suffix is available
-for redo. Snapshot storage is provisional: immutable before/after document
-captures share asset blobs. It introduces no persisted history representation.
+for redo. [ADR-0015](../decisions/ADR-0015-history-representation.md) selects bounded
+complete-document snapshots: immutable before/after document captures share
+asset blobs. It introduces no persisted history representation.
 
 Undo restores the preceding transaction's before capture; redo restores the
 next transaction's after capture. Both use expected-revision admission and the
@@ -231,9 +232,20 @@ no-op, dropped preparation and stale/foreign capabilities preserve both position
 and suffix. Undo/redo never append another transaction or consume a history
 slot; they remain available at the retained-transaction limit. Restoration must
 satisfy the document, logical preparation and retained-asset budgets after floor
-reconciliation. All fallible work precedes the final publication capability.
+reconciliation. `history_bytes` conservatively charges the fixed reserved entry
+array, affected-reference capacities and both before/after snapshot storage
+quotes per entry, without sharing credit for captures or PCM. Forward edits
+charge the retained prefix and new entry; undo/redo charges every retained entry.
+`restoration_bytes` separately admits the actual current capture after floor
+reconciliation, including its reachable PCM. Both grants are checked during
+preparation and reservation. An insufficient grant refuses publication without
+changing canonical state, position or redo; reaching the tip's history-byte
+grant refuses new edits rather than evicting undo data. These requested-backing
+grants are not unique memory, transient preparation peaks, allocator overhead or
+RSS limits. All fallible work precedes the final publication capability.
 
 This slice supplies no gesture grouping, saved marker, eviction or orphan
 collection. Owner-lifetime admitted assets remain retained under the existing
-asset budget. ADR-0015's final storage selection and ADR-0019's external-author
-policy remain open until the slices that need them; no remote adapter is added.
+asset budget. ADR-0019's external-author policy remains open until its slice;
+no remote adapter is added. Storage acceptance does not qualify the remaining
+10C work or frontend migration.

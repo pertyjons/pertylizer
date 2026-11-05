@@ -24,13 +24,18 @@ Activated by the maintainer on 2026-11-05. The bounded plan and falsifiers are i
 [the 10C work plan](phase-10c-work.md). The initial transaction-history slice
 is qualified by [the delivery record](reviews/phase-10c-history-delivery.md):
 undo/redo uses the existing Application publication and runtime boundary.
-The [retention experiment](evidence/phase-10c/EVD-0029-history-retention.md)
-records exploratory controls and the [storage proposal](decisions/ADR-0015-history-representation.md).
-Next: qualify retained-byte accounting and admission. Final storage acceptance
-requires committing the qualified admission candidate and rerunning evidence at
-that exact revision; reclamation remains separate.
-Gesture grouping, saved-position tracking, save, autosave and recovery remain
-later slices. 10D and 10E are not activated. No Phase 10C exit
+The [retained backing admission](phase-10c-retained-admission.md) is qualified
+and committed at `9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`. The
+[retention experiment](evidence/phase-10c/EVD-0029-history-retention.md) has now
+completed its separate committed-source rerun, with all controls passing and
+330 source hashes matching that commit. Independent semantic review passes;
+[ADR-0015](decisions/ADR-0015-history-representation.md) is accepted for storage,
+with explicit conservative overcharge and edit-refusal consequences.
+Remaining save/recovery and lifecycle design is undergoing independent
+consultation before the next implementation slices. The original product exit
+clauses remain in force while their phase ownership awaits a maintainer decision.
+Gesture grouping, saved-position tracking, save, autosave, recovery and explicit
+reclamation remain required. 10D and 10E are not activated. No Phase 10C exit
 is claimed.
 
 ## Phase 10B — complete
