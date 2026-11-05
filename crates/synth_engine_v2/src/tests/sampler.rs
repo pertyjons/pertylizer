@@ -682,7 +682,10 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
     assert_eq!(trigger.prepared.slot(), step.prepared());
     assert!(matches!(
         plan.prepared_nodes()[step.prepared().index()],
-        crate::node::kernels::PreparedNode::Sampler { .. }
+        crate::node::kernels::PreparedNode::Sampler {
+            direction: crate::sample::PlayDirection::Forward,
+            ..
+        }
     ));
     for (played, velocity, accepted) in [
         (59, 0.5, false),
@@ -801,7 +804,8 @@ fn a_map_of_two_zones_and_a_direction_not_built_are_refused_by_name() {
             zones: 2
         }
     ));
-    for direction in [PlayDirection::Reverse, PlayDirection::PingPong] {
+    {
+        let direction = PlayDirection::PingPong;
         let ir = voice(
             vec![mono_sample()],
             SampleMap::new(vec![zone(SampleRef::new(0), None)]),
@@ -974,6 +978,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
     )];
     let resources = crate::sample::prepared::SamplerMapResources::new(plan.id(), &maps);
     let prepared = PreparedNode::Sampler {
+        direction: crate::sample::PlayDirection::Forward,
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map: crate::sample::prepared::SamplerMapSlot::new(plan.id(), 0),
         level: Amplitude::UNITY,
@@ -1187,3 +1192,6 @@ mod first_match;
 
 #[path = "sampler/selection_budget.rs"]
 mod selection_budget;
+
+#[path = "sampler/note_sampler.rs"]
+mod note_sampler;

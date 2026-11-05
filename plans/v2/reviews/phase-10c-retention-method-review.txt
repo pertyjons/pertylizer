@@ -1,0 +1,31 @@
+I found no blocking defect in how the windows and nested peaks are worked out. There are seven defects in the controls and in how the results would be attributed. The first three should be fixed before the next collection.
+
+**What holds**
+- **Phase windows:** in `allocation-counter` 0.8.1, each nested `measure()` counts only what happens in its own frame (`allocator.rs:29-41`). So `entry + bytes_max` (`history_retention.rs:63`) correctly gives retained bytes on entry plus the largest positive rise. Frees of earlier memory go negative, and `bytes_max` only updates while the count is above zero, which is right.
+- **Nested peak:** when a child frame closes, its peak is added to the parent's (`lib.rs:124-133`), so the parent's peak is the sum of child peaks. The EVD is right to forbid using it, and the harness doesn't.
+- **Lifecycle balance:** `outer.bytes_total == ledger.allocated` catches any allocation made between phases, such as while building the `Observation` rows. `ledger.retained == 0` together with `outer.bytes_current == 0` catches frees made between phases. The counter doesn't override `alloc_zeroed` or `realloc`, so both go through its counted `alloc`/`dealloc`, and no allocation path escapes counting.
+- **Threads:** the measured path doesn't use threads (nothing spawns in `operations*` or `revision.rs`).
+- **Drop-order control:** the pin-first order does settle the earlier question. After the pin is dropped, the owner still holds more than 8 MiB while neither the current snapshot nor any history snapshot references an asset. So the owner's admitted-asset store is what keeps it.
+
+**Defects**
+
+1. **The drop-order control never checks that only one copy of the asset exists.** `asset_lifetime` asserts only that retained bytes stay above 8 MiB (`:224-231`). If the pin had cloned the 8 MiB asset, both drop orders would still pass. That's because the matrix's "pin cloned backing" check (`:146-149`) has no counterpart here. Also:
+   - The assertion at `:224-227`, "admitted asset was not retained", is met by the live pin in both orders, so it can't detect lost owner retention.
+   - In the pin-first order, the assertion at `:228-231` is what actually tests owner retention, but its message says "pin lost asset custody". A failure would be misreported.
+   - Without a shared-backing assertion (e.g. `rows[2].retained == rows[1].retained`, plus a bound saying the first drop frees well under the payload size), the claim that custody is shared and not copied rests on reading the numbers by eye.
+
+2. **The repeat-cycle control can't falsify "does not continually accumulate".** It compares a single extra undo/redo cycle (`:142-145`). Growth that fits into capacity a container already has costs zero bytes in that cycle and only shows when the container reallocates. One cycle can't tell no accumulation from slow accumulation. It needs retained bytes after several different cycle counts (e.g. 1, 4 and 16), or enough cycles to force any growing container to reallocate.
+
+3. **Peaks reflect the counter's own reallocation, not the production allocator's.** `CountingAllocator` doesn't override `realloc`, so the default path allocates the new block, copies, then frees the old one. Old and new are therefore both counted at once on every `Vec` growth, including the growth of the `encoded` buffer and of `history` (which grows through `try_reserve(1)` and doubles). The system allocator can often grow large blocks in place. The EVD's "requested-byte peak" therefore includes artifacts the production allocator need not produce. Separately, "absolute" means relative to the start of the measured lifecycle, not the process. Neither point is stated.
+
+4. **The `open` and `import` peaks include building the fixture.** `fixture::open` builds the JSON candidate and the note clones, which scale with note count. `pcm()` creates a temporary `vec![0.25; n]` of f32 samples (4·n bytes) before encoding. All of this happens inside the `open` and `import` phases. Retained bytes are unaffected, but the "peak vs note count / PCM size" answer for these phases can't be credited to Application code. Building the candidate in its own measured phase, or stating the attribution, would fix it.
+
+5. **The no-PCM-copy check covers only `append`.** Allocated bytes are compared between the 1 MiB and 8 MiB cases only for row 1 (`:294-297`). A temporary PCM copy during undo, redo, the repeat cycle, the pin or the branch would raise peaks there and go undetected, because it doesn't change retained bytes.
+
+6. **The zero-history "empty controls" are never asserted.** The EVD calls the undo/redo phases empty controls when there are zero transactions, but nothing checks that rows 2–4 allocate zero bytes when `transactions == 0`. The values are only recorded.
+
+7. **The repeatability rule differs between code and EVD.** The EVD requires identical *retained-byte* observations. The code compares the whole `Case`, including peak, allocated bytes and allocation count (`:268`, `:318`). This is stricter than the EVD, and a mismatch in one of the extra fields would fail the run on grounds the EVD doesn't name. One of the two should be aligned to the other.
+
+**Minor framing point.** The refutation is worded as "in proportion to document size", but the 80% test is a ratio at a single point (2048 notes against the open owner's retained bytes). In this fixture that denominator is mostly the document plus its `encoded` buffer, so the ratio is a reasonable proxy. Still, the matrix already has the per-edit slope across 1, 256 and 2048 notes, and the EVD doesn't use it to show proportionality. Without it, the conclusion should be limited to the ratio.
+
+**Unaffected:** the conclusions about retained bytes, lifecycle balance, a pin not adding bytes in the matrix, and one owner keeping the asset in the pin-first order.

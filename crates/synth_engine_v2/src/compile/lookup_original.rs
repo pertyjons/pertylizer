@@ -125,7 +125,7 @@ pub(super) fn lower_original(
     // sample prepared. An unreached reference resolves to no slot.
     let mut reached = vec![false; ir.samples().len()];
     for node in ir.nodes() {
-        if let IrNodeKind::Sampler { map, .. } = node.kind()
+        if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } = node.kind()
             && let Some(map) = ir.map_of(map)
         {
             for zone in map.zones() {
@@ -531,8 +531,16 @@ pub(super) fn lower_original(
             }
             for instance in 0..instances {
                 parameter_targets.push(ParameterTarget {
+                    sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
+                        && ir.sampler_in_direct_note_island(*id)
+                    {
+                        crate::plan::SamplerTransportCut::DirectIsland
+                    } else {
+                        crate::plan::SamplerTransportCut::Legacy
+                    },
                     sampler_map: match prepared {
                         crate::node::kernels::PreparedNode::Sampler { map, .. }
+                        | crate::node::kernels::PreparedNode::NoteSampler { map, .. }
                             if spec.control == crate::node::kernels::SAMPLER_TRIGGER =>
                         {
                             Some(map)
@@ -686,6 +694,16 @@ pub(super) fn lower_original(
             };
             let slot = NoteSlot::new(plan_id, note_targets.len());
             note_targets.push(NoteTarget {
+                delivery: if descriptor.controls.iter().any(|spec| {
+                    spec.control == control
+                        && spec.magnitude == Some(crate::node::NoteMagnitude::Trigger)
+                }) {
+                    crate::plan::NoteGateDelivery::TriggerMagnitude
+                } else {
+                    crate::plan::NoteGateDelivery::ScalarGate
+                },
+                // Constructor migration only; frozen controls have no named policies.
+                voice_group: None,
                 node: node_slot,
                 control,
                 parameter,

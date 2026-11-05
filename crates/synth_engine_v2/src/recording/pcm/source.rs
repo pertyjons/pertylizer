@@ -31,6 +31,25 @@ pub(super) struct SourceSpan<'a> {
 }
 
 impl SoftwareSource {
+    pub(super) fn checked_end(
+        request: super::PcmCaptureRequest,
+        frames: FrameCount,
+        maximum: FrameCount,
+    ) -> Result<SampleTime, super::PcmCaptureError> {
+        if frames > maximum {
+            return Err(super::PcmCaptureError::FrameBudget);
+        }
+        let end = request
+            .source_at
+            .checked_add(frames)
+            .map_err(|_| super::PcmCaptureError::Range)?;
+        request
+            .source_first
+            .as_u64()
+            .checked_add(frames.as_u64())
+            .ok_or(super::PcmCaptureError::Range)?;
+        Ok(end)
+    }
     #[cfg(test)]
     pub(in crate::recording::pcm) fn corrupt_sample_for_test(&mut self, index: usize, value: f32) {
         if let Some(sample) = self.samples.get_mut(index) {
@@ -58,16 +77,7 @@ impl SoftwareSource {
         let frames = FrameCount::new(
             u64::try_from(samples.len() / channels).map_err(|_| CaptureError::LayoutOverflow)?,
         );
-        if frames > maximum_frames {
-            return Err(super::PcmCaptureError::FrameBudget);
-        }
-        let end = start
-            .checked_add(frames)
-            .map_err(|_| super::PcmCaptureError::Range)?;
-        first
-            .as_u64()
-            .checked_add(frames.as_u64())
-            .ok_or(super::PcmCaptureError::Range)?;
+        let end = Self::checked_end(request, frames, maximum_frames)?;
         let mut storage = Vec::new();
         super::check_allocation::<f32>(samples.len(), occupied, limit)?;
         storage

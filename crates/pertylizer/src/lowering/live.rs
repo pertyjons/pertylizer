@@ -226,7 +226,7 @@ pub(crate) fn prepare_unqualified(
     };
     let maximum = profile.capabilities().maximum_block_size().as_u64();
     let end = PlanPosition::new(lowered.lowered_frames.as_u64());
-    let (control, audio) = SessionControl::prepare(plan, stream, profile, limits)
+    let (control, audio) = SessionControl::prepare(plan.into(), stream, profile, limits)
         .map_err(|error| preparation(&error))?;
     let (commands, command_reader) = HeapRb::new(COMMAND_SLOTS).split();
     let (completion_writer, completed) = HeapRb::new(COMMAND_SLOTS).split();
@@ -358,7 +358,7 @@ impl SongPlayback {
             .map_err(|error| SongEditError::Preparation(error.to_string()))?;
         let mut packet = self
             .control
-            .prepare_compatible_replacement(plan, stream, profile, self.limits)
+            .prepare_compatible_replacement(plan.into(), stream, profile, self.limits)
             .map_err(|error| match error {
                 PlanReplacementError::Transport | PlanReplacementError::Full => SongEditError::Busy,
                 PlanReplacementError::NoteObligations => {
@@ -471,7 +471,7 @@ impl SongPlayback {
         let mut packet = self
             .control
             .prepare_running_replacement(
-                plan,
+                plan.into(),
                 stream,
                 RunningReplacementRequest {
                     profile,

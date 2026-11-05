@@ -30,11 +30,13 @@
 //! named exhaustion. A width chosen too small costs a reported exhaustion, never a wrongly
 //! released note.
 
+mod groups;
 #[path = "identity/storage.rs"]
 mod storage;
+pub use groups::IdentityGroupStorageQuote;
 pub use storage::{
     IdentityConstructionStorageQuote, IdentityProducerCount, IdentitySlotCount,
-    IdentityStorageError,
+    IdentitySplitStorageQuote, IdentityStorageError,
 };
 use thiserror::Error;
 
@@ -201,6 +203,28 @@ pub enum OrphanCause {
 /// Why the table could not be built, or could not mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IdentityError {
+    #[error("grouped identity rebuild requires a newly admitted plan")]
+    GroupRebuildRequiresPlan,
+    #[error("instrument identity policy layout is inconsistent")]
+    GroupPolicyLayout,
+    #[error("note target {note:?} is outside the identity policy's plan")]
+    GroupTarget { note: crate::plan::NoteSlot },
+    #[error("{producer} has no identity grant for instrument {instrument:?}")]
+    GroupNotGranted {
+        producer: ProducerId,
+        instrument: crate::logical::LogicalInstrumentIdentity,
+    },
+    #[error("{producer}, instrument {instrument:?} exhausted its {admitted} identities")]
+    GroupCapacity {
+        producer: ProducerId,
+        instrument: crate::logical::LogicalInstrumentIdentity,
+        admitted: HeldNoteCount,
+    },
+    #[error("{producer}, instrument {instrument:?} has retired identities and none free")]
+    GroupRangeEroded {
+        producer: ProducerId,
+        instrument: crate::logical::LogicalInstrumentIdentity,
+    },
     #[error(transparent)]
     Storage(#[from] IdentityStorageError),
     /// The table identity space is spent.
@@ -392,6 +416,7 @@ pub struct EndedNote {
 #[derive(Debug)]
 #[must_use]
 pub struct IdentityTable {
+    group_policy: Option<std::sync::Arc<groups::GroupPolicy>>,
     pub(super) id: TableId,
     pub(super) slots: Vec<Slot>,
     pub(super) ranges: Vec<Range>,
@@ -409,10 +434,11 @@ pub struct IdentityTable {
     minted: u64,
 }
 
-/// A split refusal returns its original table alongside this cause.
+/// Why a two-producer identity source cannot be quoted or split.
+/// An actual split failure also returns the original table to its caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub(crate) enum IdentitySplitError {
-    #[error("identity table is not a fresh contiguous two-producer partition")]
+pub enum IdentitySplitError {
+    #[error("identity source requires a fresh contiguous two-producer partition")]
     Partition,
     #[error(transparent)]
     Storage(#[from] IdentityStorageError),
@@ -422,6 +448,7 @@ pub(crate) enum IdentitySplitError {
 /// It is not an `IdentityTable`: no operation on it can address another producer.
 #[derive(Debug)]
 pub(crate) struct RangeMinter {
+    group_policy: Option<std::sync::Arc<groups::GroupPolicy>>,
     pub(super) id: TableId,
     pub(super) producer: ProducerId,
     pub(super) span: Range,
@@ -515,3 +542,11 @@ mod copy_tests;
 pub(crate) fn fail_storage_after<T>(count: usize, body: impl FnOnce() -> T) -> T {
     storage::faults::after(count, body)
 }
+
+#[cfg(test)]
+pub(crate) use groups::tests::grouped_plan as grouped_plan_for_tests;
+
+#[cfg(all(test, feature = "simulated-ingress"))]
+pub(crate) use groups::tests::grouped_live_plan;
+#[cfg(test)]
+pub(crate) use groups::tests::grouped_mixed_groups_plan;

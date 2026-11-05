@@ -344,7 +344,8 @@ impl SamplerResourceBank {
         };
         let direction = match node.direction {
             synth_core::params::PlayDirection::Forward => PlayDirection::Forward,
-            _ => return Err(BridgeError::Unsupported("playback direction")),
+            synth_core::params::PlayDirection::Reverse => PlayDirection::Reverse,
+            synth_core::params::PlayDirection::PingPong => PlayDirection::PingPong,
         };
         let kind = IrNodeKind::Sampler {
             map: SampleMapRef::new(0),

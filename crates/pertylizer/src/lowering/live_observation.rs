@@ -111,7 +111,7 @@ impl SongObservationControl {
         };
         packet
             .attach_observation(admission)
-            .map_err(|(_, error)| SongPlaybackError::Preparation(error.to_string()))?;
+            .map_err(|error| SongPlaybackError::Preparation(error.to_string()))?;
         Ok(mirror)
     }
 

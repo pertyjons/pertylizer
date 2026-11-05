@@ -673,9 +673,8 @@ impl AdmittedExactCompiledStream {
         // The lifecycle, by the commit body itself rather than a description of it. A fresh
         // partition is what a first schedule stamps against; its stamped output is
         // discarded, so the epoch it carries names nothing.
-        let mut partition =
-            crate::identity::IdentityTable::from_admitted_ranges(plan.note_producer_ranges())
-                .map_err(ExactCompiledStreamError::Partition)?;
+        let mut partition = crate::identity::IdentityTable::from_admitted_plan(plan)
+            .map_err(ExactCompiledStreamError::Partition)?;
         let origin = events.first().map_or(PlanPosition::ZERO, |e| e.position());
         let mut walk = arrays::reserve(events.len(), "exact relative walk")?;
         for event in events.iter().copied() {
@@ -704,6 +703,20 @@ impl AdmittedExactCompiledStream {
         &self,
     ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
         arrays::bytes::<ExactPlanEvent>(self.events.capacity())
+    }
+
+    /// Copy this already-admitted immutable stream under the caller's backing
+    /// entitlement. Plan, issuer and exact references remain unchanged.
+    pub fn try_copy(&self) -> Result<Self, ScheduleStorageError> {
+        let mut events = arrays::reserve(self.events.len(), "exact stream copy")?;
+        for event in &self.events {
+            arrays::push(&mut events, *event, "exact stream copy")?;
+        }
+        Ok(Self {
+            plan: self.plan,
+            issuer: self.issuer,
+            events,
+        })
     }
 
     /// Keep only the admitted prefix before an exclusive loop end.
@@ -751,6 +764,13 @@ impl StampSource for PlacedExactEvent {
     }
 }
 
+#[cfg(feature = "simulated-ingress")]
+pub(crate) fn scheduler_placement_backing(
+    count: ScheduleEventCount,
+) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
+    arrays::bytes::<PlacedExactEvent>(count.get())
+}
+
 impl CompiledEventScheduler {
     /// Place an admitted exact stream at the transport's anchor and stamp it.
     ///
@@ -773,13 +793,17 @@ impl CompiledEventScheduler {
         }
 
         let anchor = control.anchor();
-        let mut placed = Vec::with_capacity(stream.events().len());
+        let mut placed = arrays::reserve(stream.events().len(), "exact scheduler placement")?;
         for (event_index, event) in stream.events().iter().copied().enumerate() {
             let time = super::locate_admitted(anchor, event_index, event.position())?;
-            placed.push(PlacedExactEvent {
-                time,
-                payload: event.payload(),
-            });
+            arrays::push(
+                &mut placed,
+                PlacedExactEvent {
+                    time,
+                    payload: event.payload(),
+                },
+                "exact scheduler placement",
+            )?;
         }
 
         Self::from_stamping(control, |control| {

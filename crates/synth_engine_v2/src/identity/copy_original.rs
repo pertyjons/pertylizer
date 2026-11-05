@@ -2,6 +2,7 @@
 use super::*;
 pub(super) fn copy(table: &IdentityTable) -> IdentityTable {
     IdentityTable {
+        group_policy: None,
         id: table.id,
         slots: table.slots.clone(),
         ranges: table.ranges.clone(),
@@ -43,6 +44,7 @@ pub(super) fn split(table: IdentityTable) -> Result<(RangeMinter, RangeMinter), 
     let mut first_slots = table.slots;
     let second_slots = first_slots.split_off(split);
     let make = |producer, span, slots| RangeMinter {
+        group_policy: None,
         id: table.id,
         producer,
         span,

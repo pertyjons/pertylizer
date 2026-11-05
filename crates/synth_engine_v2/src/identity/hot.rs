@@ -18,14 +18,27 @@ impl RangeMinter {
         note: NoteSlot,
         key: crate::quantities::KeyIdentity,
     ) -> Result<NoteIdentity, IdentityError> {
-        for offset in 0..self.span.len {
-            let Some(slot) = usize::try_from(offset)
+        let range = self.group_policy.as_ref().map_or(Ok(self.span), |policy| {
+            policy.note_range(self.producer, note)
+        })?;
+        let local_start = range
+            .start
+            .checked_sub(self.span.start)
+            .ok_or(IdentityError::GroupPolicyLayout)?;
+        if local_start
+            .checked_add(range.len)
+            .is_none_or(|end| end > self.span.len)
+        {
+            return Err(IdentityError::GroupPolicyLayout);
+        }
+        for offset in 0..range.len {
+            let Some(slot) = usize::try_from(local_start.saturating_add(offset))
                 .ok()
                 .and_then(|offset| self.slots.get_mut(offset))
             else {
                 break;
             };
-            let Some(index) = self.span.start.checked_add(offset) else {
+            let Some(index) = range.start.checked_add(offset) else {
                 break;
             };
             let Ok(index) = u16::try_from(index) else {
@@ -49,15 +62,18 @@ impl RangeMinter {
             }
         }
         let mut retired = 0_u32;
-        for offset in 0..self.span.len {
+        for offset in 0..range.len {
             if matches!(
-                usize::try_from(offset)
+                usize::try_from(local_start.saturating_add(offset))
                     .ok()
                     .and_then(|offset| self.slots.get(offset)),
                 Some(Slot::Retired)
             ) {
                 retired = retired.saturating_add(1);
             }
+        }
+        if let Some(policy) = &self.group_policy {
+            return Err(policy.note_capacity_error(self.producer, note, retired));
         }
         let admitted = HeldNoteCount::measured(self.span.len);
         if retired == 0 {
@@ -151,6 +167,15 @@ impl CompiledRangeMinter {
 }
 
 impl LiveRangeMinter {
+    /// Existing immutable policy authority; no additional plan cache is retained.
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    pub(crate) fn instrument_policy_plan(&self) -> Option<crate::plan::PlanId> {
+        self.0.group_policy.as_ref().map(|policy| policy.plan_id())
+    }
+
     /// Mint only inside this audio owner's live producer range.
     pub fn mint_keyed(
         &mut self,
@@ -192,6 +217,20 @@ impl IdentityTable {
             .ranges
             .get(usize::from(producer.as_u16()))
             .ok_or(IdentityError::UnknownProducer { producer })?;
+        let owned = range;
+        let range = self
+            .group_policy
+            .as_ref()
+            .map_or(Ok(owned), |policy| policy.note_range(producer, note))?;
+        if range.start < owned.start
+            || range
+                .start
+                .checked_add(range.len)
+                .zip(owned.start.checked_add(owned.len))
+                .is_none_or(|(end, owned_end)| end > owned_end)
+        {
+            return Err(IdentityError::GroupPolicyLayout);
+        }
 
         for offset in 0..range.len {
             let index = range.start.saturating_add(offset);
@@ -227,6 +266,9 @@ impl IdentityTable {
             if matches!(self.slots.get(index as usize), Some(Slot::Retired)) {
                 retired = retired.saturating_add(1);
             }
+        }
+        if let Some(policy) = &self.group_policy {
+            return Err(policy.note_capacity_error(producer, note, retired));
         }
         let admitted = HeldNoteCount::measured(range.len);
         if retired == 0 {
@@ -764,6 +806,7 @@ impl RangeMinter {
         // Exhaustive: only a live slot's note names a plan. Generations, counts and the
         // range are the actual authority and are never rebuilt.
         let Self {
+            group_policy: _,
             id: _,
             producer: _,
             span: _,
@@ -773,6 +816,9 @@ impl RangeMinter {
             live: _,
             minted: _,
         } = self;
+        if self.group_policy.is_some() {
+            return false;
+        }
         for slot in &self.slots {
             if let Slot::Live { note, .. } = slot
                 && !bindings.accepts_note(*note)

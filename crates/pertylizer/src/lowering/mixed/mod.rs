@@ -56,7 +56,7 @@ use resources::{LiveOwner, MixedSoundCharge, Successor};
 pub(crate) use resources::{MixedHeldOwners, MixedResourceAssessment};
 mod teardown;
 mod transport;
-use queue::{Reader, Ring, Writer};
+use queue::{Reader, Writer};
 pub use teardown::{MixedRetirement, MixedSessionResult};
 use transport::{Operation, Request, RequestId};
 
@@ -90,6 +90,8 @@ pub(crate) struct MixedControlRefusal {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum MixedPlaybackError {
+    #[error(transparent)]
+    QueueStorage(#[from] synth_engine_v2::stream::MixedTransferQueueStorageError),
     #[error("mixed playback preparation refused: {0}")]
     Preparation(String),
     #[error("software input refused: {0}")]
@@ -511,8 +513,8 @@ pub(crate) fn prepare(
                 held_onsets: MixedTransferPlaces::new(16),
                 peer_wait: FrameCount::new(64),
             },
-            Ring(HeapRb::new(depth)),
-            Ring(HeapRb::new(depth)),
+            queue::prepare::<MixedTransferCommand>(MixedTransferPlaces::new(depth))?,
+            queue::prepare::<MixedTransferResult>(MixedTransferPlaces::new(depth))?,
         )
         .map_err(|failure| preparation(failure.reason()))?;
     let recording = MixedRecording::prepare(

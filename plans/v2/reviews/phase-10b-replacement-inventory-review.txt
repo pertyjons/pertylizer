@@ -1,0 +1,21 @@
+**Outcome: accepted for the declared scope.** I found no blocking defect. None of the falsifiers you listed holds:
+
+- **Partial publication:** none. Everything is applied to one candidate, the ID allocator is opened on a copy of the old state, and any error discards both before publication.
+- **Song reset position:** `ResetSong` anywhere but first is refused (`operations.rs:630`).
+- **Reused identities:** none. Removed IDs are never handed out again, and the tests assert fresh pattern and track IDs.
+- **Unreported reference loss:** none. Dangling editor references to nodes are refused (`editor.rs:168-178`). So are sidechain, send and Mod Grid references through final validation. The reset removes the editor references owned by removed content (`replacement.rs:55-75`).
+- **Effect census:** correct. The reported changes come from the observed before/after comparison, not from what the operation declared it touched, and `Song` is always included.
+- **Old bus chains:** the master effects and returns are really cleared. The `fixture()` master graph does contain an effects node, so that assertion isn't vacuous.
+- **Audible claim:** the witness keeps `audible()` on the old revision until `confirm_activation`, and confirms only after the install is acknowledged as installed and the old runtime is collected.
+
+Four non-blocking findings:
+
+1. **The patch half of the native witness doesn't render the running session's output** (`owned_patch_application.rs`, the `else` branch of the final test). `super::render(&host.program, …)` (`owned_patch_cases.rs:239`) opens a fresh offline `StreamControl` on the compiled program; it never reads `host.audio`. After install, the session itself renders only the 64-frame fade. So the comment "Compare real PCM against the previous graph", and the test name's `successor_pcm`, overstate the patch case: a stale session install would only show up through the `Installed` receipt and the epoch change, not through sound. The song half does render from the session. The fix is to render `host.audio` after the patch install and compare it with that offline render.
+
+2. **`ReplaceInstrumentPatch` misclassifies a same-transaction creation as an internal failure** (`factories.rs:551`, `replace_patch`). Consider `AddNode` into the patch graph followed by `ReplaceInstrumentPatch`, or two replacements of the same instrument in one edit. Nodes created earlier in the edit stay in `created` but are discarded, so `audit::detect` fails `declared != additions`. The result is `InternalFailure` with "canonical typed changes disagree…". The refusal is still atomic, but the established rule in `note_commit.rs:48-49` and `:96-98` refuses this explicitly as `InvalidOperation`.
+
+3. **A comment contradicts the code** (`audit.rs:130-133`). It still says transport (and implicitly the root metadata) "must remain identical". `unchanged_remainder` now strips `metadata.name` and `transport` (`audit.rs:168-169`), which the `Song` check covers instead.
+
+4. **`metadata.song_author` survives song replacement.** The completion frame only lists the name as reset, so this matches the frame. But a field documented as "V1's free-form song author" will credit the old song's author on the new song unless a later operation changes it. This needs a decision to record, not a code fix.
+
+The gate logs show 4 operation tests and 1 native test passing, with clean check, clippy and docs output. The logs don't record the commands that were run, so they can't show whether clippy covered `--all-targets` or the `mixed-source-rehearsal` feature. This scope adds public `ProjectOperation` variants, which are a production-facing API, so CLAUDE.md requires the core Rust gate. These targeted logs don't show that gate was run.

@@ -52,8 +52,8 @@ impl MixedPlayback {
                 &self.profile,
                 &self._connections,
                 fence,
-                Ring(HeapRb::new(depth)),
-                Ring(HeapRb::new(depth)),
+                queue::prepare::<MixedTransferCommand>(MixedTransferPlaces::new(depth))?,
+                queue::prepare::<MixedTransferResult>(MixedTransferPlaces::new(depth))?,
             )
             .map_err(|failure| preparation(failure.reason()))?;
         let MixedBridgeArmed {

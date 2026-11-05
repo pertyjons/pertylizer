@@ -61,7 +61,8 @@ impl SampleSelection {
         // so equal references share the original plan-local slot and PCM Arc.
         let mut reached = STORAGE.filled(ir.samples().len(), false, "sample reach flags")?;
         for node in ir.nodes() {
-            if let IrNodeKind::Sampler { map, .. } = node.kind()
+            if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } =
+                node.kind()
                 && let Some(map) = ir.map_of(map)
             {
                 for zone in map.zones() {

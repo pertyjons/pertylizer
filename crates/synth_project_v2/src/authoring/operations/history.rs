@@ -1,0 +1,186 @@
+//! Provisional bounded snapshot history; storage policy is internal to 10C.
+use super::{
+    ApplicationCore, CommittedChange, CompileImpact, DiagnosticCode, DiagnosticPath,
+    OperationAdmissionError, OperationEffect, PreparedOperation, asset_byte_length, diagnostic,
+    preparation::PreparedChange, revision_diagnostic,
+};
+use crate::authoring::revision::ExpectedRevision;
+
+/// Applied prefix of retained transactions, independent of revision ordinals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct HistoryPosition(usize);
+impl HistoryPosition {
+    pub(super) const ZERO: Self = Self(0);
+    pub(super) const fn from_len(value: usize) -> Self {
+        Self(value)
+    }
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryDirection {
+    Undo,
+    Redo,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum HistoryMovement {
+    Append,
+    Restore(HistoryPosition),
+}
+
+impl ApplicationCore {
+    /// `history()` includes the redo suffix; this position is its applied prefix.
+    pub const fn history_position(&self) -> HistoryPosition {
+        self.history_position
+    }
+
+    /// Prepare one whole-transaction restoration using the ordinary opaque
+    /// publication capability. Dropped/refused/stale work never moves history.
+    /// An empty undo/redo is a truthful no-op; expected revision still applies.
+    pub fn prepare_history(
+        &mut self,
+        expected: ExpectedRevision,
+        direction: HistoryDirection,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        let (before, mut result) = self.admit_preparation()?;
+        let preparation = (|| {
+            self.owner
+                .check_expected(expected)
+                .map_err(revision_diagnostic)?;
+            let position = self.history_position.get();
+            let (target, destination) = match direction {
+                HistoryDirection::Undo => {
+                    let Some(previous) = position.checked_sub(1) else {
+                        return Ok(None);
+                    };
+                    let Some(entry) = self.history.get(previous) else {
+                        return Err(diagnostic(
+                            DiagnosticCode::InternalFailure,
+                            DiagnosticPath::History,
+                            "history position has no preceding transaction",
+                        ));
+                    };
+                    (entry.before(), previous)
+                }
+                HistoryDirection::Redo => {
+                    let Some(entry) = self.history.get(position) else {
+                        return Ok(None);
+                    };
+                    (entry.after(), position + 1)
+                }
+            };
+            let document = self
+                .owner
+                .prepare_history_restore(expected, target)
+                .map_err(revision_diagnostic)?;
+            // Reconciled identity floors can enlarge an older document. Apply
+            // the ordinary logical document/preparation/owner-asset budgets.
+            let preparation_bytes = u64::try_from(before.encoded_length())
+                .ok()
+                .and_then(|bytes| {
+                    bytes.checked_add(u64::try_from(document.encoded_length()).ok()?)
+                });
+            if document.encoded_length() > self.limits.document_bytes.get()
+                || preparation_bytes
+                    .is_none_or(|bytes| bytes > self.limits.preparation_bytes.as_u64())
+                || asset_byte_length(document.admitted_assets())
+                    .is_none_or(|bytes| bytes > self.limits.retained_asset_bytes.as_u64())
+            {
+                return Err(diagnostic(
+                    DiagnosticCode::ResourceLimit,
+                    DiagnosticPath::History,
+                    "restored history exceeds application storage limits",
+                ));
+            }
+            let after = document.publication_snapshot();
+            let (affected, compile_impact) =
+                restoration_effect(before.document(), document.candidate())?;
+            let history = Box::new(CommittedChange {
+                operation: result.id,
+                before: before.clone(),
+                after,
+                affected: affected.clone(),
+                compile_impact,
+            });
+            result.result = history.after.revision();
+            result.effect = OperationEffect::Complete;
+            result.affected = affected;
+            result.compile_impact = compile_impact;
+            Ok(Some(PreparedChange {
+                document: Box::new(document),
+                history,
+                movement: HistoryMovement::Restore(HistoryPosition(destination)),
+            }))
+        })();
+        let change = match preparation {
+            Ok(change) => change,
+            Err(error) => {
+                result.diagnostics.push(error);
+                None
+            }
+        };
+        Ok(PreparedOperation {
+            before,
+            result,
+            change,
+        })
+    }
+}
+
+/// Restored captures are private validated history, not caller-supplied edit
+/// intentions. Census the actual records after floor reconciliation; identities
+/// coming back from history are affected references, never newly minted IDs.
+fn restoration_effect(
+    old: &crate::document::ProjectDocument,
+    new: &crate::document::ProjectDocument,
+) -> Result<(Vec<super::AffectedReference>, CompileImpact), super::OperationDiagnostic> {
+    use std::collections::BTreeSet;
+    let census = super::audit::entities(old.data())
+        .union(&super::audit::entities(new.data()))
+        .copied()
+        .collect::<BTreeSet<_>>();
+    let changes = census
+        .into_iter()
+        .filter(|entity| entity.changed(old.data(), new.data()))
+        .collect::<Vec<_>>();
+    let invalid = |_| {
+        diagnostic(
+            DiagnosticCode::InternalFailure,
+            DiagnosticPath::History,
+            "validated history has an invalid identity table",
+        )
+    };
+    let old_ids = old
+        .identity_table()
+        .map_err(invalid)?
+        .identities()
+        .collect::<BTreeSet<_>>();
+    let new_ids = new
+        .identity_table()
+        .map_err(invalid)?
+        .identities()
+        .collect::<BTreeSet<_>>();
+    let mut affected = changes
+        .iter()
+        .map(|entity| entity.reference())
+        .collect::<BTreeSet<_>>();
+    affected.extend(
+        old_ids
+            .symmetric_difference(&new_ids)
+            .copied()
+            .map(super::AffectedReference::Entity),
+    );
+    let compile_impact = changes
+        .iter()
+        .map(|entity| entity.compile_impact(old.data(), new.data()))
+        .max()
+        .unwrap_or(CompileImpact::None);
+    Ok((affected.into_iter().collect(), compile_impact))
+}
+
+#[cfg(test)]
+mod tests;

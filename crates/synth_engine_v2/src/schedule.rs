@@ -16,8 +16,9 @@
 //! before any anchor does.
 //!
 //! Preparation then places every admitted position at the transport's anchor, pairs and
-//! stamps, and allocates the stamped list. It re-checks no capacity: the admitted value is
-//! the proof, and a second proof at a second site is how the two come to disagree. The
+//! stamps, and allocates the stamped list. The admitted all-phase density proof is
+//! retained; group lifetimes use the same rule in admission and stamping, while
+//! the minter checks actual remaining identity generations. The
 //! [`CompiledEventScheduler::render`] path advances a cursor over that storage and
 //! **publishes** the due span through ADR-0046's arbiter — it does not hand the renderer a
 //! borrowed slice, which would make clause 2's "the only normal path that constructs
@@ -25,8 +26,10 @@
 //! real-time purity test scans it alongside the renderer, the arbiter and node kernels.
 
 #[path = "schedule/storage.rs"]
-mod storage;
+pub(crate) mod storage;
 pub use storage::{ScheduleEventCount, ScheduleStorageError, ScheduleStorageQuote};
+pub(crate) mod groups;
+pub use groups::{CompiledAdmissionStorageQuote, GroupedLifetimeFault};
 
 use thiserror::Error;
 
@@ -177,6 +180,18 @@ impl PlanEvent {
 /// Why a compiled stream was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum CompiledStreamError {
+    #[error(transparent)]
+    Storage(#[from] ScheduleStorageError),
+    #[error("compiled event {event_index} violates its instrument source policy: {source}")]
+    GroupIdentity {
+        event_index: usize,
+        source: crate::identity::IdentityError,
+    },
+    #[error("compiled event {event_index}: {fault}")]
+    GroupedLifetime {
+        event_index: usize,
+        fault: GroupedLifetimeFault,
+    },
     #[error("compiled event {event_index} writes a note-context-only trigger {slot:?}")]
     NoteContextWrite {
         event_index: usize,
@@ -255,9 +270,11 @@ impl AdmittedCompiledStream {
     /// defect rather than a load condition, so a stream that would overrun its share has to
     /// be refused here — where a caller can still be told.
     pub fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<Self, CompiledStreamError> {
+        let _quote =
+            CompiledAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events.len()))?;
         let expected = plan.id();
         let mut previous: Option<PlanPosition> = None;
-        let mut positions = Vec::with_capacity(events.len());
+        let mut positions = storage::reserve(events.len(), "keyed admission positions")?;
 
         for (event_index, event) in events.iter().copied().enumerate() {
             if let Some(previous) = previous
@@ -302,14 +319,23 @@ impl AdmittedCompiledStream {
             if let Some(slot) = invalid {
                 return Err(CompiledStreamError::NoteContextWrite { event_index, slot });
             }
-            positions.push(event.position());
+            storage::push(
+                &mut positions,
+                event.position(),
+                "keyed admission positions",
+            )?;
         }
 
         admit_linear(&positions, plan.compiled_event_share())?;
+        groups::admit(plan, events)?;
+        let mut retained = storage::reserve(events.len(), "keyed admitted events")?;
+        for event in events {
+            storage::push(&mut retained, *event, "keyed admitted events")?;
+        }
 
         Ok(Self {
             plan: expected,
-            events: events.to_vec(),
+            events: retained,
         })
     }
 
@@ -344,6 +370,8 @@ impl CompiledEvent {
 /// Why a compiled schedule could not be prepared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SchedulePrepareError {
+    #[error("identity table does not carry this plan's instrument group policy")]
+    GroupPlanBinding,
     /// Cold lifecycle arrays could not be reserved.
     #[error(transparent)]
     Storage(#[from] ScheduleStorageError),
@@ -936,11 +964,12 @@ fn stamp_against_control(
     let plan = std::sync::Arc::clone(control.plan_arc());
     let mut minter = control.minter_mut().working_copy()?;
     let stamped = stamp(&mut minter, &plan, epoch)?;
+    // Allocate the accumulated reservation set before committing either owner.
+    let outstanding = control.prepare_outstanding(&stamped.outstanding)?;
     *control.minter_mut() = minter;
-    let outstanding = stamped.outstanding;
     // What this list left live, recorded where a replacement can reach it without borrowing
     // the audio thread's schedule.
-    control.add_outstanding(&outstanding);
+    control.install_outstanding(outstanding);
     Ok((
         stamped.events,
         stamped.released_after_steal,
@@ -1069,6 +1098,7 @@ pub(crate) enum Closed<T> {
 }
 
 impl<T: Copy> OpenNotes<T> {
+    #[cfg(test)]
     pub(crate) fn new(capacity: u32, policy: crate::ir::StealingPolicy) -> Self {
         Self {
             entries: Vec::new(),
@@ -1095,6 +1125,7 @@ impl<T: Copy> OpenNotes<T> {
 
     /// Open the note `address` names at `now`, stealing under the policy if every index is
     /// held. The victim is the policy's: a reference never decides which voice is taken.
+    #[cfg(test)]
     pub(crate) fn open_at(&mut self, now: u64, address: NoteAddress, tag: T) -> Opened<T> {
         match self.open_at_with::<storage::Grow>(now, address, tag) {
             Ok(opened) => opened,
@@ -1102,7 +1133,7 @@ impl<T: Copy> OpenNotes<T> {
         }
     }
 
-    fn open_at_with<P: storage::BookStorage>(
+    pub(crate) fn open_at_with<P: storage::BookStorage>(
         &mut self,
         now: u64,
         address: NoteAddress,
@@ -1227,6 +1258,7 @@ impl<T: Copy> OpenNotes<T> {
     }
 
     /// The notes open and unreleased, oldest first.
+    #[cfg(test)]
     pub(crate) fn entries(&self) -> Vec<OpenNote<T>> {
         self.entries
             .iter()
@@ -1235,7 +1267,40 @@ impl<T: Copy> OpenNotes<T> {
             .collect()
     }
 
+    /// Borrow unreleased entries in the same oldest-first order as entries(),
+    /// without allocating a snapshot.
+    pub(crate) fn unreleased(&self) -> impl Iterator<Item = &OpenNote<T>> {
+        self.entries.iter().filter(|open| open.ends.is_none())
+    }
+
+    /// Copy the complete scratch allocation cold, preserving its capacity and policy.
+    pub(crate) fn try_copy(&self) -> Result<Self, ScheduleStorageError> {
+        let mut entries = storage::reserve(self.entries.capacity(), "copied note book")?;
+        for entry in &self.entries {
+            storage::push(&mut entries, *entry, "copied note book")?;
+        }
+        let mut stolen = storage::reserve(self.stolen.capacity(), "copied stolen book")?;
+        for entry in &self.stolen {
+            storage::push(&mut stolen, *entry, "copied stolen book")?;
+        }
+        Ok(Self {
+            entries,
+            stolen,
+            capacity: self.capacity,
+            policy: self.policy,
+        })
+    }
+    pub(crate) fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
+        storage::add(
+            storage::bytes::<OpenNote<T>>(self.entries.capacity())?,
+            storage::bytes::<OpenNote<T>>(self.stolen.capacity())?,
+        )
+    }
+
     /// Record a refused note without erasing its exact occurrence address.
+    #[cfg(test)]
     pub(crate) fn record_at(&mut self, now: u64, address: NoteAddress, tag: T) {
         match self.record_at_with::<storage::Grow>(now, address, tag) {
             Ok(()) => (),
@@ -1243,7 +1308,7 @@ impl<T: Copy> OpenNotes<T> {
         }
     }
 
-    fn record_at_with<P: storage::BookStorage>(
+    pub(crate) fn record_at_with<P: storage::BookStorage>(
         &mut self,
         now: u64,
         address: NoteAddress,
@@ -1323,6 +1388,26 @@ pub(crate) struct Stamped {
     pub(crate) expressions_after_steal: usize,
 }
 
+/// Cold backing required by [`stamp_into`], excluding its borrowed inputs and
+/// original minter. Grouped stamping includes a complete candidate identity view,
+/// charged in full even when immutable policy backing is physically shared.
+pub fn stamp_into_storage_bound(
+    minter: &crate::identity::IdentityTable,
+    plan: &CompiledPlan,
+    events: ScheduleEventCount,
+) -> Result<crate::quantities::PreparedBytes, SchedulePrepareError> {
+    if !minter.matches_group_policy(plan) {
+        return Err(SchedulePrepareError::GroupPlanBinding);
+    }
+    let schedule = ScheduleStorageQuote::for_plan(plan, events)?.construction_backing_bound();
+    if plan.has_voice_group_policy() {
+        let candidate = minter.working_copy_backing_bound()?;
+        Ok(storage::add(schedule, candidate)?)
+    } else {
+        Ok(schedule)
+    }
+}
+
 /// Give every compiled note an occurrence, pairing releases and stealing under ADR-0058.
 ///
 /// Pass one refuses everything that can be refused — a foreign node, a note with no producer,
@@ -1332,13 +1417,22 @@ pub(crate) struct Stamped {
 /// note starts on that voice when the fade completes. A `SameNote` retrigger on a held key
 /// ends the held note and starts the new one at the same position with no fade. The taken
 /// note's own later release is dropped and counted. Both passes hold the same `OpenNotes`
-/// rule, so what pass one accepts is exactly what pass two stamps.
+/// rule. Pass two additionally checks the actual minter's existing holds and
+/// remaining generations. Grouped stamping commits its working copy only on success;
+/// [`stamp_into_storage_bound`] includes that candidate's full fee.
 pub fn stamp_into(
     minter: &mut crate::identity::IdentityTable,
     plan: &CompiledPlan,
     epoch: StreamEpoch,
     events: &[CompiledEvent],
 ) -> Result<(Vec<TimedEvent>, Vec<crate::identity::NoteIdentity>), SchedulePrepareError> {
+    let _quote = stamp_into_storage_bound(minter, plan, ScheduleEventCount::new(events.len()))?;
+    if plan.has_voice_group_policy() {
+        let mut candidate = minter.working_copy()?;
+        let stamped = stamp_all(&mut candidate, plan, epoch, events)?;
+        *minter = candidate;
+        return Ok((stamped.events, stamped.outstanding));
+    }
     let stamped = stamp_all(minter, plan, epoch, events)?;
     Ok((stamped.events, stamped.outstanding))
 }
@@ -1455,9 +1549,9 @@ pub(crate) fn stamp_all<M: StampMinter>(
                 if compiled_producer.is_none() {
                     return Err(SchedulePrepareError::NoCompiledNoteProducer { event_index });
                 }
-                // A refusal here is the minter's to report, in pass two, with its own cause —
-                // over-emission or an eroded range, which only the minter can tell apart — so
-                // the note is recorded anyway and pairing goes on as it did.
+                // Record global over-emission so the complete pairing walk can finish.
+                // Group preflight follows it; without groups, pass two's minter reports
+                // over-emission or erosion from its actual remaining generations.
                 let now = event.time().as_u64();
                 if sounding.open_at_with::<storage::Fixed>(
                     now,
@@ -1501,6 +1595,14 @@ pub(crate) fn stamp_all<M: StampMinter>(
         }
     }
 
+    groups::preflight(
+        &mut sounding,
+        plan,
+        events
+            .iter()
+            .copied()
+            .map(|event| (event.time().as_u64(), event.stamp_payload())),
+    )?;
     drop(sounding);
     commit(minter, plan, epoch, events)
 }
@@ -1582,6 +1684,12 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                 let Some(producer) = compiled_producer else {
                     return Err(SchedulePrepareError::NoCompiledNoteProducer { event_index });
                 };
+                groups::check(&open, plan, producer, now, slot).map_err(|source| {
+                    SchedulePrepareError::Identity {
+                        event_index,
+                        source,
+                    }
+                })?;
                 let mint = |minter: &mut M| {
                     minter.mint_keyed(producer, slot, key).map_err(|source| {
                         SchedulePrepareError::Identity {
@@ -1846,6 +1954,15 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
     })
 }
 
+impl AdmittedCompiledStream {
+    /// Actual retained event capacity, excluding this inline stream header.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
+        storage::bytes::<PlanEvent>(self.events.capacity())
+    }
+}
+
 #[cfg(feature = "mixed-transfer-rehearsal")]
 impl AdmittedCompiledStream {
     pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
@@ -1867,4 +1984,4 @@ mod storage_tests;
 use crate as engine;
 #[cfg(test)]
 #[path = "../tests/support/schedule_storage_fixture.rs"]
-mod storage_fixture;
+pub(crate) mod storage_fixture;

@@ -303,8 +303,18 @@ pub enum RecordingError {
     Admission(#[from] OperationAdmissionError),
 }
 #[derive(Debug, Error)]
-#[error("{0}")]
-pub struct BackendError(pub String);
+pub enum BackendError {
+    #[error("{0}")]
+    Message(String),
+    #[error(transparent)]
+    Storage(#[from] super::RuntimeStorageError),
+    #[error(transparent)]
+    DiagnosticStorage(#[from] crate::authoring::compilation::RuntimeDiagnosticStorageError),
+    #[error(transparent)]
+    ConfirmationStorage(#[from] crate::authoring::compilation::ConfirmationStorageError),
+    #[error("{0}")]
+    State(&'static str),
+}
 
 pub(super) fn validate_mapping(
     base: &ProjectSnapshot,
@@ -357,6 +367,14 @@ pub(super) fn validate_mapping(
     }
     NoteCommitWindow::new(destination.origin, ClipTick::new(end))
         .map_err(|_| RecordingError::Intent("destination interval is invalid"))
+}
+/// Supported-build full retained snapshot backing for ONE independent pin.
+/// The separate pin_bytes helper remains logical encoded-size admission.
+pub(super) fn retained_pin_bytes(snapshot: &ProjectSnapshot) -> Option<u64> {
+    snapshot
+        .retained_storage_bytes()
+        .ok()
+        .map(|bytes| bytes.as_u64())
 }
 pub(super) fn pin_bytes(snapshot: &ProjectSnapshot) -> Option<u64> {
     snapshot.assets().iter().try_fold(

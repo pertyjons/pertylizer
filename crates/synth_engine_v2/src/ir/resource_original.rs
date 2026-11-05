@@ -37,7 +37,9 @@ impl GraphIr {
         let mut distinct: Vec<&PreparedSample> = Vec::new();
         let mut references = 0_u64;
         for node in &self.nodes {
-            let IrNodeKind::Sampler { map, .. } = node.kind() else {
+            let (IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. }) =
+                node.kind()
+            else {
                 continue;
             };
             references = references.saturating_add(1);
@@ -257,7 +259,9 @@ impl GraphIr {
             .iter()
             .find(|entry| entry.id() == node)
             .is_some_and(|entry| {
-                if let IrNodeKind::Sampler { map, .. } = entry.kind() {
+                if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } =
+                    entry.kind()
+                {
                     self.map_of(map).is_some_and(|map| {
                         map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch
                     })

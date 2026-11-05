@@ -60,12 +60,8 @@ impl Ceilings {
             validate::{FanIn, PortDirection},
         };
         let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
-        let instances = |scope| {
-            if scope == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            }
+        let instances = |scope: ExecutionScope| {
+            if scope.is_voice() { voices } else { 1 }
         };
         let (mut authored, mut voice_nodes, mut base, mut feedback, mut outputs) = (0, 0, 0, 0, 0);
         let (mut parameters, mut addresses, mut taps, mut tap_addresses, mut notes, mut magnitudes) =
@@ -83,10 +79,7 @@ impl Ceilings {
             let count = instances(node.scope());
             widest = widest.max(count);
             authored = add(authored, 1)?;
-            voice_nodes = add(
-                voice_nodes,
-                usize::from(node.scope() == ExecutionScope::Voice),
-            )?;
+            voice_nodes = add(voice_nodes, usize::from(node.scope().is_voice()))?;
             base = add(base, count)?;
             let controls = d
                 .controls
@@ -358,7 +351,12 @@ fn sampler_backing(
     let count = ir
         .nodes()
         .iter()
-        .filter(|n| matches!(n.kind(), IrNodeKind::Sampler { .. }))
+        .filter(|n| {
+            matches!(
+                n.kind(),
+                IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+            )
+        })
         .count();
     let bank = STORAGE.bytes::<crate::sample::prepared::PreparedSamplerMap>(count)?;
     let mut retained = bank;
@@ -366,7 +364,7 @@ fn sampler_backing(
     // A node fault drops the prefix, so conversion never shrinks a partial bank.
     let mut construction = bank;
     for node in ir.nodes() {
-        if let IrNodeKind::Sampler { map, .. } = node.kind()
+        if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } = node.kind()
             && let Some(map) = ir.map_of(map)
         {
             let zones =

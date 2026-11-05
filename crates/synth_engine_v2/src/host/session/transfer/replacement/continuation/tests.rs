@@ -592,7 +592,7 @@ fn start(
 ) -> (SessionControl, SessionAudio) {
     let stream = AdmittedCompiledStream::admit(&plan, events).unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
+        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
     let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
     play.prepare_continuation_witness(witness_limits()).unwrap();
     audio.enqueue(play).unwrap();
@@ -629,7 +629,7 @@ fn prepare_admitted(
 ) -> Box<PreparedPlanReplacement> {
     control
         .prepare_running_replacement(
-            plan,
+            plan.into(),
             stream,
             RunningReplacementRequest {
                 profile,
@@ -743,6 +743,12 @@ fn install_and_render(
 ) -> Vec<f32> {
     assert_eq!(candidate.kind(), PlanReplacementKind::RunningCompatible);
     let mut candidate = audio.begin_running_replacement(candidate).unwrap();
+    assert!(
+        audio
+            .interrupt_running_reset_after_quiescence(&mut candidate)
+            .is_err()
+    );
+    assert!(candidate.outcome().is_none());
     let mut output = [0.0; 128];
     assert_eq!(
         crate::render_allocation::count_allocs(|| audio
@@ -874,7 +880,7 @@ fn changed_notes_or_an_automated_trim_choose_reset_and_keep_the_old_pair_on_canc
         let stream = AdmittedCompiledStream::admit(&next, &updated).unwrap();
         let candidate = control
             .prepare_running_replacement(
-                next,
+                next.into(),
                 stream,
                 RunningReplacementRequest {
                     profile,
@@ -1013,7 +1019,7 @@ fn authoritative_minter_bindings_are_checked_before_publication() {
         .continue_note_bindings(&forward);
     let serial = control.publication_serial;
     let result = control.prepare_running_replacement(
-        next,
+        next.into(),
         stream,
         RunningReplacementRequest {
             profile,
@@ -1050,7 +1056,7 @@ fn failed_witness_capture_keeps_the_original_play_packet_usable() {
         let plan = plan(profile, 0.8);
         let stream = AdmittedCompiledStream::admit(&plan, &events(&plan)).unwrap();
         let (mut control, mut audio) =
-            SessionControl::prepare(plan, stream, profile, limits()).unwrap();
+            SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
         let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
         let mut limits = witness_limits();
         if too_few_events {
@@ -1210,7 +1216,8 @@ fn witness_limits_measure_stamped_steal_expansion_not_just_semantic_events() {
         })
         .collect();
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
-    let (mut control, _audio) = SessionControl::prepare(plan, stream, profile, limits()).unwrap();
+    let (mut control, _audio) =
+        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
     let mut packet = control.prepare_play(SampleTime::ZERO).unwrap();
     assert!(packet.entry.activation.as_ref().unwrap().events.len() > events.len());
     let mut budget = witness_limits();
@@ -1277,7 +1284,7 @@ fn a_foreign_slot_in_any_witness_payload_cannot_be_relabelled_by_index_alone() {
         let next = plan(profile, 0.4);
         let stream = AdmittedCompiledStream::admit(&next, &events(&next)).unwrap();
         let result = control.prepare_running_replacement(
-            next,
+            next.into(),
             stream,
             RunningReplacementRequest {
                 profile,
@@ -1312,7 +1319,7 @@ fn a_changed_transport_capacity_selects_a_fresh_owner() {
     changed.session.commands = crate::host::session::SessionCommandCapacity::new(3).unwrap();
     let candidate = control
         .prepare_running_replacement(
-            next,
+            next.into(),
             stream,
             RunningReplacementRequest {
                 profile,
@@ -1339,7 +1346,7 @@ fn optional_reset_witness_failure_is_reported_without_disabling_the_reset() {
     budget.witness_bytes = PreparedBytes::limit(1).unwrap();
     let candidate = control
         .prepare_running_replacement(
-            next,
+            next.into(),
             stream,
             RunningReplacementRequest {
                 profile,

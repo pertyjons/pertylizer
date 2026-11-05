@@ -119,6 +119,14 @@ impl LegacyOpenModuleReport {
     pub fn defaulted_parameters(&self) -> &[String] {
         &self.defaulted_parameters
     }
+    /// Execution differences exposed by the conversion receipt. Values and
+    /// references remain unchanged; this does not certify runtime admission.
+    pub fn sampler_playback_differences(
+        &self,
+    ) -> impl Iterator<Item = crate::authoring::saved_parameters::sampler::SamplerPlaybackDifference>
+    {
+        crate::authoring::saved_parameters::sampler::playback_differences(&self.definition)
+    }
     pub fn sampler(&self) -> Option<&LegacyOpenSamplerReport> {
         self.sampler.as_ref()
     }

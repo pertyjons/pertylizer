@@ -1,0 +1,41 @@
+I found no blocking defects. All four original findings are repaired, and the new effect census and scheduling classification are correct by reading. One low-severity test gap remains. I only read the code; I did not build or run any tests.
+
+## Remaining defect
+
+**Nothing tests the scheduling classification for restorations that actually change content (low: verification gap).**
+
+- The only compile-impact assertions on restoration results expect `None`: the editor-only test and the unchanged-content Script test.
+- So if `restoration_effect` always returned `CompileImpact::None`, every history test would still pass. Undoing a note-pitch edit would then publish without asking the runtime to recompile.
+- `runtime_compile_failure_does_not_block_undo_or_rewrite_canonical_history` doesn't catch this either. `begin_compilation()` returns a ticket anyway, because the coordinator's initial `Plan` work is still queued.
+- `editor_history_reports_actual_effects_without_requesting_compilation` never touches the `CompilationCoordinator`, so the "without requesting compilation" part of its name is never checked.
+- The amended APP-INV-003 also says restored identities are "affected, not newly minted". No test checks that `affected` contains the restored IDs and `created` is empty. The track-creation undo/redo test only checks the effect and the allocation floors.
+
+## Original findings: repaired
+
+1. **Complete result for unchanged content.** APP-INV-003 now defines what an undo or redo reports when content is unchanged (`spec-application-operations.md:63-68`).
+   - `restoration_effect` builds `affected` and the compile impact from the actual current-versus-restored records, using the same `audit::entities`/`changed`/`compile_impact` rules as ordinary edits. It no longer copies them from the original record.
+   - The unchanged-content test asserts empty `affected`/`created` and `None`. The editor-only test asserts `[ProjectEditor]` and `None`.
+2. **False doc comment.** Fixed at `operations.rs:448-452`.
+3. **Master plan stop line.** Fixed at `master-plan.md:2111-2112`. The other 10C–10E stop phrases are in historical 10B frames and reviews, not current authority documents.
+4. **Missing falsifier tests.** All added:
+   - undo removing the import's asset, and redo restoring the same blob pointers;
+   - refusal on `document_bytes`;
+   - refusal on `retained_asset_bytes`.
+
+## Checked, no defect found
+
+- **Skipping the ordinary remainder check is sound.** `unchanged_remainder` and `stable_order` are not run on restorations. They aren't needed:
+  - Every canonical publication goes through `ApplicationCore` history (`Append` or `Restore`).
+  - So the current document always equals the neighbouring capture once floors are reconciled.
+  - A restoration's difference is therefore exactly one original transaction, forward or reversed, and that transaction already passed `audit::detect`.
+  - Allocation state is only `{namespace, high_water}`, and the current document already contains the Script floors. Floor reconciliation therefore cannot produce a byte difference that the census misses.
+- **Created identities.** Ordinary edits force `Plan` whenever IDs are created (`operations.rs:742-744`). Restoration instead classifies by record. They differ only for editor layouts and groups, where the restoration reports `None`. That matches the amended rule that editor-only changes have `None` impact; the forced `Plan` comes from the unchanged 10B baseline.
+- **Scheduling.**
+  - `publish()` passes each `Complete` restoration to `observe_committed` with its own impact.
+  - A `None` restoration can't replace queued work, and impacts accumulate through `required_impact`. Undoing to a state that was already compiled therefore recompiles conservatively and never skips one that's needed.
+  - A restoration with unchanged content leaves the runtime correctly unchanged.
+- **Reservation.** A `Restore` skips the slot and capacity checks, and an `Append` checks the cursor position. Any position change publishes a new revision, so stale restorations are still caught. The discarded restoration record is only freed at publish, never allocated.
+- **Authorities.**
+  - NOW, ROADMAP, master plan, the APP spec and the 10C work plan agree.
+  - The new active-spec lines are under the 120-character limit.
+  - ADR-0015 and ADR-0019 correctly remain Proposed.

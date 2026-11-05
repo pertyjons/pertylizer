@@ -165,9 +165,9 @@ pub(crate) fn compile_original(
     );
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
-        plan: graph.plan,
+        plan: std::sync::Arc::new(graph.plan),
         #[cfg(feature = "mixed-source-rehearsal")]
-        target: graph.target,
+        target: Some(graph.target),
         notes,
         contexts,
         authored: graph.authored,

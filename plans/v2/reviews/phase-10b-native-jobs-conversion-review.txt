@@ -1,0 +1,30 @@
+I found no concrete defects in the two scoped paths, so nothing blocks acceptance of this slice. I didn't modify anything or delegate any part of the review.
+
+**Conversion correctness**
+- **Matches the legacy codec:** `owned_patch_wave_conversion.rs:53-90,135-213` follows `legacy_sample_assets.rs:163-245` exactly. That covers the encoding match, frame geometry, the PCM byte formula (`count*4+24`), `exact_pcm24`, and the divisors `/ f32::from(i16::MAX)` and `/ 8_388_607.0`, with no clamp.
+- **Small difference, same result:** the new code rejects non-finite float samples earlier than legacy does. Legacy fails on the same input anyway, inside `CanonicalAsset::from_pcm` (`assets.rs:322`).
+- **Test witness:** `payload.pcm.id() == pcm` is a content-addressed comparison against `from_pcm` of the expected values. That checks scale, shape and digest exactly, including the most-negative PCM16 and PCM24 values.
+
+**Bounds**
+- **Admission limits:** source bytes, PCM bytes and frame counts are all checked before registration (`:106-128`).
+- **Reservation matches the result:** the result reservation at `:115-119` equals what `NativeJobResult::retained_bytes` reports for a conversion result. The source asset is counted both there and in `capture_bytes`, which only errs on the high side.
+- **Results are rechecked:** the worker compares each result against its reservation (`worker.rs:351`).
+- **Decoding is bounded:** the decode buffer is sized from the already-checked count via `try_reserve_exact`. The `Box` around audio options and the extra `size_of::<NativeAudioResult>()` in the audio reservation also only overcount.
+
+**Source pinning**
+- **Lease comes from the captured snapshot:** the worker takes the lease from that snapshot (`:148-155`), and admission checks the revision first.
+- **Only project-referenced assets:** canonical snapshots keep only assets the project references (`revision.rs:388,611`, via `referenced_snapshot(asset_references())`). So a request can only name a source the project itself references. Nothing reopens a file and no source identity is invented.
+- **Original kept:** the result holds the original `CanonicalAssetLease`, and nothing in the project is changed.
+
+**Shared registry and cancellation**
+- **One registry:** both job kinds go through the same `NativeJobs` `admit_canonical`, so they share the same limits.
+- **Cancellation during decode:** `progress` runs `check_cancellation` (`worker.rs:42-43`), so a conversion stops within at most 512 more samples.
+
+**Running-render witness**
+- **Pauses on the first block only:** `completed == frames` (`owned_patch_jobs.rs:530`) is true only for the first block, and the pause comes after `render()` and progress. While paused, the worker holds no lock on the job record.
+- **Drop order is right:** `ReleaseRenderProbe` is declared after `jobs`, so it is dropped first and frees the worker before the registry is dropped.
+- **Cancel path:** after the pause is released, the next `checkpoint` produces Cancelled with no result.
+
+**Optional, non-blocking**
+- The new tests only cancel a conversion while it is still queued. The cancel-during-decode path is covered structurally through `progress`, not by a test.
+- Temporary decode memory (the sample buffer plus the encoded copy) isn't counted against any registry limit. The existing render has the same gap, and the registry has no such limit today.

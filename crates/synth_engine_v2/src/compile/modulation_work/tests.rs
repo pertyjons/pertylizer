@@ -5,7 +5,7 @@ use crate::{
         lookup_original, lowering_tables::tests as tables, post_lowering_tests, storage::faults,
     },
     ir::{
-        IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit,
+        ExecutionScope, IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit,
         NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain, StealingPolicy,
         parameters,
     },

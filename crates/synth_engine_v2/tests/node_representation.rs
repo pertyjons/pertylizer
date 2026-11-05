@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 39] = [
+    const DECLARED: [(&str, &str); 40] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -353,6 +353,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Compressor { .. }", "COMPRESSOR"),
         ("FeedbackDelay", "FEEDBACK_DELAY"),
         ("Sampler { .. }", "SAMPLER"),
+        ("NoteSampler { .. }", "NOTE_SAMPLER"),
         ("Envelope { .. }", "ENVELOPE"),
         ("Sine { .. }", "SINE"),
         ("Silence", "SILENCE"),
@@ -424,7 +425,14 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
             // exemption is by **position** — inside that function — not by what the line
             // says: an earlier revision accepted any line mentioning `PreparedNode::`, which
             // a trailing comment could supply, and an independent review found it.
-            let prepares = entry_range("prepare_", name)
+            // Both sampler roles use the same preparation law. Only that
+            // explicitly named entry may destructure the direct role too.
+            let preparation_name = if name == "NoteSampler" {
+                "Sampler"
+            } else {
+                name
+            };
+            let prepares = entry_range("prepare_", preparation_name)
                 .is_some_and(|range| range.contains(&index))
                 || entry_range("timing_", name).is_some_and(|range| range.contains(&index));
             let field_forward = trimmed
@@ -614,6 +622,16 @@ fn discovery_and_validation_describe_the_same_ports() {
                 play_mode: synth_engine_v2::sample::PlayMode::Sustain,
                 direction: synth_engine_v2::sample::PlayDirection::Forward,
             },
+            NodeKindId::NoteSampler => IrNodeKind::NoteSampler {
+                pitch_tracking: synth_engine_v2::sample::PitchTracking::Follow,
+                fine_tune: synth_engine_v2::quantities::Cents::ZERO,
+                map: synth_engine_v2::sample::SampleMapRef::new(0),
+                level: Amplitude::UNITY,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                start_offset: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+                play_mode: synth_engine_v2::sample::PlayMode::Sustain,
+                direction: synth_engine_v2::sample::PlayDirection::Forward,
+            },
             NodeKindId::FeedbackDelay => IrNodeKind::FeedbackDelay,
             NodeKindId::Compressor => IrNodeKind::Compressor {
                 settings: synth_engine_v2::dynamics::CompressorSettings::default(),
@@ -657,7 +675,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        47,
+        48,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

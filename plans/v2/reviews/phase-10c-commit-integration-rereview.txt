@@ -1,0 +1,32 @@
+I found no remaining defects in the scope you named.
+
+**Patch-replacement guard** (`crates/synth_project_v2/src/authoring/operations/factories.rs:566-583`)
+- The check runs after the instrument lookup and before any `touched` update, graph rebuild or census. It rejects only node and edge IDs that are both in the target patch graph and listed in `effects.created`. That is exactly the set a replacement would discard.
+- The only other IDs a patch child can own are Script parameter states, and those are created together with a node. That node is in `created`, so the guard catches it. `SetNodeConfiguration` refuses Script factories (`editing.rs:278`), so a base node can't gain a fresh state ID.
+- No other path can make an edit discard something it created:
+  - `ResetSong` must be the first operation (`operations.rs:635`), so nothing has been created before it runs.
+  - `GraphEdit::Connect` checks the captured base, and `Disconnect` requires a base edge.
+- Real declaration mismatches still reach `audit::detect` as `InternalFailure`.
+
+**New test** (`tests/support/operation_edit_cases.rs:2799`)
+- It covers the three combinations: AddNode then replace, replace twice, and Connect then replace.
+- Each case asserts `InvalidOperation` at `Operation(1)`, an unchanged project via `assert_unchanged`, unchanged history length and history position.
+- The retry asserts that the first new ID is the previous high-water mark plus one, which shows the refusals used up no persistent IDs.
+
+**Documentation**
+- **APP failure contract** (`spec-application-operations.md:180-184`): now consistent. Declaration census failures are internal, and patch replacement that would discard staged children refuses as `InvalidOperation` before the census.
+- **Completion frame** (`phase-10b-completion-frame.md:3-7`): states that the original stop before 10C was superseded by the 2026-11-05 activation and links to NOW; 10D and 10E remain not started. This resolves prior finding 3.
+- **REV-P10B** (`phase-10b-exit-review.md`):
+  - Lines 140-143 mark the diagnostic disposition at line 148 as historical and point to the addendum (prior finding 1).
+  - The addendum at lines 217-231 matches the code and the test.
+  - Its claim that the receipt's proof notes record the audit-comment correction is true: that is now at receipt line 718 (prior finding 2).
+  - It makes no claim about a Phase 10C exit or storage acceptance.
+
+**Staging-only repairs**
+- **`.gitattributes:8-9`:** the rule matches only `history-retention-exploratory.txt` and has the same form and comment style as the phase-9 raw-log rule at lines 4-5.
+- **`archive/phase-10b/coordination-history.md`:** now ends at line 264 with text and a single final newline.
+- **EVD-0029** (lines 136-138 and 151-154) still says the receipt is exploratory and Pending, and that its source hashes are diagnostic provenance rather than a committed-source claim. That fits keeping it as a historical snapshot.
+
+**Not covered by this review**
+- The addendum says the complete gate is being rerun on the composed source, but no receipt is cited. That statement is only accurate once the fresh gate passes, so the commit should wait for that result.
+- My tools here were read-only and had no shell, so I checked working-tree file contents only. I did not compare the staged index against the worktree, run `git diff --check`, or recompute the raw-log hash against the receipt; those checks are still needed before committing.

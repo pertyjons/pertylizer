@@ -9,10 +9,25 @@
 
 use super::{
     operations::CompileImpact,
-    revision::{OpenInstanceId, ProjectRevision, ProjectSnapshot},
+    revision::{OpenInstanceId, ProjectRevision, ProjectSnapshot, RevisionOrdinal},
 };
 use std::sync::Arc;
 use thiserror::Error;
+
+mod diagnostics;
+pub use diagnostics::*;
+mod confirmation;
+pub use confirmation::*;
+
+#[cfg(test)]
+mod unavailable_tests;
+
+/// A managed host's previously confirmed work may already have been superseded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUnavailabilityDisposition {
+    Observed,
+    IgnoredStale,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -49,6 +64,23 @@ impl RuntimeSessionId {
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct RuntimeOwnerIdentity(Arc<()>);
+impl RuntimeOwnerIdentity {
+    /// One independently charged identity view. Shared handles do not discount
+    /// the supported-build Arc body; the containing wrapper is priced separately.
+    pub fn backing_bytes()
+    -> Result<super::recording::RuntimeBytes, super::recording::RuntimeStorageError> {
+        use std::{alloc::Layout, sync::atomic::AtomicUsize};
+        let layout = Layout::new::<[AtomicUsize; 2]>()
+            .extend(Layout::new::<()>())
+            .map_err(|_| super::recording::RuntimeStorageError::Overflow)?
+            .0
+            .pad_to_align();
+        Ok(super::recording::RuntimeBytes::new(
+            u64::try_from(layout.size())
+                .map_err(|_| super::recording::RuntimeStorageError::Overflow)?,
+        ))
+    }
+}
 impl PartialEq for RuntimeOwnerIdentity {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
@@ -79,16 +111,38 @@ pub struct RuntimeDiagnostic {
 }
 
 /// Checked complete diagnostic payload, prepared before consuming a work token.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 #[must_use]
-pub struct RuntimeDiagnostics(Vec<RuntimeDiagnostic>);
+pub struct RuntimeDiagnostics {
+    rows: Vec<RuntimeDiagnostic>,
+    // Cold destruction order: text/rows precede their byte entitlement.
+    reservation: Option<super::recording::RuntimeDiagnosticReservation>,
+}
+impl PartialEq for RuntimeDiagnostics {
+    fn eq(&self, other: &Self) -> bool {
+        // Equality compares diagnostic content, not its accounting provenance.
+        self.rows == other.rows
+    }
+}
+impl Eq for RuntimeDiagnostics {}
 impl RuntimeDiagnostics {
+    /// Ordinary caller-owned diagnostics, outside native runtime accounting.
     pub fn new(diagnostics: Vec<RuntimeDiagnostic>) -> Result<Self, CoordinatorError> {
         validate_diagnostics(&diagnostics)?;
-        Ok(Self(diagnostics))
+        Ok(Self {
+            rows: diagnostics,
+            reservation: None,
+        })
     }
     pub fn as_slice(&self) -> &[RuntimeDiagnostic] {
-        &self.0
+        &self.rows
+    }
+    /// Original host-owned diagnostic credit, retained by shared failure views.
+    /// Independently copied strings/rows are caller-owned and carry no authority.
+    pub fn charged_bytes(&self) -> Option<super::recording::RuntimeBytes> {
+        self.reservation
+            .as_ref()
+            .map(super::recording::RuntimeDiagnosticReservation::charged_bytes)
     }
 }
 
@@ -99,6 +153,27 @@ pub struct RuntimeFailure {
     session: RuntimeSessionId,
     revision: ProjectRevision,
     diagnostics: RuntimeDiagnostics,
+}
+
+/// Allocation-free control refusal, separate from delivered compiler/host text.
+/// The named session/revision remain readable after the scheduling caller drops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RuntimeSchedulingFailure {
+    session: RuntimeSessionId,
+    revision: ProjectRevision,
+    error: CoordinatorError,
+}
+impl RuntimeSchedulingFailure {
+    pub const fn session(self) -> RuntimeSessionId {
+        self.session
+    }
+    pub const fn revision(self) -> ProjectRevision {
+        self.revision
+    }
+    pub const fn error(self) -> CoordinatorError {
+        self.error
+    }
 }
 impl RuntimeFailure {
     pub const fn session(&self) -> RuntimeSessionId {
@@ -127,6 +202,7 @@ pub struct RuntimeObservation {
     audible: Option<ProjectRevision>,
     audible_sequence: Option<CompilationSequence>,
     scheduling_deferred: bool,
+    scheduling_failure: Option<RevisionOrdinal>,
     last_failure: Option<Arc<RuntimeFailure>>,
 }
 impl RuntimeObservation {
@@ -147,6 +223,18 @@ impl RuntimeObservation {
     }
     pub const fn scheduling_deferred(&self) -> bool {
         self.scheduling_deferred
+    }
+    /// Last control-side scheduling failure, cleared by successful enqueue or a
+    /// new session. Compiler/host refusals retain their separately charged text.
+    pub const fn scheduling_failure(&self) -> Option<RuntimeSchedulingFailure> {
+        match self.scheduling_failure {
+            Some(ordinal) => Some(RuntimeSchedulingFailure {
+                session: self.session,
+                revision: self.editing.with_ordinal(ordinal),
+                error: CoordinatorError::CounterExhausted,
+            }),
+            None => None,
+        }
     }
     pub const fn session(&self) -> RuntimeSessionId {
         self.session
@@ -177,7 +265,7 @@ impl RuntimeObservation {
     }
 }
 
-#[derive(Debug, Error, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
 pub enum CoordinatorError {
     #[error("snapshot belongs to another canonical open lifetime")]
     ForeignLifetime,
@@ -216,6 +304,9 @@ pub struct CompilationTicket {
     snapshot: ProjectSnapshot,
 }
 impl CompilationTicket {
+    pub fn is_owned_by(&self, identity: &RuntimeOwnerIdentity) -> bool {
+        Arc::ptr_eq(&self.owner, &identity.0)
+    }
     pub fn owner_identity(&self) -> RuntimeOwnerIdentity {
         RuntimeOwnerIdentity(Arc::clone(&self.owner))
     }
@@ -321,10 +412,21 @@ impl ConfirmedActivation {
 /// Borrowed actual queued compilation input, never the latest editing snapshot.
 #[must_use]
 pub struct RuntimeCompilationInput<'a> {
+    owner: &'a Arc<()>,
+    session: RuntimeSessionId,
     work: &'a Work,
     snapshot: &'a ProjectSnapshot,
 }
 impl RuntimeCompilationInput<'_> {
+    pub fn is_owned_by(&self, identity: &RuntimeOwnerIdentity) -> bool {
+        Arc::ptr_eq(self.owner, &identity.0)
+    }
+    pub fn owner_identity(&self) -> RuntimeOwnerIdentity {
+        RuntimeOwnerIdentity(Arc::clone(self.owner))
+    }
+    pub const fn session(&self) -> RuntimeSessionId {
+        self.session
+    }
     pub const fn snapshot(&self) -> &ProjectSnapshot {
         self.snapshot
     }
@@ -371,6 +473,9 @@ pub struct CompilationCoordinator<P> {
     installing: Option<Work>,
     audible: Option<Work>,
     last_failure: Option<Arc<RuntimeFailure>>,
+    // Only counter exhaustion is recorded here. Session/open identity never
+    // changes without clearing this field, so its captured ordinal is sufficient.
+    scheduling_failure: Option<RevisionOrdinal>,
 }
 impl<P> CompilationCoordinator<P> {
     #[cfg(test)]
@@ -401,6 +506,7 @@ impl<P> CompilationCoordinator<P> {
             installing: None,
             audible: None,
             last_failure: None,
+            scheduling_failure: None,
         }
     }
     pub fn observation(&self) -> RuntimeObservation {
@@ -422,6 +528,7 @@ impl<P> CompilationCoordinator<P> {
                 && self.required_impact != CompileImpact::None
                 && self.wanted.is_none(),
             last_failure: self.last_failure.clone(),
+            scheduling_failure: self.scheduling_failure,
         }
     }
 
@@ -490,13 +597,7 @@ impl<P> CompilationCoordinator<P> {
         let Some(sequence) = self.last_sequence.0.checked_add(1).map(CompilationSequence) else {
             self.queued = None;
             self.wanted = None;
-            self.record_failure(
-                snapshot.revision(),
-                RuntimeDiagnostics(vec![RuntimeDiagnostic {
-                    code: RuntimeDiagnosticCode::ResourceLimit,
-                    message: "compilation request counter exhausted after canonical commit".into(),
-                }]),
-            );
+            self.scheduling_failure = Some(snapshot.revision().ordinal());
             return Err(CoordinatorError::CounterExhausted);
         };
         let work = Work {
@@ -508,6 +609,7 @@ impl<P> CompilationCoordinator<P> {
         self.required_impact = required;
         self.wanted = Some(work);
         self.queued = Some((work, snapshot));
+        self.scheduling_failure = None;
         Ok(())
     }
     /// Recover a dropped publication scheduling handoff without another edit.
@@ -536,7 +638,12 @@ impl<P> CompilationCoordinator<P> {
         Ok(self
             .queued
             .as_ref()
-            .map(|(work, snapshot)| RuntimeCompilationInput { work, snapshot }))
+            .map(|(work, snapshot)| RuntimeCompilationInput {
+                owner: &self.owner,
+                session: self.session,
+                work,
+                snapshot,
+            }))
     }
     pub(in crate::authoring) fn discard_stale_runtime_prepared(
         &mut self,
@@ -655,6 +762,27 @@ impl<P> CompilationCoordinator<P> {
             work,
         })
     }
+    /// Observe a later native failure through the same opaque confirmation.
+    /// Managed hosts compile complete programs even for Controls requests, so
+    /// newer queued/prepared/installing work remains a possible recovery plan.
+    pub(in crate::authoring) fn observe_unavailable(
+        &mut self,
+        notice: ConfirmedActivation,
+        diagnostics: RuntimeDiagnostics,
+    ) -> Result<RuntimeUnavailabilityDisposition, CoordinatorError> {
+        self.check_ticket(&notice.owner.0, notice.session)?;
+        if self.ended || self.audible != Some(notice.work) {
+            return Ok(RuntimeUnavailabilityDisposition::IgnoredStale);
+        }
+        validate_diagnostics(diagnostics.as_slice())?;
+        self.audible = None;
+        self.required_impact = CompileImpact::Plan;
+        if self.wanted == Some(notice.work) {
+            self.wanted = None;
+        }
+        self.record_failure(notice.work.revision, diagnostics);
+        Ok(RuntimeUnavailabilityDisposition::Observed)
+    }
     /// Physical adoption invalidated the old sound. Unlike a pre-adoption
     /// refusal, this clears the audible claim and requires a full new plan.
     pub fn reject_adopted_activation(
@@ -735,6 +863,7 @@ impl<P> CompilationCoordinator<P> {
         self.wanted = Some(work);
         self.queued = Some((work, self.editing.clone()));
         self.last_failure = None;
+        self.scheduling_failure = None;
         Ok(self.session)
     }
     fn check_live(&self) -> Result<(), CoordinatorError> {

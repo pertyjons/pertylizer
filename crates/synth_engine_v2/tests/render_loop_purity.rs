@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 72] = [
+const REGION: [&str; 73] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -105,6 +105,7 @@ const REGION: [&str; 72] = [
     "src/schedule/hot.rs",
     "src/publish/hot.rs",
     "src/identity/hot.rs",
+    "src/identity/groups/hot.rs",
     "src/ingress/hot.rs",
     "src/ingress/offers.rs",
     "src/ingress/release.rs",
@@ -536,6 +537,10 @@ fn the_render_loop_makes_no_topology_or_naming_decision() {
         ("IrNodeKind", "a topology decision"),
         ("IrEdge", "graph traversal"),
         (
+            ".range(",
+            "an ordered search where preparation owed an index",
+        ),
+        (
             ".find(",
             "a search where the compiler could have produced an index",
         ),
@@ -633,6 +638,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
                 .or_else(|| trimmed.strip_prefix("pub(super) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::stream::mixed) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::host) fn "))
+                .or_else(|| trimmed.strip_prefix("pub(in crate::identity) fn "))
+                .or_else(|| trimmed.strip_prefix("pub(in crate::identity) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(crate) const fn "))
@@ -1150,6 +1157,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "checked_add",
         "checked_advance_quantum",
         "quantum_index",
+        // SampleFrame::as_u32 is a const Copy field read, preserving its checked
+        // u32 frame domain before the sampler's exact conversion to binary64.
+        "as_u32",
         "as_u64",
         "as_i64",
         "as_f32",

@@ -55,11 +55,11 @@ impl Backend {
         limits: RecordingLimits,
     ) -> Result<RecordingProjection<Evidence>, BackendError> {
         let adjusted = RecordingProjection::<Evidence>::audio_limits(limits)
-            .map_err(|e| BackendError(e.to_string()))?;
-        let required =
-            evidence_bytes(&self.source, &self.pcm).map_err(|e| BackendError(e.to_string()))?;
+            .map_err(|e| BackendError::Message(e.to_string()))?;
+        let required = evidence_bytes(&self.source, &self.pcm)
+            .map_err(|e| BackendError::Message(e.to_string()))?;
         if required.as_u64() > adjusted.projection_bytes.as_u64() {
-            return Err(BackendError("synthetic audio source grant".into()));
+            return Err(BackendError::Message("synthetic audio source grant".into()));
         }
         let projection = OwnedAudioProjection::from_evidence(evidence_with_pcm(
             self.source.clone(),
@@ -68,7 +68,8 @@ impl Backend {
             20,
             self.pcm.clone(),
         ));
-        RecordingProjection::audio(projection, limits).map_err(|e| BackendError(e.to_string()))
+        RecordingProjection::audio(projection, limits)
+            .map_err(|e| BackendError::Message(e.to_string()))
     }
 }
 impl CaptureBackend for Backend {
@@ -115,7 +116,9 @@ impl CaptureBackend for Backend {
             RecordingIntent::Audio(_) => Take::Audio,
         };
         if self.states[take.slot()].is_some() {
-            return Err(BackendError("synthetic source kind is retained".into()));
+            return Err(BackendError::Message(
+                "synthetic source kind is retained".into(),
+            ));
         }
         Ok(take)
     }
@@ -132,7 +135,7 @@ impl CaptureBackend for Backend {
     }
     fn observe(&self, take: Take) -> Result<BackendObservation<()>, BackendError> {
         let state = self.states[take.slot()]
-            .ok_or_else(|| BackendError("no retained synthetic source".into()))?;
+            .ok_or_else(|| BackendError::Message("no retained synthetic source".into()))?;
         Ok(BackendObservation {
             state,
             quality: Some(()),
@@ -158,7 +161,7 @@ impl CaptureBackend for Backend {
             || limits.projection_bytes.as_u64()
                 < u64::try_from(size_of::<ProjectedRecordedNote>()).unwrap()
         {
-            return Err(BackendError("synthetic note source grant".into()));
+            return Err(BackendError::Message("synthetic note source grant".into()));
         }
         Ok(RecordingProjection::Notes(OwnedNoteProjection {
             notes: vec![ProjectedRecordedNote {
@@ -320,7 +323,13 @@ fn projection_box_is_admitted_before_allocation_and_uses_its_actual_payload_head
     let minimum = OwnedAudioProjection::<Evidence>::minimum_retained_bytes(&base, &source_pcm)
         .unwrap()
         .as_u64();
-    assert!(constructed.retained_bytes().unwrap().as_u64() - minimum >= construction.bytes_total);
+    let view = crate::authoring::compilation::ConfirmationView::backing_bytes()
+        .unwrap()
+        .as_u64();
+    assert!(
+        constructed.retained_bytes().unwrap().as_u64() - (minimum - view)
+            >= construction.bytes_total
+    );
     assert!(construction.bytes_total > 0);
     let mut limits = limits();
     limits.projection_bytes = RecordingBytes::new(required - 1);

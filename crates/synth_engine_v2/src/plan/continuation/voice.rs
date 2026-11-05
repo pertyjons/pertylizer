@@ -101,7 +101,7 @@ impl<'a> VoiceProgram<'a> {
         // authorize copying state between different authored nodes or instruments.
         for (from, to, forward) in [(self.old, self.new, true), (self.new, self.old, false)] {
             for (id, scope, slot) in &from.authored_state_nodes {
-                if *scope != crate::ir::ExecutionScope::Voice {
+                if !scope.is_voice() {
                     continue;
                 }
                 let (_, other_scope, other_slot) = to

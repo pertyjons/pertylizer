@@ -56,7 +56,7 @@ fn text(capacity: usize) -> String {
     value
 }
 fn retention(base: &ProjectSnapshot, backing: usize) -> RecordingBytes {
-    RecordingBytes::new(pin_bytes(base).unwrap() + u64::try_from(backing).unwrap())
+    RecordingBytes::new(retained_pin_bytes(base).unwrap() + u64::try_from(backing).unwrap())
 }
 struct TrackedProjection {
     notes: OwnedNoteProjection,
@@ -161,7 +161,7 @@ impl CaptureBackend for Backend {
         self.prepare_calls.set(self.prepare_calls.get() + 1);
         assert!(current.same_project_lifetime(context.base()));
         if self.observation.is_some() {
-            return Err(BackendError("retained synthetic take".into()));
+            return Err(BackendError::Message("retained synthetic take".into()));
         }
         Ok(())
     }
@@ -188,10 +188,12 @@ impl CaptureBackend for Backend {
     }
     fn observe(&self, (): ()) -> Result<BackendObservation<u64>, BackendError> {
         if self.refuse_observation {
-            return Err(BackendError("synthetic observation refusal".into()));
+            return Err(BackendError::Message(
+                "synthetic observation refusal".into(),
+            ));
         }
         self.observation
-            .ok_or_else(|| BackendError("no synthetic take".into()))
+            .ok_or_else(|| BackendError::Message("no synthetic take".into()))
     }
     fn project(
         &mut self,
@@ -203,7 +205,9 @@ impl CaptureBackend for Backend {
             || limits.projection_bytes.as_u64()
                 < u64::try_from(size_of::<ProjectedRecordedNote>()).unwrap()
         {
-            return Err(BackendError("synthetic projection capacity".into()));
+            return Err(BackendError::Message(
+                "synthetic projection capacity".into(),
+            ));
         }
         self.live_projections.set(self.live_projections.get() + 1);
         self.peak_projections = self.peak_projections.max(self.live_projections.get());
@@ -231,13 +235,13 @@ impl CaptureBackend for Backend {
         expected: BackendObservation<u64>,
     ) -> Result<&mut Self, BackendError> {
         if self.observe(())? != expected || self.has_active_capture() {
-            return Err(BackendError("synthetic source changed".into()));
+            return Err(BackendError::Message("synthetic source changed".into()));
         }
         Ok(self)
     }
     fn discard(&mut self, (): (), expected: BackendObservation<u64>) -> Result<(), BackendError> {
         if self.observe(())? != expected || !expected.sources_quiescent {
-            return Err(BackendError("synthetic source retained".into()));
+            return Err(BackendError::Message("synthetic source retained".into()));
         }
         self.observation = None;
         Ok(())

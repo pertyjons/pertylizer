@@ -63,7 +63,7 @@ pub(super) fn detect(
 }
 
 pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
-    let mut all = BTreeSet::from([EditedEntity::ProjectEditor]);
+    let mut all = BTreeSet::from([EditedEntity::ProjectEditor, EditedEntity::Song]);
     for capture in data.dsp_graph_captures() {
         let graph = capture.graph();
         all.insert(EditedEntity::Graph(graph.id));
@@ -128,8 +128,9 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
 }
 
 // Strip only records covered by the census above, then compare the complete
-// typed root. Uneditable root fields, transport, tuning, Note/Mod Grids and
-// editor project intent must remain identical. No serialization defines this
+// typed root. Song name/transport and editor intent have their own census
+// records; other root fields, tuning and Note/Mod Grids must remain identical.
+// No serialization defines this
 // comparison. Collection order and uneditable binding-slot records are checked
 // separately before the covered collections are stripped.
 fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
@@ -165,6 +166,8 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
         return false;
     }
     let mut remainder = new.clone();
+    remainder.metadata.name = old.metadata.name.clone();
+    remainder.transport = old.transport.clone();
     remainder.allocation = old.allocation.clone();
     remainder.sampling = old.sampling.clone();
     remainder.patterns = old.patterns.clone();

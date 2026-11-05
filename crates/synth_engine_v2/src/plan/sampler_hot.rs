@@ -23,7 +23,8 @@ impl CompiledPlan {
         if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
             return None;
         }
-        let crate::node::kernels::PreparedNode::Sampler { map, .. } =
+        let (crate::node::kernels::PreparedNode::Sampler { map, .. }
+        | crate::node::kernels::PreparedNode::NoteSampler { map, .. }) =
             self.prepared_nodes.get(magnitude.prepared.slot().index())?
         else {
             return None;
@@ -39,11 +40,14 @@ impl CompiledPlan {
         row: usize,
     ) -> Option<crate::sample::prepared::SamplerContext> {
         let target = self.parameter_targets.get(row)?;
-        if target.write_policy != ParameterWritePolicy::NoteContext {
-            return None;
-        }
         let map = target.sampler_map?;
-        if !self.sampler_map_resources().uses_selection(map) {
+        // Includes ordinary companion samplers whose OneShot tails would
+        // otherwise outlive a cut of the island's direct sampler address.
+        let direct = target.sampler_cut == super::SamplerTransportCut::DirectIsland;
+        if !direct
+            && (target.write_policy != ParameterWritePolicy::NoteContext
+                || !self.sampler_map_resources().uses_selection(map))
+        {
             return None;
         }
 

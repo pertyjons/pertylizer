@@ -24,12 +24,16 @@ pub use locals::{
 pub use note_commit::{
     NoteCommit, NoteCommitMode, NoteCommitWindow, NoteCommitWindowError, RecordedNoteDraft,
 };
+mod history;
 mod preparation;
+pub use history::{HistoryDirection, HistoryPosition};
+mod replacement;
 pub use factories::{
     BoundTrackDraft, ChannelDraft, FactoryConnection, FactoryEndpoint, GraphDraft, InstrumentDraft,
     NativeNodeFactory, NodeDraft, NoteDraft, PatchDraft, PatternDraft, PatternTarget,
     SamplerParameters,
 };
+pub use replacement::SongReset;
 mod samples;
 pub use edits::{
     AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
@@ -239,6 +243,15 @@ pub enum ProjectOperation {
         values: Vec<ScriptValue>,
     },
     CreateInstrument(Box<InstrumentDraft>),
+    /// Replace patch content while preserving instrument, patch, graph and channel identity.
+    /// References to removed nodes must be explicitly removed in the same atomic edit.
+    ReplaceInstrumentPatch {
+        instrument: InstrumentId,
+        draft: Box<PatchDraft>,
+    },
+    /// First operation of a song replacement transaction; append factories and placements
+    /// in the same AtomicEdit. Instruments and sample assets remain project-owned.
+    ResetSong(SongReset),
     AddNode {
         graph: GraphTarget,
         draft: NodeDraft,
@@ -330,6 +343,7 @@ pub enum DiagnosticCode {
 pub enum AffectedReference {
     Entity(EntityIdentity),
     ProjectEditor,
+    Song,
 }
 
 /// Stable structural paths; never display names or inferred persistent identity.
@@ -390,8 +404,8 @@ impl OperationResult {
     }
 }
 
-/// Provisional in-memory handoff to 10C, not a durable history format or an
-/// undo/redo API. Complete immutable captures retain assets and identity floors.
+/// One retained transaction in the provisional snapshot history. Captures share
+/// immutable assets; revision labels describe the original commit, not replay.
 #[derive(Debug)]
 #[must_use]
 pub struct CommittedChange {
@@ -434,7 +448,8 @@ pub enum OperationAdmissionError {
 /// Owns the sole mutable publication capability. One host owns this facade and
 /// serializes calls. Possessing `&mut` is the trusted in-process authority;
 /// remote syntax/authentication must be checked before calling it. No mutable
-/// owner, arbitrary candidate publication or history restoration is exposed.
+/// owner or arbitrary candidate publication is exposed. History restoration is
+/// restricted to retained transactions through the same publication boundary.
 #[derive(Debug)]
 #[must_use]
 pub struct ApplicationCore {
@@ -442,6 +457,7 @@ pub struct ApplicationCore {
     last_operation: OperationOrdinal,
     limits: ApplicationLimits,
     history: Vec<CommittedChange>,
+    history_position: HistoryPosition,
 }
 impl ApplicationCore {
     pub fn new(
@@ -461,6 +477,7 @@ impl ApplicationCore {
             last_operation: OperationOrdinal(0),
             limits,
             history: Vec::new(),
+            history_position: HistoryPosition::ZERO,
         })
     }
     pub fn snapshot(&self) -> ProjectSnapshot {
@@ -615,6 +632,11 @@ impl ApplicationCore {
         let mut batch = authority.begin();
         for (position, operation) in operations.into_iter().enumerate() {
             let path = DiagnosticPath::Operation(OperationPosition::new(position));
+            if position != 0 && matches!(operation, ProjectOperation::ResetSong(_)) {
+                return Err(
+                    EditError::Invalid("song reset must be the first atomic operation").at(path),
+                );
+            }
             if !sole_operation && matches!(operation, ProjectOperation::InsertRecordedSampler(_)) {
                 return Err(EditError::Invalid(
                     "recorded sampler insertion must be the sole atomic operation",
@@ -698,7 +720,7 @@ impl ApplicationCore {
                 ));
             }
         }
-        if self.history.len() >= self.limits.history_units.get() {
+        if self.history_position.get() >= self.limits.history_units.get() {
             return Err(diagnostic(
                 DiagnosticCode::ResourceLimit,
                 DiagnosticPath::History,
@@ -738,6 +760,7 @@ impl ApplicationCore {
         Ok(Some(preparation::PreparedChange {
             document: Box::new(prepared),
             history: Box::new(change),
+            movement: history::HistoryMovement::Append,
         }))
     }
 }
@@ -748,6 +771,7 @@ impl ApplicationCore {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum EditedEntity {
     ProjectEditor,
+    Song,
     Group(crate::identity::GroupId),
     Track(TrackId),
     Placement(PlacementId),
@@ -769,6 +793,9 @@ enum EditedEntity {
 }
 impl EditedEntity {
     fn reference(self) -> AffectedReference {
+        if self == Self::Song {
+            return AffectedReference::Song;
+        }
         match self.entity() {
             Some(entity) => AffectedReference::Entity(entity),
             None => AffectedReference::ProjectEditor,
@@ -776,7 +803,7 @@ impl EditedEntity {
     }
     fn entity(self) -> Option<EntityIdentity> {
         Some(match self {
-            Self::ProjectEditor => return None,
+            Self::ProjectEditor | Self::Song => return None,
             Self::Group(id) => EntityIdentity::of(id),
             Self::Track(id) => EntityIdentity::of(id),
             Self::Placement(id) => EntityIdentity::of(id),
@@ -981,6 +1008,25 @@ fn apply_operation(
             let graph = locals::graph(base, factories, graph)?;
             let node = locals::node(base, factories, graph, node)?;
             editing::script_values(candidate, graph, node, values, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::ResetSong(reset) => {
+            replacement::reset_song(candidate, reset, touched);
+            Ok(None)
+        }
+        ProjectOperation::ReplaceInstrumentPatch { instrument, draft } => {
+            factories::replace_patch(
+                candidate,
+                base,
+                batch,
+                instrument,
+                *draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
             Ok(None)
         }
         ProjectOperation::CreateInstrument(draft) => {

@@ -85,6 +85,7 @@ impl IdentityTable {
         let mut first_slots = self.slots;
         first_slots.truncate(split);
         let make = |producer, span, slots| RangeMinter {
+            group_policy: self.group_policy.as_ref().map(std::sync::Arc::clone),
             id: self.id,
             producer,
             span,
@@ -126,6 +127,15 @@ impl IdentityTable {
             producer_ranges,
             u32::MAX,
         )
+    }
+
+    /// Use the actual admitted plan's sealed target map and producer shares.
+    /// Callers reserve the complete construction quote before invoking this.
+    pub fn from_admitted_plan(plan: &crate::plan::CompiledPlan) -> Result<Self, IdentityError> {
+        let group_policy = super::groups::GroupPolicy::prepare(plan)?;
+        let mut table = Self::from_admitted_ranges(plan.note_producer_ranges())?;
+        table.group_policy = group_policy;
+        Ok(table)
     }
 
     /// The same, with the generation ceiling named.
@@ -178,6 +188,7 @@ impl IdentityTable {
         }
 
         Ok(Self {
+            group_policy: None,
             id,
             slots,
             ranges,
@@ -188,15 +199,32 @@ impl IdentityTable {
         })
     }
 
-    /// Actual retained backing capacities of both arrays, excluding the inline owner.
+    /// Full retained table/policy view, excluding the inline owner. An aliased
+    /// immutable policy still pays its complete body and array backing here.
     pub fn retained_backing_bytes(
         &self,
     ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        storage::add(
+        let arrays = storage::add(
             storage::bytes::<Slot>(self.slots.capacity())?,
             storage::bytes::<Range>(self.ranges.capacity())?,
+        )?;
+        storage::add(
+            arrays,
+            self.group_policy
+                .as_ref()
+                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
+                    policy.retained_backing_bytes()
+                })?,
         )
     }
+    /// A raw legacy partition must not substitute for a plan-bound group policy.
+    pub(crate) fn matches_group_policy(&self, plan: &crate::plan::CompiledPlan) -> bool {
+        match &self.group_policy {
+            Some(policy) => plan.has_voice_group_policy() && policy.plan_id() == plan.id(),
+            None => !plan.has_voice_group_policy(),
+        }
+    }
+
     /// This table's identity.
     pub const fn id(&self) -> TableId {
         self.id
@@ -206,9 +234,17 @@ impl IdentityTable {
     pub(crate) fn working_copy_backing_bound(
         &self,
     ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        storage::add(
+        let arrays = storage::add(
             storage::bytes::<Slot>(self.slots.len())?,
             storage::bytes::<Range>(self.ranges.len())?,
+        )?;
+        storage::add(
+            arrays,
+            self.group_policy
+                .as_ref()
+                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
+                    policy.retained_backing_bytes()
+                })?,
         )
     }
 
@@ -228,6 +264,7 @@ impl IdentityTable {
         let slots = storage::copy(&self.slots, "working identity slots")?;
         let ranges = storage::copy(&self.ranges, "working producer spans")?;
         Ok(Self {
+            group_policy: self.group_policy.as_ref().map(std::sync::Arc::clone),
             id: self.id,
             slots,
             ranges,
@@ -294,11 +331,38 @@ impl IdentityTable {
                 outstanding: self.live,
             });
         }
+        if self.group_policy.is_some() {
+            return Err(IdentityError::GroupRebuildRequiresPlan);
+        }
         Self::with_generation_ceiling(max_held_notes, producer_ranges, self.generation_ceiling)
     }
 }
 
 impl RangeMinter {
+    #[cfg(test)]
+    fn untouched_for_test(&self) -> bool {
+        self.minted == 0
+            && self.live == 0
+            && self.retired == 0
+            && self
+                .slots
+                .iter()
+                .all(|slot| *slot == Slot::Free { next_generation: 0 })
+    }
+
+    pub(super) fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        storage::add(
+            storage::bytes::<Slot>(self.slots.capacity())?,
+            self.group_policy
+                .as_ref()
+                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
+                    policy.retained_backing_bytes()
+                })?,
+        )
+    }
+
     /// Off-thread classification of the occurrences this range still holds.
     fn live_identities(&self) -> Vec<NoteIdentity> {
         self.slots
@@ -320,6 +384,14 @@ impl RangeMinter {
 }
 
 impl CompiledRangeMinter {
+    /// Complete slot and immutable policy backing for this independent source
+    /// view. Inline headers belong to the enclosing owner; sharing gives no discount.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        self.0.retained_backing_bytes()
+    }
+
     pub(crate) const fn from_partition(partition: RangeMinter) -> Self {
         Self(partition)
     }
@@ -334,14 +406,7 @@ impl CompiledRangeMinter {
     /// A withdrawn or refused mixed candidate must leave it so.
     #[cfg(test)]
     pub(crate) fn untouched_for_test(&self) -> bool {
-        self.0.minted == 0
-            && self.0.live == 0
-            && self.0.retired == 0
-            && self
-                .0
-                .slots
-                .iter()
-                .all(|slot| *slot == Slot::Free { next_generation: 0 })
+        self.0.untouched_for_test()
     }
 
     /// This mixed stream's table identity.
@@ -360,6 +425,19 @@ impl CompiledRangeMinter {
 }
 
 impl LiveRangeMinter {
+    #[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
+    pub(crate) fn untouched_for_test(&self) -> bool {
+        self.0.untouched_for_test()
+    }
+
+    /// Complete slot and immutable policy backing for this independent source
+    /// view. Inline headers belong to the enclosing owner; sharing gives no discount.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
+        self.0.retained_backing_bytes()
+    }
+
     pub(crate) const fn from_partition(partition: RangeMinter) -> Self {
         Self(partition)
     }
@@ -451,7 +529,8 @@ impl LiveNotes {
             storage::bytes::<Range>(self.ranges.capacity())?,
         )
     }
-    /// How many bytes its storage occupies, for the resource report.
+    /// Mutable slot/range bytes for the renderer's resource report. The immutable
+    /// instrument policy is accounted separately by full source/host quotes.
     ///
     /// Both allocations, not only the slots: the registry keeps its own copy of the producer
     /// spans so a scoped mass release can resolve a producer on the audio thread, and a
@@ -463,7 +542,8 @@ impl LiveNotes {
 }
 
 impl IdentityTable {
-    /// How many bytes its storage occupies, for the resource report.
+    /// Mutable slot/range bytes for the renderer's resource report. Full host
+    /// retention also includes the immutable instrument policy view.
     ///
     /// The twin of [`LiveNotes::storage_bytes`], and it exists so that admission's budget has
     /// something to be checked *against*. `render::identity_bytes` predicts what the two
@@ -477,20 +557,22 @@ impl IdentityTable {
 #[cfg(feature = "simulated-ingress")]
 impl IdentityTable {
     pub(crate) fn can_continue_plan(&self, from: crate::plan::PlanId, note_count: usize) -> bool {
-        self.slots.iter().all(|slot| match slot {
-            Slot::Live { note, .. } => note.plan() == from && note.index() < note_count,
-            Slot::Free { .. } | Slot::Retired => true,
-        })
+        self.group_policy.is_none()
+            && self.slots.iter().all(|slot| match slot {
+                Slot::Live { note, .. } => note.plan() == from && note.index() < note_count,
+                Slot::Free { .. } | Slot::Retired => true,
+            })
     }
 
     pub(crate) fn can_continue_notes(
         &self,
         bindings: &crate::plan::note_binding::NoteBindings,
     ) -> bool {
-        self.slots.iter().all(|slot| match slot {
-            Slot::Live { note, .. } => bindings.accepts_note(*note),
-            Slot::Free { .. } | Slot::Retired => true,
-        })
+        self.group_policy.is_none()
+            && self.slots.iter().all(|slot| match slot {
+                Slot::Live { note, .. } => bindings.accepts_note(*note),
+                Slot::Free { .. } | Slot::Retired => true,
+            })
     }
 
     /// The caller preflights every actual slot against the immutable authored map.

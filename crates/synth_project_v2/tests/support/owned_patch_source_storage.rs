@@ -6,6 +6,8 @@ mod pipeline_parent;
 use super::*;
 use std::{alloc::Layout, collections::TryReserveError};
 use synth_engine_v2::{
+    compile::storage::PreparationEntries,
+    identity::{IdentityGroupStorageQuote, IdentityProducerCount, IdentityStorageError},
     schedule::{ScheduleStorageError, exact::notes::ProjectedNoteStorageQuote},
     tempo::{
         MusicalTick, TempoChange, TempoMapStorageQuote, TempoStorageError,
@@ -54,6 +56,8 @@ pub enum SourceStorageError {
     Tempo(#[from] TempoStorageError),
     #[error(transparent)]
     Notes(#[from] ScheduleStorageError),
+    #[error(transparent)]
+    Identity(#[from] IdentityStorageError),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -95,9 +99,68 @@ impl SourceAssemblyStorageQuote {
             .and_then(|n| n.checked_add(1))
             .and_then(|n| n.checked_add(timing.global_entries().get()))
             .ok_or(SourceStorageError::Layout("dispositions"))?;
+        Self::for_shape(
+            snapshot,
+            requests,
+            limits,
+            timing,
+            shape,
+            SourceStorageEntries::new(dispositions),
+        )
+    }
+    pub(super) fn for_project(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: &NativeLimits,
+        timing: TimingSiteStorageQuote,
+        graph: project_graph::ProjectGraphQuote,
+    ) -> Result<Self> {
+        let dispositions = graph
+            .dispositions
+            .get()
+            .checked_add(requests.len())
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(timing.global_entries().get()))
+            .ok_or(SourceStorageError::Layout("project source dispositions"))?;
+        let shape = VoiceOwnership::Exclusive.producer_shape(graph.voices);
+        let mut quote = Self::for_shape(
+            snapshot,
+            requests,
+            limits,
+            timing,
+            shape,
+            SourceStorageEntries::new(dispositions),
+        )?;
+        if graph.groups.get() != 0 {
+            // Producer-only projected pricing excludes the fresh policy used by
+            // exact admission. A playable IR node creates at most one target;
+            // instrument count alone would miss additional playable islands.
+            let policy = IdentityGroupStorageQuote::for_shape(
+                PreparationEntries::new(graph.shape.nodes.get()),
+                PreparationEntries::new(graph.groups.get()),
+                IdentityProducerCount::new(shape.ranges().len()),
+            )
+            .map_err(SourceStorageError::from)?;
+            // Exact admission drops its fresh table before returning the event
+            // stream, so neither policy arrays nor scratch survive in sources.
+            quote.construction = add(
+                quote.construction,
+                RuntimeBytes::new(policy.construction_backing_bound().get()),
+            )?;
+        }
+        Ok(quote)
+    }
+    fn for_shape(
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        limits: &NativeLimits,
+        timing: TimingSiteStorageQuote,
+        shape: ProducerShape,
+        dispositions: SourceStorageEntries,
+    ) -> Result<Self> {
+        let data = snapshot.document().data();
         let contexts = SourceStorageEntries::new(requests.len());
         let inputs = SourceStorageEntries::new(limits.source.material.get());
-        let dispositions = SourceStorageEntries::new(dispositions);
         let changes = SourceStorageEntries::new(data.transport.tempo_changes.len());
         let own = add(
             add(

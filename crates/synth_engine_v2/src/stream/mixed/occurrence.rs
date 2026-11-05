@@ -73,6 +73,10 @@ use crate::{
 };
 
 mod hot;
+mod storage;
+#[cfg(test)]
+mod storage_tests;
+pub(super) use storage::MixedOccurrenceStorageQuote;
 
 /// Bend credits audio hands back to the merger. Audio adds and the merger takes, with
 /// no lock, no allocation and no queue: the value never exceeds the budget `B`, because
@@ -591,7 +595,8 @@ pub(super) struct MixedOccurrenceLedger {
 }
 
 impl MixedOccurrenceLedger {
-    pub(super) fn prepare(width: MixedIngressQueueCount) -> Self {
+    #[cfg(test)]
+    pub(super) fn prepare_original(width: MixedIngressQueueCount) -> Self {
         Self {
             cells: vec![CellUse::Free(LiveOccurrenceGeneration::FIRST); width.as_usize()],
             scopes: vec![None; width.as_usize()],
@@ -1032,7 +1037,8 @@ pub(super) struct MixedPedalLedger {
 impl MixedPedalLedger {
     /// One cell per ring place: every latched scope owns a reserved place or an
     /// in-flight lift command.
-    pub(super) fn prepare(width: MixedIngressQueueCount) -> Self {
+    #[cfg(test)]
+    pub(super) fn prepare_original(width: MixedIngressQueueCount) -> Self {
         Self {
             cells: vec![None; width.as_usize()],
             reserved: 0,
@@ -1217,7 +1223,8 @@ pub(super) struct MixedOccurrenceTable {
 
 impl MixedOccurrenceTable {
     /// Allocated off-thread at arm, with distinct pedal and bend scope bounds.
-    pub(super) fn prepare(
+    #[cfg(test)]
+    pub(super) fn prepare_original(
         width: MixedIngressQueueCount,
         pedal_scopes: MixedIngressQueueCount,
         bend_scopes: MixedBendScopeCapacity,

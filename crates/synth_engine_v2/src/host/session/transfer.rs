@@ -8,6 +8,8 @@ pub use continuation::ContinuationLimits;
 #[cfg(test)]
 mod exact_tests;
 pub mod replacement;
+mod storage;
+pub use storage::{SessionPreparationStorageError, SessionPreparationStorageQuote};
 #[cfg(test)]
 mod tests;
 
@@ -149,37 +151,10 @@ pub struct SessionAudio {
 }
 
 impl SessionControl {
-    /// Prepare a fresh compiled-only session. `profile` must match the plan's
-    /// device geometry and publication limits. Exact software PCM has a separate
-    /// cold admission method; live ingress and note capture keep their own owners.
-    pub fn prepare(
-        plan: CompiledPlan,
-        stream: AdmittedCompiledStream,
-        profile: HostProfile,
-        limits: SessionTransferLimits,
-    ) -> Result<(Self, SessionAudio), HostError> {
-        Self::prepare_pair(plan, SessionTimeline::Keyed(stream), profile, limits, None)
-    }
-
-    /// Prepare the same owning session with the original exact note references.
-    /// Exact input supports ordered Play/Stop and reset replacement, but cannot
-    /// authorize keyed-program continuation.
-    pub fn prepare_exact(
-        plan: CompiledPlan,
-        stream: crate::schedule::exact::AdmittedExactCompiledStream,
-        profile: HostProfile,
-        limits: SessionTransferLimits,
-    ) -> Result<(Self, SessionAudio), HostError> {
-        Self::prepare_pair(plan, SessionTimeline::Exact(stream), profile, limits, None)
-    }
-
-    fn prepare_pair(
-        plan: CompiledPlan,
-        stream: SessionTimeline,
-        profile: HostProfile,
-        limits: SessionTransferLimits,
-        previous: Option<&Self>,
-    ) -> Result<(Self, SessionAudio), HostError> {
+    pub(super) fn check_profile(
+        plan: &CompiledPlan,
+        profile: &HostProfile,
+    ) -> Result<(), SessionError> {
         let caps = profile.capabilities();
         let events = profile.limits().events();
         if plan.sample_rate() != caps.sample_rate()
@@ -189,8 +164,13 @@ impl SessionControl {
             || plan.compiled_event_share() != events.shares().compiled_event_share()
             || plan.forward_event_horizon() != events.forward_event_horizon()
         {
-            return Err(SessionError::TransferProfile.into());
+            return Err(SessionError::TransferProfile);
         }
+        Ok(())
+    }
+    pub(super) fn metadata_layout(
+        limits: SessionTransferLimits,
+    ) -> Result<(usize, PreparedBytes), SessionError> {
         let count =
             usize::try_from(limits.session.commands.as_u32()).map_err(|_| SessionError::Layout)?;
         let bytes = count
@@ -202,10 +182,47 @@ impl SessionControl {
                         .checked_mul(size_of::<replacement::PreparedPlanReplacement>())?,
                 )
             })
-            .filter(|bytes| *bytes <= isize::MAX as usize)
+            .filter(|bytes| *bytes <= isize::MAX.unsigned_abs())
             .and_then(|bytes| u64::try_from(bytes).ok())
             .ok_or(SessionError::Layout)?;
-        let required = PreparedBytes::measured(bytes);
+        Ok((count, PreparedBytes::measured(bytes)))
+    }
+    /// Prepare a fresh compiled-only session. `profile` must match the plan's
+    /// device geometry and publication limits. Exact software PCM has a separate
+    /// cold admission method; live ingress and note capture keep their own owners.
+    /// Both halves retain the supplied immutable plan. Its backing and every
+    /// independently owned view remain part of the caller's host entitlement.
+    pub fn prepare(
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: AdmittedCompiledStream,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> Result<(Self, SessionAudio), HostError> {
+        Self::prepare_pair(plan, SessionTimeline::Keyed(stream), profile, limits, None)
+    }
+
+    /// Prepare the same owning session with the original exact note references.
+    /// Exact input supports ordered Play/Stop and reset replacement, but cannot
+    /// authorize keyed-program continuation.
+    /// The input plan is shared with the caller without copying its nested owners.
+    pub fn prepare_exact(
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: crate::schedule::exact::AdmittedExactCompiledStream,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> Result<(Self, SessionAudio), HostError> {
+        Self::prepare_pair(plan, SessionTimeline::Exact(stream), profile, limits, None)
+    }
+
+    fn prepare_pair(
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: SessionTimeline,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+        previous: Option<&Self>,
+    ) -> Result<(Self, SessionAudio), HostError> {
+        Self::check_profile(&plan, &profile)?;
+        let (count, required) = Self::metadata_layout(limits)?;
         if required > limits.control_bytes {
             return Err(SessionError::ByteBudget {
                 required,
@@ -213,17 +230,18 @@ impl SessionControl {
             }
             .into());
         }
-        let mut credits = Vec::new();
-        credits
-            .try_reserve_exact(count)
-            .map_err(|_| SessionError::Allocation)?;
-        credits.resize_with(count, || None);
+        let mut credits = crate::schedule::storage::reserve(count, "session command credits")
+            .map_err(SessionError::from)?;
+        for _ in 0..count {
+            crate::schedule::storage::push(&mut credits, None, "session command credits")
+                .map_err(SessionError::from)?;
+        }
         let (generation, mut control, renderer) = if let Some(previous) = previous {
-            let (control, renderer) = previous.control.replace_compiled(plan)?;
+            let (control, renderer) = previous.control.replace_compiled_shared(plan)?;
             (previous.origin.generation, control, renderer)
         } else {
             let generation = super::super::issue_generation(&super::super::NEXT_GENERATION)?;
-            let (control, renderer) = StreamControl::open(
+            let (control, renderer) = StreamControl::open_shared(
                 plan,
                 StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
             )?;

@@ -76,7 +76,8 @@ fn run(reader: Reader, partition: usize) -> Observed {
         .expect("subscription");
     let stream = AdmittedCompiledStream::admit(&plan, &[]).expect("program");
     let (mut control, mut audio) =
-        SessionControl::prepare(plan, stream, profile, super::tests::limits()).expect("session");
+        SessionControl::prepare(plan.into(), stream, profile, super::tests::limits())
+            .expect("session");
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).expect("play"))
         .expect("enqueue play");
@@ -196,7 +197,7 @@ fn invalid_output_has_identical_terminal_faults_with_or_without_a_foreign_store(
             .expect("subscription");
         let stream = AdmittedCompiledStream::admit(&plan, &[]).expect("program");
         let (_control, mut audio) =
-            SessionControl::prepare(plan, stream, profile, super::tests::limits())
+            SessionControl::prepare(plan.into(), stream, profile, super::tests::limits())
                 .expect("session");
         let mut output = [9.0; 2];
         let error = audio

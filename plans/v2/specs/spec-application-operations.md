@@ -17,7 +17,7 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 
 ## Non-goals
 
-No concrete per-tool wire schema, general retry deduplication, history-storage algorithm or shared streaming-job
+No concrete per-tool wire schema, general retry deduplication, durable history encoding or shared streaming-job
 implementation. Recording-specific retry custody is defined in TAKE, not inferred for ordinary operations.
 Shared jobs are governed by accepted ADR-0028 and the current JOB specification.
 
@@ -60,7 +60,13 @@ of a specification is not implementation qualification.
    exist only for an explicitly non-atomic bulk coordinator. Atomic operations
    yield Complete on actual change or None on failure/no-op, never Partial.
    Diagnostic severity does not erase a committed effect. No-op publishes no
-   history or IDs. Plan dominates Controls; editor-only changes have None impact.
+   history or IDs. A nonempty undo/redo history-position change is an actual
+   Application change even if floor reconciliation preserves identical document
+   bytes: it is Complete at a fresh revision, with empty affected/created lists
+   and None compile impact when no authored record changes. Affected references
+   and compile impact are derived from the actual restored records, not copied
+   from the original receipt; restored identities are affected, not newly minted.
+   Plan dominates Controls; editor-only changes have None impact.
 4. **APP-INV-004** — A compound document operation validates its complete final
    candidate and commits one revision/history unit or nothing. Every payload
    schema must declare typed targets, expected ownership, validated values,
@@ -174,7 +180,9 @@ ordinary deletion; its path names that target, and the refusal publishes no part
 InternalFailure identifies preparation, encoding or capability failures which do not represent invalid
 caller intent. Declaration identities and ownership are prepared by the service rather than supplied
 by callers, so a declaration census failure is internal; user-supplied reference failures remain
-reference diagnostics. Pre-admission syntax/auth failures use separate boundary diagnostics.
+reference diagnostics. Patch replacement that would discard nodes or edges created earlier in
+its atomic edit refuses as InvalidOperation before the declaration census.
+Pre-admission syntax/auth failures use separate boundary diagnostics.
 Compiler/host failures remain explicit runtime observations. No success result may hide ignored I/O or
 sends.
 
@@ -188,11 +196,11 @@ Bounded operation record retention must precede any future retry deduplication p
 
 | Invariant | Named test obligation and first consumer |
 |---|---|
-| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; specified conformance, not an executed V2 claim |
-| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; specified conformance, not an executed V2 claim |
-| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; specified conformance, not an executed V2 claim |
-| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; specified conformance, not an executed V2 claim |
-| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; specified conformance, not an executed V2 claim |
+| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
+| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
+| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
+| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
+| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
 | APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; specified conformance, not an executed V2 claim |
 | APP-INV-007 | bulk_exact_item_effect_and_revision_reporting; required before first non-atomic 10B consumer; specified conformance, not an executed V2 claim |
 
@@ -202,3 +210,30 @@ Bounded operation record retention must precede any future retry deduplication p
 representation; 10E defines exact protocol schemas and obtains approval for existing protocol breaks. These
 are consumer tasks, not holes in the initial result/revision contract. Shared streaming-job consumers
 follow accepted ADR-0028 and JOB; their implementation qualification remains separate.
+
+## Experimental transaction history (10C first slice)
+
+The Application boundary retains an ordered sequence of committed whole
+transactions and an applied-prefix `HistoryPosition`. The suffix is available
+for redo. Snapshot storage is provisional: immutable before/after document
+captures share asset blobs. It introduces no persisted history representation.
+
+Undo restores the preceding transaction's before capture; redo restores the
+next transaction's after capture. Both use expected-revision admission and the
+ordinary prepared/reserved publication capability, mint an OperationId and
+publish a fresh canonical revision. They preserve allocation and Script-name
+floors, retain the original transaction records and derive affected references
+and compile impact from the actual restored content. Content restoration therefore need not reproduce old allocator
+metadata or old revision labels. Empty undo/redo is None after revision checks.
+
+A successful new edit discards the redo suffix only at publication. Refusal,
+no-op, dropped preparation and stale/foreign capabilities preserve both position
+and suffix. Undo/redo never append another transaction or consume a history
+slot; they remain available at the retained-transaction limit. Restoration must
+satisfy the document, logical preparation and retained-asset budgets after floor
+reconciliation. All fallible work precedes the final publication capability.
+
+This slice supplies no gesture grouping, saved marker, eviction or orphan
+collection. Owner-lifetime admitted assets remain retained under the existing
+asset budget. ADR-0015's final storage selection and ADR-0019's external-author
+policy remain open until the slices that need them; no remote adapter is added.

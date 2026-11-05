@@ -4,10 +4,7 @@
 //! and live note slot. It does not prepare ingress, activate transport, or permit
 //! mixed rendering.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+use std::sync::Arc;
 
 use thiserror::Error;
 
@@ -25,6 +22,8 @@ pub(crate) use input::PlacedInputEvent;
 /// Why the first target-binding shape cannot be admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MixedTargetError {
+    #[error(transparent)]
+    Storage(#[from] crate::compile::storage::PreparationStorageError),
     /// The plan does not have exactly one compiled and one live producer with usable ranges.
     #[error("mixed target binding requires one compiled and one live note producer")]
     ProducerShape,
@@ -419,17 +418,33 @@ impl MixedTargetAdmission {
                 .ok_or(MixedTargetError::ProducerShape)?;
             let live_span = Range::checked(live_start, live_end - live_start)
                 .ok_or(MixedTargetError::ProducerShape)?;
+            let quote = MixedTargetStorageQuote::for_input(&plan, &stream, &controllers)?;
+            let store = storage::CONTEXT;
             let partition =
                 build_partition(&plan, compiled, live_producer, compiled_span, live_span)?;
 
-            let mut compiled_slots = BTreeSet::new();
+            let mut compiled_slots = store.reserve(quote.slots(), "compiled binding slots")?;
+            let mut invalid_slot: Option<NoteSlot> = None;
             for (event_index, event) in stream.events().iter().enumerate() {
                 match event.payload() {
                     StampPayload::NoteOn { note, .. }
                     | StampPayload::NoteOff { note }
                     | StampPayload::Expression { note, .. }
                     | StampPayload::Bend { note, .. } => {
-                        compiled_slots.insert(note.slot);
+                        if note.slot.plan() != plan.id()
+                            || note.slot.index() >= plan.note_targets().len()
+                        {
+                            // Keep the first invalid slot in sorted expansion order, but
+                            // finish scanning: a later unsupported writer still wins.
+                            invalid_slot =
+                                Some(invalid_slot.map_or(note.slot, |old| old.min(note.slot)));
+                        } else {
+                            storage::insert_unique(
+                                &mut compiled_slots,
+                                note.slot,
+                                "compiled binding slots",
+                            )?;
+                        }
                     }
                     StampPayload::CrossingGate(_)
                     | StampPayload::Controller(_)
@@ -439,9 +454,12 @@ impl MixedTargetAdmission {
                 }
             }
 
-            let mut compiled_nodes = BTreeSet::new();
-            let mut compiled_rows = BTreeSet::new();
+            let mut compiled_nodes = store.reserve(quote.nodes(), "compiled binding nodes")?;
+            let mut compiled_rows = store.reserve(quote.rows(), "compiled binding rows")?;
             for slot in compiled_slots.iter().copied() {
+                if let Some(invalid) = invalid_slot.filter(|invalid| *invalid < slot) {
+                    return Err(MixedTargetError::UnrepresentableTarget { slot: invalid });
+                }
                 expand_slot(
                     &plan,
                     slot,
@@ -450,10 +468,17 @@ impl MixedTargetAdmission {
                     &mut compiled_rows,
                 )?;
             }
-            let mut live_nodes = BTreeSet::new();
-            let mut live_rows = BTreeSet::new();
+            if let Some(slot) = invalid_slot {
+                return Err(MixedTargetError::UnrepresentableTarget { slot });
+            }
+            let mut live_nodes = store.reserve(quote.nodes(), "live binding nodes")?;
+            let mut live_rows = store.reserve(quote.rows(), "live binding rows")?;
             expand_slot(&plan, live_slot, live_span, &mut live_nodes, &mut live_rows)?;
-            if let Some(node) = compiled_nodes.intersection(&live_nodes).next().copied() {
+            if let Some(node) = compiled_nodes
+                .iter()
+                .find(|node| live_nodes.binary_search(node).is_ok())
+                .copied()
+            {
                 return Err(MixedTargetError::SharedNode { node });
             }
             if let Some(row) = compiled_rows
@@ -468,7 +493,7 @@ impl MixedTargetAdmission {
             {
                 return Err(MixedTargetError::DestinationOutsidePartition { row: *row });
             }
-            controllers.sort_by_key(|route| route.key());
+            storage::sort_controllers(&mut controllers)?;
             for (index, route) in controllers.iter().enumerate() {
                 let slot = route.slot().parameter();
                 let refused = MixedTargetError::ControllerRoute { slot };
@@ -498,7 +523,7 @@ impl MixedTargetAdmission {
                 live_producer,
                 compiled_span,
                 live_span,
-                compiled_slots.into_iter().collect(),
+                compiled_slots,
                 partition,
             ))
         })();
@@ -605,26 +630,22 @@ fn build_partition(
     compiled_span: Range,
     live_span: Range,
 ) -> Result<MixedInstancePartition, MixedTargetError> {
-    let roles: BTreeMap<_, _> = plan
-        .ops()
-        .iter()
-        .filter_map(|op| match op {
-            PlanOp::Node(step) => Some((step.node(), step.role())),
-            _ => None,
-        })
-        .collect();
-    let node_count = plan
-        .ops()
-        .iter()
-        .filter(|op| matches!(op, PlanOp::Node(_)))
-        .count();
-    if roles.len() != node_count {
+    let quote = MixedPartitionStorageQuote::for_plan(plan)?;
+    let store = storage::CONTEXT;
+    let mut roles = store.reserve(quote.nodes(), "partition roles")?;
+    for op in plan.ops() {
+        if let PlanOp::Node(step) = op {
+            store.push(&mut roles, (step.node(), step.role()), "partition roles")?;
+        }
+    }
+    roles.sort_unstable_by_key(|(node, _)| *node);
+    if roles.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(MixedTargetError::InstancePartition);
     }
-    let mut compiled_nodes = BTreeSet::new();
-    let mut live_nodes = BTreeSet::new();
-    let mut shared_sum_nodes = BTreeSet::new();
-    let mut global_nodes = BTreeSet::new();
+    let mut compiled_nodes = store.reserve(quote.nodes(), "compiled partition nodes")?;
+    let mut live_nodes = store.reserve(quote.nodes(), "live partition nodes")?;
+    let mut shared_sum_nodes = store.reserve(quote.nodes(), "sum partition nodes")?;
+    let mut global_nodes = store.reserve(quote.nodes(), "global partition nodes")?;
     let voices = usize::try_from(plan.voice_instances().get())
         .map_err(|_| MixedTargetError::InstancePartition)?;
     for (node, role) in &roles {
@@ -640,24 +661,27 @@ fn build_partition(
                     live_span.contains(identity),
                 ) {
                     (true, false) => {
-                        compiled_nodes.insert(*node);
+                        store.push(&mut compiled_nodes, *node, "compiled partition nodes")?;
                     }
                     (false, true) => {
-                        live_nodes.insert(*node);
+                        store.push(&mut live_nodes, *node, "live partition nodes")?;
                     }
                     _ => return Err(MixedTargetError::InstancePartition),
                 }
             }
             NodeRole::SharedSum => {
-                shared_sum_nodes.insert(*node);
+                store.push(&mut shared_sum_nodes, *node, "sum partition nodes")?;
             }
             NodeRole::Global => {
-                global_nodes.insert(*node);
+                store.push(&mut global_nodes, *node, "global partition nodes")?;
             }
             NodeRole::Unclassified => return Err(MixedTargetError::InstancePartition),
         }
     }
-    let mut declared_sums = BTreeSet::new();
+    let mut declared_sums = store.reserve(quote.nodes(), "declared partition sums")?;
+    for _ in 0..quote.nodes() {
+        store.push(&mut declared_sums, false, "declared partition sums")?;
+    }
     for first in plan.instance_groups() {
         let shared = plan.sum_groups().contains(first);
         for index in 0..voices {
@@ -672,37 +696,51 @@ fn build_partition(
             } else {
                 NodeRole::Local(VoiceInstanceIndex::measured(index))
             };
-            if roles.get(&node) != Some(&expected) {
+            let role_index = roles
+                .binary_search_by_key(&node, |(node, _)| *node)
+                .map_err(|_| MixedTargetError::InstancePartition)?;
+            let role = roles.get(role_index).map(|(_, role)| *role);
+            if role != Some(expected) {
                 return Err(MixedTargetError::InstancePartition);
             }
             if shared {
-                declared_sums.insert(node);
+                *declared_sums
+                    .get_mut(role_index)
+                    .ok_or(MixedTargetError::InstancePartition)? = true;
             }
         }
     }
-    if shared_sum_nodes != declared_sums {
+    if roles
+        .iter()
+        .zip(&declared_sums)
+        .any(|((_, role), declared)| (*role == NodeRole::SharedSum) != *declared)
+    {
         return Err(MixedTargetError::InstancePartition);
     }
-    let mut compiled_rows = Vec::new();
-    let mut live_rows = Vec::new();
-    let mut shared_sum_rows = Vec::new();
-    let mut global_rows = Vec::new();
+    let mut compiled_rows = store.reserve(quote.rows(), "compiled partition rows")?;
+    let mut live_rows = store.reserve(quote.rows(), "live partition rows")?;
+    let mut shared_sum_rows = store.reserve(quote.rows(), "sum partition rows")?;
+    let mut global_rows = store.reserve(quote.rows(), "global partition rows")?;
     for (index, target) in plan.parameter_targets().iter().enumerate() {
         let row = ParameterRow::new(plan.id(), index);
-        if compiled_nodes.contains(&target.node) {
-            compiled_rows.push(row);
-        } else if live_nodes.contains(&target.node) {
-            live_rows.push(row);
-        } else if shared_sum_nodes.contains(&target.node) {
-            shared_sum_rows.push(row);
-        } else if global_nodes.contains(&target.node) {
-            global_rows.push(row);
+        if compiled_nodes.binary_search(&target.node).is_ok() {
+            store.push(&mut compiled_rows, row, "compiled partition rows")?;
+        } else if live_nodes.binary_search(&target.node).is_ok() {
+            store.push(&mut live_rows, row, "live partition rows")?;
+        } else if shared_sum_nodes.binary_search(&target.node).is_ok() {
+            store.push(&mut shared_sum_rows, row, "sum partition rows")?;
+        } else if global_nodes.binary_search(&target.node).is_ok() {
+            store.push(&mut global_rows, row, "global partition rows")?;
         } else {
             return Err(MixedTargetError::InstancePartition);
         }
     }
-    let mut restoration_groups = Vec::new();
-    let mut restored_rows = BTreeSet::new();
+    let mut restoration_groups = store.reserve(quote.groups(), "partition restoration groups")?;
+    let mut restored_rows = store.reserve(quote.rows(), "restored partition rows")?;
+    for _ in 0..quote.rows() {
+        store.push(&mut restored_rows, false, "restored partition rows")?;
+    }
+    let mut restored_count = 0usize;
     let compiled_indices = compiled_span.indices();
     for address in plan.parameter_addresses() {
         let target = plan
@@ -734,9 +772,17 @@ fn build_partition(
             let row = plan
                 .parameter_row_for_identity(address.slot, index)
                 .ok_or(MixedTargetError::InstancePartition)?;
-            if compiled_rows.binary_search(&row).is_err() || !restored_rows.insert(row) {
+            if compiled_rows.binary_search(&row).is_err() {
                 return Err(MixedTargetError::InstancePartition);
             }
+            let restored = restored_rows
+                .get_mut(row.index())
+                .ok_or(MixedTargetError::InstancePartition)?;
+            if *restored {
+                return Err(MixedTargetError::InstancePartition);
+            }
+            *restored = true;
+            restored_count += 1;
         }
         for index in live_span.indices() {
             let index = u16::try_from(index).map_err(|_| MixedTargetError::InstancePartition)?;
@@ -747,12 +793,16 @@ fn build_partition(
                 return Err(MixedTargetError::InstancePartition);
             }
         }
-        restoration_groups.push(MixedRestorationGroup {
-            parameter: address.slot,
-            instances: span,
-        });
+        store.push(
+            &mut restoration_groups,
+            MixedRestorationGroup {
+                parameter: address.slot,
+                instances: span,
+            },
+            "partition restoration groups",
+        )?;
     }
-    if restored_rows.len() != compiled_rows.len() {
+    if restored_count != compiled_rows.len() {
         return Err(MixedTargetError::InstancePartition);
     }
     restoration_groups.sort_unstable_by_key(|group| group.parameter.index());
@@ -762,10 +812,10 @@ fn build_partition(
         live_producer,
         compiled_span,
         live_span,
-        compiled_nodes: compiled_nodes.into_iter().collect(),
-        live_nodes: live_nodes.into_iter().collect(),
-        shared_sum_nodes: shared_sum_nodes.into_iter().collect(),
-        global_nodes: global_nodes.into_iter().collect(),
+        compiled_nodes,
+        live_nodes,
+        shared_sum_nodes,
+        global_nodes,
         compiled_rows,
         live_rows,
         shared_sum_rows,
@@ -778,8 +828,8 @@ fn expand_slot(
     plan: &CompiledPlan,
     slot: NoteSlot,
     range: Range,
-    nodes: &mut BTreeSet<NodeSlot>,
-    rows: &mut BTreeSet<ParameterRow>,
+    nodes: &mut Vec<NodeSlot>,
+    rows: &mut Vec<ParameterRow>,
 ) -> Result<(), MixedTargetError> {
     let invalid = || MixedTargetError::UnrepresentableTarget { slot };
     let target = plan.note_targets().get(slot.index()).ok_or_else(invalid)?;
@@ -819,8 +869,8 @@ fn expand_parameter(
     parameter: ParameterSlot,
     first_node: NodeSlot,
     range: Range,
-    nodes: &mut BTreeSet<NodeSlot>,
-    rows: &mut BTreeSet<ParameterRow>,
+    nodes: &mut Vec<NodeSlot>,
+    rows: &mut Vec<ParameterRow>,
 ) -> Result<(), MixedTargetError> {
     let invalid = || MixedTargetError::UnrepresentableTarget { slot };
     if parameter.plan() != plan.id() {
@@ -849,8 +899,8 @@ fn expand_parameter(
         if actual.control != first.control || actual.instances != first.instances {
             return Err(invalid());
         }
-        nodes.insert(actual.node);
-        rows.insert(row);
+        storage::insert_unique(nodes, actual.node, "expanded binding nodes")?;
+        storage::insert_unique(rows, row, "expanded binding rows")?;
     }
     Ok(())
 }
@@ -862,41 +912,38 @@ mod hot;
 impl MixedTargetAdmission {
     /// Additional owned metadata, excluding immutable plan and renderer geometry.
     pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
-        let mut bytes = size_of::<MixedInstancePartition>().checked_add(
-            self.compiled_slots
-                .capacity()
-                .checked_mul(size_of::<NoteSlot>())?,
-        )?;
-        for nodes in [
-            &self.partition.compiled_nodes,
-            &self.partition.live_nodes,
-            &self.partition.shared_sum_nodes,
-            &self.partition.global_nodes,
-        ] {
-            bytes = bytes.checked_add(nodes.capacity().checked_mul(size_of::<NodeSlot>())?)?;
-        }
-        for rows in [
-            &self.partition.compiled_rows,
-            &self.partition.live_rows,
-            &self.partition.shared_sum_rows,
-            &self.partition.global_rows,
-        ] {
-            bytes = bytes.checked_add(rows.capacity().checked_mul(size_of::<ParameterRow>())?)?;
-        }
-        bytes = bytes.checked_add(
-            self.partition
-                .restoration_groups
-                .capacity()
-                .checked_mul(size_of::<MixedRestorationGroup>())?,
-        )?;
-        bytes = bytes.checked_add(
-            self.controllers
-                .len()
-                .checked_mul(size_of::<MixedControllerRoute>())?,
-        )?;
-        let bytes = u64::try_from(bytes)
+        let bytes = self
+            .target_metadata_backing_bytes()
             .ok()?
+            .get()
             .checked_add(self.stream.owned_heap_bytes()?.get())?;
         Some(crate::quantities::PreparedBytes::measured(bytes))
     }
 }
+
+#[path = "mixed_targets/storage.rs"]
+mod storage;
+#[cfg(any(
+    all(test, feature = "simulated-ingress"),
+    feature = "mixed-transfer-rehearsal"
+))]
+pub(crate) use storage::controller_view_bytes as storage_controller_view_bytes;
+pub use storage::{MixedPartitionStorageQuote, MixedTargetStorageQuote};
+#[cfg(test)]
+#[path = "mixed_targets/partition_original.rs"]
+mod partition_original;
+#[cfg(test)]
+#[path = "mixed_targets/partition_storage_tests.rs"]
+mod partition_storage_tests;
+
+#[cfg(test)]
+#[path = "mixed_targets/admission_original.rs"]
+mod admission_original;
+#[cfg(test)]
+#[path = "mixed_targets/admission_storage_tests.rs"]
+mod admission_storage_tests;
+
+#[cfg(test)]
+pub(crate) use admission_storage_tests::{
+    controller_plan as storage_controller_plan, routes as storage_controller_routes,
+};

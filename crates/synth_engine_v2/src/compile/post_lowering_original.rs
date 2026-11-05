@@ -57,6 +57,8 @@ impl Lowered {
             profile.limits().events().shares().compiled_event_share(),
             note_producer_ranges,
             note_producer_holds,
+            Vec::new(),
+            false,
             authored_sources,
             compiled_note_producer,
             profile.limits().events().forward_event_horizon(),

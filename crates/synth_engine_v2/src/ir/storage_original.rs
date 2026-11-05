@@ -345,7 +345,8 @@ impl GraphIrBuilder {
             }
         }
         for node in &self.nodes {
-            if let IrNodeKind::Sampler { map, .. } = node.kind()
+            if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } =
+                node.kind()
                 && self.maps.get(map.index()).is_none()
             {
                 return Err(IrError::UnknownSampleMap {

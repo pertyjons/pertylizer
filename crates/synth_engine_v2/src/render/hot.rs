@@ -362,22 +362,24 @@ impl PreparedRenderer {
             let Some(target) = self.plan.note_targets().get(note.note.index()).copied() else {
                 continue;
             };
-            let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
-                break;
-            };
-            *slot = TimedControl::parameter(
-                crate::time::QuantumOffset::ZERO,
-                target.control,
-                crate::quantities::ParameterValue::ZERO,
-            );
-            let Some(row) = self.voice_row(target.parameter.index(), note.index) else {
-                continue;
-            };
-            self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
-            if let Some(entry) = self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1) {
-                *entry = row;
+            if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
+                let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
+                    break;
+                };
+                *slot = TimedControl::parameter(
+                    crate::time::QuantumOffset::ZERO,
+                    target.control,
+                    crate::quantities::ParameterValue::ZERO,
+                );
+                let Some(row) = self.voice_row(target.parameter.index(), note.index) else {
+                    continue;
+                };
+                self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
+                #[cfg(feature = "mixed-transfer-rehearsal")]
+                self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
+                if let Some(entry) = self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1) {
+                    *entry = row;
+                }
             }
             // ADR-0026: the boundary release lowers the note's trigger destinations
             // beside its gate, so a sampler does not play on across a seek its
@@ -512,10 +514,12 @@ impl PreparedRenderer {
             if partition.compiled_rows().binary_search(&gate_row).is_err() {
                 return Err(Refused::UnboundTarget { note: note.note });
             }
-            needed = needed.checked_add(1).ok_or(Refused::GateStorage {
-                needed: usize::MAX,
-                available: self.adoption_gates.len(),
-            })?;
+            if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
+                needed = needed.checked_add(1).ok_or(Refused::GateStorage {
+                    needed: usize::MAX,
+                    available: self.adoption_gates.len(),
+                })?;
+            }
             for magnitude in self.plan.note_magnitudes_of(note.note) {
                 if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
                     continue;
@@ -1779,6 +1783,9 @@ impl PreparedRenderer {
         identity: crate::identity::NoteIdentity,
     ) -> Option<ResolvedTarget> {
         let row = self.plan.note_targets().get(slot.index())?;
+        if row.delivery == crate::plan::NoteGateDelivery::TriggerMagnitude {
+            return None;
+        }
         let voice_row = self.voice_row(row.parameter.index(), identity.index())?;
         Some(ResolvedTarget {
             slot: voice_row,

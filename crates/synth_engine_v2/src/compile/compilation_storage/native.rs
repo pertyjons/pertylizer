@@ -27,6 +27,7 @@ pub struct NativeCompilationStorageShape {
     voices: VoiceCount,
     producers: PreparationEntries,
     authored_sources: PreparationEntries,
+    voice_grants: PreparationEntries,
     samplers: NativeSamplerStorageShape,
 }
 impl NativeCompilationStorageShape {
@@ -44,11 +45,18 @@ impl NativeCompilationStorageShape {
             voices,
             producers,
             authored_sources,
+            voice_grants: PreparationEntries::new(0),
             samplers,
         }
     }
     pub const fn ir(self) -> IrStorageShape {
         self.ir
+    }
+    /// Include retained source policy shares in the pre-IR construction bound.
+    #[must_use = "pass the updated shape to native storage pricing"]
+    pub const fn with_voice_group_grants(mut self, grants: PreparationEntries) -> Self {
+        self.voice_grants = grants;
+        self
     }
 }
 /// Compiler-created backing from native static count ceilings, before constructing an IR.
@@ -117,6 +125,7 @@ impl NativeCompilationStorageQuote {
             tail: PostLoweringStorageQuote::for_native_counts(
                 shape.producers,
                 shape.authored_sources,
+                shape.voice_grants,
             )?,
         };
         let (mut construction, mut retained) = components.backing()?;
@@ -152,6 +161,11 @@ impl NativeCompilationStorageQuote {
         }
         let s = self.shape;
         for (actual, quoted, role) in [
+            (
+                d.voice_group_grants.len(),
+                s.voice_grants.get(),
+                "native Core instrument grants",
+            ),
             (ir.nodes().len(), s.ir.nodes.get(), "native Core nodes"),
             (ir.edges().len(), s.ir.edges.get(), "native Core cables"),
             (
@@ -183,7 +197,12 @@ impl NativeCompilationStorageQuote {
             (
                 ir.nodes()
                     .iter()
-                    .filter(|n| matches!(n.kind(), IrNodeKind::Sampler { .. }))
+                    .filter(|n| {
+                        matches!(
+                            n.kind(),
+                            IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+                        )
+                    })
                     .count(),
                 s.samplers.nodes.get(),
                 "native Core sampler instances",

@@ -37,7 +37,8 @@ fn exact(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
 fn setup_exact() -> (SessionControl, SessionAudio) {
     let (plan, _) = notes_plan();
     let stream = exact(&plan);
-    SessionControl::prepare_exact(plan, stream, profile(), limits()).unwrap()
+    SessionControl::prepare_exact(plan.into(), stream.try_copy().unwrap(), profile(), limits())
+        .unwrap()
 }
 fn render(audio: &mut SessionAudio, samples: &mut [f32]) {
     let frames = samples.len();
@@ -117,7 +118,7 @@ fn exact_running_reset_uses_actual_fade_acknowledgement_and_cold_collection() {
     };
     let at = audio.clock();
     let candidate = control
-        .prepare_running_exact_replacement(plan, stream, request, |_| Some(at))
+        .prepare_running_exact_replacement(plan.into(), stream, request, |_| Some(at))
         .unwrap();
     assert!(candidate.outcome().is_none());
     assert!(control.has_replacements());
@@ -164,7 +165,7 @@ fn exact_stopped_refusal_preserves_incumbent_and_replacement_credit() {
     let stream = exact(&wrong);
     assert!(
         control
-            .prepare_exact_replacement(plan, stream, profile(), limits())
+            .prepare_exact_replacement(plan.into(), stream, profile(), limits())
             .is_err()
     );
     assert!(!control.has_replacements());
@@ -185,7 +186,7 @@ fn exact_stopped_installation_returns_real_credit_and_plays_successor_references
     let (plan, _) = notes_plan();
     let stream = exact(&plan);
     let candidate = control
-        .prepare_exact_replacement(plan, stream, profile(), limits())
+        .prepare_exact_replacement(plan.into(), stream, profile(), limits())
         .unwrap();
     let mut returned = None;
     assert_eq!(
@@ -280,7 +281,7 @@ fn exact_running_continuation_requests_refuse_before_credit_or_incumbent_change(
         let stream = exact(&plan);
         let at = audio.clock();
         let result = control.prepare_running_exact_replacement(
-            plan,
+            plan.into(),
             stream,
             RunningReplacementRequest {
                 profile: profile(),

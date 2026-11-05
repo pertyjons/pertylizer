@@ -13,6 +13,8 @@ pub(crate) use structural::StructuralContinuation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ContinuationError {
+    #[error("instrument-group continuation requires a qualified source policy relocation")]
+    VoiceGroupPolicy,
     #[error("structural continuation exceeds its transition record limit")]
     RecordLimit,
     #[error("the active Play has no matching adopted timeline witness")]
@@ -73,6 +75,9 @@ impl CompiledPlan {
         other: &Self,
         allowance: PreparedBytes,
     ) -> Result<PlanContinuation, ContinuationError> {
+        if self.has_voice_group_policy() || other.has_voice_group_policy() {
+            return Err(ContinuationError::VoiceGroupPolicy);
+        }
         // Exhaustive, without `..`: adding a plan field forces its proof classification.
         let Self {
             id: _,
@@ -103,6 +108,8 @@ impl CompiledPlan {
             compiled_event_share: _,
             note_producer_ranges: _,
             note_producer_holds: _,
+            voice_group_grants: _,
+            grouped_voice_policy: _,
             authored_sources: _,
             producer_programs: _,
             compiled_note_producer: _,
@@ -499,7 +506,7 @@ impl CompiledPlan {
             || !self
                 .authored_state_nodes
                 .iter()
-                .any(|(_, scope, slot)| *slot == node && *scope != crate::ir::ExecutionScope::Voice)
+                .any(|(_, scope, slot)| *slot == node && !scope.is_voice())
         {
             return Err(ContinuationError::Plan);
         }

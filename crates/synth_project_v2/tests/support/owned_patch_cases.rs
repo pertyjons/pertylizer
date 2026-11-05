@@ -237,8 +237,8 @@ pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_pa
     program
 }
 pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
-    let (mut control, mut renderer) = StreamControl::open(
-        program.plan().clone(),
+    let (mut control, mut renderer) = StreamControl::open_shared(
+        std::sync::Arc::clone(program.shared_plan()),
         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
     )
     .unwrap();

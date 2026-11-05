@@ -317,7 +317,10 @@ fn whole_compiler_peak_and_retained_backing_fit_quote_across_positive_and_refuse
                 case.graph
                     .nodes()
                     .iter()
-                    .filter(|n| matches!(n.kind(), IrNodeKind::Sampler { .. }))
+                    .filter(|n| matches!(
+                        n.kind(),
+                        IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+                    ))
                     .count(),
                 2
             );
@@ -640,4 +643,58 @@ fn partial_sampler_failures_fit_full_quote_and_drop_all_prepared_map_payloads_co
             .iter()
             .any(|s| *s != 0.0)
     );
+}
+
+#[test]
+fn full_plan_view_matches_actual_deep_clone_plus_each_shared_payload_view() {
+    let mut witnesses = std::collections::BTreeSet::new();
+    for case in cases().into_iter().filter(|case| case.admits) {
+        let original = Arc::new(compile_case(&case).into_plan().unwrap());
+        let mut held = None;
+        let actual = measure_allocations(|| held = Some(Arc::new((*original).clone())));
+        let held = held.unwrap();
+        let mut full = None;
+        assert_eq!(
+            crate::render_allocation::count_allocs(
+                || full = Some(held.retained_view_backing_bytes().unwrap())
+            ),
+            0
+        );
+        let shared_pcm: u64 = held
+            .prepared_samples()
+            .iter()
+            .map(|sample| sample.storage_backing_bytes().unwrap().get())
+            .sum();
+        let shared_selectors: u64 = held
+            .prepared_sampler_maps()
+            .iter()
+            .map(|map| map.selector_view_backing_bytes().unwrap().get())
+            .sum();
+        assert_eq!(
+            i128::from(actual.bytes_current)
+                + i128::from(shared_pcm)
+                + i128::from(shared_selectors),
+            i128::from(full.unwrap().get()),
+            "{}",
+            case.name
+        );
+        let mut alias = None;
+        assert_eq!(
+            crate::render_allocation::count_allocs(|| alias = Some(Arc::clone(&held))),
+            0
+        );
+        assert_eq!(
+            alias.unwrap().retained_view_backing_bytes().unwrap(),
+            full.unwrap()
+        );
+        witnesses.insert(case.name);
+    }
+    for required in [
+        "audio Script",
+        "runtime and internal producers",
+        "FirstMatch shared map",
+        "singleton shared map",
+    ] {
+        assert!(witnesses.contains(required));
+    }
 }

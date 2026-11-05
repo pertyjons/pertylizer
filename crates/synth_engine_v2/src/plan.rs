@@ -980,6 +980,8 @@ pub enum ParameterWritePolicy {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ParameterTarget {
+    /// Compiled once for every sampler trigger in a directly addressed island.
+    pub(crate) sampler_cut: SamplerTransportCut,
     pub write_policy: ParameterWritePolicy,
     /// Owning map for every sampler trigger, including singleton scalar triggers.
     /// Other controls have no map; write policy independently governs context writes.
@@ -1013,6 +1015,13 @@ pub struct ParameterTarget {
     /// deciding it. A gate is [`ControlRate::Sample`] however it was addressed, which is
     /// what keeps ADR-0001 clause 14 from being violable by choosing another payload.
     pub rate: ControlRate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum SamplerTransportCut {
+    Legacy,
+    DirectIsland,
 }
 
 /// One prepared tuning of a plan, by index.
@@ -1139,6 +1148,16 @@ pub struct NoteMagnitudeTarget {
     pub tuning: Option<TuningSlot>,
 }
 
+/// Whether a note has a separate scalar gate or is delivered by its trigger
+/// magnitudes. A trigger-addressed sampler must not revive a selector miss with
+/// an unconditional scalar gate write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum NoteGateDelivery {
+    ScalarGate,
+    TriggerMagnitude,
+}
+
 /// What a note event addresses, resolved to numeric slots at admission.
 ///
 /// The gate node and the control on it that a note edge moves, plus where in the plan's flat
@@ -1147,6 +1166,10 @@ pub struct NoteMagnitudeTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct NoteTarget {
+    pub(crate) delivery: NoteGateDelivery,
+    /// Named policy owner when this plan declares instrument producer grants.
+    /// This is metadata, not a source's authority to mint a note.
+    pub(crate) voice_group: Option<crate::logical::LogicalInstrumentIdentity>,
     /// Which node instance.
     pub node: NodeSlot,
     /// The control a note edge moves, always at [`ControlRate::Sample`].
@@ -1307,6 +1330,8 @@ pub struct CompiledPlan {
     /// bound different things: a range bounds occurrences, an entitlement bounds
     /// obligations, and a compiled producer declares the first and none of the second.
     note_producer_holds: Vec<EventCount>,
+    voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
+    grouped_voice_policy: bool,
     /// Admitted authored source declarations, retaining their authored order and envelopes.
     ///
     /// ADR-0046 clause 6 makes hold entitlements disjoint across admitted non-compiled
@@ -1336,6 +1361,29 @@ pub struct CompiledPlan {
 }
 
 impl CompiledPlan {
+    /// Whether this plan binds note targets to explicit instrument producer shares.
+    pub const fn has_voice_group_policy(&self) -> bool {
+        self.grouped_voice_policy
+    }
+
+    /// Immutable admitted shares; reading them grants no minter authority.
+    pub fn voice_group_grants(&self) -> &[crate::ir::VoiceGroupGrant] {
+        &self.voice_group_grants
+    }
+
+    /// The policy owner of an actual target in this plan, never a foreign slot.
+    pub fn note_voice_group(
+        &self,
+        slot: NoteSlot,
+    ) -> Option<crate::logical::LogicalInstrumentIdentity> {
+        if slot.plan() != self.id {
+            return None;
+        }
+        self.note_targets
+            .get(slot.index())
+            .and_then(|target| target.voice_group)
+    }
+
     /// Build a synthetic future declaration for the mixed binding refusal test.
     #[cfg(test)]
     pub(crate) fn set_parameter_rate_for_test(
@@ -1532,6 +1580,14 @@ impl CompiledPlan {
         )?;
         bytes = bytes.checked_add(
             u64::try_from(
+                self.voice_group_grants
+                    .capacity()
+                    .checked_mul(size_of::<crate::ir::VoiceGroupGrant>())?,
+            )
+            .ok()?,
+        )?;
+        bytes = bytes.checked_add(
+            u64::try_from(
                 self.authored_sources
                     .capacity()
                     .checked_mul(size_of::<crate::ir::AuthoredSourceDeclaration>())?,
@@ -1633,6 +1689,8 @@ impl CompiledPlan {
         compiled_event_share: EventCount,
         note_producer_ranges: Vec<HeldNoteCount>,
         note_producer_holds: Vec<EventCount>,
+        voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
+        grouped_voice_policy: bool,
         authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
         compiled_note_producer: Option<crate::identity::ProducerId>,
         forward_event_horizon: FrameCount,
@@ -1671,6 +1729,8 @@ impl CompiledPlan {
             compiled_event_share,
             note_producer_ranges,
             note_producer_holds,
+            voice_group_grants,
+            grouped_voice_policy,
             authored_sources,
             producer_programs: crate::producer_programs::ProducerPrograms::default(),
             compiled_note_producer,
@@ -2086,7 +2146,8 @@ impl CompiledPlan {
             // zone. Read from the prepared record the plan already holds, so the audio
             // thread decides it with two comparisons and no lookup elsewhere.
             NoteMagnitude::Trigger => {
-                let crate::node::kernels::PreparedNode::Sampler { map, .. } =
+                let (crate::node::kernels::PreparedNode::Sampler { map, .. }
+                | crate::node::kernels::PreparedNode::NoteSampler { map, .. }) =
                     self.prepared_nodes.get(magnitude.prepared.slot().index())?
                 else {
                     return None;
@@ -2300,3 +2361,5 @@ mod step_input_original;
 #[cfg(test)]
 mod step_input_tests;
 pub(crate) mod step_storage;
+
+mod storage;

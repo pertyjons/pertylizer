@@ -186,6 +186,12 @@ pub enum PublicationOutcome {
     Published,
     Failed(String),
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublicationDurability {
+    InFlight,
+    Synced,
+    Failed(String),
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct OutputDigest([u8; 32]);
@@ -203,6 +209,13 @@ pub struct PublicationFact {
     pub outcome: PublicationOutcome,
     pub prepared_digest: Option<OutputDigest>,
     pub prepared_bytes: Option<JobBytes>,
+    pub durability: Option<PublicationDurability>,
+}
+impl PublicationFact {
+    fn has_unknown_outcome(&self) -> bool {
+        self.outcome == PublicationOutcome::InFlight
+            || self.durability == Some(PublicationDurability::InFlight)
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -265,6 +278,7 @@ pub enum JobDiagnosticCode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobDiagnostic {
     pub code: JobDiagnosticCode,
+    pub stage: Option<JobStage>,
     pub message: String,
 }
 #[derive(Debug, Clone)]
@@ -322,6 +336,8 @@ pub enum JobError {
     WorkerPanic,
     #[error("job preparation: {0}")]
     Preparation(String),
+    #[error("job {stage:?}: {message}")]
+    Execution { stage: JobStage, message: String },
 }
 /// Function pointer prevents uncharged captures hidden in queued closures.
 pub type JobWorker<L, O, R> = fn(WorkerContext<L, O, R>) -> Result<R, JobError>;
@@ -855,7 +871,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
             .observation
             .publications
             .iter()
-            .any(|p| p.outcome == PublicationOutcome::InFlight);
+            .any(PublicationFact::has_unknown_outcome);
         if acknowledge_unknown_publication && !has_unknown {
             return Err(JobError::State);
         }
@@ -917,7 +933,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
                 .observation
                 .publications
                 .iter()
-                .any(|p| p.outcome == PublicationOutcome::InFlight);
+                .any(PublicationFact::has_unknown_outcome);
             if unresolved || (unknown && !r.observation.publication_unknown_acknowledged) {
                 return Err(JobError::NotReady);
             }
@@ -1005,7 +1021,27 @@ fn push_diagnostic<L, O, R>(r: &mut Record<L, O, R>, code: JobDiagnosticCode, me
     // failures remain in the bounded custody/publication journal.
     r.observation.diagnostics.push(JobDiagnostic {
         code,
+        stage: r
+            .observation
+            .progress
+            .as_ref()
+            .map(|progress| progress.stage),
         message: bounded_message(message),
+    });
+}
+fn push_worker_error<L, O, R>(r: &mut Record<L, O, R>, error: &JobError) {
+    let stage = match error {
+        JobError::Execution { stage, .. } => Some(*stage),
+        _ => r
+            .observation
+            .progress
+            .as_ref()
+            .map(|progress| progress.stage),
+    };
+    r.observation.diagnostics.push(JobDiagnostic {
+        code: error_code(error),
+        stage,
+        message: bounded_message(&error.to_string()),
     });
 }
 fn error_code(error: &JobError) -> JobDiagnosticCode {

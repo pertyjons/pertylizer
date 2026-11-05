@@ -43,13 +43,13 @@ impl Backend {
         self.captures
             .get(index)
             .and_then(Option::as_ref)
-            .ok_or_else(|| BackendError("unknown take".into()))
+            .ok_or_else(|| BackendError::Message("unknown take".into()))
     }
     fn capture_mut(&mut self, index: usize) -> Result<&mut Capture, BackendError> {
         self.captures
             .get_mut(index)
             .and_then(Option::as_mut)
-            .ok_or_else(|| BackendError("unknown take".into()))
+            .ok_or_else(|| BackendError::Message("unknown take".into()))
     }
 }
 impl CaptureBackend for Backend {
@@ -108,13 +108,13 @@ impl CaptureBackend for Backend {
     }
     fn arm(&mut self, notes: Self::PreparedArm) -> Result<usize, BackendError> {
         if self.has_active_capture() {
-            return Err(BackendError("already armed".into()));
+            return Err(BackendError::Message("already armed".into()));
         }
         let id = self
             .captures
             .iter()
             .position(Option::is_none)
-            .ok_or_else(|| BackendError("raw capture rows full".into()))?;
+            .ok_or_else(|| BackendError::Message("raw capture rows full".into()))?;
         self.captures[id] = Some(Capture {
             notes,
             fail_cut: false,
@@ -149,7 +149,7 @@ impl CaptureBackend for Backend {
     }
     fn observe(&self, take: usize) -> Result<BackendObservation<u64>, BackendError> {
         if self.capture(take)?.observe_failure {
-            return Err(BackendError(
+            return Err(BackendError::Message(
                 "source observation temporarily unavailable".into(),
             ));
         }
@@ -167,7 +167,7 @@ impl CaptureBackend for Backend {
             || u64::try_from(c.notes.len() * size_of::<ProjectedRecordedNote>()).unwrap()
                 > bytes.as_u64()
         {
-            return Err(BackendError("projection limit".into()));
+            return Err(BackendError::Message("projection limit".into()));
         }
         Ok(OwnedNoteProjection {
             notes: c.notes.clone(),
@@ -180,10 +180,12 @@ impl CaptureBackend for Backend {
     ) -> Result<Self::Reservation<'_>, BackendError> {
         if self.capture(take)?.fail_cut {
             self.consume(take, Input::Fault)?;
-            return Err(BackendError("finite fence found late source fault".into()));
+            return Err(BackendError::Message(
+                "finite fence found late source fault".into(),
+            ));
         }
         if self.has_active_capture() || self.observe(take)? != expected {
-            return Err(BackendError("source changed".into()));
+            return Err(BackendError::Message("source changed".into()));
         }
         let capture = self.capture_mut(take)?;
         if capture.fail_observation_after_cut {
@@ -200,7 +202,7 @@ impl CaptureBackend for Backend {
             || self.observe(take)? != expected
             || !expected.sources_quiescent
         {
-            return Err(BackendError("source not quiescent".into()));
+            return Err(BackendError::Message("source not quiescent".into()));
         }
         self.captures[take] = None;
         Ok(())

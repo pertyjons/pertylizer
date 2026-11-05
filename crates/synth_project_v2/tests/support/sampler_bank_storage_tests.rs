@@ -70,6 +70,129 @@ fn compare(bank: &SamplerResourceBank, old: &original::OriginalSamplerResourceBa
     assert_eq!(bank.samples(), old.samples());
     assert_eq!(bank.assets, old.cache_records().collect::<Vec<_>>());
 }
+
+fn two_new_asset_map() -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
+    let (snapshot, first, mut warm) = fixture(1);
+    let mut data = snapshot.document().candidate();
+    let mut assets = snapshot.assets().clone();
+    let authority = AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+    let pcm = assets
+        .insert(
+            CanonicalAsset::from_pcm(
+                PcmShape::new(
+                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                        .unwrap(),
+                    SourceChannelCount::try_from(1).unwrap(),
+                    SourceFrameCount::try_from(8).unwrap(),
+                ),
+                &[0.625; 8],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let source = &data.sampling.samples()[0];
+    let old_map = &data.sampling.maps()[0];
+    let existing = SampleAsset::new(
+        batch.allocate().unwrap(),
+        "Previously accepted PCM".into(),
+        "Not used by the two-asset candidate".into(),
+        pcm,
+        source.defaults(),
+        source.source().clone(),
+    );
+    let warm_map = AuthoredMap::new(
+        batch.allocate().unwrap(),
+        "Existing bank map".into(),
+        old_map.selection(),
+        vec![AuthoredZone::new(
+            batch.allocate().unwrap(),
+            existing.id(),
+            old_map.zones()[0].settings(),
+        )],
+    )
+    .unwrap();
+    warm.map = warm_map.id();
+    let combined = AuthoredMap::new(
+        old_map.id(),
+        old_map.name().into(),
+        old_map.selection(),
+        vec![
+            old_map.zones()[0],
+            AuthoredZone::new(
+                batch.allocate().unwrap(),
+                data.sampling.samples()[1].id(),
+                old_map.zones()[0].settings(),
+            ),
+        ],
+    )
+    .unwrap();
+    data.sampling = SamplingData::new(
+        vec![source.clone(), data.sampling.samples()[1].clone(), existing],
+        vec![combined, data.sampling.maps()[1].clone(), warm_map],
+    )
+    .unwrap();
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let snapshot = crate::owned_patch_cases::capture(data, assets);
+    (snapshot, first, warm)
+}
+
+#[test]
+fn second_payload_refusal_drops_an_already_decoded_pcm_and_both_candidates_without_commit() {
+    let (snapshot, candidate, existing) = two_new_asset_map();
+    let tuning = &snapshot.document().data().tunings[0];
+    for warm in [false, true] {
+        let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
+        if warm {
+            let _accepted = bank.prepare(&existing, tuning, host()).unwrap();
+        }
+        let before_samples = bank.samples.clone();
+        let before_assets = bank.assets.clone();
+        let before_used = bank.used;
+        let before_caps = (bank.samples.capacity(), bank.assets.capacity());
+        let before_backing = bank.storage_backing_bytes().unwrap();
+        let mut peaks = Vec::new();
+        // Six outer reservations precede the first payload. Failure at 6 is
+        // before any decode; at 7 the first payload has become a PreparedSample
+        // and the second payload reservation refuses. Both candidate arrays
+        // already exist in either case.
+        for after in [6, 7] {
+            let measured = allocation_counter::measure(|| {
+                assert!(matches!(
+                    storage::faults::after(after, || bank.prepare(&candidate, tuning, host())),
+                    Err(BridgeError::Allocation {
+                        what: "PCM payload",
+                        ..
+                    })
+                ));
+            });
+            assert_eq!(measured.bytes_current, 0);
+            assert_eq!(bank.samples, before_samples);
+            assert_eq!(bank.assets, before_assets);
+            assert_eq!(bank.used, before_used);
+            assert_eq!(
+                (bank.samples.capacity(), bank.assets.capacity()),
+                before_caps
+            );
+            assert_eq!(bank.storage_backing_bytes().unwrap(), before_backing);
+            peaks.push(measured.bytes_max);
+        }
+        let one_pcm = PreparedSampleStorageQuote::for_values(SampleValueCount::new(8)).unwrap();
+        assert!(
+            peaks[1] >= peaks[0] + one_pcm.retained_backing_bound().get(),
+            "the late refusal must have owned a complete PCM allocation: {peaks:?}"
+        );
+        let accepted = bank.prepare(&candidate, tuning, host()).unwrap();
+        let inherited = usize::from(warm);
+        assert_eq!(bank.samples.len(), inherited + 2);
+        assert_eq!(bank.assets.len(), inherited + 2);
+        assert_eq!(bank.used.get(), u64::try_from(inherited + 2).unwrap() * 32);
+        for (index, zone) in accepted.map.zones().iter().enumerate() {
+            assert_eq!(zone.sample().index(), inherited + index);
+        }
+        assert_eq!(&bank.samples[..inherited], before_samples);
+    }
+}
 #[test]
 fn bank_quotes_arrays_and_pcm_overlap_match_allocator_for_cold_warm_and_successive_assets() {
     for channels in [1, 2] {
@@ -195,14 +318,16 @@ fn every_fallible_bank_path_and_semantic_refusal_preserves_cache_capacities_and_
             let _a = bank.prepare(&first, tuning, host()).unwrap();
             let _b = old.prepare(&first, tuning, host()).unwrap();
         }
-        let mut bad = if warm { second.clone() } else { first.clone() };
-        bad.direction = synth_core::params::PlayDirection::Reverse;
+        let bad = if warm { second.clone() } else { first.clone() };
+        let mut bad_tuning = serde_json::to_value(tuning).unwrap();
+        bad_tuning["scale"]["period"]["numerator"] = serde_json::json!(16);
+        let bad_tuning = serde_json::from_value(bad_tuning).unwrap();
         let before = bank.storage_backing_bytes().unwrap();
         let mut error = None;
         let info = allocation_counter::measure(|| {
-            error = Some(bank.prepare(&bad, tuning, host()).unwrap_err())
+            error = Some(bank.prepare(&bad, &bad_tuning, host()).unwrap_err())
         });
-        let expected = old.prepare(&bad, tuning, host()).unwrap_err();
+        let expected = old.prepare(&bad, &bad_tuning, host()).unwrap_err();
         assert_eq!(error.unwrap().to_string(), expected.to_string());
         assert_eq!(info.bytes_current, 0);
         assert_eq!(bank.storage_backing_bytes().unwrap(), before);

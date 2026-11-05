@@ -182,6 +182,39 @@ fn note_timing_sites(
     Ok(sites)
 }
 
+pub(super) enum InstrumentTargets {
+    Single {
+        instrument: InstrumentId,
+        slot: NoteSlot,
+    },
+    Project(NativeBindings<InstrumentId, NoteSlot>),
+}
+impl InstrumentTargets {
+    fn for_instrument(&self, instrument: InstrumentId) -> Result<NoteSlot> {
+        match self {
+            Self::Single {
+                instrument: expected,
+                slot,
+            } if *expected == instrument => Ok(*slot),
+            Self::Project(targets) => targets
+                .get(&instrument)
+                .copied()
+                .ok_or_else(|| unsupported(instrument, "compiled instrument target")),
+            Self::Single { .. } => Err(unsupported(
+                instrument,
+                "foreign compiled instrument target",
+            )),
+        }
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    fn live_target(&self) -> Option<NoteSlot> {
+        match self {
+            Self::Single { slot, .. } => Some(*slot),
+            Self::Project(_) => None,
+        }
+    }
+}
+
 pub(super) fn compile(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
@@ -190,17 +223,40 @@ pub(super) fn compile(
     policy: MixPolicy,
     ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
-    let binding = binding(snapshot, requests, &limits)?;
+    let bindings = compiler_bindings(snapshot, requests, &limits)?;
     let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
-    let source_quote = SourceAssemblyStorageQuote::for_binding(
-        snapshot,
-        &binding,
-        requests,
-        &limits,
-        timing_quote,
-        ownership,
-    )?;
-    let mut graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?;
+    let (source_quote, mut graph) = match bindings {
+        CompilerBindings::Single(binding) => {
+            let source_quote = SourceAssemblyStorageQuote::for_binding(
+                snapshot,
+                &binding,
+                requests,
+                &limits,
+                timing_quote,
+                ownership,
+            )?;
+            let graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?
+                .map_target(|slot| InstrumentTargets::Single {
+                    instrument: binding.instance.id,
+                    slot,
+                });
+            (source_quote, graph)
+        }
+        CompilerBindings::Project(input) => {
+            let quote =
+                project_graph::ProjectGraphQuote::for_compiler(input, &limits, policy, ownership)?;
+            let sources = SourceAssemblyStorageQuote::for_project(
+                snapshot,
+                requests,
+                &limits,
+                timing_quote,
+                quote,
+            )?;
+            let graph = project_graph::compile(snapshot, requests, host, &limits, policy)?
+                .map_target(InstrumentTargets::Project);
+            (sources, graph)
+        }
+    };
     source_quote.validate_plan(&graph.plan)?;
     let map = tempo(snapshot, host, limits.clock)?;
     let mut contexts = source_storage::reserve(source_quote.context_entries(), "source contexts")?;
@@ -217,6 +273,15 @@ pub(super) fn compile(
     let mut raw = 0_usize;
     for request in requests {
         let placed = source_placement(snapshot, request)?;
+        let instrument = project_graph::requested_instance(snapshot, request)?;
+        let instance = snapshot
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|instance| instance.id == instrument)
+            .ok_or_else(|| unsupported(instrument, "source instrument"))?;
+        let target = graph.target.for_instrument(instrument)?;
         let source = snapshot
             .prepare_placement_source(*request, limits.source, limits.clock)
             .map_err(|source| Fault::Source {
@@ -285,7 +350,7 @@ pub(super) fn compile(
         )?;
         source_storage::push(&mut contexts, context, "source contexts")?;
         for body in bodies {
-            let payload = NativeIntent::prepare(body, placed, binding.instance, graph.target)?;
+            let payload = NativeIntent::prepare(body, placed, instance, target)?;
             let input = match (&payload.source, payload.filter) {
                 (NoteIntervalDisposition::Interval(note), None) => {
                     let tick = |local: LocalNoteTick| -> Result<MusicalTick> {
@@ -322,9 +387,9 @@ pub(super) fn compile(
     }
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
-        plan: graph.plan,
+        plan: std::sync::Arc::new(graph.plan),
         #[cfg(feature = "mixed-source-rehearsal")]
-        target: graph.target,
+        target: graph.target.live_target(),
         notes,
         contexts,
         authored: graph.authored,

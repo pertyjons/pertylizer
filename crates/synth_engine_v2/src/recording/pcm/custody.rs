@@ -31,7 +31,19 @@ pub(crate) struct PcmCustody {
 }
 
 impl PcmCustody {
-    fn metadata_bytes(limits: RecordingLimits) -> Result<PreparedBytes, PcmCaptureError> {
+    pub(super) fn body_backing_bound() -> Result<PreparedBytes, PcmCaptureError> {
+        let layout = std::alloc::Layout::new::<[std::sync::atomic::AtomicUsize; 2]>()
+            .extend(std::alloc::Layout::new::<Self>())
+            .map_err(|_| CaptureError::LayoutOverflow)?
+            .0
+            .pad_to_align();
+        Ok(PreparedBytes::measured(
+            u64::try_from(layout.size()).map_err(|_| CaptureError::LayoutOverflow)?,
+        ))
+    }
+    pub(super) fn metadata_bytes(
+        limits: RecordingLimits,
+    ) -> Result<PreparedBytes, PcmCaptureError> {
         // Requested state, two shared-ownership words and all inline result rows.
         // This conservative charge is not an allocator/RSS peak measurement.
         let slots = limits
@@ -44,8 +56,7 @@ impl PcmCustody {
                     .map_err(|_| CaptureError::LayoutOverflow)?,
             )
             .ok_or(CaptureError::LayoutOverflow)?;
-        let state = u64::try_from(size_of::<Self>() + 2 * size_of::<Arc<Self>>())
-            .map_err(|_| CaptureError::LayoutOverflow)?;
+        let state = Self::body_backing_bound()?.get();
         Ok(PreparedBytes::measured(
             state
                 .checked_add(inline_rows)
@@ -217,5 +228,30 @@ impl Drop for PcmEntitlement {
         if retained.get() == 0 {
             state.configured = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+    #[test]
+    fn public_custody_body_quote_matches_the_actual_supported_shared_allocation() {
+        let limits = super::super::tests::limits(1_000_000, 1024);
+        let mut body = None;
+        let allocation = crate::render_allocation::measure_allocations(|| {
+            body = Some(PcmCustody::new(limits).unwrap());
+        });
+        assert_eq!(allocation.count_total, 1);
+        assert_eq!(
+            allocation.bytes_total,
+            super::super::custody_backing_bound().unwrap().get()
+        );
+        assert_eq!(
+            crate::render_allocation::count_allocs(|| {
+                assert!(super::super::custody_backing_bound().unwrap().get() > 0);
+            }),
+            0
+        );
+        drop(body);
     }
 }

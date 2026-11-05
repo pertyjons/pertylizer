@@ -954,6 +954,19 @@ impl SimulatedNoteRecorder {
         Ok(recorder)
     }
 
+    /// Stamp software input with this raw owner's epoch, independently of a
+    /// sound plan that may have been replaced since the take was armed.
+    pub fn software_stamp(
+        &self,
+        nominal: SampleTime,
+        origin: CaptureInputOrigin,
+    ) -> Result<CaptureStamp, NoteCaptureError> {
+        if self.software_sources.is_none() {
+            return Err(NoteCaptureError::Provenance);
+        }
+        Ok(CaptureStamp::software_arrival(self.epoch, nominal, origin))
+    }
+
     /// Close only capture publication. Pending sound metadata remains reconcilable.
     /// The software source owner has consumed every admitted logical publication;
     /// acknowledging those publications asserts neither audio nor native progress.

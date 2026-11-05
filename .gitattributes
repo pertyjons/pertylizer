@@ -5,3 +5,5 @@ plans/v2/evidence/**/artifacts/*-run.txt -whitespace
 plans/v2/reviews/phase-9-software-qualification-results/*.log -text whitespace=-blank-at-eof
 # Preserve blank context markers in the frozen Phase 10A review patches.
 plans/v2/reviews/phase-10a-*.patch -whitespace
+# Preserve the exact exploratory history-retention command log.
+plans/v2/evidence/phase-10c/history-retention-exploratory.txt -text whitespace=-blank-at-eof

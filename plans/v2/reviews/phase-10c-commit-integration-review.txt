@@ -1,0 +1,35 @@
+I found three defects, all in the record and prose; I found no functional defect at the composed code boundary. I couldn't see the result of the fresh complete gate, so this review doesn't cover it.
+
+## Defects
+
+**1. REV-P10B accepts a diagnostic that contradicts the operations spec** (`plans/v2/reviews/phase-10b-exit-review.md:146`)
+- **The case:** a caller can put `AddNode` into the patch graph and then `ReplaceInstrumentPatch` in the same edit, or repeat `ReplaceInstrumentPatch`. Either way, IDs the edit created are missing from the final document, so the creation check in `audit::detect` (`audit.rs:34`) returns `InternalFailure`.
+- **The conflict:** `spec-application-operations.md:180-183` says `InternalFailure` covers only failures that "do not represent invalid caller intent". Caller reference failures must use their own diagnostics.
+- **Why it blocks:** the review calls this a "known diagnostic limitation" and "optional follow-up", with no owner and no spec change. Either the combination is valid (then refusing it is a false refusal) or it is invalid (then it should be `InvalidOperation`). Both readings contradict the spec, and the frame's own rule (`phase-10b-completion-frame.md:29`) says a contradiction blocks acceptance.
+- **Fix:** amend the spec or give the issue a named owner, or fix the diagnostic.
+
+**2. The 10B exit receipt doesn't record a later Rust change** (`plans/v2/reviews/phase-10b-exit-quality-results.json`)
+- The receipt's hash for `audit.rs` (`206fec…`, lines 188/439) is stale; current `audit.rs` doesn't match it.
+- Its note at line 717 only says that "final status prose and the retained readonly review transcript" changed afterwards. It doesn't mention the comment change in `audit.rs`.
+- REV-P10B (lines 102–104, 123, 150) says that receipt holds the final complete gate with unchanged hashes, so the committed record overstates what that run covered.
+- The change is comment-only, but the receipt or REV-P10B should note it and cite the fresh gate now running.
+
+**3. The completion frame still reads as a live stop before 10C** (`plans/v2/phase-10b-completion-frame.md:5`)
+- Its status line says "Stop before 10C–10E", and it lands in the same commit that activates 10C (`phase-10c-work.md:3`, `NOW.md:21`).
+- `NOW.md:51-52` and `master-plan.md:2111` say the stop is superseded; the frame has no such pointer, so the documents disagree.
+- REV-P10B's matching outcome sentence (line 211) is a dated record of the review, so it's acceptable as it stands.
+
+## Checked and found correct
+- **New comment in `audit.rs` (lines 130–135):** accurate.
+  - The `Song` check covers the song name and transport, and both are removed from the remaining-fields comparison (lines 169–170).
+  - The three editor checks (`ProjectEditor`, `Layout`, `Group`) cover every field of `EditorMetadata`.
+  - The other metadata fields (description, song author, author), tuning and Note/Mod Grids are still required to stay identical.
+- **10B with 10C:** undo/redo's `restoration_effect` uses `audit::entities`, which now includes `Song`, so undoing a `ResetSong` reports `Song` as affected with `Plan` impact.
+  - For a full history, `prepare` reserves one slot ahead and `reserve` rechecks capacity (`preparation.rs:224-227`). After an undo, a new edit can still replace the redo branch, which matches the 10C plan.
+- **Frame and review against code:** the `ResetSong` and `ReplaceInstrumentPatch` claims match `replacement.rs` and `factories.rs`. Editor layout references to nodes are validated (`editor.rs:168`).
+- **Counts:**
+  - 14 work items and 8 gates match the master plan.
+  - The gate list has 32 commands; adding `git diff --check` gives the 33 checks NOW.md cites.
+  - The receipt lists 249 hashes.
+  - All four test names cited in REV-P10B exist.
+- **Worktree:** the unstaged diff is empty, and nothing is untracked outside `.codex`.

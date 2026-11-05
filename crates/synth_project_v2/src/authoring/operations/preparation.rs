@@ -124,6 +124,7 @@ impl PreparedOperation {
 pub(super) struct PreparedChange {
     pub(super) document: Box<PreparedDocumentSnapshot>,
     pub(super) history: Box<CommittedChange>,
+    pub(super) movement: super::history::HistoryMovement,
 }
 
 /// A refusal is a truthful None outcome, with the originally admitted ID.
@@ -141,8 +142,13 @@ pub enum OperationReservation<'a> {
 /// capability; it does not claim suitability for an audio callback.
 #[must_use]
 pub struct ReservedOperation<'a> {
-    publication: Option<(ReservedDocumentSnapshot<'a>, Box<CommittedChange>)>,
+    publication: Option<(
+        ReservedDocumentSnapshot<'a>,
+        Box<CommittedChange>,
+        super::history::HistoryMovement,
+    )>,
     history: &'a mut Vec<CommittedChange>,
+    history_position: &'a mut super::HistoryPosition,
     result: OperationResult,
     before: ProjectSnapshot,
 }
@@ -158,11 +164,20 @@ impl ReservedOperation<'_> {
     }
 
     pub(in crate::authoring) fn publish_captured(mut self) -> (OperationResult, ProjectSnapshot) {
-        let snapshot = if let Some((document, mut change)) = self.publication {
+        let snapshot = if let Some((document, mut change, movement)) = self.publication {
             let publication = document.publish();
             change.after = publication.snapshot().clone();
             self.result.result = change.after.revision();
-            self.history.push(*change); // spare capacity checked before reservation
+            match movement {
+                super::history::HistoryMovement::Append => {
+                    self.history.truncate(self.history_position.get());
+                    self.history.push(*change); // spare capacity checked before reservation
+                    *self.history_position = super::HistoryPosition::from_len(self.history.len());
+                }
+                super::history::HistoryMovement::Restore(position) => {
+                    *self.history_position = position;
+                }
+            }
             publication.snapshot().clone()
         } else {
             self.before
@@ -206,9 +221,10 @@ impl ApplicationCore {
             refuse(&mut result, self.owner.snapshot(), error);
             return OperationReservation::Refused(result);
         }
-        if change.is_some()
-            && (self.history.len() >= self.limits.history_units.get()
-                || self.history.len() == self.history.capacity())
+        if change.as_ref().is_some_and(|change| {
+            matches!(change.movement, super::history::HistoryMovement::Append)
+        }) && (self.history_position.get() >= self.limits.history_units.get()
+            || self.history.len() == self.history.capacity())
         {
             refuse(
                 &mut result,
@@ -223,7 +239,7 @@ impl ApplicationCore {
         }
         let publication = if let Some(change) = change {
             match self.owner.reserve(change.document) {
-                Ok(document) => Some((document, change.history)),
+                Ok(document) => Some((document, change.history, change.movement)),
                 Err(error) => {
                     // This duplicates the capture check defensively before the
                     // exclusive token exists, never after canonical publication.
@@ -237,6 +253,7 @@ impl ApplicationCore {
         OperationReservation::Ready(ReservedOperation {
             publication,
             history: &mut self.history,
+            history_position: &mut self.history_position,
             result,
             before,
         })

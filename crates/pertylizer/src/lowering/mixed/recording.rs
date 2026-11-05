@@ -7,9 +7,8 @@ use synth_engine_v2::{
         ProjectionTickCount, TrackedInputNoteCount,
     },
     recording::notes::{
-        AuditionTrace, CaptureDisposition, CaptureInputOrigin, CaptureStamp, CaptureStopReason,
-        NoteArmContext, NoteCaptureError, NoteCaptureResult, SimulatedNoteRecorder,
-        SoftwareSoundOutcome,
+        AuditionTrace, CaptureDisposition, CaptureInputOrigin, CaptureStopReason, NoteArmContext,
+        NoteCaptureError, NoteCaptureResult, SimulatedNoteRecorder, SoftwareSoundOutcome,
     },
     recording::{CaptureWindow, TakeReservation},
     time::StreamEpoch,
@@ -196,11 +195,15 @@ impl MixedRecording {
             return Ok(());
         }
         self.service(at)?;
+        let stamp = self
+            .recorder
+            .software_stamp(at, origin)
+            .map_err(preparation)?;
         let receipt = self
             .recorder
             .publish(
                 packet.connection(),
-                CaptureStamp::software_arrival(self.epoch, at, origin),
+                stamp,
                 input,
                 AuditionTrace::SoftwarePending(packet),
             )

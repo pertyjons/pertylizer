@@ -325,7 +325,7 @@ mod linux {
                 control_bytes: PreparedBytes::limit(16_384)
                     .map_err(|error| HarnessError::Preparation(error.to_string()))?,
             };
-            let (control, audio) = SessionControl::prepare(plan, stream, profile, limits)
+            let (control, audio) = SessionControl::prepare(plan.into(), stream, profile, limits)
                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
             let (plans, plan_audio) = PlanControl::prepare(PreparedBytes::measured(8192))
                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
@@ -406,7 +406,7 @@ mod linux {
                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
             let candidate = self
                 .control
-                .prepare_replacement(plan, stream, self.profile, self.limits)
+                .prepare_replacement(plan.into(), stream, self.profile, self.limits)
                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
             self.plans
                 .publish(&mut self.control, candidate)

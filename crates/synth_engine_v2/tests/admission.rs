@@ -342,6 +342,8 @@ fn two_channels() -> GraphIr {
 /// A plan declaring one of everything the profile bounds, so a lowered limit bites.
 fn declared() -> PlanDeclarations {
     PlanDeclarations {
+        voice_groups: Vec::new(),
+        voice_group_grants: Vec::new(),
         compensation: synth_engine_v2::latency::CompensationPolicy::default(),
         // One compiled producer, holding two notes and no obligations — compiled releases
         // use plan entitlements, so a compiled source declaring a hold is refused outright.

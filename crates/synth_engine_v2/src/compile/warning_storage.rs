@@ -3,7 +3,7 @@ use super::storage::{
     PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
 };
 use crate::diagnostics::CompileWarning;
-use crate::ir::{ExecutionScope, GraphIr, IrNodeKind};
+use crate::ir::{GraphIr, IrNodeKind};
 use crate::quantities::PreparedBytes;
 use crate::report::ResourceField;
 use crate::validate::PortDirection;
@@ -55,11 +55,7 @@ impl CompilerWarningStorageQuote {
             let Some(target) = ir.node(edge.to().0) else {
                 continue;
             };
-            let instances = if target.scope() == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
+            let instances = if target.scope().is_voice() { voices } else { 1 };
             let copies = ir.descriptor(target.kind()).map_or(Ok(1), |descriptor| {
                 let ports = descriptor
                     .ports

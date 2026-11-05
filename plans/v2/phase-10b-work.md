@@ -2,7 +2,9 @@
 
 Status: 10B-1 complete and verified under the
 [quality receipt](reviews/phase-10b-1-quality-results.json), 2026-10-27.
-Phase 10B remains active; its full exit is not accepted.
+Full Phase 10B is complete under accepted
+[REV-P10B](reviews/phase-10b-exit-review.md), including the replacement inventory.
+The frame below retains the historical 10B-1 scope.
 
 ## 10B-1 frame and stopping rule
 
@@ -76,7 +78,7 @@ receipt. No phase exit, commit, merge or push is claimed by this frame.
 Extend the operation vocabulary and adapter conformance, separate edited and
 audible revisions through compilation coordination, add the coexistence
 adapter and recording transactions, and qualify revision-pinned jobs under
-ADR-0028. Those remain full-phase obligations in the master plan.
+ADR-0028. These subsequent obligations are now verified by accepted REV-P10B.
 
 ## 10B-1 verification
 
@@ -85,4 +87,5 @@ complete repository gate commands, source hashes and independent findings with
 repair dispositions. All 31 commands passed without warnings; 18 public API
 and six private failure-control tests passed. Independent Claude code and
 focused boundary reads accepted the implementation. The independent receipt
-read accepted these bounded conclusions. Full Phase 10B remains open.
+read accepted these bounded conclusions. This paragraph records the 10B-1
+verification; the full phase subsequently closed under REV-P10B.

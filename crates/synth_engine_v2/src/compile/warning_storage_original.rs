@@ -150,13 +150,19 @@ pub(super) fn compile_original(
     let sampler_count = ir
         .nodes()
         .iter()
-        .filter(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
+        .filter(|node| {
+            matches!(
+                node.kind(),
+                IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+            )
+        })
         .count();
-    if let Some(node) = ir
-        .nodes()
-        .iter()
-        .find(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
-    {
+    if let Some(node) = ir.nodes().iter().find(|node| {
+        matches!(
+            node.kind(),
+            IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+        )
+    }) {
         let failure = if reservation
             .reserve(&mut sampler_maps, sampler_count)
             .is_err()

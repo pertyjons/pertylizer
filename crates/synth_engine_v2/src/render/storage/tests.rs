@@ -332,6 +332,15 @@ fn metadata_quote_covers_actual_peak_retention_and_exact_capacities_without_allo
                     "{actual:?} {quote:?}"
                 );
                 let r = held.unwrap();
+                assert_eq!(
+                    r.retained_backing_bytes().unwrap(),
+                    STORAGE
+                        .add(
+                            quote.retained_backing_bound(),
+                            p.retained_view_backing_bytes().unwrap()
+                        )
+                        .unwrap()
+                );
                 macro_rules! exact { ($($field:ident),+) => { $(assert_eq!(r.$field.len(), r.$field.capacity(), stringify!($field));)+ }; }
                 exact!(
                     buffers,

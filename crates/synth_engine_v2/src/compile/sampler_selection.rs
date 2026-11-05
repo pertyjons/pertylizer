@@ -15,7 +15,8 @@ struct Totals {
 fn totals(ir: &GraphIr) -> Option<Totals> {
     let mut sum = Totals::default();
     for node in ir.nodes() {
-        let IrNodeKind::Sampler { map, .. } = node.kind() else {
+        let (IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. }) = node.kind()
+        else {
             continue;
         };
         let map = ir.map_of(map)?;

@@ -29,7 +29,12 @@ fn shape(ir: &GraphIr) -> NativeCompilationStorageShape {
             PreparationEntries::new(
                 ir.nodes()
                     .iter()
-                    .filter(|n| matches!(n.kind(), IrNodeKind::Sampler { .. }))
+                    .filter(|n| {
+                        matches!(
+                            n.kind(),
+                            IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+                        )
+                    })
                     .count(),
             ),
             SamplerZoneCount::measured(

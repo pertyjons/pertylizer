@@ -1,0 +1,86 @@
+# Phase 10C work plan
+
+Activated: 2026-11-05, by maintainer instruction following accepted REV-P10B.
+
+## Scope and stopping rule
+
+Implement the [master-plan 10C work and exit gate](master-plan.md#phase-10c-history-dirty-state-save-and-recovery).
+10D format/conversion, 10E service migration, GUI migration and physical Phase 9
+qualification are separate. Do not claim phase acceptance from the first slice.
+An incorrect restoration, invisible mutation, false clean state or lost asset
+blocks the relevant slice; optional implementation detail does not.
+
+## First slice: transaction history
+
+Use the complete before/after captures already produced by 10B and an applied
+prefix cursor. This is a provisional internal snapshot implementation, not a
+persisted history format or final ADR-0015 storage selection. It avoids writing
+and maintaining an inverse for each operation while the canonical vocabulary is
+still developing. Immutable asset blobs are shared. Full document serialization
+is retained per distinct snapshot; total history cost needs qualification before
+selecting the final representation or enabling large histories.
+
+Undo and redo use Application's existing opaque preparation/reservation path,
+so canonical publication and runtime scheduling retain their existing ordering.
+Every restoration creates a fresh revision, preserves allocation and Script-name
+floors, and derives affected references and compile impact from the actual
+restored records. A nonempty position change is Complete even if reconciled
+content is identical, with empty affected/created lists and None impact. An empty request is a no-op
+but still checks the expected revision. A new successful edit replaces the redo
+suffix; failed, stale, dropped and no-op work cannot do so. A full history refuses
+new forward edits until undo makes room for branch replacement; eviction is not
+introduced here. Transactions from any current in-process caller use this same
+history. Remote authorship and user-facing undo policy await ADR-0019.
+
+Falsifiers, written before acceptance:
+
+- A compound transaction exposes an intermediate undo state.
+- Undo/redo resurrects a revision, decreases allocation floors, reuses a created
+  ID or rewrites the original transaction records.
+- Failed or abandoned publication moves the cursor or destroys redo.
+- Full history blocks undo/redo or prevents a valid replacement branch.
+- Canonical restoration depends on compile success or bypasses runtime scheduling.
+- Asset capture copies blob bytes, or canonical publication allocates.
+- Restored content bypasses the ordinary document/preparation/asset budgets.
+
+Verify with focused history tests, the complete repository gate and one
+independent review of the declared 10C diff. Existing uncommitted 10B work is a
+baseline, not authored by this slice. No commit may absorb that work implicitly.
+
+## Subsequent slices
+
+1. Extend restoration qualification to deletion/recreation and retained asset
+   pressure. The [retention experiment](evidence/phase-10c/EVD-0029-history-retention.md)
+   supplies exploratory allocation controls. Qualify retained-byte accounting
+   and admission under [proposed ADR-0015](decisions/ADR-0015-history-representation.md),
+   then commit the qualified admission candidate, rerun evidence at that exact
+   revision and settle final storage selection.
+   History reclamation remains separate. Include all
+   current document/history/save/recovery/compile/runtime owners before any
+   asset collection; the existing owner-lifetime asset retention is not GC.
+2. Add gesture grouping at the Application transaction boundary and settle
+   ADR-0019 before exposing remote authorship semantics. Compound operations
+   remain one history unit. Every persisted mutation must declare undoability.
+3. Add saved-history identity and dirty state independent of monotonic revision
+   labels. Test undo to saved, redo away, branch replacement and evicted markers.
+   Allocation floors must not prevent semantic clean-state recognition.
+4. Add revision-pinned manual save, Save As and Export Copy with ordered atomic
+   publication and permission preservation. Failed saves preserve file/path/
+   marker; edits after capture remain dirty. Respect existing format contracts;
+   10D owns the native V2 package and any separately approved format change.
+5. Feed autosave, recovery and rollback the same canonical capture. Exercise
+   compile failure, stale requests, concurrent rendering and large assets;
+   qualify snapshot equivalence across all save paths without claiming 10E
+   adapter migration before those adapters exist.
+6. Audit every 10C work item and exit bullet, run the required gates, obtain an
+   independent exit review and reconcile current authorities before acceptance.
+
+## Delivery state
+
+The first transaction-history slice is complete at the boundary recorded in
+[the delivery record](reviews/phase-10c-history-delivery.md). The complete
+repository gate, affected test-repair rechecks and independent reviews are
+retained there. No phase exit or final storage decision is claimed. The next
+bounded action is retained-byte accounting and admission. The allocation
+experiment and storage proposal are prepared, but formal storage acceptance
+requires admission qualification first, followed by its committed-source rerun.

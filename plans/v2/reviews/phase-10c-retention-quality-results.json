@@ -1,0 +1,122 @@
+{
+  "acceptance_state": "EVD-0029 stays Active/Pending and ADR-0015 Proposed. Qualify admission, commit that candidate, then rerun against that exact committed admission revision before acceptance.",
+  "author_source_checks": "All recorded collection source hashes match the current tree; raw and receipt digests match the summary. Previous initial-history Rust scope hashes are unchanged.",
+  "base_commit": "6eabd5a8d584474d879c2b48e35f1e1358f2b261",
+  "baseline_scope_sha256": {
+    "plans/v2/ADR.md": "2b4376251d9dd053bc77f6dd57fac0f19275d65c4876a1ed49b022d5f51fc448",
+    "plans/v2/NOW.md": "695492e509b9be3cce5bb65e5563ba80a70e0ac8b56e809a305fd0593f2625c3",
+    "plans/v2/evidence/README.md": "cc379497f822ee5950cd04396680576bd97b7e20717426323475bd92eb1ce191",
+    "plans/v2/phase-10c-work.md": "ebe9120b442e32986a71e470b67399424c9e1b8967c93c2433830c179377af68"
+  },
+  "collection": {
+    "asset_drop_orders": 2,
+    "command": "python3 -B plans/v2/evidence/phase-10c/collect_history_retention.py",
+    "exit_code": 0,
+    "matrix_cases": 27,
+    "repetitions": 3,
+    "source_receipt": "../evidence/phase-10c/history-retention-exploratory-source.json",
+    "source_receipt_sha256": "0c379828bde529681b4c71a1746e98a824a32bc5406a515cb4783f6e91e26099",
+    "summary_sha256": "73cb519065845bec33d9313599ad0769cfb8eaa07127e506b789304ee57b8d42"
+  },
+  "date": "2026-11-05",
+  "final_documentation_tests": {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit_code": 0,
+    "tests_passed": 52
+  },
+  "final_evidence_recheck": {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit_code": 0
+  },
+  "final_fast_documentation_gate": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "tests_passed": 52
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "final_scope_sha256": {
+    "crates/synth_project_v2/tests/history_retention.rs": "812db39ac30835174af5a8bf80b2caefd7ac1634858989a236fb555ca9d437fd",
+    "crates/synth_project_v2/tests/support/history_retention_fixture.rs": "bbc0574cef68609db3aaee419255e09016ad982fbdc13c2c8ae1826206c6cb26",
+    "plans/v2/ADR.md": "45faa53a4939763983e52112e0203dfa7834fe3781114e2ecc84b3d23397383e",
+    "plans/v2/NOW.md": "743a4738a05bae23ebf1f3f6efcb98024c6587d3ba57367f5f6a6486a0b817a4",
+    "plans/v2/decisions/ADR-0015-history-representation.md": "3c20100f6f4fb0c2b135fcda114f26633461344b33a685f2f9519ec8bd9bf65c",
+    "plans/v2/evidence/README.md": "35e65ac42ab2104113ccd2a45e9e3181b9bbece7577b8175efe14b1d53180f86",
+    "plans/v2/evidence/phase-10c/EVD-0029-history-retention.md": "88139e6082e4324297950075f6eb5650ff1155b373e0cb407cb0a78adec4969f",
+    "plans/v2/evidence/phase-10c/collect_history_retention.py": "fe534f0665644fdde6f3b224a8f61d503006c50e0f939b5c4bd16b2f9b5bee27",
+    "plans/v2/evidence/phase-10c/history_retention_summary.py": "c5872089b04da5c92401b224c7e9230c3b1ec808027f9e90f53228a6388b7cbe",
+    "plans/v2/evidence/phase-10c/test_history_retention_summary.py": "78af0690f2d39c96e9fb48dce4aecf1fb16169a26036da1292ce7203cd8b302a",
+    "plans/v2/phase-10c-work.md": "b8da8d0bcc20c5f711d9e136dc9bc0a3e09c5e71b46e7c845e32771c9837a5dd"
+  },
+  "gates": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "output_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+      "seconds": 17.75
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "output_sha256": "c62a8f50e6c3cd4fdb92a612523b19c068d076b9407070aeea72aa320ddde86f",
+      "seconds": 0.25
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 7.02
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets",
+      "exit_code": 0,
+      "output_sha256": "12fb69b91ebbb6d1cbd72a153c729de18af8e83ee88d1999a8d971b26aaf4779",
+      "seconds": 0.33
+    },
+    {
+      "command": "cargo test -p synth_project_v2",
+      "exit_code": 0,
+      "output_sha256": "c46e6b5e6dead56402a1bfe1911d349f6c0e7698d5abcb224923b458a61b3b0d",
+      "seconds": 17.5
+    }
+  ],
+  "independent_reviews": [
+    {
+      "exit_code": 0,
+      "output": "phase-10c-retention-method-review.txt",
+      "sha256": "0df28cf496a8533eff40b7f3808ab085b8899f069311b96e68570c79187defc1"
+    },
+    {
+      "exit_code": 0,
+      "output": "phase-10c-retention-method-rereview.txt",
+      "sha256": "f1420c659a40eab744602e69de325af55003548194042eed1e967df7dcb8cc1d"
+    },
+    {
+      "exit_code": 0,
+      "output": "phase-10c-retention-final-review.txt",
+      "sha256": "4cd3e6b8c2b3b68913c7d647aa3c2ef393443294561d80952b7ec212673b250e"
+    },
+    {
+      "exit_code": 0,
+      "output": "phase-10c-retention-final-rereview.txt",
+      "sha256": "57de4388c288dfe2c433678fa2e8884d47e28aa21d9b27fdbd59a332a7d7a5d8"
+    }
+  ],
+  "normalizer_controls": {
+    "command": "python3 -B -m unittest discover -s plans/v2/evidence/phase-10c -p 'test_*.py'",
+    "exit_code": 0,
+    "tests_passed": 11
+  },
+  "review_result": "Substantive findings repaired and independently reread. Final reread found no blocking defect; three minor wording clarifications received author self-audit and affected documentation checks.",
+  "risk_selected_gate": "Evidence gate plus targeted Rust gate and independent semantic/method review. Rust changes are confined to test harness/fixture in synth_project_v2; no production Rust/config/dependency change.",
+  "scope": "EVD-0029 exploratory retention experiment and Proposed ADR-0015; not storage acceptance or a phase exit",
+  "source_revision": "Pending"
+}

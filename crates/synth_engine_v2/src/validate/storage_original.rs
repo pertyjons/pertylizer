@@ -311,7 +311,8 @@ pub(crate) const fn scope_depth(scope: ExecutionScope) -> u8 {
         ExecutionScope::Bus(_) => 1,
         ExecutionScope::Channel(_) => 2,
         ExecutionScope::InstrumentInstance => 3,
-        ExecutionScope::Voice => 4,
+        // Exhaustiveness migration only; existing frozen fixture scopes are unchanged.
+        ExecutionScope::Voice | ExecutionScope::InstrumentVoice(_) => 4,
     }
 }
 

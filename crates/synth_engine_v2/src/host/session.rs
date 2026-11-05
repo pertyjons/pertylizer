@@ -63,6 +63,23 @@ pub(super) struct SessionRuntime {
 }
 
 impl SessionRuntime {
+    fn play_cost(plan: &crate::plan::CompiledPlan) -> Result<EventCount, SessionError> {
+        u32::try_from(plan.parameter_addresses().len())
+            .ok()
+            .and_then(|count| count.checked_add(1))
+            .map(EventCount::measured)
+            .ok_or(SessionError::Layout)
+    }
+    fn metadata_layout(limits: SessionLimits) -> Result<(usize, PreparedBytes), SessionError> {
+        let count = usize::try_from(limits.commands.as_u32()).map_err(|_| SessionError::Layout)?;
+        let bytes = count
+            .checked_mul(size_of::<Option<Box<CommandEntry>>>() + size_of::<CommandEntry>())
+            .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
+            .filter(|bytes| *bytes <= isize::MAX.unsigned_abs())
+            .and_then(|bytes| u64::try_from(bytes).ok())
+            .ok_or(SessionError::Layout)?;
+        Ok((count, PreparedBytes::measured(bytes)))
+    }
     pub(super) fn has_retained_outcomes(&self) -> bool {
         self.held != 0
             || self
@@ -121,29 +138,19 @@ impl SessionRuntime {
         profile: &HostProfile,
         limits: SessionLimits,
     ) -> Result<Self, SessionError> {
-        let count = usize::try_from(limits.commands.as_u32()).map_err(|_| SessionError::Layout)?;
-        let bytes = count
-            .checked_mul(size_of::<Option<Box<CommandEntry>>>() + size_of::<CommandEntry>())
-            .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
-            .filter(|bytes| *bytes <= isize::MAX as usize)
-            .ok_or(SessionError::Layout)?;
-        let required = PreparedBytes::measured(bytes as u64);
+        let (count, required) = Self::metadata_layout(limits)?;
         if required > limits.command_bytes {
             return Err(SessionError::ByteBudget {
                 required,
                 available: limits.command_bytes,
             });
         }
-        let mut slots = Vec::new();
-        slots
-            .try_reserve_exact(count)
-            .map_err(|_| SessionError::Allocation)?;
-        slots.resize_with(count, || None);
+        let mut slots = crate::schedule::storage::reserve(count, "session command slots")?;
+        for _ in 0..count {
+            crate::schedule::storage::push(&mut slots, None, "session command slots")?;
+        }
         let arbiter = PublicationArbiter::prepare(profile)?;
-        let play_cost = u32::try_from(control.plan().parameter_addresses().len())
-            .ok()
-            .and_then(|count| count.checked_add(1))
-            .ok_or(SessionError::Layout)?;
+        let play_cost = Self::play_cost(control.plan())?;
         // All other fallible preparation precedes the schedule's ownership latch.
         let scheduler = stream.prepare_scheduler(control)?;
         Ok(Self {
@@ -164,7 +171,7 @@ impl SessionRuntime {
             closed: false,
             command_bytes: required,
             session_share: profile.limits().events().shares().session_event_share(),
-            play_cost: EventCount::measured(play_cost),
+            play_cost,
             operations: EventCount::measured(0),
             pcm_transition: None,
         })

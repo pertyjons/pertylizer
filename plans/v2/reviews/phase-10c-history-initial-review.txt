@@ -1,0 +1,41 @@
+I found no correctness defects in the history mechanics. The diff does have one contract contradiction, two stale authority statements and some test coverage gaps against the declared falsifiers. I reviewed by reading the files only; I did not build or run anything.
+
+## Defects
+
+**1. A restoration that changes nothing is still reported as a Complete change (medium: contract contradiction).**
+
+- `prepare_history_restore` (`revision.rs:430-432`) forces a new revision even when the restored document is byte-identical to the current one.
+- `prepare_history` (`history.rs`, the `affected`/`compile_impact` block) then reports:
+  - effect `Complete`;
+  - the original transaction's `affected` list;
+  - `CompileImpact::Plan`.
+
+The test `script_name_reservations_survive_undo_absence_and_identical_content_restoration` checks exactly this: a Complete undo whose document equals `with_names`. That breaks APP-INV-003 in `spec-application-operations.md:56-63`, which says:
+
+- atomic operations are "Complete on actual change or None on … no-op";
+- the affected list is truthful and deterministic;
+- "editor-only changes have None impact". Undoing an editor-only edit now reports Plan.
+
+The new "Experimental transaction history" section states the opposite rules but never amends or exempts APP-INV-003, so the spec now contradicts itself.
+
+Restoration also skips the check ordinary edits rely on, where the encoded effect and the typed diff must agree (`operations.rs:711-721`, `audit::detect`). The `affected` list is copied from the original record without checking it against the restored document.
+
+Floor reconciliation can only shrink the real difference, never grow it. So the risk is a receipt that names entities that did not change, not one that misses a change. Either amend APP-INV-003 to define what a history step reports when content is unchanged, or derive `affected` and compile impact from the actual restored-versus-current difference.
+
+**2. A doc comment now says something false (low).** `operations.rs:448-451` still says "No mutable owner, arbitrary candidate publication or history restoration is exposed." `ApplicationCore::prepare_history` and `ApplicationService::prepare_history` are now public history-restoration entry points.
+
+**3. The master plan still says to stop before 10C (low).** `master-plan.md:2111` reads "Phase 10B is complete; stop before 10C–10E." NOW.md and ROADMAP.md were updated to say the stop is superseded and 10C is Active, but this line was not. The authorities now disagree.
+
+**4. Some declared falsifiers have no test (low: verification gap, not wrong behaviour).**
+
+- **"Asset capture copies blob bytes":** `history_publication_needs_no_allocation_and_pins_original_assets` only undoes a pitch edit, where both captures have the same assets. It never undoes or redoes the import itself, which is the case where an asset absent from the current document comes back through `referenced_snapshot`/`retain_admitted`. By inspection that path uses `Arc::clone`, so it looks correct, but no test exercises it.
+- **"Restored content bypasses the ordinary … budgets":** `restoration_budget_refusal_preserves_document_and_position` only covers `preparation_bytes`. Refusal on `document_bytes` and on `retained_asset_bytes` is untested.
+
+## Checked, no defect found
+
+- **History cursor:** the undo and redo destinations are correct. Only a successful Append publication truncates the redo suffix. Refusal, staleness, a foreign capability or a dropped preparation leaves both the position and the suffix unchanged.
+- **Stale preparations:** every change of position publishes a new revision, so a stale `Restore` preparation is always caught at reservation.
+- **History limit:** the limit is applied to the cursor position, so undo and redo still work when history is full and a new edit can replace the redo branch. `len ≤ history_units` still holds.
+- **Floors and counters:** allocation high-water and Script floors are reconciled in `prepare`. The revision counter never decreases, and exhaustion refuses atomically.
+- **Publication:** canonical publication does no allocation on the Restore path. The truncation on Append only frees memory.
+- **Runtime scheduling:** restoration goes through the normal `observe_committed`/`schedule` path, and compile failure does not affect what was published.

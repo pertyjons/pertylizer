@@ -44,7 +44,7 @@ pub(crate) fn setup() -> (SessionControl, SessionAudio) {
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     SessionControl::prepare(
-        plan,
+        plan.into(),
         stream,
         profile,
         SessionTransferLimits {
@@ -120,6 +120,44 @@ pub(crate) fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
         0
     );
     output
+}
+
+#[test]
+fn source_identity_is_available_before_publication_and_follows_the_actual_raw_owner() {
+    let (mut control, mut audio) = setup();
+    let capture = control
+        .prepare_pcm_capture(request(), &original(), limits(1_000_000, 1024))
+        .unwrap();
+    let identity = capture.source_generation();
+    assert_eq!(capture.descriptors().count(), 0);
+    let second = control
+        .prepare_pcm_capture(request(), &original(), limits(1_000_000, 1024))
+        .unwrap();
+    assert_ne!(identity, second.source_generation());
+    assert_eq!(capture.plan_id(), second.plan_id());
+    attach(&mut audio, capture);
+    play(&mut control, &mut audio, SampleTime::ZERO);
+    render(&mut audio, 512);
+    let capture = audio.pcm_capture().unwrap();
+    assert_eq!(capture.status(), PcmCaptureStatus::Complete);
+    assert!(capture.descriptors().count() > 0);
+    assert!(
+        capture
+            .descriptors()
+            .all(|descriptor| descriptor.generation() == identity)
+    );
+    let detached = audio.take_pcm_capture().unwrap();
+    assert_eq!(detached.source_generation(), identity);
+    drop(detached);
+    assert_eq!(
+        control.pcm_capture_usage().unwrap().unwrap().retained.get(),
+        1
+    );
+    drop(second);
+    assert_eq!(
+        control.pcm_capture_usage().unwrap().unwrap().retained.get(),
+        0
+    );
 }
 
 #[test]

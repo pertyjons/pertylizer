@@ -30,6 +30,7 @@ fn zone(plan: PlanId, sample: usize) -> PreparedSamplerZone {
 }
 fn prepared(map: SamplerMapSlot) -> PreparedNode {
     PreparedNode::Sampler {
+        direction: crate::sample::PlayDirection::Forward,
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map,
         level: Amplitude::UNITY,

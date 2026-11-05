@@ -31,7 +31,7 @@ use synth_project_v2::{
         AllocationMode, InstrumentInstance, InstrumentTrack, Oversampling, StealingStrategy, Track,
     },
     graph::{GraphDefinition, NodeDefinition},
-    identity::{GraphId, NodeId, NoteId, PersistentId, ProjectNamespace},
+    identity::{GraphId, InstrumentId, NodeId, NoteId, PersistentId, ProjectNamespace},
     identity_table::EntityIdentity,
     note_clock::NoteClockSegmentCount,
     note_sources::NoteSourceCount,
@@ -49,6 +49,8 @@ pub use bindings::{BindingEntries, NativeBindings};
 mod effects;
 #[path = "owned_patch_modulation.rs"]
 mod modulation;
+#[path = "owned_patch_project_graph.rs"]
+pub(super) mod project_graph;
 #[path = "owned_patch_sources.rs"]
 mod sources;
 #[path = "owned_patch_timing_sites.rs"]
@@ -74,6 +76,9 @@ pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, Progr
 #[cfg(test)]
 #[path = "owned_patch_core_original.rs"]
 mod core_original;
+#[cfg(feature = "mixed-source-rehearsal")]
+#[path = "owned_patch_pcm.rs"]
+mod pcm;
 
 #[cfg(test)]
 #[path = "owned_patch_graph_aux_original.rs"]
@@ -114,6 +119,20 @@ pub struct NativeLimits {
 }
 #[derive(Debug, Error)]
 pub enum Fault {
+    #[error("native project IR assembly failed: {0}")]
+    ProjectGraph(&'static str),
+    #[error(transparent)]
+    SnapshotStorage(#[from] synth_project_v2::snapshot_storage::SnapshotStorageError),
+    #[error("project authored PCM payload upper bound requires {required:?}, limit {limit:?}")]
+    ProjectPcmUpperBound {
+        required: PreparedBytes,
+        limit: PreparedBytes,
+    },
+    #[error("project decoded PCM requires {required:?}, limit {limit:?}")]
+    ProjectPcmLimit {
+        required: PreparedBytes,
+        limit: PreparedBytes,
+    },
     #[error(transparent)]
     Quantity(#[from] synth_engine_v2::quantities::QuantityError),
     #[error(transparent)]
@@ -128,6 +147,8 @@ pub enum Fault {
     SampleStorage(#[from] synth_engine_v2::sample::SampleStorageError),
     #[error(transparent)]
     Ir(#[from] synth_engine_v2::ir::IrError),
+    #[error(transparent)]
+    VoiceGroup(#[from] synth_engine_v2::ir::VoiceGroupError),
     #[error(transparent)]
     Tempo(#[from] synth_engine_v2::tempo::TempoError),
     #[error(transparent)]
@@ -145,6 +166,20 @@ pub enum Fault {
     Tuning(#[from] sampler_core_bridge::BridgeError),
     #[error(transparent)]
     CoreStorage(#[from] synth_engine_v2::compile::storage::CompilationStorageError),
+    #[error(transparent)]
+    PlanViewBacking(#[from] synth_engine_v2::compile::storage::PreparationStorageError),
+    #[error(transparent)]
+    InputViewBacking(#[from] synth_engine_v2::schedule::ScheduleStorageError),
+    #[error("native plan view requires {required:?}, reserved {reserved:?}")]
+    PlanViewUnderquoted {
+        required: synth_project_v2::authoring::recording::RuntimeBytes,
+        reserved: synth_project_v2::authoring::recording::RuntimeBytes,
+    },
+    #[error("native exact input view requires {required:?}, reserved {reserved:?}")]
+    InputViewUnderquoted {
+        required: synth_project_v2::authoring::recording::RuntimeBytes,
+        reserved: synth_project_v2::authoring::recording::RuntimeBytes,
+    },
     #[error(transparent)]
     IrStorage(#[from] synth_engine_v2::ir::IrStorageError),
     #[error(transparent)]
@@ -392,9 +427,9 @@ fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
 #[derive(Debug)]
 pub struct NativeProgram {
     snapshot: ProjectSnapshot,
-    plan: CompiledPlan,
+    plan: std::sync::Arc<CompiledPlan>,
     #[cfg(feature = "mixed-source-rehearsal")]
-    target: NoteSlot,
+    target: Option<NoteSlot>,
     notes: AdmittedProjectedNotes<NativeIntent>,
     contexts: Vec<PlacementSourceContext>,
     authored: NativeBindings<NodeId, CoreNode>,
@@ -412,14 +447,31 @@ impl NativeProgram {
         limits: NativeLimits,
         policy: MixPolicy,
     ) -> Result<NativeCoreStorageQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
-        let graph = NativeGraphArrayStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            policy,
-            VoiceOwnership::Exclusive,
-        )?;
-        NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, VoiceOwnership::Exclusive)
+        match compiler_bindings(snapshot, requests, &limits)? {
+            CompilerBindings::Single(binding) => {
+                let graph = NativeGraphArrayStorageQuote::for_binding(
+                    snapshot,
+                    &binding,
+                    policy,
+                    VoiceOwnership::Exclusive,
+                )?;
+                NativeCoreStorageQuote::for_binding(
+                    snapshot,
+                    &binding,
+                    graph,
+                    VoiceOwnership::Exclusive,
+                )
+            }
+            CompilerBindings::Project(input) => Ok(NativeCoreStorageQuote::from_project(
+                project_graph::ProjectGraphQuote::for_compiler(
+                    input,
+                    &limits,
+                    policy,
+                    VoiceOwnership::Exclusive,
+                )?
+                .core,
+            )),
+        }
     }
     #[cfg(feature = "mixed-source-rehearsal")]
     pub fn mixed_core_storage_quote(
@@ -444,17 +496,33 @@ impl NativeProgram {
         limits: NativeLimits,
         policy: MixPolicy,
     ) -> Result<BindingTableQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
-        BindingTableQuote::for_binding(snapshot, &binding, &limits, policy)
+        match compiler_bindings(snapshot, requests, &limits)? {
+            CompilerBindings::Single(binding) => {
+                BindingTableQuote::for_binding(snapshot, &binding, &limits, policy)
+            }
+            CompilerBindings::Project(input) => {
+                let quote = project_graph::ProjectGraphQuote::for_compiler(
+                    input,
+                    &limits,
+                    policy,
+                    VoiceOwnership::Exclusive,
+                )?;
+                Ok(BindingTableQuote {
+                    authored: quote.authored,
+                    derived: quote.derived,
+                })
+            }
+        }
     }
     pub fn timing_site_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
         limits: NativeLimits,
     ) -> Result<TimingSiteStorageQuote> {
-        let _binding = binding(snapshot, requests, &limits)?;
+        let _bindings = compiler_bindings(snapshot, requests, &limits)?;
         TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
     }
+    /// Single-instrument component arrays; use NativeProgramStorageQuote for a whole compiler input.
     pub fn graph_array_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -485,6 +553,7 @@ impl NativeProgram {
             VoiceOwnership::Mixed(split),
         )
     }
+    /// Single-instrument auxiliary component; the managed program quote covers all instruments.
     pub fn graph_auxiliary_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -498,16 +567,28 @@ impl NativeProgram {
         requests: &[PlacementSourceRequest],
         limits: NativeLimits,
     ) -> Result<SourceAssemblyStorageQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
+        let bindings = compiler_bindings(snapshot, requests, &limits)?;
         let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
-        SourceAssemblyStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            requests,
-            &limits,
-            timing,
-            VoiceOwnership::Exclusive,
-        )
+        match bindings {
+            CompilerBindings::Single(binding) => SourceAssemblyStorageQuote::for_binding(
+                snapshot,
+                &binding,
+                requests,
+                &limits,
+                timing,
+                VoiceOwnership::Exclusive,
+            ),
+            CompilerBindings::Project(input) => {
+                // Graph dispositions are independent of the output limiting policy.
+                let graph = project_graph::ProjectGraphQuote::for_compiler(
+                    input,
+                    &limits,
+                    MixPolicy::FloatHeadroom,
+                    VoiceOwnership::Exclusive,
+                )?;
+                SourceAssemblyStorageQuote::for_project(snapshot, requests, &limits, timing, graph)
+            }
+        }
     }
     #[cfg(feature = "mixed-source-rehearsal")]
     pub fn mixed_source_storage_quote(
@@ -583,11 +664,16 @@ impl NativeProgram {
     pub fn lowered_edges(&self) -> &[synth_engine_v2::ir::IrEdge] {
         &self.lowered_edges
     }
-    pub const fn plan(&self) -> &CompiledPlan {
+    pub fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
+    pub(super) const fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
         &self.plan
     }
     #[cfg(feature = "mixed-source-rehearsal")]
-    pub const fn target(&self) -> NoteSlot {
+    /// A single-instrument note address only. A whole project deliberately has
+    /// no implicit live instrument; this is not a live-source admission certificate.
+    pub const fn target(&self) -> Option<NoteSlot> {
         self.target
     }
     pub const fn notes(&self) -> &AdmittedProjectedNotes<NativeIntent> {
@@ -745,11 +831,28 @@ fn source_placement<'a>(
         })
         .ok_or_else(|| unsupported(request.placement(), "pattern placement"))
 }
+enum CompilerBindings<'a> {
+    Single(Binding<'a>),
+    Project(project_graph::ProjectBindings<'a>),
+}
 fn binding<'a>(
     snapshot: &'a ProjectSnapshot,
-    requests: &[PlacementSourceRequest],
+    requests: &'a [PlacementSourceRequest],
     limits: &NativeLimits,
 ) -> Result<Binding<'a>> {
+    match compiler_bindings(snapshot, requests, limits)? {
+        CompilerBindings::Single(binding) => Ok(binding),
+        CompilerBindings::Project(_) => Err(Fault::Project {
+            namespace: snapshot.document().data().allocation.namespace(),
+            field: "single-instrument component quote for a whole project",
+        }),
+    }
+}
+fn compiler_bindings<'a>(
+    snapshot: &'a ProjectSnapshot,
+    requests: &'a [PlacementSourceRequest],
+    limits: &NativeLimits,
+) -> Result<CompilerBindings<'a>> {
     let data = snapshot.document().data();
     if requests.len() > limits.passes.get() {
         return Err(Fault::Passes {
@@ -757,11 +860,17 @@ fn binding<'a>(
             limit: limits.passes,
         });
     }
+    if requests.is_empty() {
+        return Ok(CompilerBindings::Project(
+            project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
+        ));
+    }
     let first = requests.first().ok_or(Fault::Project {
         namespace: data.allocation.namespace(),
         field: "empty note source request",
     })?;
     let mut instance = None;
+    let mut multiple = false;
     for request in requests {
         if request.stop() != first.stop() {
             return Err(unsupported(
@@ -782,10 +891,7 @@ fn binding<'a>(
             .instrument
             .ok_or_else(|| unsupported(track.id, "unbound instrument"))?;
         if instance.is_some_and(|previous| previous != id) {
-            return Err(unsupported(
-                track.id,
-                "multiple instrument policies in one Core plan",
-            ));
+            multiple = true;
         }
         instance = Some(id);
         if placed.transpose.as_semitones().as_f32().abs() > 127.0 {
@@ -810,6 +916,16 @@ fn binding<'a>(
         namespace: data.allocation.namespace(),
         field: "missing instance",
     })?;
+    if multiple {
+        Ok(CompilerBindings::Project(
+            project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
+        ))
+    } else {
+        Ok(CompilerBindings::Single(bind_instance(snapshot, id)?))
+    }
+}
+fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding<'_>> {
+    let data = snapshot.document().data();
     let instance = data
         .instruments
         .iter()
@@ -1121,12 +1237,7 @@ mod native_kinds;
 
 fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
-        NodeDefinition::Sampler(sampler) => {
-            if sampler.direction != synth_core::params::PlayDirection::Forward {
-                return Err(unsupported(node.id, "direction"));
-            }
-            return Ok(None);
-        }
+        NodeDefinition::Sampler(_) => return Ok(None),
         NodeDefinition::Envelope(env) => {
             if env.time_scale.as_f32() != 1.0 {
                 return Err(unsupported(node.id, "time_scale"));
@@ -1162,15 +1273,29 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
         _ => return native_kinds::kind(node),
     }))
 }
-struct GraphProduct {
+struct GraphProduct<Target = NoteSlot> {
     plan: CompiledPlan,
-    target: NoteSlot,
+    target: Target,
     authored: NativeBindings<NodeId, CoreNode>,
     derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
     lowered_nodes: Vec<IrNode>,
     lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
     modulations: Vec<LoweredModulation>,
     dispositions: Vec<Disposition>,
+}
+impl<Target> GraphProduct<Target> {
+    fn map_target<Next>(self, map: impl FnOnce(Target) -> Next) -> GraphProduct<Next> {
+        GraphProduct {
+            plan: self.plan,
+            target: map(self.target),
+            authored: self.authored,
+            derived: self.derived,
+            lowered_nodes: self.lowered_nodes,
+            lowered_edges: self.lowered_edges,
+            modulations: self.modulations,
+            dispositions: self.dispositions,
+        }
+    }
 }
 fn lower_graph(
     snapshot: &ProjectSnapshot,
@@ -1186,6 +1311,45 @@ fn lower_graph(
             snapshot, binding, host, limits, policy, ownership,
         );
     }
+    let ready = lower_graph_ir(snapshot, binding, host, limits, policy, ownership)?;
+    #[cfg(test)]
+    core_storage::hooks::core_entry();
+    let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
+    let target = plan
+        .resolve_note(ready.gate)
+        .ok_or_else(|| unsupported(ready.gate_source, "compiled note address"))?;
+    Ok(GraphProduct {
+        plan,
+        target,
+        authored: ready.authored,
+        derived: ready.derived,
+        lowered_nodes: ready.lowered_nodes,
+        lowered_edges: ready.lowered_edges,
+        modulations: ready.modulations,
+        dispositions: ready.dispositions,
+    })
+}
+
+/// Canonical IR and metadata before any Core compiler or renderer is constructed.
+struct GraphIrProduct {
+    ir: GraphIr,
+    gate: CoreNode,
+    gate_source: NodeId,
+    authored: NativeBindings<NodeId, CoreNode>,
+    derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
+    lowered_nodes: Vec<IrNode>,
+    lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
+    modulations: Vec<LoweredModulation>,
+    dispositions: Vec<Disposition>,
+}
+fn lower_graph_ir(
+    snapshot: &ProjectSnapshot,
+    binding: &Binding<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    policy: MixPolicy,
+    ownership: VoiceOwnership,
+) -> Result<GraphIrProduct> {
     let data = snapshot.document().data();
     let instance = binding.instance;
     let graph = &instance.patch.graph;
@@ -1234,7 +1398,13 @@ fn lower_graph(
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
     }
-    let gate = gate.ok_or_else(|| unsupported(graph.id, "missing authored playable target"))?;
+    let gate = gate
+        .or_else(|| {
+            nodes.iter().find_map(|node| {
+                matches!(node.definition, NodeDefinition::Sampler(_)).then_some(node.id)
+            })
+        })
+        .ok_or_else(|| unsupported(graph.id, "missing authored playable target"))?;
     selector_preflight(snapshot, graph, &active, host)?;
     let tuning_id = match instance.performance.tuning {
         TuningSelection::ProjectDefault {} => data.default_tuning,
@@ -1257,7 +1427,7 @@ fn lower_graph(
         next = next
             .checked_add(1)
             .ok_or(Fault::Overflow("execution node address"))?;
-        let kind = match &node.definition {
+        let mut kind = match &node.definition {
             NodeDefinition::Sampler(sampler) => {
                 let content =
                     bank.prepare(sampler, tuning, host)
@@ -1281,6 +1451,29 @@ fn lower_graph(
                 .flatten()
                 .ok_or_else(|| unsupported(node.id, "prepared kind"))?,
         };
+        if node.id == gate
+            && let IrNodeKind::Sampler {
+                pitch_tracking,
+                fine_tune,
+                map,
+                level,
+                velocity_sensitivity,
+                start_offset,
+                play_mode,
+                direction,
+            } = kind
+        {
+            kind = IrNodeKind::NoteSampler {
+                pitch_tracking,
+                fine_tune,
+                map,
+                level,
+                velocity_sensitivity,
+                start_offset,
+                play_mode,
+                direction,
+            };
+        }
         let logical = checked(LogicalNodeIdentity::new(ns, node.id.as_u64()))?;
         builder = builder.logical_node(id, logical, kind, ExecutionScope::Voice);
         if authored.insert(node.id, id)?.is_some() {
@@ -1500,9 +1693,6 @@ fn lower_graph(
             .build(),
     )?;
     core_quote.check_graph(&ir)?;
-    #[cfg(test)]
-    core_storage::hooks::core_entry();
-    let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;
     let mut lowered_nodes = source_storage::reserve(graph_quote.node_entries(), "lowered nodes")?;
     for node in ir.nodes() {
         source_storage::push(&mut lowered_nodes, *node, "lowered nodes")?;
@@ -1530,9 +1720,6 @@ fn lower_graph(
     for route in &routes {
         matrices.insert(route.matrix)?;
     }
-    let target = plan
-        .resolve_note(gate_address)
-        .ok_or_else(|| unsupported(gate, "compiled note address"))?;
     let mut dispositions =
         source_storage::reserve(graph_quote.disposition_entries(), "graph dispositions")?;
     source_storage::push(
@@ -1568,9 +1755,10 @@ fn lower_graph(
             "graph dispositions",
         )?;
     }
-    Ok(GraphProduct {
-        plan,
-        target,
+    Ok(GraphIrProduct {
+        ir,
+        gate: gate_address,
+        gate_source: gate,
         authored,
         derived,
         lowered_nodes,
@@ -1615,3 +1803,7 @@ pub fn compile_mixed(
         VoiceOwnership::Mixed(split),
     )
 }
+
+#[cfg(feature = "mixed-source-rehearsal")]
+#[path = "owned_patch_jobs.rs"]
+mod jobs;

@@ -4,9 +4,9 @@
 |---|---|
 | ID | ADR-0026 |
 | Status | Accepted |
-| Phase | 6/10A/10D |
+| Phase | 6/10A/10B/10D |
 | Created | 2026-09-06 |
-| Last reviewed | 2026-10-24 |
+| Last reviewed | 2026-11-05 |
 | Related | ADR-0025, ADR-0059, ADR-0058, `SOUND-INV-016`, `SOUND-INV-021`, `SOUND-INV-025`, `P06-S005`, `EVD-0007`, master plan question 26 |
 | Supersedes | — |
 | Superseded by | — |
@@ -105,7 +105,8 @@ Read from V1's own code rather than its descriptors, and from the plan documents
 
 ## Options
 
-Three questions, each with the shape chosen.
+Three questions, each with the shape originally chosen in Phase 6. The Phase 10B
+amendment below extends Q2 and Q3 for the recorded sampler consumer.
 
 **Q1 — the model and the reference.**
 
@@ -264,14 +265,75 @@ factor within 2^-20..2^20. Tracking uses effective pitch/root times this factor;
 fixed pitch uses the factor alone. Canonical finite values outside the supported
 Core domain must refuse lowering explicitly, preserving the saved schema.
 
+## Phase 10B direct note sampler and reverse playback amendment
+
+The recorded-audio consumer has an authored sampler without an envelope. Its
+actual `Reverse`, `Sustain`, fixed pitch, fine tuning, crop and offset must reach
+Core unchanged. This extends clauses 5, 7 and 10; it does not add a persisted
+sampler kind or permit a second playable node in one connected note island.
+
+**Explicit address role.** Ordinary `IrNodeKind::Sampler` retains clause 5's
+indirect trigger role, including beside an envelope. `IrNodeKind::NoteSampler`
+uses the same sampler controls, preparation and kernel but declares its own
+trigger as `note_control`. It can be its connected island's sole note address. An envelope
+plus `NoteSampler`, or two `NoteSampler` nodes in one connected island, still refuses as
+`AmbiguousNoteScope`. A lowerer preserves an existing envelope address; without
+one it selects an actual authored sampler by stable node identity. It does not
+insert an envelope into the saved graph or fabricate an instrument identity.
+
+**One context-qualified trigger.** The plan records whether the address receives
+a scalar gate or its declared trigger magnitude. A direct sampler receives only
+the latter. Selection and its miss/reset precede trigger delivery, and a miss
+must never be restarted by an unconditional scalar gate. Admission requires
+exactly one binding for the address's own trigger. Counting and writing follow
+the same route for note-on, release, compiled cuts and mixed-source completion.
+Compiled cuts stop every sampler in the directly addressed island, including
+ordinary singleton OneShot companions, while retaining live rows;
+the conservative scalar-cell reservation floor remains charged. Live identity,
+slot ownership and off-edge matching remain required even without a scalar gate.
+
+**Reverse and bounded crop playback.** `Forward` and `Reverse` are executable;
+`PingPong` remains refused by name. Reverse starts at the last crop frame when
+the offset is at most `0.001`; a larger offset uses the same normalized crop
+position as forward. The direction negates the signed effective rate. Negative
+pitch therefore reverses the effective direction; zero rate holds position.
+Before reading, position must lie in the half-open crop. A finite play mode
+ends at either crop boundary. A loop normalizes an out-of-crop initial position
+into its half-open loop before reading, including offset one. A reverse lower
+crossing wraps by `loop_start + (position - loop_start).rem_euclid(span)`;
+a rounded exclusive end wraps to the start. Forward upper crossings retain
+clause 7's subtract-once then bounded remainder law. Initial crop positions
+outside the loop but inside the crop may play their initial head or tail.
+For an in-crop start beyond the loop in the effective direction, native reads
+the initial head or tail before advancing; V1 normalizes that start before its
+first read. Zero rate holds the native initial position. This is also a reported
+loop execution difference. Interpolation, mono downmix, velocity and the 512-frame release fade retain
+their existing laws. Playback direction is part of prepared state identity;
+a plan change cannot silently carry a player's position across a direction change.
+
+These bounds deliberately differ from V1 at the reverse exclusive crop end and in
+reverse loop wrap: V1's reverse subtraction uses a different period and can
+leave the crop. Native playback uses the full valid loop span. Large-step
+rounding also follows bounded arithmetic rather than an unbounded subtraction
+loop. Conversion reports expose these applicable execution differences while
+preserving the authored values; the report does not certify runtime admission.
+There is no claim that native V2 reproduces all V1 execution behavior.
+
+Acceptance requires executable direct-sampler witnesses, including selected
+then unmatched notes on a reused voice, crop sentinels, signed/zero pitch,
+reverse loops, source lifecycle and no callback allocation. This amendment
+alone does not qualify instrument voice-group execution, remove its admission
+fence, or establish Phase 10B acceptance.
+
 ## Falsifier and stopping rule
 
 Violated if a sampler node allocates on a note, if a prepared sample is held more than once
 per plan or charged other than once, if a kernel converts a key to a frequency, if a
-sampler becomes a note's address, if the rate under twelve-tone equal temperament differs
+ordinary sampler becomes a note's address outside the explicit Phase 10B role, if the rate under twelve-tone equal temperament differs
 from V1's ratio for any key, if the interpolation, downmix or fade differs from V1's for a
-fixture that can measure it, or if a map with two zones is admitted. A different refusal
+fixture inside the stated reproduction policy, or if a singleton-policy map with two zones is admitted. A different refusal
 name, or a later slice's multi-zone selection, is not a defect.
+Direct addressing and reverse/crop playback follow the Phase 10B amendment.
 Multiple-wrap rounding follows clause 7's bounded amendment rather than an
 unbounded V1 subtraction oracle. A reachable rate-proportional wrap loop blocks
 acceptance. The amendment and its counterexample are recorded in

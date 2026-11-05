@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Current |
-| Phase | 1–10A |
+| Phase | 1–10B |
 | Created | 2026-08-19 |
-| Last reviewed | 2026-10-22, PID-INV-005 canonical Script identity and seed boundary |
+| Last reviewed | 2026-11-05, SOUND-INV-026 direct sampler and reverse playback |
 | Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
@@ -1211,7 +1211,8 @@ storage assigned to compiled signal lifetimes.
 
     **Phase 6 plays the one-zone subset and refuses the rest by name.** A map of two or more
     zones is refused at admission as `MapBeyondOneZone`, never played from its first; a
-    direction other than `Forward` is refused as `DirectionNotBuilt`, never played forwards;
+    `PingPong` is refused as `DirectionNotBuilt`, never played forwards; Phase 10B
+    extends the executable directions to `Forward` and `Reverse`;
     a sample recorded at a rate other than the stream's is refused as `SampleRateMismatch`,
     never played at the stream's rate — V1's speed formula never read a source rate either,
     so the mismatch would play mis-pitched on both engines, and a rate ratio or a resampler
@@ -1240,8 +1241,8 @@ storage assigned to compiled signal lifetimes.
     that row. The persisted asset behind a prepared sample is Phase 10A's and 10D's; the
     prepared key it must meet is source digest plus preparation profile.
 
-    **The sampler is a voice-scope source that starts on a trigger and is never a note's
-    address.** It declares three sample-positioned destinations — trigger, pitch and
+    **The ordinary sampler is a voice-scope source that starts on a trigger and is never
+    a note's address.** It declares three sample-positioned destinations — trigger, pitch and
     velocity — and no `note_control`, so a scope holding a sampler and an envelope still
     holds one playable node and `SOUND-INV-021`'s refusal of two is untouched; a note
     naming the sampler itself resolves to no note slot. Its level and its velocity
@@ -1253,6 +1254,17 @@ storage assigned to compiled signal lifetimes.
     from the previous zone's rounded rate. Nothing is allocated on a
     note, and the kernel is in the real-time region the purity scan covers.
 
+    **Phase 10B direct note address.** `IrNodeKind::NoteSampler` shares the ordinary
+    sampler's controls, preparation and kernel, but its own trigger is its
+    `note_control`. It is the sole playable node in its connected voice island;
+    two playable nodes still refuse. The address receives its context-qualified
+    trigger magnitude exactly once, without a second scalar gate. A selection
+    miss resets the player and cannot be restarted by scalar gate delivery.
+    Counting and writing use that same route on release and compiled transport
+    cuts, including ordinary singleton sampler companions in that island; live
+    rows retain their own context. This extends addressing, without
+    qualifying instrument voice-group execution or removing its admission fence.
+
     **The rate law is V1's, through the tuning.** The rate is the frequency the scope's
     prepared tuning resolves for the note's key, over the frequency the same tuning resolves
     for the zone's root, times `2^(fine_cents / 1200)`: the pitch destination carries the
@@ -1261,7 +1273,7 @@ storage assigned to compiled signal lifetimes.
     temperament the table's values are V1's `Hertz::from_midi` bit for bit, so the ratio is
     V1's `played / root` exactly.
 
-    **Playback is V1's.** Two-tap linear interpolation with the second tap wrapped into the
+    **Playback follows V1 inside the bounded policy.** Two-tap linear interpolation with the second tap wrapped into the
     loop's start at the loop's end and clamped at the region's end; a stereo sample summed to
     mono as `(left + right) × 0.5` after each channel's read; the zone's gain and the level
     per frame; the velocity under `(1 − s) + s × v` with the sampler's own sensitivity
@@ -1271,6 +1283,22 @@ storage assigned to compiled signal lifetimes.
     linearly over V1's 512 frames from the off edge; `Loop` repeats the loop while the read
     continues, the fade included, as V1's player keeps looping through its release. A
     reset (ADR-0058) silences the sampler; a slot the plan does not resolve renders silence.
+
+    **Phase 10B direction and crop bounds.** Reverse starts at the last crop
+    frame below or at the offset threshold; above it both directions use the
+    same normalized crop position. Direction negates the signed effective rate;
+    zero rate holds position. No read may leave the half-open crop. An initial
+    out-of-crop position ends finite playback, or normalizes into the half-open
+    loop before reading. Reverse lower crossings wrap by distance from loop
+    start modulo the full span, with a rounded exclusive end becoming loop start.
+    Forward upper crossings retain the bounded law above. This deliberately
+    replaces V1's reverse wrap period and reverse crop-end reads. Native reads
+    an initial in-crop head or tail before advancing, including holding it at zero
+    rate, where V1 can normalize before its first read; conversion reports
+    expose applicable differences without rewriting the authored fields.
+    Direction changes cannot silently carry old player state across plans.
+    [ADR-0026's amendment](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md#phase-10b-direct-note-sampler-and-reverse-playback-amendment)
+    states the bounds and acceptance falsifiers.
 
     **Built by `P06-S005`.** The types are `sample.rs`; the kind is `node::SAMPLER` and
     `prepare_sampler`, prepared against a `PrepareContext` that carries the plan's resolved

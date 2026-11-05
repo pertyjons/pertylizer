@@ -329,7 +329,9 @@ impl Resources {
             ) {
                 storage::push(&mut sends, node.scope(), "resource send scopes")?;
             }
-            let IrNodeKind::Sampler { map, .. } = node.kind() else {
+            let (IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. }) =
+                node.kind()
+            else {
                 continue;
             };
             references = references.saturating_add(1);
@@ -396,7 +398,7 @@ impl Resources {
             {
                 out.reached_mono_output = true;
             }
-            if source.scope() == ExecutionScope::Voice && target.scope() != ExecutionScope::Voice {
+            if source.scope().is_voice() && !target.scope().is_voice() {
                 storage::push(&mut boundary, source.id(), "resource boundary sources")?;
             }
             if let Some(port) = ir.descriptor(target.kind()).and_then(|descriptor| {
@@ -411,7 +413,7 @@ impl Resources {
                         target: edge.to(),
                         widens: source_layout != port.layout(),
                         summed: port.fan_in() == crate::validate::FanIn::Summed,
-                        voice: target.scope() == ExecutionScope::Voice,
+                        voice: target.scope().is_voice(),
                     },
                     "resource input cables",
                 )?;
@@ -449,11 +451,7 @@ impl Resources {
                     spec.parameter == parameter && spec.rate == crate::plan::ControlRate::Sample
                 })
             }) {
-                rows = rows.saturating_add(if node.scope() == ExecutionScope::Voice {
-                    voices
-                } else {
-                    1
-                });
+                rows = rows.saturating_add(if node.scope().is_voice() { voices } else { 1 });
             }
         }
         out.modulated_rows = ModulatedControlRowCount(rows);
@@ -510,7 +508,7 @@ fn root(parent: &mut [usize], mut at: usize) -> usize {
     at
 }
 pub(super) fn requires_context(ir: &GraphIr, kind: IrNodeKind) -> bool {
-    if let IrNodeKind::Sampler { map, .. } = kind {
+    if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } = kind {
         ir.map_of(map).is_some_and(|map| {
             map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch
         })

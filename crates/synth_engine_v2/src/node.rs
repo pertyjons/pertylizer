@@ -41,9 +41,9 @@ pub enum NoteMagnitude {
     Pitch,
     /// The velocity, as the normalized magnitude it was validated as.
     Velocity,
-    /// The note's edges, for a kind that starts on a note without being its address
-    /// (ADR-0026 clause 5). The expansion writes the on edge with the note-on and the off
-    /// edge with the release; a sampler declares one, an envelope declares a gate instead.
+    /// The note's edges through its expansion. An ordinary sampler receives them
+    /// indirectly; an explicitly addressed NoteSampler uses the same trigger and
+    /// suppresses a separate scalar gate (ADR-0026).
     Trigger,
     /// An occurrence's quantum-rate source, separate from sample-positioned magnitudes.
     Source(crate::controller::NoteSource),
@@ -1210,7 +1210,7 @@ fn prepare_sampler(
     kind: IrNodeKind,
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::Sampler {
+    let (IrNodeKind::Sampler {
         map,
         level,
         velocity_sensitivity,
@@ -1219,11 +1219,21 @@ fn prepare_sampler(
         direction,
         pitch_tracking,
         fine_tune,
-    } = kind
+    }
+    | IrNodeKind::NoteSampler {
+        map,
+        level,
+        velocity_sensitivity,
+        start_offset,
+        play_mode,
+        direction,
+        pitch_tracking,
+        fine_tune,
+    }) = kind
     else {
         return Err(declared_for_another_kind(node));
     };
-    if direction != crate::sample::PlayDirection::Forward {
+    if direction == crate::sample::PlayDirection::PingPong {
         return Err(CompileError::DirectionNotBuilt { node, direction });
     }
     let Some(map) = ctx.ir.map_of(map) else {
@@ -1257,7 +1267,10 @@ fn prepare_sampler(
             .note_producers
             .iter()
             .any(|producer| producer.simultaneous_notes.get() > 0)
-            || ctx.ir.scope_of(node) != Some(crate::ir::ExecutionScope::Voice)
+            || !ctx
+                .ir
+                .scope_of(node)
+                .is_some_and(crate::ir::ExecutionScope::is_voice)
             || !playable
             || ctx.tuning.is_none()
         {
@@ -1322,13 +1335,26 @@ fn prepare_sampler(
     let map = crate::sample::prepared::SamplerMapSlot::new(ctx.plan, ctx.sampler_maps.len());
     ctx.sampler_maps.push(prepared_map);
 
-    Ok(PreparedNode::Sampler {
-        pitch_tracking,
-        map,
-        level,
-        velocity_sensitivity,
-        start_offset,
-        play_mode,
+    Ok(if matches!(kind, IrNodeKind::NoteSampler { .. }) {
+        PreparedNode::NoteSampler {
+            pitch_tracking,
+            map,
+            level,
+            velocity_sensitivity,
+            start_offset,
+            play_mode,
+            direction,
+        }
+    } else {
+        PreparedNode::Sampler {
+            pitch_tracking,
+            map,
+            level,
+            velocity_sensitivity,
+            start_offset,
+            play_mode,
+            direction,
+        }
     })
 }
 
@@ -1391,6 +1417,8 @@ pub enum NodeKindId {
     Mix,
     /// A one-zone sampler on the prepared map/zone contract (ADR-0026).
     Sampler,
+    /// A sampler explicitly addressed by note events.
+    NoteSampler,
     /// A balance stage: level, balance pan and mute over one stereo signal
     /// (`SOUND-INV-032`).
     Balance,
@@ -2400,7 +2428,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 47] = [
+static DECLARED: [&NodeDeclaration; 48] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2439,6 +2467,7 @@ static DECLARED: [&NodeDeclaration; 47] = [
     &COMPRESSOR,
     &FEEDBACK_DELAY,
     &SAMPLER,
+    &NOTE_SAMPLER,
     &LFO,
     &MOD_WHEEL,
     &AFTERTOUCH,
@@ -3295,92 +3324,110 @@ pub(crate) static LATENCY: NodeDeclaration = NodeDeclaration {
 /// rate, velocity, playback, fade count and trigger state kept between quanta. The map
 /// header/zone payload is charged separately before lowering. The fixed player also
 /// retains effective pitch so a resolved zone's root can rederive its rate.
-pub(crate) static SAMPLER: NodeDeclaration = NodeDeclaration {
-    id: NodeKindId::Sampler,
-    name: "sampler",
-    kernel: kernels::SAMPLER,
-    ports: &[AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SAMPLER_TRIGGER,
-            name: "trigger",
-            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
-            law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
-            control: kernels::SAMPLER_TRIGGER,
-            rate: ControlRate::Sample,
-            magnitude: Some(NoteMagnitude::Trigger),
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SAMPLER_PITCH,
-            name: "pitch",
-            default: ParameterDefault::Hertz(crate::quantities::Frequency::ZERO),
-            law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::SAMPLER_PITCH,
-            rate: ControlRate::Sample,
-            magnitude: Some(NoteMagnitude::Pitch),
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SAMPLER_VELOCITY,
-            name: "velocity",
-            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::SAMPLER_VELOCITY,
-            rate: ControlRate::Sample,
-            magnitude: Some(NoteMagnitude::Velocity),
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SAMPLER_LEVEL,
-            name: "level",
-            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
-            law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::SAMPLER_LEVEL,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SAMPLER_VELOCITY_SENSITIVITY,
-            name: "velocity_sensitivity",
-            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::SAMPLER_VELOCITY_SENSITIVITY,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
-    in_place_safe: false,
-    note_control: None,
-    taps: &[],
-    prepare: prepare_sampler,
-    timing: undeclared_timing,
-    prepared_bytes: size_of::<(
-        crate::sample::prepared::SamplerMapSlot,
-        crate::quantities::Amplitude,
-        NormalizedLevel,
-        NormalizedLevel,
-        crate::sample::PlayMode,
-        crate::sample::PitchTracking,
-    )>() as u64,
-    state_bytes: size_of::<(
-        crate::sample::prepared::SamplerCursor,
-        crate::quantities::Frequency,
-        f64,
-        f64,
-        crate::quantities::NoteVelocity,
-        kernels::Playback,
-        u32,
-        bool,
-    )>() as u64,
-};
+pub(crate) static SAMPLER: NodeDeclaration =
+    sampler_declaration(NodeKindId::Sampler, "sampler", None);
+static NOTE_SAMPLER: NodeDeclaration = sampler_declaration(
+    NodeKindId::NoteSampler,
+    "note_sampler",
+    Some(kernels::SAMPLER_TRIGGER),
+);
+const fn sampler_declaration(
+    id: NodeKindId,
+    name: &'static str,
+    note_control: Option<ControlIndex>,
+) -> NodeDeclaration {
+    NodeDeclaration {
+        id,
+        name,
+        kernel: kernels::SAMPLER,
+        ports: &[AUDIO_OUT],
+        controls: &[
+            ControlSpec {
+                controller: false,
+                parameter: parameters::SAMPLER_TRIGGER,
+                name: "trigger",
+                default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+                law: ModulationLaw::ThresholdedBoolean,
+                smoothing: Smoothing::None,
+                control: kernels::SAMPLER_TRIGGER,
+                rate: ControlRate::Sample,
+                magnitude: Some(NoteMagnitude::Trigger),
+            },
+            ControlSpec {
+                controller: false,
+                parameter: parameters::SAMPLER_PITCH,
+                name: "pitch",
+                default: ParameterDefault::Hertz(crate::quantities::Frequency::ZERO),
+                law: ModulationLaw::SemitoneAdditive,
+                smoothing: Smoothing::None,
+                control: kernels::SAMPLER_PITCH,
+                rate: ControlRate::Sample,
+                magnitude: Some(NoteMagnitude::Pitch),
+            },
+            ControlSpec {
+                controller: false,
+                parameter: parameters::SAMPLER_VELOCITY,
+                name: "velocity",
+                default: ParameterDefault::NormalizedLevel(
+                    crate::quantities::NormalizedLevel::FULL,
+                ),
+                law: ModulationLaw::NormalizedAdditive,
+                smoothing: Smoothing::None,
+                control: kernels::SAMPLER_VELOCITY,
+                rate: ControlRate::Sample,
+                magnitude: Some(NoteMagnitude::Velocity),
+            },
+            ControlSpec {
+                controller: false,
+                parameter: parameters::SAMPLER_LEVEL,
+                name: "level",
+                default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+                law: ModulationLaw::DecibelAdditive,
+                smoothing: Smoothing::None,
+                control: kernels::SAMPLER_LEVEL,
+                rate: ControlRate::Quantum,
+                magnitude: None,
+            },
+            ControlSpec {
+                controller: false,
+                parameter: parameters::SAMPLER_VELOCITY_SENSITIVITY,
+                name: "velocity_sensitivity",
+                default: ParameterDefault::NormalizedLevel(
+                    crate::quantities::NormalizedLevel::FULL,
+                ),
+                law: ModulationLaw::NormalizedAdditive,
+                smoothing: Smoothing::None,
+                control: kernels::SAMPLER_VELOCITY_SENSITIVITY,
+                rate: ControlRate::Quantum,
+                magnitude: None,
+            },
+        ],
+        in_place_safe: false,
+        note_control,
+        taps: &[],
+        prepare: prepare_sampler,
+        timing: undeclared_timing,
+        prepared_bytes: size_of::<(
+            crate::sample::prepared::SamplerMapSlot,
+            crate::quantities::Amplitude,
+            NormalizedLevel,
+            NormalizedLevel,
+            crate::sample::PlayMode,
+            crate::sample::PlayDirection,
+            crate::sample::PitchTracking,
+        )>() as u64,
+        state_bytes: size_of::<(
+            crate::sample::prepared::SamplerCursor,
+            crate::quantities::Frequency,
+            f64,
+            f64,
+            crate::quantities::NoteVelocity,
+            kernels::Playback,
+            u32,
+            bool,
+        )>() as u64,
+    }
+}
 
 /// One port, as discovery presents it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3560,6 +3607,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
         IrNodeKind::FeedbackDelay => Some(&FEEDBACK_DELAY),
         IrNodeKind::Sampler { .. } => Some(&SAMPLER),
+        IrNodeKind::NoteSampler { .. } => Some(&NOTE_SAMPLER),
         IrNodeKind::Filter { .. } => Some(&FILTER),
         IrNodeKind::Controller { kind } => Some(match kind {
             crate::controller::ControllerKind::ModWheel => &MOD_WHEEL,
@@ -3643,6 +3691,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::FeedbackDelay => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::NoteSampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
             declared.map(NodeDeclaration::descriptor)
         }
@@ -3917,6 +3966,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Filter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         // The output node has no kernel, so it carries no prepared data of its own.
         IrNodeKind::Output => 0,
@@ -4028,6 +4078,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
             return declared.map_or(0, |d| d.state_bytes);
@@ -4353,6 +4404,7 @@ mod tests {
                 | IrNodeKind::Filter { .. }
                 | IrNodeKind::Envelope { .. }
                 | IrNodeKind::Sampler { .. }
+                | IrNodeKind::NoteSampler { .. }
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. } => None,
@@ -4459,6 +4511,16 @@ mod tests {
                 factor: GainFactor::UNITY,
             },
             IrNodeKind::Sampler {
+                pitch_tracking: crate::sample::PitchTracking::Follow,
+                fine_tune: crate::quantities::Cents::ZERO,
+                map: crate::sample::SampleMapRef::new(0),
+                level: Amplitude::UNITY,
+                velocity_sensitivity: NormalizedLevel::FULL,
+                start_offset: NormalizedLevel::ZERO,
+                play_mode: crate::sample::PlayMode::Sustain,
+                direction: crate::sample::PlayDirection::Forward,
+            },
+            IrNodeKind::NoteSampler {
                 pitch_tracking: crate::sample::PitchTracking::Follow,
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: crate::sample::SampleMapRef::new(0),
@@ -4914,6 +4976,10 @@ mod tests {
                     | (IrNodeKind::Filter { .. }, PreparedNode::Filter { .. })
                     | (IrNodeKind::Envelope { .. }, PreparedNode::Envelope { .. })
                     | (IrNodeKind::Sampler { .. }, PreparedNode::Sampler { .. })
+                    | (
+                        IrNodeKind::NoteSampler { .. },
+                        PreparedNode::NoteSampler { .. }
+                    )
                     | (IrNodeKind::Lfo { .. }, PreparedNode::Lfo { .. })
                     | (
                         IrNodeKind::Controller { .. },
@@ -4953,6 +5019,7 @@ mod tests {
                 | IrNodeKind::PostFaderSend { .. }
                 | IrNodeKind::Balance { .. }
                 | IrNodeKind::Sampler { .. }
+                | IrNodeKind::NoteSampler { .. }
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. }

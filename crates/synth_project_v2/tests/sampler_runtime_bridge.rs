@@ -273,7 +273,7 @@ fn captured_pcm_bank_reuses_unique_audio_and_refuses_foreign_source_rates() {
 }
 
 #[test]
-fn failed_sampler_preparation_never_commits_staged_pcm_or_sample_references() {
+fn refused_tuning_does_not_publish_staged_sample_references() {
     let (data, assets) = sample_map_fixture::fixture();
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
     let owner = registry
@@ -286,13 +286,16 @@ fn failed_sampler_preparation_never_commits_staged_pcm_or_sample_references() {
     let tuning = &snapshot.document().data().tunings[0];
     let mut bank =
         sampler_core_bridge::SamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
-    let mut unsupported = node(&snapshot).clone();
-    unsupported.direction = synth_core::params::PlayDirection::Reverse;
+    // A valid authored tuning can exceed Core's finite f32 frequency domain.
+    // Tuning is checked after source-reference staging and before PCM decoding.
+    let mut invalid_for_core = serde_json::to_value(tuning).unwrap();
+    invalid_for_core["scale"]["period"]["numerator"] = serde_json::json!(16);
+    let invalid_for_core = serde_json::from_value(invalid_for_core).unwrap();
     assert!(
-        bank.prepare(&unsupported, tuning, host())
+        bank.prepare(node(&snapshot), &invalid_for_core, host())
             .unwrap_err()
             .to_string()
-            .contains("playback direction")
+            .contains("tuning")
     );
     assert!(bank.samples().is_empty());
     assert_eq!(bank.used(), PreparedBytes::NONE);
@@ -302,6 +305,45 @@ fn failed_sampler_preparation_never_commits_staged_pcm_or_sample_references() {
         valid.map.zones()[0].sample(),
         synth_engine_v2::sample::SampleRef::new(0)
     );
+}
+
+#[test]
+fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_admission() {
+    let (data, assets) = sample_map_fixture::fixture();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    let owner = registry
+        .open_with(data, assets, |bytes| {
+            bytes.fill(93);
+            Ok(())
+        })
+        .unwrap();
+    let snapshot = owner.snapshot();
+    let tuning = &snapshot.document().data().tunings[0];
+    let mut bank =
+        sampler_core_bridge::SamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
+    for (authored, expected) in [
+        (
+            synth_core::params::PlayDirection::Forward,
+            synth_engine_v2::sample::PlayDirection::Forward,
+        ),
+        (
+            synth_core::params::PlayDirection::Reverse,
+            synth_engine_v2::sample::PlayDirection::Reverse,
+        ),
+        (
+            synth_core::params::PlayDirection::PingPong,
+            synth_engine_v2::sample::PlayDirection::PingPong,
+        ),
+    ] {
+        let mut sampler = node(&snapshot).clone();
+        sampler.direction = authored;
+        let content = bank.prepare(&sampler, tuning, host()).unwrap();
+        assert!(
+            matches!(content.kind, synth_engine_v2::ir::IrNodeKind::Sampler { direction, .. } if direction == expected)
+        );
+        assert_eq!(bank.samples().len(), 1);
+        assert_eq!(bank.used().get(), 32);
+    }
 }
 
 #[path = "support/owned_patch.rs"]

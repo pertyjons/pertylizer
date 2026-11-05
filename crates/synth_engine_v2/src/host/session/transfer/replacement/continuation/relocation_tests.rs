@@ -1163,7 +1163,7 @@ fn a_fresh_global_onset_in_a_witness_is_refused_even_when_the_score_does_not_nam
     );
     let stream = AdmittedCompiledStream::admit(&next, &program(&next)).unwrap();
     let result = control.prepare_running_replacement(
-        next,
+        next.into(),
         stream,
         RunningReplacementRequest {
             profile,

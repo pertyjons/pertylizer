@@ -56,6 +56,7 @@ pub(super) mod activation;
 mod bridge;
 pub(super) mod continuation;
 mod publication;
+mod queue_storage;
 pub use activation::{
     MixedActivationAdopted, MixedActivationCollectError, MixedActivationCollectRefusal,
     MixedActivationKind, MixedActivationLoop, MixedActivationOffer, MixedActivationOutcome,
@@ -77,6 +78,10 @@ pub use bridge::{
 pub use publication::{
     MixedPublication, MixedPublicationFault, MixedPublicationGate, MixedPublicationPublishError,
     MixedPublicationReceiver, MixedPublicationRefusal, MixedPublicationSender,
+};
+pub use queue_storage::{
+    MixedTransferBudgetQueue, MixedTransferQueueBacking, MixedTransferQueueStorageError,
+    MixedTransferQueueStorageQuote,
 };
 
 use synth_core::MidiChannel;
@@ -213,11 +218,14 @@ impl MixedTransferResourceUsage {
                 .map(EventCount::measured)
                 .map_err(|_| RehearsalUsageError::Counter("mixed ingress queue"))?,
             live_holds_high_water: audio.ingress_holds_peak,
-            ingress_storage: audio.test_ingress.storage_bytes(),
+            ingress_storage: audio
+                .test_ingress
+                .storage_bytes()
+                .map_err(|_| RehearsalUsageError::Storage("performance ingress"))?,
             publication_storage: audio
                 .arbiter
-                .storage_bytes()
-                .ok_or(RehearsalUsageError::Storage("publication arbiter"))?,
+                .retained_backing_bytes()
+                .map_err(|_| RehearsalUsageError::Storage("publication arbiter"))?,
         })
     }
 }
@@ -1401,6 +1409,49 @@ where
     pub control_port: MixedTransferControlPort<CQ::Producer, RQ::Consumer>,
     /// The command consumer and result producer, lent to every callback.
     pub audio_port: MixedTransferAudioPort<CQ::Consumer, RQ::Producer>,
+}
+
+impl<CQ, RQ> MixedTransferArmed<CQ, RQ>
+where
+    CQ: MixedTransferQueue<MixedTransferCommand>,
+    RQ: MixedTransferQueue<MixedTransferResult>,
+{
+    /// New activation-counter views (two) and boundary-clock view (one).
+    /// Inline wrappers, host queues and refusal boxes remain separate charges.
+    pub fn initial_shared_view_backing_bound()
+    -> Result<crate::quantities::PreparedBytes, crate::diagnostics::CompileError> {
+        let store = super::arm_storage::STORAGE;
+        let activation = super::arm_storage::shared_body::<std::sync::atomic::AtomicUsize>()?;
+        Ok(store.add(
+            store.add(activation, activation)?,
+            super::arm_storage::shared_body::<AtomicU64>()?,
+        )?)
+    }
+
+    /// All initial engine backing, with each shared view charged in full. Inline
+    /// wrappers and the host's queue backing remain separate. After rendering or
+    /// attaching later reset/continuation owners, use their lifecycle-specific fees.
+    pub fn initial_engine_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::diagnostics::CompileError> {
+        let store = super::arm_storage::STORAGE;
+        if self.control.continuation_pending.is_some()
+            || self.control.continuation_custody.is_some()
+            || self.control.continuation_metadata.is_some()
+            || self.control.reset_seal.is_some()
+        {
+            return Err(store.capacity("mixed later transfer ownership").into());
+        }
+        let mut bytes = store.add(
+            self.control.inner.initial_retained_backing_bytes()?,
+            self.audio.inner.initial_retained_backing_bytes()?,
+        )?;
+        bytes = store.add(
+            bytes,
+            super::arm_storage::shared_body::<std::sync::atomic::AtomicUsize>()?,
+        )?;
+        Ok(store.add(bytes, super::arm_storage::shared_body::<AtomicU64>()?)?)
+    }
 }
 
 impl<CQ, RQ> std::fmt::Debug for MixedTransferArmed<CQ, RQ>

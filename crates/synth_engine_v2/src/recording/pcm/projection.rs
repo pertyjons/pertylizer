@@ -48,6 +48,22 @@ pub(super) struct PcmProjection {
     bytes: PreparedBytes,
 }
 impl PcmProjection {
+    pub(super) fn layout(
+        tempo: &TempoMap,
+        interval: ProjectionInterval,
+        request: PcmCaptureRequest,
+        max_ticks: ProjectionTickCount,
+    ) -> Result<(usize, u64), PcmCaptureError> {
+        if tempo.sample_rate() != request.format.rate {
+            return Err(PcmCaptureError::ProjectionRate);
+        }
+        let count = ProjectionTable::count(interval.start(), interval.end(), max_ticks)?;
+        let fixed = add_bytes(
+            u64::try_from(size_of::<Self>()).map_err(|_| super::CaptureError::LayoutOverflow)?,
+            u64::try_from(tempo.bytes_held()).map_err(|_| super::CaptureError::LayoutOverflow)?,
+        )?;
+        Ok((count, fixed))
+    }
     pub(super) fn prepare(
         input: PcmProjectionInput,
         request: PcmCaptureRequest,
@@ -55,16 +71,7 @@ impl PcmProjection {
         occupied: PreparedBytes,
         limit: PreparedBytes,
     ) -> Result<Self, PcmCaptureError> {
-        if input.tempo.sample_rate() != request.format.rate {
-            return Err(PcmCaptureError::ProjectionRate);
-        }
-        let count =
-            ProjectionTable::count(input.interval.start(), input.interval.end(), max_ticks)?;
-        let fixed = add_bytes(
-            u64::try_from(size_of::<Self>()).map_err(|_| super::CaptureError::LayoutOverflow)?,
-            u64::try_from(input.tempo.bytes_held())
-                .map_err(|_| super::CaptureError::LayoutOverflow)?,
-        )?;
+        let (count, fixed) = Self::layout(&input.tempo, input.interval, request, max_ticks)?;
         let budget = AllocationBudget {
             occupied: PreparedBytes::measured(add_bytes(occupied.get(), fixed)?),
             limit,

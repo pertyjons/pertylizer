@@ -1,0 +1,42 @@
+I found no blocking defect. All five earlier findings are repaired in ADR-0015, NOW, phase-10c-work and the normalizer. Three minor defects remain. Two are wording in EVD-0029 itself, and one is an omission in ADR-0015.
+
+## Remaining defects (minor, not blocking)
+
+1. **EVD-0029 still uses the old acceptance wording.**
+   - ADR-0015 (lines 126–136), `NOW.md:29-31` and `phase-10c-work.md:54-57` / `:84-86` now agree on the order: qualify admission, commit that candidate, then rerun against that exact revision.
+   - EVD-0029 lines 17–20 instead say "commit the measured source and rerun against that exact revision." In this record, "the measured source" naturally means the pre-admission worktree, and ADR step 3 says that revision cannot qualify.
+   - The Conclusion (lines 227–228) also names "a committed-source rerun and final admission qualification" in the reverse order.
+   - Neither sentence is strictly contradictory, because both state required conditions rather than a sequence, and the Conclusion defers to "the named acceptance prerequisites." Still, this record is the one place the ordering repair didn't reach.
+
+2. **The restoration-copy paragraph doesn't say which matrix cell its numbers come from** (`EVD-0029:173-178`).
+   - The figures 610,008 / 79,255 / 4,212 B are correct, but only for the cases without PCM. They come out the same for 8 and 32 edits.
+   - With PCM present, the increase is different: 4,870 B at 1 note, 79,915 B at 256 notes and 610,669 B at 2048 notes.
+   - As written, "the analogous increases" reads as if it covered every case. It should say "without PCM" or note that the increase depends on PCM.
+
+3. **ADR-0015's Option 4 leaves out one existing limit** (`ADR-0015:69-70`).
+   - It lists "the existing transaction-count and asset limits as independent controls," but omits the encoded-document limit.
+   - Lines 19–23 and 76 do preserve that limit, so this is an omission rather than a contradiction.
+
+## Checked and holding
+
+- **Premise:** this matches the code. `ApplicationLimits` (`operations.rs:120-128`) has `document_bytes`, `history_units`, `retained_asset_bytes` and `preparation_bytes`. Edits check `document_bytes` at `operations.rs:669` and restorations at `history.rs:87`. No unboundedness or typed-to-encoded ratio claim remains.
+- **Restoration copy:**
+  - `undo_all` retention equals `redo_all` retention in the log, so "against that post-restoration baseline" is accurate.
+  - The ADR's "Accepted cost" now covers this copy, and its allowance must include it.
+  - `prepare_history_restore` yields a fresh document (`history.rs:76-99`).
+- **Normalizer:**
+  - Line 95 now reads "remaining holder lost asset custody", which is correct for both drop orders.
+  - It compares `output_sha256` with the raw log before analysis.
+  - Its output carries `raw_log_sha256`, which matches the receipt's `90ad2a37…`, and `source_receipt_sha256`.
+  - The reproduction command writes the linked summary file.
+  - The test file has exactly 11 controls, each targeting the refusal it names.
+- **Collector source set:**
+  - It includes `.cargo/config.toml` and `crates/synth_script/assets/yams.md`.
+  - The only `include_str!` in the non-test closure is `synth_script/src/lib.rs:41`, and no closure crate has a `build.rs`.
+  - The harness, fixture and `note_rack_fixture.rs` use only `synth_core`, `synth_project_v2`, `serde`, `serde_json` and `allocation_counter`, so the unused dev-dependency crates don't need hashing.
+- **`retained_storage_bytes` note:** this is now in ADR-0015 (lines 81–86) with an explicit overcharge statement. It matches `revision.rs:236-240`.
+- **Status:** EVD-0029 is Active, with Source revision Pending. ADR-0015 is Proposed. No Accepted status or phase exit is claimed.
+
+## Not verified
+
+I had only read and search tools. I didn't recompute any SHA-256 value, rerun the collector or the unit tests, or check the receipt's per-file hashes against the current tree. I only confirmed that the summary's `raw_log_sha256` string equals the receipt's `output_sha256`.

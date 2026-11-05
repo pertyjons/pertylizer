@@ -100,7 +100,7 @@ struct ExactDevelopmentHost {
 impl ExactDevelopmentHost {
     fn prepare(program: NativeProgram) -> Self {
         let (mut control, mut audio) = SessionControl::prepare_exact(
-            program.plan().clone(),
+            std::sync::Arc::clone(program.shared_plan()),
             program.notes().stream().clone(),
             profile(),
             transfer_limits(),
@@ -417,7 +417,7 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
     let candidate = host
         .control
         .prepare_running_exact_replacement(
-            program.plan().clone(),
+            std::sync::Arc::clone(program.shared_plan()),
             program.notes().stream().clone(),
             RunningReplacementRequest {
                 profile: profile(),
@@ -486,4 +486,244 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
     assert!(future.iter().any(|sample| sample.abs() > 0.1));
     assert!(future[..512].iter().all(|sample| *sample == 0.0));
     assert!(future[512..].iter().any(|sample| sample.abs() > 0.1));
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+fn replacement_song(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
+    use synth_project_v2::authoring::operations::*;
+    let data = before.document().data();
+    let pattern = &data.patterns[0];
+    let note = &pattern.notes[0];
+    let Track::Instrument(track) = &data.tracks[0] else {
+        panic!()
+    };
+    vec![
+        ProjectOperation::ResetSong(SongReset {
+            name: "Replacement song".into(),
+            tempo: data.transport.default_tempo,
+            meter: data.transport.default_meter,
+            master_volume: data.master.volume,
+        }),
+        ProjectOperation::CreatePattern(PatternDraft {
+            name: pattern.name.clone(),
+            description: pattern.description.clone(),
+            length: pattern.length,
+            note_graph: pattern.note_graph,
+            notes: vec![NoteDraft {
+                start: synth_project_v2::notes::ClipTick::new(24),
+                duration: note.duration,
+                pitch: note.pitch,
+                velocity: note.velocity,
+                legato: note.legato,
+                glide: note.glide.clone(),
+                expression: note.expression.clone(),
+                ornament: note.ornament.clone(),
+                note_graph: note.note_graph,
+            }],
+        }),
+        ProjectOperation::CreateTrack(CreateTrack::Instrument {
+            metadata: track.metadata.clone(),
+            instrument: track.instrument,
+            mix: track.mix.clone(),
+            sends: vec![],
+        }),
+        ProjectOperation::PlaceClip(PlaceClip {
+            source: ClipSource::LocalPattern {
+                pattern: OperationPosition::new(1),
+                transpose: synth_project_v2::values::Transpose::try_from(
+                    synth_core::Semitones::ZERO,
+                )
+                .unwrap(),
+                gain: synth_project_v2::values::LinearGain::try_from(synth_core::Gain::UNITY)
+                    .unwrap(),
+            },
+            track: TrackTarget::CreatedBy(OperationPosition::new(2)),
+            start: SongTick::new(0),
+            length_override: None,
+            loop_mode: synth_project_v2::timeline::LoopMode::Clip,
+            node_bindings: vec![],
+        }),
+    ]
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+fn replacement_patch(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
+    use synth_project_v2::authoring::operations::*;
+    let data = before.document().data();
+    let instance = &data.instruments[0];
+    let graph = &instance.patch.graph;
+    let endpoint = |e: &synth_project_v2::graph::GraphEndpoint| FactoryEndpoint {
+        node: FactoryNodePosition::new(graph.nodes.iter().position(|n| n.id == e.node).unwrap()),
+        port: e.port.clone(),
+    };
+    let nodes = graph
+        .nodes
+        .iter()
+        .map(|node| NodeDraft {
+            description: node.description.clone(),
+            factory: match &node.definition {
+                NodeDefinition::Sampler(s) => NativeNodeFactory::Sampler {
+                    map: SampleMapTarget::Existing(s.map),
+                    parameters: SamplerParameters {
+                        pitch_tracking: s.pitch_tracking,
+                        level: s.level,
+                        play_mode: s.play_mode,
+                        direction: s.direction,
+                        velocity_sensitivity: s.velocity_sensitivity,
+                        fine_tune: s.fine_tune,
+                        start_offset: s.start_offset,
+                    },
+                },
+                NodeDefinition::Envelope(e) => NativeNodeFactory::Envelope(e.clone()),
+                NodeDefinition::Amplifier(a) => {
+                    let mut a = a.clone();
+                    a.pan = synth_project_v2::values::Pan::try_from(0.5).unwrap();
+                    NativeNodeFactory::Amplifier(a)
+                }
+                _ => panic!("unexpected witness node"),
+            },
+        })
+        .collect();
+    let mut operations = vec![];
+    for layout in &data.editor.layouts {
+        for node in &graph.nodes {
+            operations.push(ProjectOperation::Editor(EditorEdit::RemoveNodeReferences {
+                layout: layout.id,
+                node: node.id,
+            }));
+        }
+    }
+    operations.push(ProjectOperation::ReplaceInstrumentPatch {
+        instrument: instance.id,
+        draft: Box::new(PatchDraft {
+            metadata: instance.patch.metadata.clone(),
+            output_trim: instance.patch.output_trim,
+            graph: GraphDraft {
+                nodes,
+                connections: graph
+                    .edges
+                    .iter()
+                    .map(|e| FactoryConnection {
+                        from: endpoint(&e.from),
+                        to: endpoint(&e.to),
+                    })
+                    .collect(),
+                output: graph.output.as_ref().map(endpoint),
+            },
+        }),
+    });
+    operations
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+fn install_replacement(
+    service: &mut ApplicationService<NativeProgram>,
+    host: &mut ExactDevelopmentHost,
+    before: &ProjectSnapshot,
+    operations: Vec<ProjectOperation>,
+) {
+    use synth_engine_v2::{
+        host::session::transfer::replacement::{
+            PlanReplacementOutcome, RunningEditMode, RunningReplacementRequest,
+        },
+        quantities::EventCount,
+    };
+    use synth_project_v2::authoring::operations::AtomicEdit;
+    let original = service.read().runtime().audible().unwrap();
+    let previous_epoch = host.audio.epoch();
+    let result = service
+        .execute(before.revision().expected(), AtomicEdit::new(operations))
+        .unwrap();
+    assert_eq!(
+        result.operation().effect(),
+        OperationEffect::Complete,
+        "{:?}",
+        result.operation().diagnostics()
+    );
+    assert_eq!(service.read().runtime().audible(), Some(original));
+    let ticket = service.begin_compilation().unwrap().unwrap();
+    let program = compile_captured(ticket.snapshot()).unwrap();
+    let revision = program.snapshot().revision();
+    assert!(matches!(
+        service.finish_compilation(ticket, Ok(program)).unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    let (program, token) = service.take_activation().unwrap().unwrap().into_parts();
+    let at = host.audio.clock();
+    let candidate = host
+        .control
+        .prepare_running_exact_replacement(
+            std::sync::Arc::clone(program.shared_plan()),
+            program.notes().stream().clone(),
+            RunningReplacementRequest {
+                profile: profile(),
+                transfer: transfer_limits(),
+                song_end: None,
+                maximum_timeline_events: EventCount::limit(100_000).unwrap(),
+                mode: RunningEditMode::Reset,
+            },
+            |_| Some(at),
+        )
+        .unwrap();
+    let mut candidate = host.audio.begin_running_replacement(candidate).unwrap();
+    let mut fade = [0.0; 128];
+    host.audio
+        .render_running_replacement(
+            &mut candidate,
+            AudioBlockMut::new(&mut fade, 64, ChannelLayout::Stereo).unwrap(),
+        )
+        .unwrap();
+    let receipt = host.control.collect_replacement(candidate).unwrap();
+    assert!(matches!(
+        receipt.outcome,
+        PlanReplacementOutcome::Installed(_)
+    ));
+    assert_ne!(host.audio.epoch(), previous_epoch);
+    assert_eq!(service.read().runtime().audible(), Some(original));
+    host.program = program;
+    service.confirm_activation(token).unwrap();
+    assert_eq!(service.read().runtime().audible(), Some(revision));
+    assert!(!host.control.has_replacements());
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+#[test]
+fn patch_and_song_replacement_use_real_running_session_retirement_and_successor_pcm() {
+    for replace_song in [false, true] {
+        let mut service = service();
+        let before = service.read().snapshot().clone();
+        let operations = if replace_song {
+            replacement_song(&before)
+        } else {
+            replacement_patch(&before)
+        };
+        let (mut host, _) = initial(&mut service);
+        install_replacement(&mut service, &mut host, &before, operations);
+        // The replacement song has a future onset; patch replacement resets the
+        // crossing voice. Both successors execute their new exact scheduler.
+        if replace_song {
+            let mut future = [0.0; 1024];
+            for block in future.chunks_mut(512) {
+                host.audio
+                    .render(AudioBlockMut::new(block, 256, ChannelLayout::Stereo).unwrap())
+                    .unwrap();
+            }
+            assert!(future[..512].iter().all(|sample| *sample == 0.0));
+            assert!(future[512..].iter().any(|sample| sample.abs() > 0.1));
+        } else {
+            // V1's mono amplifier sums its panned outputs. Compare real PCM
+            // against the previous graph through the explicit pan-law ratio.
+            let samples = super::render(&host.program, 1024);
+            let previous = super::render(&compile_captured(&before).unwrap(), 1024);
+            let angle = 1.5 * std::f32::consts::FRAC_PI_4;
+            let ratio = (angle.cos() + angle.sin()) / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
+            assert!(samples.iter().any(|sample| *sample > 0.1));
+            assert!(
+                samples
+                    .iter()
+                    .zip(&previous)
+                    .all(|(new, old)| (*new - old * ratio).abs() < 0.000_001)
+            );
+        }
+    }
 }

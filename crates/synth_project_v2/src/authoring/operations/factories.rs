@@ -336,6 +336,16 @@ fn create_graph(
     effects: &mut FactoryEffects<'_>,
 ) -> Result<GraphDefinition, EditError> {
     let id = batch.allocate()?;
+    effects.created.push(EntityIdentity::of(id));
+    graph_content(base, batch, id, draft, effects)
+}
+fn graph_content(
+    base: &ProjectDocument,
+    batch: &mut AllocationBatch,
+    id: GraphId,
+    draft: GraphDraft,
+    effects: &mut FactoryEffects<'_>,
+) -> Result<GraphDefinition, EditError> {
     let nodes = draft
         .nodes
         .into_iter()
@@ -353,7 +363,6 @@ fn create_graph(
         effects.touched.insert(EditedEntity::Edge(edge));
     }
     let output = draft.output.map(|e| endpoint(e, &nodes)).transpose()?;
-    effects.created.push(EntityIdentity::of(id));
     effects.touched.insert(EditedEntity::Graph(id));
     let graph = GraphDefinition {
         id,
@@ -536,5 +545,52 @@ pub(super) fn script_source(
     };
     *definition = definition.stage_source(source, reserve_names)?;
     touched.insert(EditedEntity::Node(node));
+    Ok(())
+}
+
+/// Existing structural identities survive; every replacement child is minted anew.
+pub(super) fn replace_patch(
+    candidate: &mut ProjectCandidate,
+    base: &ProjectDocument,
+    batch: &mut AllocationBatch,
+    instrument: InstrumentId,
+    draft: PatchDraft,
+    effects: &mut FactoryEffects<'_>,
+) -> Result<(), EditError> {
+    let target = candidate
+        .instruments
+        .iter_mut()
+        .find(|i| i.id == instrument)
+        .ok_or(EditError::Missing(EntityIdentity::of(instrument)))?;
+    let patch = &mut target.patch;
+    // The caller's compound edit may not mint children and then discard them.
+    // Diagnose that intent before the independent declaration census, whose
+    // failures remain internal factory/audit defects.
+    if patch
+        .graph
+        .nodes
+        .iter()
+        .any(|node| effects.created.contains(&EntityIdentity::of(node.id)))
+        || patch
+            .graph
+            .edges
+            .iter()
+            .any(|edge| effects.created.contains(&EntityIdentity::of(edge.id)))
+    {
+        return Err(EditError::Invalid(
+            "patch replacement cannot remove staged child creations",
+        ));
+    }
+    effects
+        .touched
+        .extend(patch.graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
+    effects
+        .touched
+        .extend(patch.graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+    let graph = graph_content(base, batch, patch.graph.id, draft.graph, effects)?;
+    patch.metadata = draft.metadata;
+    patch.output_trim = draft.output_trim;
+    patch.graph = graph;
+    effects.touched.insert(EditedEntity::Patch(patch.id));
     Ok(())
 }

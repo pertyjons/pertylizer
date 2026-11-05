@@ -328,6 +328,24 @@ pub enum PreparedNode {
         start_offset: NormalizedLevel,
         /// How it plays once triggered.
         play_mode: PlayMode,
+        /// The authored playback orientation.
+        direction: crate::sample::PlayDirection,
+    },
+    /// A sampler whose note slot is delivered through its trigger magnitudes.
+    NoteSampler {
+        pitch_tracking: crate::sample::PitchTracking,
+        /// The map shared by this node's voice instances.
+        map: crate::sample::prepared::SamplerMapSlot,
+        /// The authored level, the base its quantum-rate slot starts from.
+        level: Amplitude,
+        /// The authored velocity sensitivity, the base its slot starts from.
+        velocity_sensitivity: NormalizedLevel,
+        /// Where in the region a note starts, as a fraction of it.
+        start_offset: NormalizedLevel,
+        /// How it plays once triggered.
+        play_mode: PlayMode,
+        /// The authored playback orientation.
+        direction: crate::sample::PlayDirection,
     },
     /// A velocity scaler's authored sensitivity (ADR-0059).
     VelocityScaler {
@@ -857,16 +875,18 @@ impl NodeState {
             PreparedNode::PostFaderSend { muted, .. } => Self::PostFaderSend { muted: *muted },
             PreparedNode::Controller { .. } | PreparedNode::NoteSource => Self::Stateless,
             PreparedNode::Lfo { .. } => Self::Lfo { phase: 0.0 },
-            PreparedNode::Sampler { map, .. } => Self::Sampler {
-                cursor: crate::sample::prepared::SamplerCursor::initial(*map),
-                pitch: Frequency::ZERO,
-                position: 0.0,
-                rate: 0.0,
-                velocity: NoteVelocity::FULL,
-                playback: Playback::Idle,
-                fade_remaining: 0,
-                held: false,
-            },
+            PreparedNode::Sampler { map, .. } | PreparedNode::NoteSampler { map, .. } => {
+                Self::Sampler {
+                    cursor: crate::sample::prepared::SamplerCursor::initial(*map),
+                    pitch: Frequency::ZERO,
+                    position: 0.0,
+                    rate: 0.0,
+                    velocity: NoteVelocity::FULL,
+                    playback: Playback::Idle,
+                    fade_remaining: 0,
+                    held: false,
+                }
+            }
             PreparedNode::FeedbackDelay
             | PreparedNode::VoiceAmplifier { .. }
             | PreparedNode::VoiceOutput { .. } => Self::Stateless,
@@ -1138,6 +1158,11 @@ pub(crate) fn authored_value(
             _ => None,
         },
         PreparedNode::Sampler {
+            level,
+            velocity_sensitivity,
+            ..
+        }
+        | PreparedNode::NoteSampler {
             level,
             velocity_sensitivity,
             ..
@@ -3491,16 +3516,29 @@ pub fn copy(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
 /// rather than repeated subtraction, which need not progress at finite pitch extremes.
 pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     use crate::sample::prepared::SamplerContextKind;
-    let PreparedNode::Sampler {
+    let (PreparedNode::Sampler {
         map,
         start_offset,
         play_mode,
         pitch_tracking,
+        direction,
         ..
-    } = prepared
+    }
+    | PreparedNode::NoteSampler {
+        map,
+        start_offset,
+        play_mode,
+        pitch_tracking,
+        direction,
+        ..
+    }) = prepared
     else {
         return;
     };
+    if *direction == crate::sample::PlayDirection::PingPong {
+        io.out.fill(0.0);
+        return;
+    }
     let NodeState::Sampler {
         cursor,
         pitch,
@@ -3588,6 +3626,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         let span = (end - start) as f64;
                         run.position = if offset > 0.001 {
                             start as f64 + span * f64::from(offset)
+                        } else if *direction == crate::sample::PlayDirection::Reverse {
+                            (end - 1) as f64
                         } else {
                             start as f64
                         };
@@ -3629,6 +3669,20 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             None => (start, end),
         };
         let looping = matches!(play_mode, PlayMode::Loop) && loop_region.is_some();
+        // A normalized offset of one names the exclusive crop end. Never read
+        // a sentinel beyond the crop: loops normalize it before their first read,
+        // and finite playback ends there. This also bounds signed pitch writes.
+        if run.playback != Playback::Idle
+            && (run.position < start as f64 || run.position >= end as f64)
+        {
+            if looping {
+                if let Some(region) = loop_region {
+                    run.wrap_loop(region);
+                }
+            } else {
+                run.playback = Playback::Idle;
+            }
+        }
         let gain = source.zone.gain().as_f32();
         let value = if run.playback == Playback::Idle {
             0.0
@@ -3670,10 +3724,17 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         }
 
         if run.playback != Playback::Idle {
-            run.position += run.rate;
-            if looping {
+            let step = if *direction == crate::sample::PlayDirection::Reverse {
+                -run.rate
+            } else {
+                run.rate
+            };
+            run.position += step;
+            if looping && step != 0.0 {
                 let span = (loop_end - loop_start) as f64;
-                if run.position >= loop_end as f64 {
+                let advances_reverse =
+                    (*direction == crate::sample::PlayDirection::Reverse) != (run.rate < 0.0);
+                if !advances_reverse && run.position >= loop_end as f64 {
                     run.position -= span;
                     if run.position >= loop_end as f64 {
                         run.position =
@@ -3683,8 +3744,13 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                             run.position = loop_start as f64;
                         }
                     }
+                } else if advances_reverse
+                    && run.position < loop_start as f64
+                    && let Some(region) = loop_region
+                {
+                    run.wrap_loop(region);
                 }
-            } else if run.position >= end as f64 {
+            } else if run.position >= end as f64 || run.position < start as f64 {
                 run.playback = Playback::Idle;
             }
             if run.playback == Playback::Fading {
@@ -3730,6 +3796,14 @@ struct SamplerRun {
 }
 
 impl SamplerRun {
+    fn wrap_loop(&mut self, region: crate::sample::LoopRegion) {
+        let start = f64::from(region.start().as_u32());
+        let end = f64::from(region.end().as_u32());
+        let span = end - start;
+        let position = start + (self.position - start).rem_euclid(span);
+        // Adding the start may round a remainder up to the exclusive end.
+        self.position = if position >= end { start } else { position };
+    }
     fn stopped(cursor: crate::sample::prepared::SamplerCursor) -> Self {
         Self {
             cursor,

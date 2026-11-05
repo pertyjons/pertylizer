@@ -84,6 +84,14 @@ impl ProjectRevision {
     pub const fn ordinal(self) -> RevisionOrdinal {
         self.ordinal
     }
+    /// Rebuild an observed label from an ordinal captured in this same lifetime.
+    /// This creates no snapshot or mutation authority.
+    pub(super) const fn with_ordinal(self, ordinal: RevisionOrdinal) -> Self {
+        Self {
+            instance: self.instance,
+            ordinal,
+        }
+    }
     pub const fn expected(self) -> ExpectedRevision {
         ExpectedRevision(self)
     }
@@ -403,6 +411,28 @@ impl DocumentRevisionOwner {
             admitted_assets,
         })
     }
+    /// Only Application history may restore retained content. Reconciliation in
+    /// `prepare` preserves allocation and Script-name floors. Even a restoration
+    /// whose content is unchanged consumes a fresh revision, fencing old work.
+    pub(super) fn prepare_history_restore(
+        &self,
+        expected: ExpectedRevision,
+        snapshot: &ProjectSnapshot,
+    ) -> Result<PreparedDocumentSnapshot, RevisionError> {
+        if !self.current.shares_lifetime(snapshot) {
+            return Err(RevisionError::ForeignPreparation);
+        }
+        let mut prepared = self.prepare(
+            expected,
+            snapshot.document().candidate(),
+            snapshot.assets().clone(),
+        )?;
+        if prepared.next.is_none() {
+            prepared.next = publication_ordinal(self.current.revision, true)?;
+        }
+        Ok(prepared)
+    }
+
     /// Check private owner identity even when independently minted public revisions
     /// happen to compare equal. No candidate authority comes from public counters.
     pub(super) fn check_capture(&self, snapshot: &ProjectSnapshot) -> Result<(), RevisionError> {

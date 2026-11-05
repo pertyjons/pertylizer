@@ -6,7 +6,7 @@ use crate::{
         post_lowering_tests, storage::faults, warning_storage_original,
     },
     diagnostics::CompileError,
-    ir::{NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain},
+    ir::{ExecutionScope, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain},
     plan::PlanId,
     profile::{CostBudget, HostProfile, MemoryLimits, RenderLimits},
     quantities::{ChannelLayout, CostRatio, EventCount, HeldNoteCount, PreparedBytes},

@@ -107,7 +107,8 @@ fn warm(
 ) -> (SessionControl, SessionAudio, Vec<f32>) {
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(plan, stream, profile, super::super::tests::limits()).unwrap();
+        SessionControl::prepare(plan.into(), stream, profile, super::super::tests::limits())
+            .unwrap();
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -134,11 +135,11 @@ fn prepare(
     let limits = super::super::tests::limits();
     if compatible {
         control
-            .prepare_compatible_replacement(new, stream, profile, limits)
+            .prepare_compatible_replacement(new.into(), stream, profile, limits)
             .unwrap()
     } else {
         control
-            .prepare_replacement(new, stream, profile, limits)
+            .prepare_replacement(new.into(), stream, profile, limits)
             .unwrap()
     }
 }
@@ -346,7 +347,8 @@ fn migration_keeps_warm_history_and_reset_restarts_it_even_with_the_same_plan_id
     );
     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
     let (mut fresh_control, mut fresh) =
-        SessionControl::prepare(old, stream, profile, super::super::tests::limits()).unwrap();
+        SessionControl::prepare(old.into(), stream, profile, super::super::tests::limits())
+            .unwrap();
     fresh
         .enqueue(fresh_control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -480,4 +482,49 @@ fn a_legacy_entry_returns_the_attached_envelope_for_one_observed_retry() {
         assert_eq!(audio.plan_id(), new.id());
         assert!(!control.has_replacements());
     }
+}
+
+#[test]
+fn observation_attachment_refusal_returns_the_unpublished_owner_without_allocation() {
+    let profile = profile(48_000.0);
+    let old = plan(profile, false);
+    let new = plan(profile, true);
+    let foreign = plan(profile, false);
+    let (mut store, _) = store(&old, profile);
+    let (mut control, _audio, _) = warm(old.clone(), profile, Some(&mut store));
+    let mut candidate = prepare(&mut control, new.clone(), profile, false);
+    let admission =
+        ObservationAdmission::Prepared(store.prepare_handoff(&old, &foreign, BUDGET).unwrap());
+    let mut returned = None;
+    assert_eq!(
+        count_allocs(|| returned = Some(candidate.attach_observation(admission))),
+        0
+    );
+    let (returned, cause) = returned.unwrap().unwrap_err().into_parts();
+    assert_eq!(cause, ObservationAttachmentRefusal::Origin);
+    let ObservationAdmission::Prepared(handoff) = returned else {
+        panic!("the actual unpublished handoff must be returned");
+    };
+    assert_eq!(handoff.old_plan(), old.id());
+    assert_eq!(handoff.new_plan(), foreign.id());
+    drop(handoff);
+    candidate
+        .attach_observation(store.prepare_handoff(&old, &new, BUDGET).into())
+        .unwrap();
+    let returned = candidate
+        .attach_observation(ObservationAdmission::Refused(
+            ObservationHandoffError::Changed,
+        ))
+        .unwrap_err();
+    let (admission, cause) = returned.into_parts();
+    assert_eq!(cause, ObservationAttachmentRefusal::State);
+    assert!(matches!(
+        admission,
+        ObservationAdmission::Refused(ObservationHandoffError::Changed)
+    ));
+    let cancelled = control.cancel_replacement(candidate).unwrap();
+    assert_eq!(
+        cancelled.observation,
+        ObservationReplacementOutcome::NotAttempted
+    );
 }

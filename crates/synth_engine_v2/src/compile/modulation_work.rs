@@ -3,7 +3,7 @@ use super::lowering_schedule::Lowering;
 use super::storage::{
     PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
 };
-use crate::ir::{ExecutionScope, GraphIr, IrModulation, NodeId, ParameterId};
+use crate::ir::{GraphIr, IrModulation, NodeId, ParameterId};
 use crate::plan::{ModulationStep, PlanOp};
 use crate::quantities::PreparedBytes;
 
@@ -39,11 +39,7 @@ impl ModulationWorkShape {
                     .filter(|spec| spec.parameter == parameter && spec.law.admits_writes())
                     .count()
             });
-            let instances = if target.scope() == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
+            let instances = if target.scope().is_voice() { voices } else { 1 };
             deferred = add(deferred, mul(matches, instances)?)?;
         }
         Ok(Self::new(

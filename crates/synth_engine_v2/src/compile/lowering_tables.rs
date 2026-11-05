@@ -80,7 +80,7 @@ impl LoweringTableShape {
             let Some(descriptor) = ir.descriptor(node.kind()) else {
                 continue;
             };
-            let voice = node.scope() == crate::ir::ExecutionScope::Voice;
+            let voice = node.scope().is_voice();
             let instances = if voice { voices } else { 1 };
             let controls = descriptor
                 .controls
@@ -302,7 +302,7 @@ pub(super) fn state_rows(
     for node in ir.nodes() {
         if ir.descriptor(node.kind()).is_some() {
             all = add(all, 1)?;
-            if node.scope() != crate::ir::ExecutionScope::Voice {
+            if !node.scope().is_voice() {
                 nonvoice = add(nonvoice, 1)?;
             }
         }
@@ -318,7 +318,7 @@ pub(super) fn state_rows(
     for row in authored
         .iter()
         .copied()
-        .filter(|(_, scope, _)| *scope != crate::ir::ExecutionScope::Voice)
+        .filter(|(_, scope, _)| !scope.is_voice())
     {
         push(&mut non_voice, row, Role::NonVoice)?;
     }

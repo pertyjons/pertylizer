@@ -440,3 +440,29 @@ fn completed_raw_stop_does_not_become_interrupted_when_sound_is_unknown_at_shutd
         SoftwareSoundKind::UnresolvedAtShutdown
     );
 }
+
+#[test]
+fn raw_owner_software_stamp_requires_software_provenance_and_never_moves_publication_state() {
+    let (recorder, sources, epoch) = prepared();
+    let fixture = SimulatedNoteRecorder::prepare_fixture(epoch, recorder.limits).unwrap();
+    let sequence = recorder.source_sequence(sources.sources().first()).unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| {
+            let stamp = recorder
+                .software_stamp(SampleTime::new(25), CaptureInputOrigin::Performed)
+                .unwrap();
+            assert_eq!(stamp.epoch(), epoch);
+            assert_eq!(stamp.nominal(), SampleTime::new(25));
+            assert_eq!(stamp.provenance(), TimeSource::Arrival);
+            assert!(matches!(
+                fixture.software_stamp(SampleTime::new(25), CaptureInputOrigin::Performed),
+                Err(NoteCaptureError::Provenance)
+            ));
+        }),
+        0
+    );
+    assert_eq!(
+        recorder.source_sequence(sources.sources().first()).unwrap(),
+        sequence
+    );
+}

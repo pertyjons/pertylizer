@@ -1,0 +1,36 @@
+I found two remaining problems. The `set_song` wording in NOW.md is accurate taken by itself, and so are corrections A–C in the exit review. But one existing record still gives Phase 10B work that wasn't done and that the exit review doesn't account for, and the receipt status field was never updated. I read everything myself, changed nothing and delegated nothing.
+
+## 1. The `set_song` wording itself is accurate
+
+- **Master plan §10B** asks for "a narrow V1 runtime adapter" and says "V1 commands are an implementation detail." It doesn't ask for the existing V1 MCP handler to be fixed or migrated.
+- **The adapter matches the claim.** `application_v2_coexistence.rs:190-345` compares every snapshot against the fixed profile and refuses any difference, giving its path. That profile has no effects, sends or returns. Each projection builds a new `SynthEngine` and goes through `apply_project`, and `replace` at `:348` swaps the whole prepared runtime. It never calls the `set_song` handler. So the adapter can't produce stale return chains, and REV-P10B doesn't claim to fix that handler.
+- **My 14-item and eight-exit acceptance stands.** None of my master-plan findings depended on the V1 handler.
+
+## 2. Contradiction: a Phase 10B "replace operation" is assigned and not accounted for
+
+The old NOW sentence (`archive/phase-10a/now-history.md:380-382`) wasn't the only record that put this in Phase 10B:
+
+- **`capabilities.md:370`, CAP-0251 (`set_song`):** "Migrate | 10B replace operation; 10E adapter".
+- **`phase-00b-mcp-audit.md:137`:** "Migrate → 10B replace operation", with the target "Atomic replace; runtime matches the song".
+- **`capabilities.md:203,1244`, CAP-0084 (`apply_example_patch`):** "10B replacement operation".
+
+The code has nothing that does this:
+- `ProjectOperation` (`operations.rs:213-281`) has no operation that replaces a whole song or document.
+- The `operations/` modules contain no tempo, transport or return-bus create/delete operation (`DeleteEntity` at `edits.rs:180-204` has no bus variant). So a combined `AtomicEdit` can't express a `set_song` replacement either.
+
+REV-P10B's inventory closure row ("Canonical mutations and CAP frontend routes … all admitted canonical commits use one owner"), with only 10E and 11 as later boundaries, therefore claims more than was delivered for CAP-0251 and CAP-0084. The new NOW wording ties the gate to "expanding that projection … or migrating that route". That covers the V1 runtime defect but doesn't record what happens to the 10B canonical replace operation. ADR-0035 (lines 62-76) treats whole-project replacement as opening a new instance, which may be the right existing owner. But no record says so, and choosing that is a disposition for you or the maintainer, not for me.
+
+This isn't one of the 14 master-plan Work items; the master plan's vocabulary says "and similar operations". So it doesn't undo the exit acceptance. It is still an existing 10B assignment that REV-P10B's inventory closure contradicts, and that has to be resolved one way or the other. Either:
+- cite delivered evidence for the replace operations, or
+- record CAP-0251 and CAP-0084's 10B share as unclaimed, with an owner the existing records support. Under your own constraint, that can't be done as a new silent deferral.
+
+## 3. Corrections A–C and the status updates
+
+- **A, done:** REV-P10B lines 45-51 limit the claim to an `ApplicationCore`-owned lifetime, name `DocumentRevisionOwner::prepare/commit`, say they're used by 10A consumers and negative fixtures, and state the rule that hosts must never hand the owner to frontends. The coexistence witness uses the primitive only in `edit_refusal_fixture` (`:376-393`). Its successful authoring goes through `ApplicationService` (`:397-427`), so "negative fixtures" is accurate.
+- **B, done:** lines 23-27 cover development-host placement, the placement proposal that was never approved, and the absence of a product runtime or job API.
+- **C, done:** the "Unconsumed JOB witnesses" section states the host-adapter reading, lists all five items as unclaimed and blocking their first consumer, and cites existing owners.
+- **D and E, done** (lines 42 and 118-131).
+- **Status:** the source revision, Pass results, Outcome and the old "pending" receipt sentence are all updated.
+- **Not done:** `phase-10b-exit-quality-results.json:3` still reads `"status": "complete repository gate passed; independent phase exit read pending"`. My report asked for the receipt's `status` field to be updated, and it now contradicts REV-P10B's "Accepted".
+
+So two things remain: the CAP-0251/CAP-0084 contradiction in item 2, and the receipt status field. I found no other contradictions.

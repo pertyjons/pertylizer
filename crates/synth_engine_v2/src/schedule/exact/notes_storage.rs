@@ -42,7 +42,11 @@ impl ProjectedNoteStorageQuote {
     ) -> Result<Self, ScheduleStorageError> {
         Self::for_shape::<T::LogicalKey>(plan, inputs.get(), inputs.get())
     }
-    /// Conservative pre-plan quote using the same producer metadata as exact admission.
+    /// Conservative pre-plan quote for producer capacities and stealing policy.
+    /// Instrument-group backing is excluded: this shape has no note-target or
+    /// grant metadata. Grouped callers must add the corresponding policy
+    /// construction quote before preparation, including on the admitted exclusive
+    /// compiled path.
     pub fn for_capacity_with_producers<T: ProjectedNoteIntent>(
         inputs: ProjectionInputCount,
         ranges: &[crate::quantities::HeldNoteCount],

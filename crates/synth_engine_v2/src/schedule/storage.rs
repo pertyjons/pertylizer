@@ -4,7 +4,9 @@ use crate::{
     identity::NoteIdentity, plan::CompiledPlan, quantities::PreparedBytes, render::TimedEvent,
     time::PlanPosition,
 };
-use std::{alloc::Layout, collections::TryReserveError, convert::Infallible};
+#[cfg(test)]
+use std::convert::Infallible;
+use std::{alloc::Layout, collections::TryReserveError};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -110,13 +112,13 @@ impl ScheduleStorageQuote {
         self.retained
     }
 }
-pub(super) fn bytes<T>(n: usize) -> Result<PreparedBytes, ScheduleStorageError> {
+pub(crate) fn bytes<T>(n: usize) -> Result<PreparedBytes, ScheduleStorageError> {
     let layout = Layout::array::<T>(n).map_err(|_| ScheduleStorageError::Layout)?;
     u64::try_from(layout.size())
         .map(PreparedBytes::measured)
         .map_err(|_| ScheduleStorageError::Layout)
 }
-pub(super) fn add(
+pub(crate) fn add(
     a: PreparedBytes,
     b: PreparedBytes,
 ) -> Result<PreparedBytes, ScheduleStorageError> {
@@ -125,7 +127,7 @@ pub(super) fn add(
         .map(PreparedBytes::measured)
         .ok_or(ScheduleStorageError::Layout)
 }
-pub(super) fn reserve<T>(n: usize, name: &'static str) -> Result<Vec<T>, ScheduleStorageError> {
+pub(crate) fn reserve<T>(n: usize, name: &'static str) -> Result<Vec<T>, ScheduleStorageError> {
     reserve_with(n, name, |v, count| v.try_reserve_exact(count))
 }
 fn reserve_with<T>(
@@ -145,7 +147,7 @@ fn reserve_with<T>(
     }
     Ok(out)
 }
-pub(super) fn push<T>(
+pub(crate) fn push<T>(
     out: &mut Vec<T>,
     value: T,
     name: &'static str,
@@ -156,11 +158,24 @@ pub(super) fn push<T>(
     out.push(value);
     Ok(())
 }
-pub(super) trait BookStorage {
+pub(crate) fn filled<T: Copy>(
+    count: usize,
+    value: T,
+    name: &'static str,
+) -> Result<Vec<T>, ScheduleStorageError> {
+    let mut out = reserve(count, name)?;
+    for _ in 0..count {
+        push(&mut out, value, name)?;
+    }
+    Ok(out)
+}
+pub(crate) trait BookStorage {
     type Error;
     fn insert<T>(out: &mut Vec<T>, value: T) -> Result<(), Self::Error>;
 }
+#[cfg(test)]
 pub(super) struct Grow;
+#[cfg(test)]
 impl BookStorage for Grow {
     type Error = Infallible;
     fn insert<T>(out: &mut Vec<T>, value: T) -> Result<(), Self::Error> {
@@ -168,7 +183,7 @@ impl BookStorage for Grow {
         Ok(())
     }
 }
-pub(super) struct Fixed;
+pub(crate) struct Fixed;
 impl BookStorage for Fixed {
     type Error = ScheduleStorageError;
     fn insert<T>(out: &mut Vec<T>, value: T) -> Result<(), Self::Error> {
@@ -179,15 +194,34 @@ pub(super) fn validation_book(
     plan: &CompiledPlan,
     count: ScheduleEventCount,
 ) -> Result<OpenNotes<()>, ScheduleStorageError> {
-    let quote = ScheduleStorageQuote::for_plan(plan, count)?;
     let (_, capacity) = compiled_capacity(plan);
+    fixed_book(
+        count,
+        crate::quantities::HeldNoteCount::measured(capacity),
+        plan.stealing(),
+    )
+}
+pub(crate) fn fixed_book(
+    count: ScheduleEventCount,
+    capacity: crate::quantities::HeldNoteCount,
+    policy: crate::ir::StealingPolicy,
+) -> Result<OpenNotes<()>, ScheduleStorageError> {
+    fixed_book_for(count, capacity, policy)
+}
+/// Fixed arrays for a concrete tag type; callers price their OpenNote<T> layout.
+pub(crate) fn fixed_book_for<T>(
+    count: ScheduleEventCount,
+    capacity: crate::quantities::HeldNoteCount,
+    policy: crate::ir::StealingPolicy,
+) -> Result<OpenNotes<T>, ScheduleStorageError> {
+    let quote = ScheduleStorageQuote::for_producer(count, capacity, policy)?;
     let entries = reserve(quote.input.get(), "validation open notes")?;
     let stolen = reserve(quote.stolen.0, "validation stolen notes")?;
     Ok(OpenNotes {
         entries,
         stolen,
-        capacity,
-        policy: plan.stealing(),
+        capacity: capacity.get(),
+        policy,
     })
 }
 pub(super) struct CommitBuffers {
@@ -297,7 +331,7 @@ pub(super) fn test_reservations() {
     );
 }
 #[cfg(test)]
-pub(super) mod faults {
+pub(crate) mod faults {
     use std::cell::Cell;
     thread_local! {static LEFT:Cell<Option<usize>>=const {Cell::new(None)};}
     struct Reset(Option<usize>);
@@ -316,7 +350,7 @@ pub(super) mod faults {
             }
         })
     }
-    pub(in crate::schedule) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
+    pub(crate) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
         let reset = Reset(LEFT.with(|v| v.replace(Some(n))));
         let out = body();
         drop(reset);

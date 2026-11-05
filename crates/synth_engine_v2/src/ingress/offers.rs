@@ -73,6 +73,17 @@ impl PerformanceIngress {
         velocity: crate::quantities::NoteVelocity,
         inherited: Option<Cents>,
     ) -> Result<NoteIdentity, IngressRefused> {
+        // A named policy retains the source's original plan. A foreign target
+        // is a structural refusal, before any shortage counter or time check.
+        // The legacy mixed owner supplies its one already-bound note target.
+        if let Some(stream) = minter.instrument_policy_plan()
+            && note.plan() != stream
+        {
+            return Err(IngressRefused::ForeignSlot {
+                slot: note.plan(),
+                stream,
+            });
+        }
         self.admit(time)?;
         if self.holds_outstanding >= self.hold_entitlement {
             self.counters.dropped_hold = self.counters.dropped_hold.saturating_add(1);
@@ -523,10 +534,9 @@ impl PerformanceIngress {
                 });
             }
             Err(_) => {
-                // An unknown producer cannot occur: `prepare` refused a producer the plan
-                // does not declare, and the table is built from the same declarations.
-                // Counted as an identity shortage rather than ignored, because a silent
-                // `Ok` here would queue a note-on with no occurrence at all.
+                // Missing instrument grants and invalid group targets take no identity,
+                // entry or hold. Count every such refusal at the identity boundary;
+                // a silent `Ok` would queue a note-on with no occurrence at all.
                 self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
                 return Err(IngressRefused::Dropped {
                     resource: ExhaustedResource::Identity,

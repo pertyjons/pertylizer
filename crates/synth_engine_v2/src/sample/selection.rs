@@ -521,3 +521,29 @@ fn sort_boundaries(values: &mut [u32], work: &mut Work) -> Result<(), SelectionE
 mod tests;
 
 mod hot;
+
+impl FirstMatchSelector {
+    /// Full shared body and actual array capacities for one retained selector view.
+    pub(crate) fn retained_view_backing_bytes(&self) -> Result<PreparedBytes, SelectionError> {
+        use std::{alloc::Layout, sync::atomic::AtomicUsize};
+        let body = Layout::new::<[AtomicUsize; 2]>()
+            .extend(Layout::new::<Self>())
+            .map_err(|_| SelectionError::SizeOverflow)?
+            .0
+            .pad_to_align();
+        let layouts = [
+            body,
+            Layout::array::<SampleZone>(self.zones.capacity())
+                .map_err(|_| SelectionError::SizeOverflow)?,
+            Layout::array::<VelocityRun>(self.runs.capacity())
+                .map_err(|_| SelectionError::SizeOverflow)?,
+        ];
+        let bytes = layouts.into_iter().try_fold(0_u64, |n, layout| {
+            add(
+                n,
+                u64::try_from(layout.size()).map_err(|_| SelectionError::SizeOverflow)?,
+            )
+        })?;
+        Ok(PreparedBytes::measured(bytes))
+    }
+}

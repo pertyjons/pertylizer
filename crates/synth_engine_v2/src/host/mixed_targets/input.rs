@@ -27,6 +27,15 @@ impl MixedCompiledInput {
             Self::Exact(source) => source.plan(),
         }
     }
+    /// Actual retained backing of the original input family; no normalized copy.
+    pub fn retained_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::schedule::ScheduleStorageError> {
+        match self {
+            Self::Keyed(source) => source.retained_backing_bytes(),
+            Self::Exact(source) => source.retained_backing_bytes(),
+        }
+    }
     pub(crate) const fn events(&self) -> InputEvents<'_> {
         InputEvents(self)
     }
@@ -34,29 +43,32 @@ impl MixedCompiledInput {
         &self,
         anchor: StreamAnchor,
     ) -> Result<Vec<PlacedInputEvent>, SchedulePrepareError> {
-        self.events()
-            .iter()
-            .enumerate()
-            .map(|(event_index, event)| {
-                let time = match anchor.locate(event.position()) {
-                    Located::At(time) => time,
-                    Located::BeforeAnchor => {
-                        return Err(SchedulePrepareError::BeforeAnchor {
-                            event_index,
-                            position: event.position(),
-                            anchor: anchor.position(),
-                        });
-                    }
-                    Located::Unrepresentable => {
-                        return Err(SchedulePrepareError::TimeUnrepresentable {
-                            event_index,
-                            position: event.position(),
-                        });
-                    }
-                };
-                Ok(PlacedInputEvent::new(time, event.payload()))
-            })
-            .collect()
+        let mut placed =
+            crate::schedule::storage::reserve(self.events().len(), "mixed placed input")?;
+        for (event_index, event) in self.events().iter().enumerate() {
+            let time = match anchor.locate(event.position()) {
+                Located::At(time) => time,
+                Located::BeforeAnchor => {
+                    return Err(SchedulePrepareError::BeforeAnchor {
+                        event_index,
+                        position: event.position(),
+                        anchor: anchor.position(),
+                    });
+                }
+                Located::Unrepresentable => {
+                    return Err(SchedulePrepareError::TimeUnrepresentable {
+                        event_index,
+                        position: event.position(),
+                    });
+                }
+            };
+            crate::schedule::storage::push(
+                &mut placed,
+                PlacedInputEvent::new(time, event.payload()),
+                "mixed placed input",
+            )?;
+        }
+        Ok(placed)
     }
     #[cfg(feature = "mixed-transfer-rehearsal")]
     pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
@@ -163,3 +175,7 @@ impl StampSource for PlacedInputEvent {
         self.payload
     }
 }
+
+#[cfg(test)]
+#[path = "input_placement_original.rs"]
+mod placement_original;

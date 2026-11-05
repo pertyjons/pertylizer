@@ -255,7 +255,14 @@ impl SessionAudio {
         candidate: &mut PreparedPlanReplacement,
         error: ScheduledRenderError,
     ) {
-        self.fault = Some(error);
+        if self.fault.is_none() {
+            self.fault = Some(error);
+        }
+        self.finish_interrupted_reset(candidate);
+    }
+
+    fn finish_interrupted_reset(&mut self, candidate: &mut PreparedPlanReplacement) {
+        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
         self.running_transition = false;
         self.runtime.closed = true;
         self.runtime.state = PlaybackState::Unavailable;
@@ -269,6 +276,32 @@ impl SessionAudio {
             clock: self.clock(),
             playback: self.runtime.state,
         }));
+    }
+
+    /// Terminate a begun, unobserved reset after the host has fenced rendering.
+    /// Refusal leaves both owners and the packet unchanged. This does not render
+    /// fictitious audio or manufacture a render fault. Both owners remain held
+    /// until the ordinary cold replacement collector accepts the terminal packet.
+    /// The outcome clock is the renderer clock, which can lead emitted output
+    /// while the interrupted quantum still has carry.
+    pub fn interrupt_running_reset_after_quiescence(
+        &mut self,
+        candidate: &mut PreparedPlanReplacement,
+    ) -> Result<(), PlanReplacementError> {
+        if candidate.continuation.is_some()
+            || candidate.observation.is_some()
+            || candidate.observation_outcome != ObservationReplacementOutcome::NotAttached
+            || candidate.outcome.is_some()
+            || !self.running_transition
+        {
+            return Err(PlanReplacementError::State);
+        }
+        self.fade_geometry(candidate)
+            .map_err(|_| PlanReplacementError::State)?;
+        // All proof checks precede these total scalar updates. Already closed or
+        // faulted owners remain valid members of the same begun physical pair.
+        self.finish_interrupted_reset(candidate);
+        Ok(())
     }
 
     /// While Fading use this entry or its observed counterpart. Failure silences the whole
@@ -372,7 +405,7 @@ impl SessionAudio {
         result
     }
 
-    fn fade_position(
+    fn fade_geometry(
         &self,
         candidate: &PreparedPlanReplacement,
     ) -> Result<usize, ScheduledRenderError> {
@@ -384,7 +417,7 @@ impl SessionAudio {
         let faded = usize::try_from(reset.faded.as_u64())
             .map_err(|_| ScheduledRenderError::RunningReplacementState)?;
         let quantum = QUANTUM_FRAMES as usize;
-        if faded >= quantum {
+        if reset.stage != RunningStage::Fading || faded >= quantum {
             return Err(ScheduledRenderError::RunningReplacementState);
         }
         let clock = if faded == 0 {
@@ -397,10 +430,11 @@ impl SessionAudio {
                 .map_err(|_| ScheduledRenderError::RunningReplacementState)?
         };
         let carry = if faded == 0 { 0 } else { quantum - faded };
-        if self.runtime.closed
-            || self.fault.is_some()
-            || !self.running_transition
-            || self.runtime.state != reset.target
+        if self.origin != candidate.control.origin
+            || self.origin.plan != candidate.plan
+            || candidate.outgoing_table != Some(old.origin.table)
+            || self.runtime.serial != candidate.control.acknowledged_serial
+            || self.runtime.held != 0
             || self.clock() != clock
             || old.clock() != clock
             || self.renderer.carry_frames() != carry
@@ -411,10 +445,30 @@ impl SessionAudio {
         if old.origin.generation != candidate.id.generation
             || old.origin.epoch != candidate.epoch
             || old.origin.table != candidate.prepared_from_table
+            || old.origin.plan != candidate.old_plan
+            || old.publication_serial != candidate.id.serial
             || old.runtime.serial != candidate.command_watermark
             || old.runtime.held != 0
-            || old.runtime.closed
-            || old.runtime.state != PlaybackState::Playing(reset.expected_anchor)
+        {
+            return Err(ScheduledRenderError::RunningReplacementState);
+        }
+        Ok(faded)
+    }
+
+    fn fade_position(
+        &self,
+        candidate: &PreparedPlanReplacement,
+    ) -> Result<usize, ScheduledRenderError> {
+        let faded = self.fade_geometry(candidate)?;
+        let Some(reset) = candidate.running.as_ref() else {
+            return Err(ScheduledRenderError::RunningReplacementState);
+        };
+        if self.runtime.closed
+            || self.fault.is_some()
+            || !self.running_transition
+            || self.runtime.state != reset.target
+            || candidate.audio.runtime.closed
+            || candidate.audio.runtime.state != PlaybackState::Playing(reset.expected_anchor)
         {
             return Err(ScheduledRenderError::RunningReplacementState);
         }

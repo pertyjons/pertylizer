@@ -73,6 +73,8 @@ use crate::{
 };
 
 #[cfg(test)]
+use super::{gate_rows, next_boundary, rebase, write_gate, write_magnitudes};
+#[cfg(test)]
 use crate::schedule::{AdmittedCompiledStream, CompiledPayload};
 
 mod hot;
@@ -136,15 +138,17 @@ pub use transfer::{
     MixedSourceFault, MixedSourceHandoff, MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId,
     MixedSourcePacketIdError, MixedSplit, MixedStaged, MixedTransferArmError,
     MixedTransferArmRefusal, MixedTransferArmed, MixedTransferAudio, MixedTransferAudioPort,
-    MixedTransferBendApplied, MixedTransferBendRefused, MixedTransferCollectError,
-    MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer, MixedTransferControl,
-    MixedTransferControlPort, MixedTransferControllerApplied, MixedTransferControllerRefused,
-    MixedTransferCustody, MixedTransferFault, MixedTransferFence, MixedTransferHandleState,
-    MixedTransferHeldCount, MixedTransferJoinError, MixedTransferJoinParts,
-    MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome, MixedTransferOwnerRefusal,
-    MixedTransferPanicEnd, MixedTransferPanicRefused, MixedTransferPanicState,
-    MixedTransferPanicked, MixedTransferPedalDown, MixedTransferPedalRefused, MixedTransferPlaces,
-    MixedTransferProducer, MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferRefusal,
+    MixedTransferBendApplied, MixedTransferBendRefused, MixedTransferBudgetQueue,
+    MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,
+    MixedTransferControl, MixedTransferControlPort, MixedTransferControllerApplied,
+    MixedTransferControllerRefused, MixedTransferCustody, MixedTransferFault, MixedTransferFence,
+    MixedTransferHandleState, MixedTransferHeldCount, MixedTransferJoinError,
+    MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome,
+    MixedTransferOwnerRefusal, MixedTransferPanicEnd, MixedTransferPanicRefused,
+    MixedTransferPanicState, MixedTransferPanicked, MixedTransferPedalDown,
+    MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
+    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferQueueBacking,
+    MixedTransferQueueStorageError, MixedTransferQueueStorageQuote, MixedTransferRefusal,
     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,
     MixedTransferScopeCount, MixedTransferSnapshotFault, MixedTransferSources,
     MixedTransferSourcesError, MixedTransferStreamFault, MixedTransferSubmitError,
@@ -202,6 +206,8 @@ pub enum MixedInitialPrepareError {
 /// A refusal while reconstructing only the bound compiled history before a seek.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MixedHistoryPrepareError {
+    #[error(transparent)]
+    Storage(#[from] crate::schedule::ScheduleStorageError),
     /// No complete quantum boundary can follow the requested sample time.
     #[error("no quantum boundary follows requested time {at}")]
     BoundaryUnrepresentable { at: SampleTime },
@@ -228,6 +234,8 @@ pub enum MixedHistoryPrepareError {
 /// Why the bound compiled suffix could not be classified without publishing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MixedSuffixPrepareError {
+    #[error(transparent)]
+    Storage(#[from] crate::schedule::ScheduleStorageError),
     /// The candidate belongs to another bound plan, epoch or identity table.
     #[error("mixed suffix candidate belongs to another prepared owner")]
     ForeignCandidate,
@@ -641,6 +649,10 @@ pub(crate) enum MixedOfferCollectError {
 /// Why the private one-shot audio owner could not be armed off-thread.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub(crate) enum MixedOneShotArmError {
+    #[error(transparent)]
+    Compilation(#[from] CompileError),
+    #[error(transparent)]
+    Preparation(#[from] crate::compile::storage::PreparationStorageError),
     /// The candidate belongs to another bound plan, stream or table.
     #[error("mixed one-shot candidate belongs to another prepared owner")]
     ForeignCandidate,
@@ -1192,7 +1204,19 @@ fn tokenize_compiled<E: StampSource>(
         })
     };
 
-    let mut sounding: OpenNotes<()> = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
+    use crate::schedule::{ScheduleEventCount, storage as arrays};
+    let storage_error = |error| Schedule(SchedulePrepareError::Storage(error));
+    let quote = initial_storage::TokenStorageQuote::for_shape(
+        ScheduleEventCount::new(events.len()),
+        HeldNoteCount::measured(capacity),
+    )
+    .map_err(storage_error)?;
+    let mut sounding: OpenNotes<()> = arrays::fixed_book(
+        quote.events,
+        quote.capacity,
+        crate::ir::StealingPolicy::None,
+    )
+    .map_err(storage_error)?;
     for (event_index, event) in events.iter().copied().enumerate() {
         let now = event.stamp_time().as_u64();
         match event.stamp_payload() {
@@ -1211,9 +1235,15 @@ fn tokenize_compiled<E: StampSource>(
                         event_index,
                     }));
                 }
-                // Over-emission is pass two's to report; pairing continues as stamping's does.
-                if sounding.open_at(now, note, ()) == Opened::Refused {
-                    sounding.record_at(now, note, ());
+                // Legacy global over-emission is pass two's to report.
+                if sounding
+                    .open_at_with::<arrays::Fixed>(now, note, ())
+                    .map_err(storage_error)?
+                    == Opened::Refused
+                {
+                    sounding
+                        .record_at_with::<arrays::Fixed>(now, note, ())
+                        .map_err(storage_error)?;
                 }
             }
             StampPayload::NoteOff { note } => {
@@ -1241,6 +1271,16 @@ fn tokenize_compiled<E: StampSource>(
         }
     }
 
+    crate::schedule::groups::preflight(
+        &mut sounding,
+        plan,
+        events
+            .iter()
+            .copied()
+            .map(|event| (event.stamp_time().as_u64(), event.stamp_payload())),
+    )
+    .map_err(Schedule)?;
+
     let over_emitted = |event_index| {
         Schedule(SchedulePrepareError::Identity {
             event_index,
@@ -1251,9 +1291,17 @@ fn tokenize_compiled<E: StampSource>(
         })
     };
     let mut open: OpenNotes<MixedNoteToken> =
-        OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
-    let mut occupied = vec![false; span.indices().len()];
-    let mut tokenized = Vec::with_capacity(events.len());
+        arrays::fixed_book_for(quote.held, quote.capacity, crate::ir::StealingPolicy::None)
+            .map_err(storage_error)?;
+    let mut occupied = arrays::filled(
+        usize::try_from(quote.capacity.get())
+            .map_err(|_| storage_error(crate::schedule::ScheduleStorageError::Layout))?,
+        false,
+        "mixed token occupancy",
+    )
+    .map_err(storage_error)?;
+    let mut tokenized =
+        arrays::reserve(quote.events.get(), "mixed tokenized events").map_err(storage_error)?;
     for (event_index, event) in events.iter().copied().enumerate() {
         let now = event.stamp_time().as_u64();
         let unmatched = Schedule(SchedulePrepareError::UnmatchedExpression { event_index });
@@ -1265,13 +1313,25 @@ fn tokenize_compiled<E: StampSource>(
             }
             StampPayload::NoteOn { note, velocity } => {
                 let NoteAddress { slot, key, .. } = note;
+                crate::schedule::groups::check(&open, plan, producer, now, slot).map_err(
+                    |source| {
+                        Schedule(SchedulePrepareError::Identity {
+                            event_index,
+                            source,
+                        })
+                    },
+                )?;
                 let free = occupied.iter().position(|held| !held);
                 let Some((cell, token)) =
                     free.and_then(|free| Some((free, MixedNoteToken(u16::try_from(free).ok()?))))
                 else {
                     return Err(over_emitted(event_index));
                 };
-                if open.open_at(now, note, token) != Opened::Admitted {
+                if open
+                    .open_at_with::<arrays::Fixed>(now, note, token)
+                    .map_err(storage_error)?
+                    != Opened::Admitted
+                {
                     return Err(over_emitted(event_index));
                 }
                 if let Some(held) = occupied.get_mut(cell) {
@@ -1304,14 +1364,25 @@ fn tokenize_compiled<E: StampSource>(
                 None => return Err(unmatched),
             },
         };
-        tokenized.push(MixedCompiledEvent::new(
-            EventEnvelope::new(epoch, event.stamp_time(), TimeSource::Compiled),
-            payload,
-        ));
+        arrays::push(
+            &mut tokenized,
+            MixedCompiledEvent::new(
+                EventEnvelope::new(epoch, event.stamp_time(), TimeSource::Compiled),
+                payload,
+            ),
+            "mixed tokenized events",
+        )
+        .map_err(storage_error)?;
+    }
+    let mut outstanding =
+        arrays::reserve(quote.held.get(), "mixed outstanding tokens").map_err(storage_error)?;
+    for note in open.unreleased() {
+        arrays::push(&mut outstanding, note.tag, "mixed outstanding tokens")
+            .map_err(storage_error)?;
     }
     Ok(MixedTokenized {
         events: tokenized,
-        open: open.entries().into_iter().map(|note| note.tag).collect(),
+        open: outstanding,
     })
 }
 
@@ -4163,8 +4234,11 @@ impl MixedStreamControl {
                 )));
             }
         };
-        let table = match IdentityTable::from_admitted_ranges(binding.plan().note_producer_ranges())
-        {
+        let storage_quote = match MixedStreamStorageQuote::for_binding(&binding) {
+            Ok(quote) => quote,
+            Err(error) => return Err(Box::new((error, binding))),
+        };
+        let table = match IdentityTable::from_admitted_plan(binding.plan()) {
             Ok(table) => table,
             Err(error) => {
                 return Err(Box::new((
@@ -4178,17 +4252,16 @@ impl MixedStreamControl {
             Ok(parts) => parts,
             Err((cause, _table)) => {
                 // The fresh table holds no obligations; the caller retains its binding.
-                let error = match cause {
-                    crate::identity::IdentitySplitError::Partition => {
-                        MixedStreamOpenError::Partition
-                    }
-                    crate::identity::IdentitySplitError::Storage(error) => {
-                        MixedStreamOpenError::Compile(IdentityError::Storage(error).into())
-                    }
-                };
+                let error = storage::split_error(cause);
                 return Err(Box::new((error, binding)));
             }
         };
+        if let Err(error) = storage_quote.identity.check_retained(&first, &second) {
+            return Err(Box::new((
+                MixedStreamOpenError::Compile(IdentityError::Storage(error).into()),
+                binding,
+            )));
+        }
         let (compiled, live) = if binding.live_producer() == ProducerId::new(0) {
             (second, first)
         } else {
@@ -4236,10 +4309,17 @@ impl MixedStreamControl {
                 return Err(Box::new((MixedStreamOpenError::Partition, binding)));
             }
         }
+        let buffers = match storage_quote.prepare_tokens() {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                return Err(Box::new((
+                    MixedStreamOpenError::Compile(error.into()),
+                    binding,
+                )));
+            }
+        };
         let parts = binding.into_parts();
         let audio_partition = Arc::clone(&parts.partition);
-        let compiled_ended = vec![None; compiled_span.indices().len()];
-        let compiled_tokens = vec![MixedCompiledTokenState::Free; compiled_span.indices().len()];
         Ok((
             Self {
                 epoch,
@@ -4263,7 +4343,7 @@ impl MixedStreamControl {
                 renderer,
                 live_minter: live,
                 compiled_minter: compiled,
-                compiled_tokens,
+                compiled_tokens: buffers.tokens,
                 note: parts.live_slot,
                 partition: audio_partition,
                 #[cfg(any(
@@ -4271,7 +4351,7 @@ impl MixedStreamControl {
                     feature = "mixed-transfer-rehearsal"
                 ))]
                 controllers: parts.controllers,
-                compiled_ended,
+                compiled_ended: buffers.ended,
             },
         ))
     }
@@ -4393,6 +4473,12 @@ impl MixedJoinedStream {
     pub fn prepare_initial(
         self,
     ) -> Result<MixedJoinedPrepared, Box<(MixedInitialPrepareError, Self)>> {
+        if let Err(error) = MixedInitialStorageQuote::for_owner(&self) {
+            return Err(Box::new((
+                MixedInitialPrepareError::Schedule(error.into()),
+                self,
+            )));
+        }
         match self.control.tokenize_bound() {
             Ok(tokenized) => Ok(MixedJoinedPrepared {
                 owner: self,
@@ -4525,6 +4611,25 @@ impl MixedJoinedPrepared {
         };
         let timing = match candidate.effective_timing(effective) {
             Ok(timing) => timing,
+            Err(error) => {
+                return Err(Box::new(MixedOneShotArmRefusal {
+                    reason: error.into(),
+                    owner: self,
+                    candidate,
+                }));
+            }
+        };
+        let storage_quote = match MixedArmStorageQuote::for_prepared_with_tables(
+            &self,
+            &candidate,
+            profile,
+            #[cfg(any(
+                all(test, feature = "simulated-ingress"),
+                feature = "mixed-transfer-rehearsal"
+            ))]
+            bend_tables,
+        ) {
+            Ok(quote) => quote,
             Err(error) => {
                 return Err(Box::new(MixedOneShotArmRefusal {
                     reason: error.into(),
@@ -4713,10 +4818,7 @@ impl MixedJoinedPrepared {
         // A host-owned transfer's arm requires host queues with the same protected place
         // when it carries Panic, as the two-source bridge's does; the single-source
         // rehearsal carries none. The journal is sized for the protected place either way.
-        #[cfg(any(
-            all(test, feature = "simulated-ingress"),
-            feature = "mixed-transfer-rehearsal"
-        ))]
+        #[cfg(all(test, feature = "simulated-ingress"))]
         let ring_places = ingress_capacity.as_usize() + 1;
         #[cfg(all(test, feature = "simulated-ingress"))]
         let (ingress_command_writer, ingress_command_reader) =
@@ -4772,19 +4874,37 @@ impl MixedJoinedPrepared {
         ))]
         let bend_tables =
             bend_tables.unwrap_or_else(|| MixedBendTables::for_capacity(ingress_capacity));
-        // Each quantum drains at most one full queue. A Panic parked until a later
-        // quantum of one callback lets the commands behind it drain in that same
-        // callback, so the faulted-callback journal covers one queue per quantum.
-        #[cfg(all(test, feature = "simulated-ingress"))]
-        let inflight_journal = test_ingress.queue_capacity().saturating_mul(
-            profile
-                .capabilities()
-                .max_quanta_per_callback()
-                .ok()
-                .and_then(|quanta| usize::try_from(quanta.get()).ok())
-                .unwrap_or(usize::MAX)
-                .saturating_add(1),
-        );
+        #[cfg(any(
+            all(test, feature = "simulated-ingress"),
+            feature = "mixed-transfer-rehearsal"
+        ))]
+        let (occurrence_ledger, pedal_ledger, occurrences) =
+            match occurrence::MixedOccurrenceStorageQuote::for_shape(
+                occurrence_width,
+                ingress_capacity,
+                bend_tables.audio,
+            )
+            .and_then(occurrence::MixedOccurrenceStorageQuote::prepare)
+            {
+                Ok(buffers) => buffers,
+                Err(error) => {
+                    return Err(Box::new(MixedOneShotArmRefusal {
+                        reason: error.into(),
+                        owner: self,
+                        candidate,
+                    }));
+                }
+            };
+        let local_buffers = match storage_quote.local.prepare() {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                return Err(Box::new(MixedOneShotArmRefusal {
+                    reason: error.into(),
+                    owner: self,
+                    candidate,
+                }));
+            }
+        };
         let late_at_arm = candidate.anchor.time() < arm_clock;
         let effective_anchor = StreamAnchor::new(effective, candidate.anchor.position());
         let capsule = match candidate.into_audio_capsule() {
@@ -4812,7 +4932,7 @@ impl MixedJoinedPrepared {
         // that list and mints its occurrences itself.
         drop(outstanding);
         // Arm's storage preflight already proved this width for the boundary release.
-        let stop_ended = vec![None; audio.compiled_ended.len()];
+        let stop_ended = local_buffers.stop;
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
@@ -4840,7 +4960,7 @@ impl MixedJoinedPrepared {
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                ingress_journal: VecDeque::with_capacity(ring_places),
+                ingress_journal: local_buffers.journal,
                 #[cfg(any(
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
@@ -4885,17 +5005,17 @@ impl MixedJoinedPrepared {
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                occurrence_ledger: MixedOccurrenceLedger::prepare(occurrence_width),
+                occurrence_ledger,
                 #[cfg(any(
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                pedal_ledger: MixedPedalLedger::prepare(ingress_capacity),
+                pedal_ledger,
                 #[cfg(any(
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                bend_scopes: vec![None; bend_tables.control.as_usize()],
+                bend_scopes: local_buffers.bends,
                 #[cfg(any(
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
@@ -4986,7 +5106,7 @@ impl MixedJoinedPrepared {
                 ))]
                 parked_panic: None,
                 #[cfg(all(test, feature = "simulated-ingress"))]
-                test_ingress_inflight: vec![None; inflight_journal],
+                test_ingress_inflight: local_buffers.inflight,
                 #[cfg(all(test, feature = "simulated-ingress"))]
                 test_ingress_inflight_len: 0,
                 #[cfg(all(test, feature = "simulated-ingress"))]
@@ -5009,11 +5129,7 @@ impl MixedJoinedPrepared {
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                occurrences: MixedOccurrenceTable::prepare(
-                    occurrence_width,
-                    ingress_capacity,
-                    bend_tables.audio,
-                ),
+                occurrences,
                 #[cfg(all(test, feature = "simulated-ingress"))]
                 ingress_commands: OpaqueQueue(ingress_command_reader),
                 #[cfg(all(test, feature = "simulated-ingress"))]
@@ -5146,15 +5262,17 @@ impl MixedStreamControl {
         let plan = &self.plan;
         let stream = self.stream.events();
         let prefix_end = stream.partition_point(|event| event.position() < position);
-        let capacity = self.compiled_span.len;
-        let mut book = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
-        let mut values = vec![None; plan.parameter_targets().len()];
-        let gates = super::gate_rows(plan);
+        use crate::schedule::storage as arrays;
+        let quote = MixedHistoryStorageQuote::for_control(self, position)?;
+        let mut book =
+            arrays::fixed_book_for(quote.held, quote.capacity, crate::ir::StealingPolicy::None)?;
+        let mut values = arrays::filled(quote.rows.get(), None, "mixed history values")?;
+        let gates = super::gate_rows(plan)?;
         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
             match event.payload() {
                 StampPayload::NoteOn { note, velocity } => {
                     let NoteAddress { slot, key, .. } = note;
-                    match book.open_at(event.position().as_u64(), note, ()) {
+                    match book.open_at_with::<arrays::Fixed>(event.position().as_u64(), note, ())? {
                         Opened::Admitted => {}
                         Opened::Refused | Opened::Stole(_) => {
                             return Err(MixedHistoryPrepareError::ProducerCapacity { event_index });
@@ -5183,7 +5301,15 @@ impl MixedStreamControl {
                 }
             }
         }
-        let open_at_destination = book.entries();
+        let mut open_at_destination =
+            arrays::reserve(quote.held.get(), "mixed history open snapshot")?;
+        for entry in book.unreleased() {
+            arrays::push(
+                &mut open_at_destination,
+                *entry,
+                "mixed history open snapshot",
+            )?;
+        }
         let open_count = HeldNoteCount::measured(
             u32::try_from(open_at_destination.len())
                 .map_err(|_| MixedHistoryPrepareError::OpenCountUnrepresentable)?,
@@ -5192,7 +5318,8 @@ impl MixedStreamControl {
             super::write_gate(&mut values, &gates, open.slot, ParameterValue::ZERO);
         }
         let groups = self.partition.restoration_groups();
-        let mut restoration = Vec::with_capacity(groups.len());
+        let mut restoration =
+            arrays::reserve(quote.restoration.get(), "mixed history restoration")?;
         for group in groups {
             let slot = group.parameter();
             let target = plan
@@ -5219,10 +5346,14 @@ impl MixedStreamControl {
             } else {
                 ScopedParameterRestore::override_for(*group, value)
             };
-            restoration.push(TimedEvent::new(
-                EventEnvelope::new(self.epoch, requested, TimeSource::Compiled),
-                EventPayload::ScopedRestore(scoped),
-            ));
+            arrays::push(
+                &mut restoration,
+                TimedEvent::new(
+                    EventEnvelope::new(self.epoch, requested, TimeSource::Compiled),
+                    EventPayload::ScopedRestore(scoped),
+                ),
+                "mixed history restoration",
+            )?;
         }
         let restoration_count = EventCount::measured(
             u32::try_from(restoration.len())
@@ -5281,9 +5412,27 @@ impl MixedStreamControl {
                 candidate,
             )));
         }
-        let mut book = candidate.book.clone();
-        let mut suffix = OpenNotes::new(self.compiled_span.len, crate::ir::StealingPolicy::None);
-        let mut included = Vec::with_capacity(stream.len() - candidate.prefix_end);
+        use crate::schedule::storage as arrays;
+        let checked = (|| {
+            let quote = MixedSuffixStorageQuote::for_candidate(self, &candidate)?;
+            let book = candidate.book.try_copy()?;
+            let suffix = arrays::fixed_book_for(
+                quote.held,
+                quote.capacity,
+                crate::ir::StealingPolicy::None,
+            )?;
+            let included = arrays::reserve(quote.included.get(), "mixed suffix selection")?;
+            Ok::<_, crate::schedule::ScheduleStorageError>((book, suffix, included))
+        })();
+        let (mut book, mut suffix, mut included) = match checked {
+            Ok(parts) => parts,
+            Err(error) => {
+                return Err(Box::new((
+                    MixedSuffixPrepareError::Storage(error),
+                    candidate,
+                )));
+            }
+        };
         let mut omitted_releases = 0_usize;
         let mut omitted_expressions = 0_usize;
         for (event_index, event) in stream
@@ -5295,7 +5444,16 @@ impl MixedStreamControl {
             let now = event.position().as_u64();
             let refused = match event.payload() {
                 StampPayload::NoteOn { note, .. } => {
-                    if matches!(suffix.open_at(now, note, ()), Opened::Admitted) {
+                    let opened = match suffix.open_at_with::<arrays::Fixed>(now, note, ()) {
+                        Ok(opened) => opened,
+                        Err(error) => {
+                            return Err(Box::new((
+                                MixedSuffixPrepareError::Storage(error),
+                                candidate,
+                            )));
+                        }
+                    };
+                    if matches!(opened, Opened::Admitted) {
                         None
                     } else {
                         Some(MixedSuffixPrepareError::ProducerCapacity { event_index })
@@ -5330,7 +5488,12 @@ impl MixedStreamControl {
             if let Some(error) = refused {
                 return Err(Box::new((error, candidate)));
             }
-            included.push(event_index);
+            if let Err(error) = arrays::push(&mut included, event_index, "mixed suffix selection") {
+                return Err(Box::new((
+                    MixedSuffixPrepareError::Storage(error),
+                    candidate,
+                )));
+            }
         }
         let counts = (
             u32::try_from(included.len()),
@@ -5387,7 +5550,12 @@ impl MixedStreamControl {
             return Err(MixedStampPrepareError::CountUnrepresentable);
         }
         let anchor = StreamAnchor::new(history.requested, history.position);
-        let mut placed = Vec::with_capacity(suffix.included.len());
+        use crate::schedule::storage as arrays;
+        let storage_error =
+            |error| MixedStampPrepareError::Schedule(SchedulePrepareError::Storage(error));
+        let quote = MixedStampStorageQuote::for_suffix(self, suffix).map_err(storage_error)?;
+        let mut placed = arrays::reserve(quote.selected.get(), "mixed suffix placed events")
+            .map_err(storage_error)?;
         let mut previous = None;
         for &event_index in &suffix.included {
             let Some(event) = stream.get(event_index) else {
@@ -5418,7 +5586,12 @@ impl MixedStreamControl {
                     ));
                 }
             };
-            placed.push(PlacedInputEvent::new(time, event.payload()));
+            arrays::push(
+                &mut placed,
+                PlacedInputEvent::new(time, event.payload()),
+                "mixed suffix placed events",
+            )
+            .map_err(storage_error)?;
         }
         if history.restoration_count.as_usize() != Some(history.restoration.len())
             || history.restoration.iter().any(|event| {
@@ -5458,17 +5631,23 @@ impl MixedStreamControl {
             u32::try_from(tokenized.open.len())
                 .map_err(|_| MixedStampPrepareError::CountUnrepresentable)?,
         );
-        let mut events = Vec::with_capacity(history.restoration.len() + tokenized.events.len());
+        let mut events = arrays::reserve(quote.combined.get(), "mixed combined stamped events")
+            .map_err(storage_error)?;
         for event in &history.restoration {
             let EventPayload::ScopedRestore(scoped) = event.payload() else {
                 return Err(MixedStampPrepareError::InvalidRestoration);
             };
-            events.push(MixedCompiledEvent::new(
-                event.envelope(),
-                MixedCompiledPayload::Restore(scoped),
-            ));
+            arrays::push(
+                &mut events,
+                MixedCompiledEvent::new(event.envelope(), MixedCompiledPayload::Restore(scoped)),
+                "mixed combined stamped events",
+            )
+            .map_err(storage_error)?;
         }
-        events.extend(tokenized.events);
+        for event in tokenized.events {
+            arrays::push(&mut events, event, "mixed combined stamped events")
+                .map_err(storage_error)?;
+        }
         check_mixed_event_order(&events)?;
         let event_count = EventCount::measured(
             u32::try_from(events.len())
@@ -5941,3 +6120,30 @@ mod timeline_tests;
 #[cfg(test)]
 #[path = "mixed/transport_tests.rs"]
 mod transport_tests;
+
+#[cfg(test)]
+mod group_tests;
+
+mod storage;
+pub use storage::MixedStreamStorageQuote;
+#[cfg(test)]
+mod storage_tests;
+
+mod initial_storage;
+pub use initial_storage::MixedInitialStorageQuote;
+#[cfg(test)]
+mod initial_storage_tests;
+#[cfg(test)]
+mod tokenize_original;
+
+mod history_storage;
+pub use history_storage::{
+    MixedHistoryStorageQuote, MixedStampStorageQuote, MixedSuffixStorageQuote,
+};
+#[cfg(test)]
+mod history_storage_original;
+#[cfg(test)]
+mod history_storage_tests;
+
+mod arm_storage;
+pub use arm_storage::MixedArmStorageQuote;

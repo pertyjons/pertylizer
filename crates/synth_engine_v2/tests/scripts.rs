@@ -604,3 +604,122 @@ fn all_32_declared_signal_sources_are_bound_and_evaluated() {
     let samples = partitioned(&plan, &[event], &[FRAMES as usize]);
     assert_eq!(f32::from_bits(samples[Q]), 4.0);
 }
+
+#[test]
+fn instrument_voice_scripts_refuse_peer_reads_but_allow_same_scope_and_outer_sources() {
+    use synth_engine_v2::{
+        diagnostics::CompileError,
+        ir::parameters,
+        logical::{LogicalInstrumentIdentity, ProjectNamespace},
+        script::{ParameterRead, ScriptBindingFault, ScriptChannel, ScriptSource},
+    };
+    let scope = |ordinal| {
+        ExecutionScope::InstrumentVoice(
+            LogicalInstrumentIdentity::new(ProjectNamespace::from_bytes([19; 16]), ordinal)
+                .unwrap(),
+        )
+    };
+    let source_node = NodeId::new(99);
+    for (from, to, allowed) in [
+        (scope(1), scope(2), false),
+        (scope(2), scope(1), false),
+        (ExecutionScope::Voice, scope(1), false),
+        (scope(1), ExecutionScope::Voice, false),
+        (scope(1), scope(1), true),
+        (ExecutionScope::Global, scope(1), true),
+    ] {
+        for kind in 0..3 {
+            let (source, node) = match kind {
+                0 => (
+                    ScriptSource::Signal {
+                        node: source_node,
+                        port: PortId::FIRST,
+                    },
+                    IrNodeKind::Controller {
+                        kind: synth_engine_v2::controller::ControllerKind::ModWheel,
+                    },
+                ),
+                1 => (
+                    ScriptSource::Parameter {
+                        node: source_node,
+                        parameter: parameters::SINE_FREQUENCY,
+                        read: ParameterRead::Base,
+                    },
+                    IrNodeKind::Sine {
+                        frequency: synth_engine_v2::quantities::Frequency::new(220.0).unwrap(),
+                        amplitude: Amplitude::UNITY,
+                    },
+                ),
+                _ => (
+                    ScriptSource::AudioSignal {
+                        node: source_node,
+                        port: PortId::FIRST,
+                        layout: ChannelLayout::Mono,
+                        channel: ScriptChannel::Left,
+                    },
+                    IrNodeKind::Constant {
+                        level: Amplitude::UNITY,
+                    },
+                ),
+            };
+            let bindings = [module_binding(source)];
+            let program = if kind == 2 {
+                identity()
+                    .compile_audio(
+                        "src x = lfo-1.out\nout = x",
+                        common::rate(48_000.0),
+                        ChannelLayout::Mono,
+                        &bindings,
+                    )
+                    .unwrap()
+            } else {
+                identity()
+                    .compile_control(
+                        "src x = lfo-1.out\nout = x",
+                        common::rate(48_000.0),
+                        &bindings,
+                    )
+                    .unwrap()
+            };
+            let ir = GraphIr::builder()
+                .script(program, to)
+                .node(source_node, node, from)
+                .node(
+                    ONE,
+                    IrNodeKind::Constant {
+                        level: Amplitude::UNITY,
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(OUT, IrNodeKind::Output, ExecutionScope::Global)
+                .connect(
+                    (ONE, PortId::FIRST),
+                    (OUT, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .declaring(common::compiled_notes(2))
+                .build()
+                .unwrap();
+            let outcome = synth_engine_v2::compile::compile(
+                &ir,
+                &synth_engine_v2::compile::RenderConfig::new(common::profile(
+                    FRAMES,
+                    ChannelLayout::Mono,
+                )),
+            );
+            if allowed {
+                assert!(
+                    outcome.into_plan().is_ok(),
+                    "legal {from:?} -> {to:?}, read {kind}"
+                );
+            } else {
+                assert!(
+                    matches!(outcome.into_plan(),
+                    Err(CompileError::ScriptBinding { node: SCRIPT, span, reason: ScriptBindingFault::Scope { source_node: actual } })
+                        if actual == source_node && span.end > span.start),
+                    "peer {from:?} -> {to:?}, read {kind} must name the actual source and span"
+                );
+            }
+        }
+    }
+}

@@ -14,6 +14,9 @@ pub struct NativeCoreStorageQuote {
     core: NativeCompilationStorageQuote,
 }
 impl NativeCoreStorageQuote {
+    pub(super) const fn from_project(core: NativeCompilationStorageQuote) -> Self {
+        Self { core }
+    }
     pub(super) fn for_binding(
         snapshot: &ProjectSnapshot,
         binding: &Binding<'_>,

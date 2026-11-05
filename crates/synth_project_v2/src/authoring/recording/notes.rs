@@ -195,7 +195,7 @@ fn note_context_pin(context: &ArmContext) -> Result<RecordingBytes, RecordingErr
     note_pin_bytes(base)
 }
 fn note_pin_bytes(snapshot: &ProjectSnapshot) -> Result<RecordingBytes, RecordingError> {
-    pin_bytes(snapshot)
+    retained_pin_bytes(snapshot)
         .map(RecordingBytes::new)
         .ok_or(RecordingError::Capacity("note snapshot pin arithmetic"))
 }

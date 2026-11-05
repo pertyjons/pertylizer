@@ -89,6 +89,18 @@ impl<P> ApplicationService<P> {
     pub fn history(&self) -> &[CommittedChange] {
         self.core.history()
     }
+    pub fn history_position(&self) -> super::operations::HistoryPosition {
+        self.core.history_position()
+    }
+    /// Undo/redo shares canonical reservation, receipt and runtime scheduling
+    /// with ordinary edits. It never mutates the retained transaction records.
+    pub fn prepare_history(
+        &mut self,
+        expected: ExpectedRevision,
+        direction: super::operations::HistoryDirection,
+    ) -> Result<PreparedOperation, OperationAdmissionError> {
+        self.core.prepare_history(expected, direction)
+    }
     /// Build an opaque candidate without changing the editing/runtime revision.
     /// Hosts must bound the number of these owned preparations they retain.
     pub fn prepare(
@@ -178,6 +190,13 @@ impl<P> ApplicationService<P> {
     ) -> Result<(), CoordinatorError> {
         self.compilation
             .reject_adopted_activation(token, diagnostics)
+    }
+    pub(in crate::authoring) fn observe_runtime_unavailable(
+        &mut self,
+        notice: super::compilation::ConfirmedActivation,
+        diagnostics: RuntimeDiagnostics,
+    ) -> Result<super::compilation::RuntimeUnavailabilityDisposition, CoordinatorError> {
+        self.compilation.observe_unavailable(notice, diagnostics)
     }
     pub fn take_activation(&mut self) -> Result<Option<ActivationRequest<P>>, CoordinatorError> {
         self.compilation.take_activation()

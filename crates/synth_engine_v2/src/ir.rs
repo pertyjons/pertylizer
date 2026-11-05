@@ -13,8 +13,10 @@
 
 mod resources;
 mod storage;
+pub(crate) mod voice_groups;
 pub use resources::IrResourceStorageQuote;
 pub(crate) use resources::NoteIsland;
+pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant, VoiceGroupStorageQuote};
 #[cfg(test)]
 mod resource_original;
 #[cfg(test)]
@@ -157,6 +159,18 @@ pub enum ExecutionScope {
     InstrumentInstance,
     /// Once per voice.
     Voice,
+    /// Once per physical voice, with an instrument's distinct tuning and note islands.
+    /// This key does not grant producer capacity or define a voice allocation policy.
+    InstrumentVoice(crate::logical::LogicalInstrumentIdentity),
+}
+
+impl ExecutionScope {
+    /// Whether nodes in this scope are instantiated for each physical voice.
+    /// This is a storage/execution category, not scope-key equality, a tuning
+    /// fallback or authority to start a note.
+    pub const fn is_voice(self) -> bool {
+        matches!(self, Self::Voice | Self::InstrumentVoice(_))
+    }
 }
 
 /// An object a diagnostic can point at.
@@ -169,6 +183,8 @@ pub enum ExecutionScope {
 pub enum IrObject {
     /// The plan as a whole, where no single object dominates the request.
     Plan,
+    /// One canonical instrument, independent of its execution address.
+    Instrument(crate::logical::LogicalInstrumentIdentity),
     /// One node.
     Node(NodeId),
     /// One output port of one node.
@@ -185,6 +201,7 @@ impl std::fmt::Display for IrObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Plan => f.write_str("the plan"),
+            Self::Instrument(id) => write!(f, "instrument {id:?}"),
             Self::Node(id) => write!(f, "{id}"),
             Self::Port(node, port) => write!(f, "{node} {port}"),
             Self::Edge(id) => write!(f, "{id}"),
@@ -586,7 +603,26 @@ pub enum IrNodeKind {
         start_offset: NormalizedLevel,
         /// How it plays once triggered.
         play_mode: PlayMode,
-        /// Which way it plays. Only `Forward` is built.
+        /// Which way it plays. Forward and Reverse are built; PingPong is refused.
+        direction: PlayDirection,
+    },
+    /// An explicitly addressed sampler. Its trigger magnitudes deliver note
+    /// edges; exactly one playable node is allowed in its connected island.
+    NoteSampler {
+        pitch_tracking: crate::sample::PitchTracking,
+        fine_tune: crate::quantities::Cents,
+        /// Which of the plan's sample maps it plays.
+        map: SampleMapRef,
+        /// The level it emits at, V1's `level`; quantum-rate and authored.
+        level: Amplitude,
+        /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
+        velocity_sensitivity: NormalizedLevel,
+        /// Where in the zone's region a note starts, as a fraction of it; V1's
+        /// `start_offset`.
+        start_offset: NormalizedLevel,
+        /// How it plays once triggered.
+        play_mode: PlayMode,
+        /// Which way it plays. Forward and Reverse are built; PingPong is refused.
         direction: PlayDirection,
     },
     /// A pass-through that declares an observation tap on its output (`SOUND-INV-022`).
@@ -1162,6 +1198,10 @@ pub struct PlanDeclarations {
     /// An empty list is a plan that starts no notes, which is ordinary: a plan can be pure
     /// automation.
     pub note_producers: Vec<NoteProducerDeclaration>,
+    /// Optional named policies; public execution currently requires an exclusive compiled source.
+    pub voice_groups: Vec<VoiceGroup>,
+    /// Flat disjoint producer shares; no producer can borrow another group's capacity.
+    pub voice_group_grants: Vec<VoiceGroupGrant>,
     /// Notes held at once across the plan.
     pub held_notes: HeldNoteCount,
     /// Events the plan is known to place in one quantum.
@@ -1253,6 +1293,8 @@ impl Default for PlanDeclarations {
             // notes, and inventing a producer here would give admission something to
             // partition that the plan never asked for.
             note_producers: Vec::new(),
+            voice_groups: Vec::new(),
+            voice_group_grants: Vec::new(),
             held_notes: HeldNoteCount::NONE,
             events_per_quantum: EventCount::NONE,
             note_expansion_per_tick: EventCount::NONE,
@@ -1592,7 +1634,7 @@ impl GraphIr {
         let mut count = 0u32;
         let mut object = IrObject::Plan;
         for node in &self.nodes {
-            if node.scope() == ExecutionScope::Voice
+            if node.scope().is_voice()
                 && matches!(
                     node.kind(),
                     IrNodeKind::Script { .. }
@@ -1801,7 +1843,7 @@ impl GraphIr {
         let mut contributor = IrObject::Plan;
         for modulation in &self.modulations {
             let (target, _) = modulation.target();
-            if self.scope_of(target) == Some(ExecutionScope::Voice) {
+            if self.scope_of(target).is_some_and(ExecutionScope::is_voice) {
                 count = count.saturating_add(1);
                 contributor = IrObject::Node(target);
             }
@@ -1943,7 +1985,9 @@ impl GraphIr {
     pub(crate) fn sampler_map_bytes(&self) -> PreparedBytes {
         let mut bytes = 0_u64;
         for node in &self.nodes {
-            if let IrNodeKind::Sampler { map, .. } = node.kind() {
+            if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } =
+                node.kind()
+            {
                 bytes = bytes.saturating_add(
                     crate::sample::prepared::PreparedSamplerMap::additional_bytes(
                         self.maps.get(map.index()),
@@ -2001,6 +2045,27 @@ impl GraphIr {
         self.resources.islands()
     }
 
+    /// Cold classification shared by all sampler triggers in the played island.
+    /// Runtime cuts read the prepared policy instead of searching the graph.
+    pub(crate) fn sampler_in_direct_note_island(&self, node: NodeId) -> bool {
+        if !self.node(node).is_some_and(|node| {
+            matches!(
+                node.kind(),
+                IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+            )
+        }) {
+            return false;
+        }
+        let islands = self.note_islands();
+        let Some(island) = islands.get(&node) else {
+            return false;
+        };
+        self.nodes().iter().any(|candidate| {
+            matches!(candidate.kind(), IrNodeKind::NoteSampler { .. })
+                && islands.get(&candidate.id()) == Some(island)
+        })
+    }
+
     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
     ///
     /// One state record per scheduled record, plus the parameter slots (`SOUND-INV-023`)
@@ -2023,11 +2088,7 @@ impl GraphIr {
         // parameter state, one row per instance of each control.
         let slots = self.nodes.iter().fold(0_u64, |total, node| {
             let per_instance = self.slot_bytes(node.kind());
-            let instances = if node.scope() == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
+            let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(per_instance.saturating_mul(instances))
         });
         // The per-node run table of `SOUND-INV-024`'s buffers: one entry per state record
@@ -2044,11 +2105,7 @@ impl GraphIr {
         // renderer_allocates_it` holds the two equal.
         let history = self.nodes.iter().fold(0_u64, |total, node| {
             let per_instance = crate::node::history_bytes(node.kind(), rate);
-            let instances = if node.scope() == ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
+            let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(per_instance.saturating_mul(instances))
         });
         (
@@ -2099,7 +2156,7 @@ impl GraphIr {
     /// the same figure from its target table, and a test holds the two equal.
     pub fn sample_positioned_fan_out(&self) -> VoiceCount {
         let fans_out = self.nodes.iter().any(|node| {
-            node.scope() == ExecutionScope::Voice
+            node.scope().is_voice()
                 && self.descriptor(node.kind()).is_some_and(|descriptor| {
                     descriptor.controls.iter().any(|spec| {
                         spec.rate == crate::plan::ControlRate::Sample && spec.law.admits_writes()
@@ -2126,9 +2183,7 @@ impl GraphIr {
         let voice_nodes = self
             .nodes
             .iter()
-            .filter(|node| {
-                node.scope() == ExecutionScope::Voice && self.descriptor(node.kind()).is_some()
-            })
+            .filter(|node| node.scope().is_voice() && self.descriptor(node.kind()).is_some())
             .count();
         let sums = self.voice_sum_sources().len();
         WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
@@ -2156,7 +2211,7 @@ impl GraphIr {
     pub fn has_voice_scope(&self) -> bool {
         self.nodes
             .iter()
-            .any(|node| node.scope() == ExecutionScope::Voice && node.kind().is_source())
+            .any(|node| node.scope().is_voice() && node.kind().is_source())
     }
 
     /// How many **state** records the plan schedules: a node with a kernel once per instance
@@ -2170,11 +2225,7 @@ impl GraphIr {
             .iter()
             .filter(|node| node.kind().is_source())
             .fold(0_u64, |total, node| {
-                total.saturating_add(if node.scope() == ExecutionScope::Voice {
-                    voices
-                } else {
-                    1
-                })
+                total.saturating_add(if node.scope().is_voice() { voices } else { 1 })
             });
         RecordCount::measured(u32::try_from(scheduled.saturating_add(inserted)).unwrap_or(u32::MAX))
     }
@@ -2558,13 +2609,7 @@ impl GraphIrBuilder {
                 .nodes
                 .iter()
                 .find(|node| node.id() == program.node())
-                .map_or(1, |node| {
-                    if node.scope() == ExecutionScope::Voice {
-                        voices
-                    } else {
-                        1
-                    }
-                });
+                .map_or(1, |node| if node.scope().is_voice() { voices } else { 1 });
             self.declarations
                 .programs
                 .retain(|declared| declared.id() != program.work().id());
@@ -2768,7 +2813,8 @@ impl GraphIrBuilder {
             }
         }
         for node in &self.nodes {
-            if let IrNodeKind::Sampler { map, .. } = node.kind()
+            if let IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. } =
+                node.kind()
                 && self.maps.get(map.index()).is_none()
             {
                 return Err(IrError::UnknownSampleMap {

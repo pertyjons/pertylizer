@@ -16,6 +16,9 @@ use thiserror::Error;
 pub struct SnapshotStorageBytes(u64);
 impl SnapshotStorageBytes {
     pub const NONE: Self = Self(0);
+    pub const fn new(bytes: u64) -> Self {
+        Self(bytes)
+    }
     pub const fn as_u64(self) -> u64 {
         self.0
     }

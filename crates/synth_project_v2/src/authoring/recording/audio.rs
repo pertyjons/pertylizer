@@ -3,7 +3,7 @@ use super::{context::RecordingContext, types::*};
 use crate::{
     assets::{CanonicalAssetLease, PcmShape},
     authoring::{
-        compilation::ConfirmedActivation,
+        compilation::ConfirmationView,
         operations::{
             AffectedReference, AtomicEdit, InsertRecordedSampler, OperationDiagnostic,
             OperationResult, PreparationByteCount, ProjectOperation, RecordedAudioDraft,
@@ -90,7 +90,7 @@ impl RecordedPcmMapping {
 /// independent source pins, PCM, inline fields and owned backing capacities.
 pub trait RecordedPcmEvidence {
     fn source_snapshot(&self) -> &ProjectSnapshot;
-    fn confirmation(&self) -> &ConfirmedActivation;
+    fn confirmation(&self) -> &ConfirmationView;
     fn pcm(&self) -> &CanonicalAssetLease;
     fn source_selection(&self) -> SourceInterval;
     fn mapping(&self) -> &RecordedPcmMapping;
@@ -110,7 +110,7 @@ impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
     pub fn source_snapshot(&self) -> &ProjectSnapshot {
         self.evidence.source_snapshot()
     }
-    pub fn confirmation(&self) -> &ConfirmedActivation {
+    pub fn confirmation(&self) -> &ConfirmationView {
         self.evidence.confirmation()
     }
     pub fn pcm(&self) -> &CanonicalAssetLease {
@@ -142,9 +142,13 @@ impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
     ) -> Result<RecordingBytes, RecordingError> {
         let inline = u64::try_from(size_of::<E>()).map_err(|_| arithmetic())?;
         let lease = InsertRecordedSampler::canonical_lease_bytes(pcm)?.as_u64();
-        super::types::pin_bytes(source)
+        let confirmation = ConfirmationView::backing_bytes()
+            .map_err(|_| arithmetic())?
+            .as_u64();
+        super::types::retained_pin_bytes(source)
             .and_then(|n| n.checked_add(inline))
             .and_then(|n| n.checked_add(lease))
+            .and_then(|n| n.checked_add(confirmation))
             .map(RecordingBytes::new)
             .ok_or_else(arithmetic)
     }
@@ -244,7 +248,7 @@ impl<E: RecordedPcmEvidence> AudioArmContext<E> {
         creation_limit: RecordingBytes,
     ) -> Result<ImportRecordedAudio, RecordingError> {
         let metadata = self.material.metadata_copy_bytes()?.as_u64();
-        let bytes = super::types::pin_bytes(&base)
+        let bytes = super::types::retained_pin_bytes(&base)
             .and_then(|n| n.checked_add(u64::try_from(size_of::<ImportRecordedAudio>()).ok()?))
             .and_then(|n| n.checked_add(metadata))
             .ok_or_else(arithmetic)?;
@@ -424,7 +428,7 @@ fn arithmetic() -> RecordingError {
     RecordingError::Capacity("audio retention or mapping arithmetic")
 }
 fn retention(base: &ProjectSnapshot, metadata: u64) -> Result<RecordingBytes, RecordingError> {
-    super::types::pin_bytes(base)
+    super::types::retained_pin_bytes(base)
         .and_then(|n| n.checked_add(metadata))
         .map(RecordingBytes::new)
         .ok_or_else(arithmetic)

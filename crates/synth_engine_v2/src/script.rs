@@ -1370,9 +1370,13 @@ impl ScriptProgram {
                             parameter,
                         })
                     })?;
-                    let per_voice = ir.scope_of(node) == Some(crate::ir::ExecutionScope::Voice);
+                    let per_voice = ir
+                        .scope_of(node)
+                        .is_some_and(crate::ir::ExecutionScope::is_voice);
                     if per_voice
-                        && ir.scope_of(self.node()) != Some(crate::ir::ExecutionScope::Voice)
+                        && !ir
+                            .scope_of(self.node())
+                            .is_some_and(crate::ir::ExecutionScope::is_voice)
                     {
                         return Err(fault(ScriptBindingFault::Scope { source_node: node }));
                     }
@@ -1575,7 +1579,7 @@ impl ScriptProgram {
             }
             if let (Some(source), Some(target)) =
                 (ir.scope_of(source_node), ir.scope_of(self.node()))
-                && crate::validate::scope_depth(source) > crate::validate::scope_depth(target)
+                && !crate::validate::scope_read_allowed(source, target)
             {
                 return Err(fault(ScriptBindingFault::Scope { source_node }));
             }

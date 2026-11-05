@@ -2631,7 +2631,8 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
         let trigger = plan
             .resolve_parameter(SOURCE, parameters::SAMPLER_TRIGGER)
             .expect("sampler trigger");
-        assert!(super::super::gate_rows(&plan)[note.index()].contains(&trigger.index()));
+        assert!(super::super::gate_rows(&plan).unwrap()[note.index()].contains(&trigger.index()));
+        super::history_storage_tests::assert_gate_fee(&plan);
         let events = [
             PlanEvent::new(
                 PlanPosition::ZERO,

@@ -180,7 +180,7 @@ fn scheduled_fault_setup(end: u64) -> (SessionControl, SessionAudio) {
     let slot = plan.parameter_addresses()[0].slot;
     let excess = usize::try_from(plan.compiled_event_share().get() + 1).unwrap();
     let (mut control, mut audio) = SessionControl::prepare(
-        plan,
+        plan.into(),
         stream,
         super::super::tests::profile(),
         super::super::tests::limits(),

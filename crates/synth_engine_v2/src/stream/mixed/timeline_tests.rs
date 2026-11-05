@@ -24,6 +24,9 @@ use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
 use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
 
+#[path = "timeline_sampler_tests.rs"]
+mod sampler;
+
 const SOURCE: NodeId = NodeId::new(1);
 const ENVELOPE: NodeId = NodeId::new(2);
 const AMPLIFIER: NodeId = NodeId::new(3);
@@ -116,7 +119,11 @@ fn voice_plan(compiled_first: bool, source: IrNodeKind, release: Seconds) -> Com
 /// The bound owner over `plan`, with compiled key 60 from plan 10 to plan 300: it
 /// sounds from the armed adoption across the Stop, which ends it.
 fn bound(plan: CompiledPlan) -> MixedJoinedPrepared {
-    let note = plan.resolve_note(ENVELOPE).expect("playable envelope");
+    bound_address(plan, ENVELOPE)
+}
+
+fn bound_address(plan: CompiledPlan, address: NodeId) -> MixedJoinedPrepared {
+    let note = plan.resolve_note(address).expect("playable address");
     let events = vec![
         PlanEvent::new(
             PlanPosition::new(10),

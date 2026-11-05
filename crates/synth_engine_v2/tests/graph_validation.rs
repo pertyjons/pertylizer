@@ -526,6 +526,16 @@ catalog! {
         play_mode: synth_engine_v2::sample::PlayMode::Sustain,
         direction: synth_engine_v2::sample::PlayDirection::Forward,
     } => IrNodeKind::Sampler { .. },
+    IrNodeKind::NoteSampler {
+        pitch_tracking: synth_engine_v2::sample::PitchTracking::Follow,
+        fine_tune: synth_engine_v2::quantities::Cents::ZERO,
+        map: synth_engine_v2::sample::SampleMapRef::new(0),
+        level: level(1.0),
+        velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        start_offset: synth_engine_v2::quantities::NormalizedLevel::ZERO,
+        play_mode: synth_engine_v2::sample::PlayMode::Sustain,
+        direction: synth_engine_v2::sample::PlayDirection::Forward,
+    } => IrNodeKind::NoteSampler { .. },
     IrNodeKind::Envelope {
         attack: Seconds::new(0.01).expect("finite"),
         decay: Seconds::new(0.1).expect("finite"),

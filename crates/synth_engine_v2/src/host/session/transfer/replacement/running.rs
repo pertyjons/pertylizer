@@ -1,5 +1,7 @@
 //! Fresh-generation compiled-owner reset. No old minter snapshot is promoted.
 mod hot;
+mod storage;
+pub use storage::RunningExactResetStorageQuote;
 
 use super::{
     PlanPublicationId, PlanReplacementError, PreparedPlanReplacement, REPLACEMENT_CREDITS,
@@ -129,20 +131,14 @@ fn initialize_at(
     Ok(witness_error)
 }
 
-fn prepare_scratch(
+fn scratch_layout(
     request: RunningReplacementRequest,
     controller_bytes: PreparedBytes,
-) -> Result<(Vec<f32>, PreparedBytes), PlanReplacementError> {
+) -> Result<(usize, PreparedBytes), PlanReplacementError> {
     let samples = (QUANTUM_FRAMES as usize)
         .checked_mul(request.profile.capabilities().channel_layout().channels())
         .ok_or(PlanReplacementError::RunningBytes)?;
-    let mut scratch = Vec::new();
-    scratch
-        .try_reserve_exact(samples)
-        .map_err(|_| PlanReplacementError::RunningAllocation)?;
-    scratch.resize(samples, 0.0);
-    let bytes = scratch
-        .capacity()
+    let bytes = samples
         .checked_mul(size_of::<f32>())
         .and_then(|bytes| bytes.checked_add(size_of::<RunningReset>()))
         .and_then(|bytes| u64::try_from(bytes).ok())
@@ -158,7 +154,23 @@ fn prepare_scratch(
     if bytes > allowance {
         return Err(PlanReplacementError::RunningBytes);
     }
-    Ok((scratch, PreparedBytes::measured(bytes)))
+    Ok((samples, PreparedBytes::measured(bytes)))
+}
+
+fn prepare_scratch(
+    request: RunningReplacementRequest,
+    controller_bytes: PreparedBytes,
+) -> Result<(Vec<f32>, PreparedBytes), PlanReplacementError> {
+    let (samples, bytes) = scratch_layout(request, controller_bytes)?;
+    let mut scratch = Vec::new();
+    scratch
+        .try_reserve_exact(samples)
+        .map_err(|_| PlanReplacementError::RunningAllocation)?;
+    if scratch.capacity() > samples {
+        return Err(PlanReplacementError::RunningBytes);
+    }
+    scratch.resize(samples, 0.0);
+    Ok((scratch, bytes))
 }
 
 fn boundary_anchor(
@@ -188,68 +200,30 @@ fn boundary_anchor(
 }
 
 impl SessionControl {
-    /// Prepare a running edit off-thread. Exact native continuation keeps the actual
-    /// authority; other edits use a fresh owner with its initial activation collected.
-    /// The boundary chooser runs after proof/copy/pair preparation. A late publication
-    /// must be collected/destroyed, never retimed in place.
-    pub fn prepare_running_replacement(
-        &mut self,
-        plan: CompiledPlan,
-        stream: AdmittedCompiledStream,
+    fn check_running_input(
+        &self,
+        plan: &CompiledPlan,
+        event_count: usize,
         request: RunningReplacementRequest,
-        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
-    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        self.prepare_running_timeline_replacement(
-            plan,
-            crate::host::session::SessionTimeline::Keyed(stream),
-            request,
-            choose_boundary,
-        )
-    }
-
-    /// Prepare a fresh exact-reference owner through the same acknowledged
-    /// crossfade and cold retirement path. Only Reset is accepted: exact
-    /// reference equivalence is not a keyed continuation proof.
-    pub fn prepare_running_exact_replacement(
-        &mut self,
-        plan: CompiledPlan,
-        stream: crate::schedule::exact::AdmittedExactCompiledStream,
-        request: RunningReplacementRequest,
-        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
-    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        if !matches!(request.mode, RunningEditMode::Reset) {
-            return Err(crate::plan::ContinuationError::Unavailable.into());
-        }
-        self.prepare_running_timeline_replacement(
-            plan,
-            crate::host::session::SessionTimeline::Exact(stream),
-            request,
-            choose_boundary,
-        )
-    }
-
-    fn prepare_running_timeline_replacement(
-        &mut self,
-        plan: CompiledPlan,
-        stream: crate::host::session::SessionTimeline,
-        request: RunningReplacementRequest,
-        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
-    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+    ) -> Result<(StreamAnchor, usize, u64), PlanReplacementError> {
         let PlaybackState::Playing(expected_anchor) = self.acknowledged.playback else {
             return Err(PlanReplacementError::RunningTransport);
         };
         if self.closed || self.held != 0 || self.has_replacements() {
             return Err(PlanReplacementError::RunningTransport);
         }
-        if self.control.has_replacement_obligations() {
+        if self.control.has_replacement_obligations()
+            || crate::stream::StreamControl::has_external_note_ranges(plan)
+        {
             return Err(PlanReplacementError::NoteObligations);
         }
+        crate::stream::StreamControl::check_compiled_source(plan).map_err(HostError::from)?;
         let maximum = usize::try_from(request.maximum_timeline_events.get()).map_err(|_| {
             PlanReplacementError::RunningTimeline {
                 limit: request.maximum_timeline_events,
             }
         })?;
-        if maximum == 0 || stream.event_count() > maximum {
+        if maximum == 0 || event_count > maximum {
             return Err(PlanReplacementError::RunningTimeline {
                 limit: request.maximum_timeline_events,
             });
@@ -270,6 +244,101 @@ impl SessionControl {
             .publication_serial
             .checked_add(1)
             .ok_or(PlanReplacementError::IdentityExhausted)?;
+        Ok((expected_anchor, index, serial))
+    }
+
+    /// Pure resource and boundary preflight for an exact reset. No identities,
+    /// credits or buffers are constructed. Repeat if control or boundary changes.
+    /// Position-dependent history/crossing admission, native identity exhaustion
+    /// and allocator failure remain fallible during actual preparation; this is
+    /// not an adoption certificate. Actual delivery may also arrive too late.
+    pub fn preflight_running_exact_replacement(
+        &self,
+        plan: &CompiledPlan,
+        stream: &crate::schedule::exact::AdmittedExactCompiledStream,
+        request: RunningReplacementRequest,
+        at: SampleTime,
+    ) -> Result<RunningExactResetStorageQuote, PlanReplacementError> {
+        if !matches!(request.mode, RunningEditMode::Reset) {
+            return Err(crate::plan::ContinuationError::Unavailable.into());
+        }
+        let (expected_anchor, _, _) =
+            self.check_running_input(plan, stream.events().len(), request)?;
+        if stream.plan() != plan.id() {
+            return Err(HostError::from(SessionError::from(
+                crate::schedule::SchedulePrepareError::ForeignStream {
+                    expected: plan.id(),
+                    actual: stream.plan(),
+                },
+            ))
+            .into());
+        }
+        let anchor = boundary_anchor(expected_anchor, at, self.acknowledged.clock)?;
+        Self::check_profile(plan, &request.profile).map_err(HostError::from)?;
+        let cost =
+            crate::host::session::SessionRuntime::play_cost(plan).map_err(HostError::from)?;
+        if request.song_end.is_none_or(|end| anchor.position() < end)
+            && cost
+                > request
+                    .profile
+                    .limits()
+                    .events()
+                    .shares()
+                    .session_event_share()
+        {
+            return Err(HostError::from(SessionError::SessionShare).into());
+        }
+        RunningExactResetStorageQuote::for_input(plan, stream, request)
+    }
+    /// Prepare a running edit off-thread. Exact native continuation keeps the actual
+    /// authority; other edits use a fresh owner with its initial activation collected.
+    /// The boundary chooser runs after proof/copy/pair preparation. A late publication
+    /// must be collected/destroyed, never retimed in place.
+    pub fn prepare_running_replacement(
+        &mut self,
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: AdmittedCompiledStream,
+        request: RunningReplacementRequest,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        self.prepare_running_timeline_replacement(
+            plan,
+            crate::host::session::SessionTimeline::Keyed(stream),
+            request,
+            choose_boundary,
+        )
+    }
+
+    /// Prepare a fresh exact-reference owner through the same acknowledged
+    /// crossfade and cold retirement path. Only Reset is accepted: exact
+    /// reference equivalence is not a keyed continuation proof.
+    pub fn prepare_running_exact_replacement(
+        &mut self,
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: crate::schedule::exact::AdmittedExactCompiledStream,
+        request: RunningReplacementRequest,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        if !matches!(request.mode, RunningEditMode::Reset) {
+            return Err(crate::plan::ContinuationError::Unavailable.into());
+        }
+        self.prepare_running_timeline_replacement(
+            plan,
+            crate::host::session::SessionTimeline::Exact(stream),
+            request,
+            choose_boundary,
+        )
+    }
+
+    fn prepare_running_timeline_replacement(
+        &mut self,
+        plan: std::sync::Arc<CompiledPlan>,
+        stream: crate::host::session::SessionTimeline,
+        request: RunningReplacementRequest,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+    ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
+        let (expected_anchor, index, serial) =
+            self.check_running_input(&plan, stream.event_count(), request)?;
         let mut continuation = match request.mode {
             RunningEditMode::ContinueOrReset(limits)
                 if request
@@ -367,7 +436,7 @@ impl SessionControl {
 
 #[cfg(test)]
 fn prepare_initial(
-    plan: CompiledPlan,
+    plan: std::sync::Arc<CompiledPlan>,
     stream: AdmittedCompiledStream,
     profile: HostProfile,
     limits: SessionTransferLimits,

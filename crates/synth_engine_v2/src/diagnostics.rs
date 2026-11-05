@@ -26,6 +26,10 @@ use crate::time::{FrameCount, TimeError};
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
     #[error(transparent)]
+    VoiceGroup(#[from] crate::ir::VoiceGroupError),
+    #[error("instrument voice grants require a qualified exclusive compiled source")]
+    VoiceGroupExecutionUnavailable,
+    #[error(transparent)]
     PreparationStorage(#[from] crate::compile::storage::PreparationStorageError),
     #[error(transparent)]
     ValidationStorage(#[from] crate::validate::ValidationStorageError),
@@ -87,6 +91,22 @@ pub enum CompileError {
     MixerNodeInVoiceScope {
         /// The node.
         node: crate::ir::NodeId,
+    },
+    /// Distinct voice scopes must meet through a shared sum, never a per-voice cable.
+    #[error(
+        "{edge} connects {source_node} in {source_scope:?} to {target_node} in {target_scope:?}; distinct voice scopes require a shared sum"
+    )]
+    VoiceScopeCableCrossing {
+        /// The cable that bypasses a shared sum.
+        edge: crate::ir::EdgeId,
+        /// The producing node.
+        source_node: crate::ir::NodeId,
+        /// The producing instrument's voice scope.
+        source_scope: crate::ir::ExecutionScope,
+        /// The consuming node.
+        target_node: crate::ir::NodeId,
+        /// The consuming instrument's distinct voice scope.
+        target_scope: crate::ir::ExecutionScope,
     },
     /// A `Channel` node outside a tagged channel or bus scope (`SOUND-INV-034`): a strip is
     /// a mix channel's or a bus's, and the scope's tag is what says which.
@@ -420,21 +440,24 @@ pub enum CompileError {
     ///
     /// Refused by name rather than played from the first zone: which zone a key selects is
     /// the multi-zone slice's rule, and choosing one here would be deciding it by omission.
-    #[error("{node}'s sample map holds {zones} zones; this phase plays exactly one")]
+    #[error("{node}'s sample map holds {zones} zones; this policy plays exactly one")]
     MapBeyondOneZone {
         /// The sampler.
         node: crate::ir::NodeId,
         /// How many zones its map holds.
         zones: usize,
     },
-    /// A sampler declares a play direction Phase 6 does not build (ADR-0026 clause 7).
-    #[error("{node} plays {direction:?}, which is not built; only Forward is")]
+    /// A sampler declares the unbuilt ping-pong direction (ADR-0026 clause 7).
+    #[error("{node} plays {direction:?}, which is not built; Forward and Reverse are supported")]
     DirectionNotBuilt {
         /// The sampler.
         node: crate::ir::NodeId,
         /// The direction it declared.
         direction: crate::sample::PlayDirection,
     },
+    /// A trigger-addressed node did not bind exactly one own trigger destination.
+    #[error("{node}'s note address must bind exactly one own trigger")]
+    NoteTriggerBinding { node: crate::ir::NodeId },
     /// A note destination — a gate or a magnitude — on a control with no parameter slot.
     ///
     /// The same class as [`Self::DeclaredForAnotherKind`]: a static inconsistency of the
@@ -688,15 +711,15 @@ pub enum CompileError {
         expected: crate::ir::ModulationUnit,
     },
 
-    /// A modulation edge crosses from an inner scope to an outer one.
+    /// A modulation edge crosses outward or between distinct voice scopes.
     ///
     /// The master plan's scope rule: an outer value may broadcast inward, an inner value
-    /// reaches outward only through an explicit reduction, and none is built. A voice's LFO
-    /// feeding an instrument's parameter would otherwise have some voice win by schedule
-    /// order.
+    /// reaches outward only through an explicit reduction, and none is built. Distinct
+    /// instrument voice scopes also cannot read each other directly. A shared outer
+    /// source can broadcast into both; equal hierarchy depth grants no sibling access.
     #[error(
         "{modulation} reads {source_node} in {source_scope:?} into {target_node} in \
-         {target_scope:?}; a source inside its target's scope needs a reduction, and none exists"
+         {target_scope:?}; direct reads across these scopes are not supported"
     )]
     ModulationScopeCrossing {
         /// The offending edge.

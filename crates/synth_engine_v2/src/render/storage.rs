@@ -1,4 +1,4 @@
-//! Renderer construction and retained backing, excluding the passed plan and later bindings.
+//! Renderer construction quotes and actual retained views; construction inputs are separate.
 use super::*;
 use crate::compile::storage::{
     PreparationEntries, PreparationStage, PreparationStorageError, ProducerRuntimeStorageQuote,
@@ -169,7 +169,7 @@ impl RendererStorageQuote {
                 retained = STORAGE.add(retained, STORAGE.bytes::<f32>(samples)?)?;
             }
         }
-        let registry = IdentityConstructionStorageQuote::for_ranges(plan.note_producer_ranges())
+        let registry = IdentityConstructionStorageQuote::for_plan(plan)
             .map_err(crate::identity::IdentityError::from)?;
         retained = STORAGE.add(retained, registry.registry_backing_bound())?;
         let producer = ProducerRuntimeStorageQuote::for_counts(
@@ -189,6 +189,57 @@ impl RendererStorageQuote {
     }
     pub const fn retained_backing_bound(self) -> PreparedBytes {
         self.retained
+    }
+}
+
+impl PreparedRenderer {
+    /// Actual owned backing plus the complete plan and bound partition views.
+    /// The inline renderer header and allocator overhead are separate charges.
+    pub fn retained_backing_bytes(&self) -> Result<PreparedBytes, CompileError> {
+        let store = STORAGE;
+        let mut bytes = self.plan.retained_view_backing_bytes()?;
+        macro_rules! arrays {
+            ($($field:ident: $ty:ty),+ $(,)?) => { $(
+                bytes = store.add(bytes, store.bytes::<$ty>(self.$field.capacity())?)?;
+            )+ };
+        }
+        arrays!(
+            node_states: NodeState,
+            parameter_slots: slot::SlotState,
+            script_values: crate::script::ParameterLayers,
+            ramp_starts: usize,
+            ramp_offsets: usize,
+            ramp_buffers: f32,
+            history: Box<[f32]>,
+            modulated: bool,
+            prepass_resets: TimedControl,
+            prepass_reset_due: bool,
+            record_instance: u16,
+            input_carry: f32,
+            output_carry: f32,
+            buffers: f32,
+            event_scratch: DueEvent,
+            quantum_counts: u32,
+            timed_controls: TimedControl,
+            adoption_gates: TimedControl,
+            adoption_gate_slots: usize,
+            control_starts: u32,
+            control_fill: u32,
+        );
+        for buffer in &self.history {
+            bytes = store.add(bytes, store.bytes::<f32>(buffer.len())?)?;
+        }
+        bytes = store.add(
+            bytes,
+            self.live_notes
+                .retained_backing_bytes()
+                .map_err(crate::identity::IdentityError::from)?,
+        )?;
+        bytes = store.add(bytes, self.producer_runtime.storage_backing_bytes()?)?;
+        if let Some(partition) = &self.mixed_partition {
+            bytes = store.add(bytes, partition.retained_view_backing_bytes()?)?;
+        }
+        Ok(bytes)
     }
 }
 

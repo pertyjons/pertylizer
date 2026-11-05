@@ -28,11 +28,14 @@ struct Options {
 }
 #[derive(Clone, Copy)]
 enum Mode {
+    ExecutionFailure,
     Capture,
     BeforePublication,
     AfterPublication,
     CleanupFailure,
     PanicPublication,
+    PanicDurability,
+    FailedDurability,
     ProgressBoundary,
     PrepareBoundary,
     FailureResultBoundary,
@@ -136,6 +139,18 @@ fn release(gate: &Gate) {
 }
 fn worker(ctx: Context) -> Result<Value, JobError> {
     let options = ctx.options()?;
+    if matches!(options.mode, Mode::ExecutionFailure) {
+        ctx.progress(JobProgress {
+            stage: JobStage::Rendering,
+            unit: WorkUnit::Frames,
+            completed: WorkCount::new(0),
+            total: Some(WorkCount::new(256)),
+        })?;
+        return Err(JobError::Execution {
+            stage: JobStage::Analysis,
+            message: "analysis failed after rendering".into(),
+        });
+    }
     if matches!(
         options.mode,
         Mode::ProgressBoundary | Mode::PrepareBoundary | Mode::FailureResultBoundary
@@ -209,6 +224,18 @@ fn worker(ctx: Context) -> Result<Value, JobError> {
     }
     ctx.temporary_published(temp)?;
     ctx.publication_observed(output, PublicationOutcome::Published)?;
+    if matches!(options.mode, Mode::PanicDurability | Mode::FailedDurability) {
+        ctx.publication_durability_started(output)?;
+        if matches!(options.mode, Mode::PanicDurability) {
+            panic!("after replacement before directory durability observation");
+        }
+        let error = std::fs::File::open(output.join("not-a-directory")).unwrap_err();
+        ctx.publication_durability_observed(
+            output,
+            PublicationDurability::Failed(error.to_string()),
+        )?;
+        return Err(JobError::Io(error));
+    }
     Ok(Value(1))
 }
 fn finish(registry: &mut Registry, id: JobId) -> JobObservation {
@@ -536,7 +563,11 @@ fn actual_publication_barriers_order_cancel_and_hold_destination_lease_through_r
 
 #[test]
 fn failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution() {
-    for mode in [Mode::CleanupFailure, Mode::PanicPublication] {
+    for mode in [
+        Mode::CleanupFailure,
+        Mode::PanicPublication,
+        Mode::PanicDurability,
+    ] {
         let dir = Directory::new();
         let output = dir.0.join("output.wav");
         let temp = dir.0.join("owned.tmp");
@@ -573,12 +604,14 @@ fn failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution()
             )
         } else {
             assert_eq!(std::fs::read(&output).unwrap(), b"new finalized output");
-            assert!(
-                observation
-                    .publications
-                    .iter()
-                    .any(|p| p.outcome == PublicationOutcome::InFlight)
-            );
+            assert!(observation.publications.iter().any(|p| {
+                if matches!(mode, Mode::PanicDurability) {
+                    p.outcome == PublicationOutcome::Published
+                        && p.durability == Some(PublicationDurability::InFlight)
+                } else {
+                    p.outcome == PublicationOutcome::InFlight
+                }
+            }));
             (vec![], true)
         };
         let resolved = jobs.resolve(token, facts, unknown).unwrap();
@@ -642,6 +675,74 @@ fn finite_retention_and_nonblocking_close_keep_real_running_worker_custody() {
     assert!(matches!(jobs.close().unwrap(), CloseResult::Ready));
     assert_eq!(service.read().snapshot().revision(), original.revision());
     assert!(service.history().is_empty());
+}
+
+#[test]
+fn typed_failure_stage_survives_different_last_progress_stage() {
+    let mut registry = Registry::new(limits(), &[]).unwrap();
+    let service = service();
+    let (request, _, _) = make_request(Mode::ExecutionFailure, None, None);
+    let id = registry
+        .admit_canonical(
+            &service,
+            service.read().snapshot().revision().expected(),
+            request,
+            worker,
+        )
+        .unwrap();
+    registry.dispatch().unwrap();
+    let observation = finish(&mut registry, id);
+    assert_eq!(observation.state, JobState::Failed);
+    assert_eq!(observation.progress.unwrap().stage, JobStage::Rendering);
+    assert_eq!(observation.diagnostics[0].stage, Some(JobStage::Analysis));
+    assert!(
+        observation.diagnostics[0]
+            .message
+            .contains("analysis failed")
+    );
+    registry.forget(observation.token.unwrap()).unwrap();
+}
+
+#[test]
+fn failed_directory_durability_keeps_known_replaced_artifact_and_failed_result() {
+    let directory = Directory::new();
+    let output = directory.0.join("output.wav");
+    let temporary = directory.0.join("owned.tmp");
+    std::fs::write(&output, b"previous").unwrap();
+    let service = service();
+    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let (request, _, _) = make_request(
+        Mode::FailedDurability,
+        Some(output.clone()),
+        Some(temporary),
+    );
+    let id = jobs
+        .admit_canonical(
+            &service,
+            service.read().snapshot().revision().expected(),
+            request,
+            worker,
+        )
+        .unwrap();
+    jobs.dispatch().unwrap();
+    let observation = finish(&mut jobs, id);
+    assert_eq!(observation.state, JobState::Failed);
+    assert_eq!(std::fs::read(output).unwrap(), b"new finalized output");
+    assert_eq!(
+        observation.publications[0].outcome,
+        PublicationOutcome::Published
+    );
+    assert!(matches!(
+        observation.publications[0].durability,
+        Some(PublicationDurability::Failed(_))
+    ));
+    assert!(observation.publications[0].prepared_digest.is_some());
+    assert_eq!(
+        observation.temporaries[0].outcome,
+        TemporaryOutcome::Removed
+    );
+    assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::AlreadyTerminal);
+    jobs.forget(observation.token.unwrap()).unwrap();
 }
 
 fn immediate(_: Context) -> Result<Value, JobError> {

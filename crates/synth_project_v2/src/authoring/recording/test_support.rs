@@ -6,7 +6,7 @@ use crate::{
         SourceSampleRate,
     },
     authoring::{
-        compilation::{CompilationCoordinator, ConfirmedActivation},
+        compilation::{ActiveConfirmation, CompilationCoordinator, ConfirmationView},
         operations::*,
         revision::ProjectSnapshot,
     },
@@ -56,7 +56,7 @@ pub(super) fn draft(core: &ApplicationCore) -> RecordedAudioDraft {
 
 pub(super) struct Evidence {
     pub(super) source: ProjectSnapshot,
-    pub(super) confirmation: ConfirmedActivation,
+    pub(super) confirmation: ConfirmationView,
     pub(super) pcm: CanonicalAssetLease,
     pub(super) mapping: RecordedPcmMapping,
     pub(super) selection: SourceInterval,
@@ -67,7 +67,7 @@ impl RecordedPcmEvidence for Evidence {
     fn source_snapshot(&self) -> &ProjectSnapshot {
         &self.source
     }
-    fn confirmation(&self) -> &ConfirmedActivation {
+    fn confirmation(&self) -> &ConfirmationView {
         &self.confirmation
     }
     fn pcm(&self) -> &CanonicalAssetLease {
@@ -87,21 +87,12 @@ impl RecordedPcmEvidence for Evidence {
             .map_or_else(|| evidence_bytes(&self.source, &self.pcm), Ok)
     }
 }
-// The fixture mints a coordinator-only confirmation with one retained Arc<()>
-// identity allocation. It is additional to the borrowed source/PCM pin quotes.
+// The common floor includes a complete independently priced read view.
 pub(super) fn evidence_bytes(
     source: &ProjectSnapshot,
     pcm: &CanonicalAssetLease,
 ) -> Result<RecordingBytes, RecordingError> {
-    let minimum = OwnedAudioProjection::<Evidence>::minimum_retained_bytes(source, pcm)?.as_u64();
-    let identity = u64::try_from(size_of::<[std::sync::atomic::AtomicUsize; 2]>())
-        .map_err(|_| RecordingError::Capacity("synthetic confirmation header arithmetic"))?;
-    minimum
-        .checked_add(identity)
-        .map(RecordingBytes::new)
-        .ok_or(RecordingError::Capacity(
-            "synthetic evidence retention arithmetic",
-        ))
+    OwnedAudioProjection::<Evidence>::minimum_retained_bytes(source, pcm)
 }
 pub(super) fn evidence(
     base: ProjectSnapshot,
@@ -122,7 +113,8 @@ pub(super) fn evidence_with_pcm(
     let ticket = coordinator.begin_compilation().unwrap().unwrap();
     let _completion = coordinator.finish_compilation(ticket, Ok(())).unwrap();
     let ((), token) = coordinator.take_activation().unwrap().unwrap().into_parts();
-    let confirmation = coordinator.confirm_bound_activation(token).unwrap();
+    let active = ActiveConfirmation::unbooked(coordinator.confirm_bound_activation(token).unwrap());
+    let confirmation = active.view().clone();
     Evidence {
         source: base,
         confirmation,

@@ -215,7 +215,7 @@ pub(crate) fn analyze(
             continue;
         };
         let kind = node.kind();
-        let in_voice = node.scope() == crate::ir::ExecutionScope::Voice;
+        let in_voice = node.scope().is_voice();
         let arrivals = index.incoming(*id);
         let latest = arrivals
             .iter()
@@ -331,11 +331,7 @@ pub(crate) fn analyze(
         .nodes()
         .iter()
         .fold(result.compensation_history.get(), |total, node| {
-            let instances = if node.scope() == crate::ir::ExecutionScope::Voice {
-                voices
-            } else {
-                1
-            };
+            let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(
                 crate::node::history_bytes(node.kind(), rate).saturating_mul(u64::from(instances)),
             )

@@ -325,7 +325,7 @@ mod tests {
         let plan = plan(0.25);
         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
         let (control, mut audio) =
-            SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
+            SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
         audio
             .render(AudioBlockMut::new(&mut [0.0; 64], 64, ChannelLayout::Mono).unwrap())
             .unwrap();
@@ -336,7 +336,7 @@ mod tests {
         let plan = plan(0.5);
         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
         control
-            .prepare_replacement(plan, stream, profile(), limits())
+            .prepare_replacement(plan.into(), stream, profile(), limits())
             .unwrap()
     }
     fn no_allocations(f: impl FnOnce()) {

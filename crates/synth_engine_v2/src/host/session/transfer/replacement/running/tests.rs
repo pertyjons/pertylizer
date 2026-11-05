@@ -1,4 +1,8 @@
 use super::super::{PlanReplacementOutcome, PlanReplacementRefusal};
+#[path = "pcm_tests.rs"]
+mod pcm_tests;
+#[path = "quiescent_tests.rs"]
+mod quiescent_tests;
 use super::*;
 use crate::{
     compile::{RenderConfig, compile},
@@ -15,7 +19,8 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(128));
-    let (control, mut audio) = prepare_initial(plan, stream, profile(), limits(), anchor).unwrap();
+    let (control, mut audio) =
+        prepare_initial(plan.into(), stream, profile(), limits(), anchor).unwrap();
     assert_eq!(
         control.snapshot(),
         SessionSnapshot {
@@ -45,7 +50,8 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
 fn prepared_start_cuts_crossing_notes_and_plays_later_onsets() {
     let (plan, stream) = notes_plan();
     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(64));
-    let (_control, mut audio) = prepare_initial(plan, stream, profile(), limits(), anchor).unwrap();
+    let (_control, mut audio) =
+        prepare_initial(plan.into(), stream, profile(), limits(), anchor).unwrap();
     let mut first = [9.0; 64];
     audio
         .render(AudioBlockMut::new(&mut first, 64, ChannelLayout::Mono).unwrap())
@@ -62,6 +68,12 @@ fn prepared_start_cuts_crossing_notes_and_plays_later_onsets() {
 }
 
 fn constant(level: crate::quantities::Amplitude) -> CompiledPlan {
+    constant_with_declarations(level, crate::ir::PlanDeclarations::default())
+}
+fn constant_with_declarations(
+    level: crate::quantities::Amplitude,
+    declarations: crate::ir::PlanDeclarations,
+) -> CompiledPlan {
     use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
     let graph = GraphIr::builder()
         .node(
@@ -75,6 +87,7 @@ fn constant(level: crate::quantities::Amplitude) -> CompiledPlan {
             (NodeId::new(2), PortId::FIRST),
             SignalDomain::Audio,
         )
+        .declaring(declarations)
         .build()
         .unwrap();
     compile(&graph, &RenderConfig::new(profile()))
@@ -117,6 +130,470 @@ fn playing() -> (SessionControl, SessionAudio) {
     collect(&mut control, &mut audio);
     (control, audio)
 }
+
+#[test]
+fn exact_reset_preflight_is_pure_and_its_quote_covers_actual_native_construction() {
+    use crate::schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer};
+    let (mut control, mut audio) = playing();
+    let plan = std::sync::Arc::new(constant(crate::quantities::Amplitude::new(0.75).unwrap()));
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
+    let at = audio.clock();
+    let before = (
+        control.snapshot(),
+        control.publication_serial,
+        control.replacement_credits,
+    );
+    let mut quote = None;
+    let allocation = crate::render_allocation::measure_allocations(|| {
+        quote = Some(
+            control
+                .preflight_running_exact_replacement(&plan, &stream, request(None), at)
+                .unwrap(),
+        );
+    });
+    assert_eq!(allocation.count_total, 0);
+    assert_eq!(
+        (
+            control.snapshot(),
+            control.publication_serial,
+            control.replacement_credits
+        ),
+        before
+    );
+    let quote = quote.unwrap();
+    let mut packet = None;
+    let allocation = crate::render_allocation::measure_allocations(|| {
+        packet = Some(
+            control
+                .prepare_running_exact_replacement(
+                    std::sync::Arc::clone(&plan),
+                    stream.try_copy().unwrap(),
+                    request(None),
+                    |_| Some(at),
+                )
+                .unwrap(),
+        );
+    });
+    assert!(allocation.bytes_max <= quote.construction_backing_bound().get());
+    assert!(
+        u64::try_from(allocation.bytes_current).unwrap() <= quote.retained_backing_bound().get()
+    );
+    let receipt = control.cancel_replacement(packet.unwrap()).unwrap();
+    assert!(matches!(receipt.outcome, PlanReplacementOutcome::Cancelled));
+    assert!(!control.has_replacements());
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
+}
+
+#[test]
+fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio() {
+    use crate::schedule::exact::{
+        AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
+    };
+    for policy in [
+        crate::ir::StealingPolicy::None,
+        crate::ir::StealingPolicy::Oldest {
+            fade: FrameCount::new(8),
+        },
+    ] {
+        let (mut control, mut audio) = playing();
+        let plan = std::sync::Arc::new(crate::schedule::storage_fixture::plan(policy, 2));
+        let mut issuer = ExactNoteIssuer::new().unwrap();
+        let note = issuer.issue().unwrap();
+        let later = issuer.issue().unwrap();
+        let slot = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
+        let key = crate::quantities::KeyIdentity::new(60).unwrap();
+        let at = audio.clock();
+        let PlaybackState::Playing(anchor) = control.snapshot().playback else {
+            panic!("playing fixture");
+        };
+        let position = boundary_anchor(anchor, at, control.snapshot().clock)
+            .unwrap()
+            .position();
+        let events = [
+            ExactPlanEvent::new(
+                PlanPosition::ZERO,
+                ExactCompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    velocity: crate::quantities::NoteVelocity::FULL,
+                    note,
+                },
+            ),
+            ExactPlanEvent::new(
+                position,
+                ExactCompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    velocity: crate::quantities::NoteVelocity::FULL,
+                    note: later,
+                },
+            ),
+            ExactPlanEvent::new(
+                position.checked_add(FrameCount::new(128)).unwrap(),
+                ExactCompiledPayload::NoteOff {
+                    slot,
+                    key,
+                    note: later,
+                },
+            ),
+            ExactPlanEvent::new(
+                PlanPosition::new(512),
+                ExactCompiledPayload::NoteOff { slot, key, note },
+            ),
+        ];
+        let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
+        let mut quote = None;
+        assert_eq!(
+            crate::render_allocation::count_allocs(|| quote = Some(
+                control
+                    .preflight_running_exact_replacement(&plan, &stream, request(None), at)
+                    .unwrap()
+            )),
+            0
+        );
+        let quote = quote.unwrap();
+        let mut packet = None;
+        let allocation = crate::render_allocation::measure_allocations(|| {
+            packet = Some(
+                control
+                    .prepare_running_exact_replacement(
+                        std::sync::Arc::clone(&plan),
+                        stream.try_copy().unwrap(),
+                        request(None),
+                        |_| Some(at),
+                    )
+                    .unwrap(),
+            )
+        });
+        assert!(allocation.bytes_max <= quote.construction_backing_bound().get());
+        assert!(
+            u64::try_from(allocation.bytes_current).unwrap()
+                <= quote.retained_backing_bound().get()
+        );
+        let mut packet = begin(&mut audio, packet.unwrap());
+        let output = fade(&mut audio, &mut packet, 64);
+        assert_eq!(*output.last().unwrap(), 1.0);
+        let receipt = control.collect_replacement(packet).unwrap();
+        assert!(matches!(
+            receipt.outcome,
+            PlanReplacementOutcome::Installed(_)
+        ));
+        assert_eq!(audio.plan_id(), plan.id());
+        assert!(render(&mut audio, 64).iter().all(|sample| *sample == 1.0));
+        // Only the boundary onset may sound. After its release, the older
+        // crossing note must not reappear or remain held until its later Off.
+        assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.0));
+    }
+}
+
+#[test]
+fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation() {
+    use crate::{
+        ir::{NoteProducerDeclaration, PlanDeclarations},
+        schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer},
+    };
+    let (mut control, mut audio) = playing();
+    let plan = std::sync::Arc::new(constant_with_declarations(
+        crate::quantities::Amplitude::UNITY,
+        PlanDeclarations {
+            note_producers: vec![NoteProducerDeclaration {
+                compiled: false,
+                simultaneous_notes: HeldNoteCount::measured(1),
+                simultaneous_holds: EventCount::NONE,
+            }],
+            ..PlanDeclarations::default()
+        },
+    ));
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
+    let at = audio.clock();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| assert!(matches!(
+            control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
+            Err(PlanReplacementError::NoteObligations)
+        ))),
+        0
+    );
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| assert!(matches!(
+            control.prepare_running_exact_replacement(
+                std::sync::Arc::clone(&plan),
+                stream,
+                request(None),
+                |_| Some(at)
+            ),
+            Err(PlanReplacementError::NoteObligations)
+        ))),
+        0
+    );
+    assert!(!control.has_replacements());
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
+}
+
+#[test]
+fn incoming_note_script_without_an_authored_source_refuses_before_any_native_allocation() {
+    use crate::{
+        ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
+        schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer},
+        script::{ProjectSeed, ScriptIdentity, ScriptStateId},
+    };
+    let (mut control, mut audio) = playing();
+    let node = NodeId::new(10);
+    let program = ScriptIdentity::new(node, ScriptStateId::new(42), ProjectSeed::new(99))
+        .compile_note(
+            "out.pitch = note_pitch",
+            profile().capabilities().sample_rate(),
+            &[],
+        )
+        .unwrap();
+    let graph = GraphIr::builder()
+        .script(program, ExecutionScope::Global)
+        .node(
+            NodeId::new(1),
+            IrNodeKind::Constant {
+                level: crate::quantities::Amplitude::UNITY,
+            },
+            ExecutionScope::Global,
+        )
+        .node(NodeId::new(2), IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (NodeId::new(1), PortId::FIRST),
+            (NodeId::new(2), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .build()
+        .unwrap();
+    let plan = std::sync::Arc::new(
+        compile(&graph, &RenderConfig::new(profile()))
+            .into_plan()
+            .unwrap(),
+    );
+    assert!(!crate::stream::StreamControl::has_external_note_ranges(
+        &plan
+    ));
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
+    let at = audio.clock();
+    let expected = |result: Result<RunningExactResetStorageQuote, PlanReplacementError>| {
+        assert!(
+            matches!(result, Err(PlanReplacementError::Prepare(HostError::Compile(crate::diagnostics::CompileError::Script { node: found, fault: crate::script::ScriptFault::NoteSourceRequired }))) if found == node)
+        );
+    };
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| expected(
+            control.preflight_running_exact_replacement(&plan, &stream, request(None), at)
+        )),
+        0
+    );
+    let mut result = None;
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| result =
+            Some(control.prepare_running_exact_replacement(
+                std::sync::Arc::clone(&plan),
+                stream,
+                request(None),
+                |_| Some(at)
+            ))),
+        0
+    );
+    assert!(
+        matches!(result.unwrap(), Err(PlanReplacementError::Prepare(HostError::Compile(crate::diagnostics::CompileError::Script { node: found, fault: crate::script::ScriptFault::NoteSourceRequired }))) if found == node)
+    );
+    assert!(!control.has_replacements());
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
+}
+
+#[test]
+fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_credits() {
+    use crate::schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer};
+    let (mut control, audio) = playing();
+    let plan = std::sync::Arc::new(constant(crate::quantities::Amplitude::new(0.75).unwrap()));
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
+    let at = audio.clock();
+    enum Pressure {
+        Control,
+        Commands,
+        Scratch,
+        Timeline,
+        Boundary,
+    }
+    for pressure in [
+        Pressure::Control,
+        Pressure::Commands,
+        Pressure::Scratch,
+        Pressure::Timeline,
+        Pressure::Boundary,
+    ] {
+        let mut request = request(None);
+        let mut boundary = at;
+        match pressure {
+            Pressure::Control => request.transfer.control_bytes = PreparedBytes::limit(1).unwrap(),
+            Pressure::Commands => {
+                request.transfer.session.command_bytes = PreparedBytes::limit(1).unwrap()
+            }
+            Pressure::Scratch => {
+                request.transfer.control_bytes =
+                    SessionControl::metadata_layout(request.transfer).unwrap().1
+            }
+            Pressure::Timeline => request.maximum_timeline_events = EventCount::NONE,
+            Pressure::Boundary => boundary = SampleTime::new(at.as_u64().checked_add(1).unwrap()),
+        }
+        let before = (
+            control.snapshot(),
+            control.publication_serial,
+            control.replacement_credits,
+        );
+        let allocation = crate::render_allocation::measure_allocations(|| {
+            let error = control
+                .preflight_running_exact_replacement(&plan, &stream, request, boundary)
+                .unwrap_err();
+            match pressure {
+                Pressure::Control | Pressure::Commands => assert!(matches!(
+                    error,
+                    PlanReplacementError::Prepare(crate::host::HostError::Session(
+                        SessionError::ByteBudget { .. }
+                    ))
+                )),
+                Pressure::Scratch => assert!(matches!(error, PlanReplacementError::RunningBytes)),
+                Pressure::Timeline => assert!(matches!(
+                    error,
+                    PlanReplacementError::RunningTimeline { .. }
+                )),
+                Pressure::Boundary => {
+                    assert!(matches!(error, PlanReplacementError::RunningBoundary))
+                }
+            }
+        });
+        assert_eq!(allocation.count_total, 0);
+        assert_eq!(
+            (
+                control.snapshot(),
+                control.publication_serial,
+                control.replacement_credits
+            ),
+            before
+        );
+    }
+    let packet = control
+        .prepare_running_exact_replacement(
+            std::sync::Arc::clone(&plan),
+            stream.try_copy().unwrap(),
+            request(None),
+            |_| Some(at),
+        )
+        .unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| {
+            assert!(matches!(
+                control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
+                Err(PlanReplacementError::RunningTransport)
+            ));
+        }),
+        0
+    );
+    let receipt = control.cancel_replacement(packet).unwrap();
+    assert!(matches!(receipt.outcome, PlanReplacementOutcome::Cancelled));
+}
+
+#[test]
+fn exact_reset_preflight_checks_the_incoming_play_cost_before_any_native_preparation() {
+    use crate::{
+        profile::{EventLimits, ProducerShares, RenderLimits},
+        schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer},
+    };
+    let base = profile();
+    let limits = base.limits();
+    let events = limits.events();
+    let shares = events.shares();
+    let shares = ProducerShares::new(
+        shares.compiled_event_share(),
+        shares.authored_runtime_event_share(),
+        shares.live_event_share(),
+        EventCount::limit(1).unwrap(),
+        shares.internal_event_share(),
+        shares.release_event_share(),
+        shares.release_hold_capacity(),
+    )
+    .unwrap();
+    let events = EventLimits::new(
+        events.max_events_per_quantum(),
+        events.max_note_expansion_per_tick(),
+        events.max_scheduled_events_in_flight(),
+        events.forward_event_horizon(),
+        events.queues(),
+        shares,
+    )
+    .unwrap();
+    let limits = RenderLimits::new(
+        limits.stream(),
+        limits.graph(),
+        limits.voices(),
+        events,
+        limits.observation(),
+        limits.mixing(),
+        limits.memory(),
+        limits.script(),
+        limits.recording(),
+        limits.cost(),
+    )
+    .unwrap();
+    let low_share = HostProfile::new(base.capabilities(), limits).unwrap();
+    let (mut control, mut audio) = playing();
+    let (plan, _) = notes_plan();
+    assert!(
+        crate::host::session::SessionRuntime::play_cost(&plan)
+            .unwrap()
+            .get()
+            > 1
+    );
+    let plan = std::sync::Arc::new(plan);
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
+    let mut request = request(None);
+    request.profile = low_share;
+    let at = audio.clock();
+    let before = (
+        control.snapshot(),
+        control.publication_serial,
+        control.replacement_credits,
+    );
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| {
+            assert!(matches!(
+                control.preflight_running_exact_replacement(&plan, &stream, request, at),
+                Err(PlanReplacementError::Prepare(
+                    crate::host::HostError::Session(SessionError::SessionShare)
+                ))
+            ));
+        }),
+        0
+    );
+    assert_eq!(
+        (
+            control.snapshot(),
+            control.publication_serial,
+            control.replacement_credits
+        ),
+        before
+    );
+    // The actual constructor has the same typed refusal, but the managed caller
+    // can now discover it before taking its coordinator activation token.
+    assert!(matches!(
+        control.prepare_running_exact_replacement(
+            std::sync::Arc::clone(&plan),
+            stream.try_copy().unwrap(),
+            request,
+            |_| Some(at)
+        ),
+        Err(PlanReplacementError::Prepare(
+            crate::host::HostError::Session(SessionError::SessionShare)
+        ))
+    ));
+    assert!(!control.has_replacements());
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
+}
 fn candidate(
     control: &mut SessionControl,
     at: SampleTime,
@@ -125,7 +602,7 @@ fn candidate(
     let plan = constant(crate::quantities::Amplitude::UNITY);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     control
-        .prepare_running_replacement(plan, stream, request(end), |_| Some(at))
+        .prepare_running_replacement(plan.into(), stream, request(end), |_| Some(at))
         .unwrap()
 }
 fn begin(
@@ -319,7 +796,7 @@ fn fresh_counters_accept_transport_and_the_next_native_replacement() {
         let plan = constant(crate::quantities::Amplitude::new(0.25).unwrap());
         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
         let candidate = control
-            .prepare_replacement(plan, stream, profile(), limits())
+            .prepare_replacement(plan.into(), stream, profile(), limits())
             .unwrap();
         let returned = audio.install_replacement(candidate).unwrap();
         assert!(matches!(
@@ -360,7 +837,7 @@ fn fresh_counters_accept_transport_and_the_next_native_replacement() {
     let plan = constant(crate::quantities::Amplitude::new(0.5).unwrap());
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let candidate = control
-        .prepare_replacement(plan, stream, profile(), limits())
+        .prepare_replacement(plan.into(), stream, profile(), limits())
         .unwrap();
     let returned = audio.install_replacement(candidate).unwrap();
     assert!(matches!(
@@ -397,7 +874,7 @@ fn ordinary_oscillator(profile: HostProfile, hz: f32) -> (SessionControl, Sessio
     let plan = oscillator(profile, hz);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
+        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -430,7 +907,7 @@ fn running_oscillators_match_independently_started_ordinary_players_at_four_rate
             request.profile = profile;
             let at = audio.clock();
             let prepared = control
-                .prepare_running_replacement(plan, stream, request, |_| Some(at))
+                .prepare_running_replacement(plan.into(), stream, request, |_| Some(at))
                 .unwrap();
             let mut candidate = begin(&mut audio, prepared);
             let mut actual = Vec::new();
@@ -496,7 +973,7 @@ fn maximum_timeline_late_publication_is_refused_once_and_returns_its_credit() {
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
     let at = audio.clock();
     let prepared = control
-        .prepare_running_replacement(plan, stream, request(None), |_| Some(at))
+        .prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at))
         .unwrap();
     render(&mut audio, 64); // Concurrent audio can pass B even at the admitted cold limit.
     let returned = begin(&mut audio, prepared);
@@ -592,7 +1069,7 @@ fn early_begin_keeps_the_candidate_ready_and_a_second_preparation_refuses() {
     let plan = constant(crate::quantities::Amplitude::UNITY);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_running_replacement(plan, stream, request(None), |_| Some(at)),
+        control.prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at)),
         Err(PlanReplacementError::RunningTransport)
     ));
     let fence = audio.publication_serial;
@@ -612,7 +1089,7 @@ fn a_post_fade_clock_failure_replaces_installed_with_interrupted_and_silences_th
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let at = SampleTime::new(u64::MAX - 127);
     let (mut control, mut audio) = prepare_initial(
-        plan,
+        plan.into(),
         stream,
         profile(),
         limits(),
@@ -646,7 +1123,7 @@ fn a_timeline_over_the_cold_limit_refuses_before_reserving_a_credit() {
     request.maximum_timeline_events = EventCount::limit(3).unwrap();
     let serial = control.publication_serial;
     assert!(matches!(
-        control.prepare_running_replacement(plan, stream, request, |_| panic!(
+        control.prepare_running_replacement(plan.into(), stream, request, |_| panic!(
             "admission must precede the boundary chooser"
         )),
         Err(PlanReplacementError::RunningTimeline { .. })
@@ -675,10 +1152,16 @@ fn cold_bootstrap_matches_normal_boundary_adoption_with_nonzero_position_automat
     )];
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(128));
-    let (_, mut subject) =
-        prepare_initial(plan.clone(), stream.clone(), profile(), limits(), anchor).unwrap();
+    let (_, mut subject) = prepare_initial(
+        plan.clone().into(),
+        stream.clone(),
+        profile(),
+        limits(),
+        anchor,
+    )
+    .unwrap();
     let (mut control, mut reference) =
-        SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
+        SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
     // Only seed the stopped position/clock. Normal rendering must perform its own
     // boundary offer and scheduler adoption; the subject already adopted off-thread.
     control.acknowledged = SessionSnapshot {

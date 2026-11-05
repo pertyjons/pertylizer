@@ -532,27 +532,29 @@ fn nineteen_tet() -> PreparedTuning {
 
 /// Two independently playable voices, each with its own oscillator and its own scope.
 fn two_scope_voice(voice_tuning: PreparedTuning, instance_tuning: PreparedTuning) -> GraphIr {
+    scoped_voice_pair(
+        ExecutionScope::Voice,
+        ExecutionScope::InstrumentInstance,
+        voice_tuning,
+        instance_tuning,
+    )
+}
+
+fn scoped_voice_pair(
+    first_scope: ExecutionScope,
+    second_scope: ExecutionScope,
+    voice_tuning: PreparedTuning,
+    instance_tuning: PreparedTuning,
+) -> GraphIr {
     GraphIr::builder()
-        .node(OSCILLATOR, sine(), ExecutionScope::Voice)
-        .node(ENVELOPE, envelope(), ExecutionScope::Voice)
-        .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
-        .node(
-            SECOND_OSCILLATOR,
-            sine(),
-            ExecutionScope::InstrumentInstance,
-        )
-        .node(
-            SECOND_ENVELOPE,
-            envelope(),
-            ExecutionScope::InstrumentInstance,
-        )
+        .node(OSCILLATOR, sine(), first_scope)
+        .node(ENVELOPE, envelope(), first_scope)
+        .node(AMPLIFIER, IrNodeKind::Amplifier, first_scope)
+        .node(SECOND_OSCILLATOR, sine(), second_scope)
+        .node(SECOND_ENVELOPE, envelope(), second_scope)
         // Read by nothing: what puts the second oscillator in the second envelope's island
         // (`P08-S002`), so its pitch destination is one the second note reaches.
-        .node(
-            SECOND_AMPLIFIER,
-            IrNodeKind::Amplifier,
-            ExecutionScope::InstrumentInstance,
-        )
+        .node(SECOND_AMPLIFIER, IrNodeKind::Amplifier, second_scope)
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
         .connect(
             (OSCILLATOR, PortId::FIRST),
@@ -579,8 +581,8 @@ fn two_scope_voice(voice_tuning: PreparedTuning, instance_tuning: PreparedTuning
             (SECOND_AMPLIFIER, synth_engine_v2::node::AMPLIFIER_CONTROL),
             SignalDomain::Control,
         )
-        .tuning(ExecutionScope::Voice, voice_tuning)
-        .tuning(ExecutionScope::InstrumentInstance, instance_tuning)
+        .tuning(first_scope, voice_tuning)
+        .tuning(second_scope, instance_tuning)
         .declaring(common::compiled_notes(4))
         .build()
         .expect("a readable plan")
@@ -1208,4 +1210,219 @@ fn a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises() {
             .all(|sample| *sample == 0.0),
         "the voice sounds before its note"
     );
+}
+
+fn instrument_scope(ordinal: u64) -> ExecutionScope {
+    use synth_engine_v2::logical::{LogicalInstrumentIdentity, ProjectNamespace};
+    ExecutionScope::InstrumentVoice(
+        LogicalInstrumentIdentity::new(ProjectNamespace::from_bytes([17; 16]), ordinal).unwrap(),
+    )
+}
+
+#[test]
+fn named_instrument_voice_scopes_replicate_and_bind_only_their_own_tuning_and_pitch() {
+    let first = instrument_scope(1);
+    let second = instrument_scope(2);
+    let ir = scoped_voice_pair(first, second, twelve_tet(), nineteen_tet());
+    let plan = plan(&ir);
+    assert_eq!(plan.prepared_tunings().len(), 2);
+    for (played, oscillator, other, expected) in [
+        (ENVELOPE, OSCILLATOR, SECOND_OSCILLATOR, twelve_tet()),
+        (
+            SECOND_ENVELOPE,
+            SECOND_OSCILLATOR,
+            OSCILLATOR,
+            nineteen_tet(),
+        ),
+    ] {
+        let slot = plan.resolve_note(played).unwrap();
+        let own = plan
+            .resolve_parameter(oscillator, parameters::SINE_FREQUENCY)
+            .unwrap();
+        let other = plan
+            .resolve_parameter(other, parameters::SINE_FREQUENCY)
+            .unwrap();
+        let own = &plan.parameter_targets()[own.index()];
+        let other = &plan.parameter_targets()[other.index()];
+        assert_eq!(
+            own.instances.get(),
+            4,
+            "every group uses the actual common identity pool"
+        );
+        let pitch: Vec<_> = plan
+            .note_magnitudes_of(slot)
+            .iter()
+            .filter(|entry| entry.magnitude == NoteMagnitude::Pitch)
+            .collect();
+        assert_eq!(pitch.len(), 1);
+        assert_eq!(pitch[0].node, own.node);
+        assert_ne!(pitch[0].node, other.node);
+        let tuning = pitch[0].tuning.unwrap();
+        assert_eq!(plan.prepared_tunings()[tuning.index()], expected);
+    }
+    let shared = scoped_voice_pair(first, second, twelve_tet(), twelve_tet());
+    assert_eq!(
+        prepared_bytes(&ir) - prepared_bytes(&shared),
+        PreparedTuning::prepared_bytes()
+    );
+}
+
+#[test]
+fn distinct_voice_scope_cables_and_modulation_refuse_in_both_directions() {
+    for (source, target) in [
+        (instrument_scope(1), instrument_scope(2)),
+        (instrument_scope(2), instrument_scope(1)),
+        (ExecutionScope::Voice, instrument_scope(1)),
+        (instrument_scope(1), ExecutionScope::Voice),
+    ] {
+        let cable = GraphIr::builder()
+            .node(OSCILLATOR, sine(), source)
+            .node(AMPLIFIER, IrNodeKind::Amplifier, target)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (OSCILLATOR, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap();
+        assert!(matches!(
+            synth_engine_v2::compile::compile(&cable, &synth_engine_v2::compile::RenderConfig::new(profile(256, ChannelLayout::Mono))).into_plan(),
+            Err(CompileError::VoiceScopeCableCrossing { source_scope, target_scope, .. })
+                if source_scope == source && target_scope == target
+        ));
+        let modulation = GraphIr::builder()
+            .node(
+                ENVELOPE,
+                IrNodeKind::NoteSource {
+                    kind: synth_engine_v2::controller::NoteSource::Velocity,
+                },
+                source,
+            )
+            .node(OSCILLATOR, sine(), target)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (OSCILLATOR, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .modulate(
+                (ENVELOPE, PortId::FIRST),
+                (OSCILLATOR, parameters::SINE_FREQUENCY),
+                ModulationDepth::new(ModulationUnit::Semitones, 12.0).unwrap(),
+            )
+            .declaring(common::compiled_notes(4))
+            .build()
+            .unwrap();
+        assert!(matches!(
+            synth_engine_v2::compile::compile(&modulation, &synth_engine_v2::compile::RenderConfig::new(profile(256, ChannelLayout::Mono))).into_plan(),
+            Err(CompileError::ModulationScopeCrossing { source_scope, target_scope, .. })
+                if source_scope == source && target_scope == target
+        ));
+    }
+}
+
+#[test]
+fn named_instrument_scopes_render_distinct_tunings_without_cross_trigger_or_release() {
+    use synth_engine_v2::{
+        offline::{OfflineEvent, render_offline},
+        quantities::{KeyIdentity, NoteVelocity},
+        schedule::CompiledPayload,
+        time::{FrameCount, PlanPosition, SampleTime},
+    };
+    const MIX: NodeId = NodeId::new(90);
+    let mut graph = GraphIr::builder()
+        .node(MIX, IrNodeKind::Mix, ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (MIX, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .declaring(common::compiled_notes(4));
+    for (scope, tuning, oscillator, gate, amplifier) in [
+        (
+            instrument_scope(1),
+            twelve_tet(),
+            OSCILLATOR,
+            ENVELOPE,
+            AMPLIFIER,
+        ),
+        (
+            instrument_scope(2),
+            nineteen_tet(),
+            SECOND_OSCILLATOR,
+            SECOND_ENVELOPE,
+            SECOND_AMPLIFIER,
+        ),
+    ] {
+        graph = graph
+            .node(oscillator, sine(), scope)
+            .node(gate, envelope(), scope)
+            .node(amplifier, IrNodeKind::Amplifier, scope)
+            .connect(
+                (oscillator, PortId::FIRST),
+                (amplifier, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (gate, PortId::FIRST),
+                (amplifier, synth_engine_v2::node::AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (amplifier, PortId::FIRST),
+                (MIX, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .tuning(scope, tuning);
+    }
+    let plan = admit(&graph.build().unwrap(), profile(256, ChannelLayout::Stereo));
+    let first = plan.resolve_note(ENVELOPE).unwrap();
+    let second = plan.resolve_note(SECOND_ENVELOPE).unwrap();
+    let key = KeyIdentity::new(72).unwrap();
+    let on = |slot| CompiledPayload::NoteOn {
+        slot,
+        key,
+        velocity: NoteVelocity::FULL,
+    };
+    let off = |slot| CompiledPayload::NoteOff { slot, key };
+    let events = [
+        OfflineEvent::new(SampleTime::new(0), on(first)),
+        OfflineEvent::new(SampleTime::new(256), on(second)),
+        OfflineEvent::new(SampleTime::new(512), off(first)),
+        OfflineEvent::new(SampleTime::new(1024), off(second)),
+    ];
+    let actual = render_offline(plan, FrameCount::new(2048), PlanPosition::ZERO, &events).unwrap();
+    // Independent anonymous single-voice renders are the DSP references. Each
+    // envelope has zero release, so its exact authored off makes later samples
+    // zero. Equal keys deliberately overlap while their distinct scales differ.
+    let mut first = render_note(key, NoteVelocity::FULL, twelve_tet(), 0, 32);
+    let mut second = render_note(key, NoteVelocity::FULL, nineteen_tet(), 256, 32);
+    first[512..].fill(0.0);
+    second[1024..].fill(0.0);
+    assert_eq!(actual.len(), first.len() * 2);
+    assert!(actual[0..512].iter().any(|sample| sample.abs() > 0.1));
+    assert!(actual[1024..2048].iter().any(|sample| sample.abs() > 0.1));
+    for (frame, ((actual, first), second)) in actual
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(&first)
+        .zip(&second)
+        .enumerate()
+    {
+        for channel in actual {
+            assert!(
+                (channel - (first + second)).abs() < 0.000_001,
+                "frame {frame}: scoped output {channel} differs from independent sum {}",
+                first + second
+            );
+        }
+    }
 }

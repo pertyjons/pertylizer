@@ -1,0 +1,48 @@
+I found no blocking defect in the scope you declared. I checked every cited figure against the raw log and normalized summary by hand, and each one matches: the per-edit table, the ~100.02% ratio, the 7,340,032 B PCM difference, the branch and pin-drop retention, the asset drop-order traces and the peak examples. The log has 81 + 6 records and `1 passed`.
+
+There are five defects. #2 is an internal contradiction, which your stopping rule treats as blocking acceptance, so it needs repair before acceptance. #1 should be repaired before acceptance. The rest are minor.
+
+## Defects
+
+1. **The case against a count-only limit leaves out the per-document limit that already exists.**
+   - EVD-0029 says a transaction-count bound fails "across arbitrary document sizes" (`EVD-0029-history-retention.md:29-30`). ADR-0015 says "a transaction-count limit alone is insufficient" (`ADR-0015-history-representation.md:72`).
+   - That doesn't describe the current code. Every capture already has to fit `document_bytes`, both for edits (`operations.rs:669`) and for restorations (`history.rs:87`). Document size is therefore not arbitrary, and the current limits do give a worst-case bound: roughly the history-unit count × the per-document backing.
+   - The real gap is narrower. `document_bytes` limits only the encoded length. Nothing charges typed backing, and EVD-0029 never measures the typed-to-encoded ratio.
+   - The recommendation still holds. Its premise should say "count × encoded-length limits give no typed-backing bound", not "count alone".
+
+2. **The three documents disagree on the order of the acceptance steps.**
+   - ADR-0015 says: commit, then rerun EVD-0029, then qualify admission (`ADR-0015-history-representation.md:112`).
+   - `NOW.md:29-30` and `phase-10c-work.md:55-56` say: admission first, then the committed-source evidence.
+   - The admission slice will change `operations.rs`, which is part of the source set the receipt hashes. A rerun done before admission would therefore measure a revision other than the one being accepted.
+   - The ADR should say which revision the acceptance rerun measures, or why admission cannot change the measured retention.
+
+3. **The Results leave out the extra copy kept after an undo.**
+   - The first undo-all adds about one full copy of the document, and that copy stays through redo and every later cycle.
+   - At 2048 notes and 32 edits, retention goes from 20,135,144 to 20,745,152 B, an increase of 610,008 B. At 256 notes it rises by 79,255 B; at 1 note by 4,212 B.
+   - The cause is that `prepare_history_restore` publishes a fresh, unshared document. It does not reuse the history capture.
+   - The "Retained bytes stay unchanged…" statement is only true measured against `redo_all`. The ADR's "Accepted cost" bullet (`:96`) lists only the duplication per captured revision.
+   - This observation is the evidence for the restoration allowance the ADR requires, but it isn't reported anywhere.
+
+4. **One error message in the normalizer still names the wrong holder.** `history_retention_summary.py:95` reports "remaining owner lost asset custody". In the `owner_first` order, the holder at row 5 is the pin. The method reread raised the same problem in the harness (its finding 5); it was fixed there but not here.
+
+5. **Provenance gaps.** None of these plausibly changes a number.
+   - The normalized summary contains no `output_sha256` or receipt digest.
+   - The reproduction command prints the summary to stdout and never writes the linked summary file. Nothing therefore ties the committed summary to the receipted log, which is why I checked it by hand.
+   - The receipt's source set leaves out `crates/synth_script/assets/yams.md`, which is compiled in through `include_str!` at `synth_script/src/lib.rs:41`, and `.cargo/config.toml`.
+
+## Non-blocking note for the admission slice
+
+`ProjectSnapshot::retained_storage_bytes` (`revision.rs:240`) already computes a snapshot's retained backing with no sharing credit. Neither document mentions it. Adjacent history entries share one capture: entry *i*'s before is the same object as entry *i−1*'s after. Charging each entry with that function would therefore count shared captures twice. The ADR allows a deliberate overcharge, so it would need to say so if it uses this function.
+
+## Checked and holding
+
+- **Ownership:** the owner-lifetime asset attribution is correct. `DocumentRevisionOwner.admitted_assets` keeps the asset after every visible reference is gone, as the doc comment at `operations.rs:114-117` says.
+- **Snapshot contents:** the claim that each snapshot holds the typed document plus its encoding while the PCM is shared matches `SnapshotContent` (`revision.rs:214`).
+- **Allocator caveats:** the reallocation caveat covers peaks, volumes and counts. "Absolute" is defined as relative to the measured owner's lifetime. Construction peaks are attributed to the fixture.
+- **Zero-history controls:** these are correctly described as instrument null controls, not as claims about empty undo/redo requests.
+- **Status:** EVD-0029 stays Active/Pending and ADR-0015 stays Proposed. That matches `evidence/README.md:57-61`, and no Accepted status or phase exit is claimed.
+- **Normalizer tests:** all 10 tests target the refusal paths they claim to cover.
+
+## Not verified
+
+I had only read and search tools, so I could not recompute any SHA-256: neither the log's `output_sha256` nor whether the current Python files match their hashes in the receipt. I also did not rerun the gate.

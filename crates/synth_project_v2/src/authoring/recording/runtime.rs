@@ -6,6 +6,15 @@ use crate::authoring::compilation::{
 };
 
 impl<P, B: CaptureBackend> RecordingOwner<P, B> {
+    fn require_external_activation(&self) -> Result<(), RecordingError> {
+        if self.backend.managed_runtime() {
+            Err(RecordingError::Intent(
+                "managed hosts activate only through backend preparation and collection",
+            ))
+        } else {
+            Ok(())
+        }
+    }
     /// Immutable application access permits canonical job capture. It exposes no
     /// mutable revision authority or bypass around recording serialization.
     pub fn application(&self) -> &ApplicationService<P> {
@@ -33,18 +42,21 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         Ok(self.application.finish_compilation(ticket, outcome)?)
     }
     pub fn take_activation(&mut self) -> Result<Option<ActivationRequest<P>>, RecordingError> {
+        self.require_external_activation()?;
         self.backend.runtime_admission_ready()?;
         Ok(self.application.take_activation()?)
     }
-    pub fn confirm_activation(&mut self, token: ActivationToken) -> Result<(), CoordinatorError> {
-        self.application.confirm_activation(token)
+    pub fn confirm_activation(&mut self, token: ActivationToken) -> Result<(), RecordingError> {
+        self.require_external_activation()?;
+        Ok(self.application.confirm_activation(token)?)
     }
     pub fn refuse_activation(
         &mut self,
         token: ActivationToken,
         diagnostics: RuntimeDiagnostics,
-    ) -> Result<(), CoordinatorError> {
-        self.application.refuse_activation(token, diagnostics)
+    ) -> Result<(), RecordingError> {
+        self.require_external_activation()?;
+        Ok(self.application.refuse_activation(token, diagnostics)?)
     }
     /// External trusted hosts report a failure after physical adoption through
     /// this path; the old audible claim is no longer known to be valid.
@@ -52,9 +64,11 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         &mut self,
         token: ActivationToken,
         diagnostics: RuntimeDiagnostics,
-    ) -> Result<(), CoordinatorError> {
-        self.application
-            .reject_adopted_activation(token, diagnostics)
+    ) -> Result<(), RecordingError> {
+        self.require_external_activation()?;
+        Ok(self
+            .application
+            .reject_adopted_activation(token, diagnostics)?)
     }
     pub fn resume_scheduling(&mut self) -> Result<(), CoordinatorError> {
         self.application.resume_scheduling()
@@ -136,7 +150,7 @@ impl<P, B: CaptureRuntimeBackend<P>> RecordingOwner<P, B> {
                 {
                     Ok(()) => Ok(false),
                     Err(error) => {
-                        self.backend.runtime_confirmation_failed(&error);
+                        self.backend.runtime_confirmation_failed(&error, None);
                         Err(error.into())
                     }
                 }
@@ -162,12 +176,28 @@ impl<P, B: CaptureRuntimeBackend<P>> RecordingOwner<P, B> {
         self.require_managed_runtime()?;
         let outcome = match self.backend.collect_runtime() {
             RuntimeCollection::Pending => Ok(RuntimeCollectionStatus::Pending),
-            RuntimeCollection::Applied(token) => {
+            RuntimeCollection::Unavailable(notice, diagnostics) => self
+                .application
+                .observe_runtime_unavailable(notice, diagnostics)
+                .map(RuntimeCollectionStatus::Unavailable),
+            RuntimeCollection::Applied(token, grant) => {
                 match self.application.confirm_bound_activation(token) {
-                    Ok(notice) => Ok(RuntimeCollectionStatus::Applied(
-                        self.backend.runtime_confirmed(notice),
-                    )),
-                    Err(error) => Err(error),
+                    Ok(notice) => match self.backend.runtime_confirmed(notice, grant) {
+                        RuntimeConfirmation::Qualified => Ok(RuntimeCollectionStatus::Applied(
+                            RuntimeQualification::Qualified,
+                        )),
+                        RuntimeConfirmation::Unqualified(notice, diagnostics) => self
+                            .application
+                            .observe_runtime_unavailable(notice, diagnostics)
+                            .map(|_| {
+                                RuntimeCollectionStatus::Applied(RuntimeQualification::Unqualified)
+                            }),
+                    },
+                    Err(error) => {
+                        self.backend
+                            .runtime_confirmation_failed(&error, Some(grant));
+                        return Err(error.into());
+                    }
                 }
             }
             RuntimeCollection::RefusedBeforeAdoption(token, diagnostics) => self
@@ -182,7 +212,7 @@ impl<P, B: CaptureRuntimeBackend<P>> RecordingOwner<P, B> {
         let status = match outcome {
             Ok(status) => status,
             Err(error) => {
-                self.backend.runtime_confirmation_failed(&error);
+                self.backend.runtime_confirmation_failed(&error, None);
                 return Err(error.into());
             }
         };

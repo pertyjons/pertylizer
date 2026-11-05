@@ -216,3 +216,39 @@ fn sorted_reference_insert_guards_and_overflow_quotes_refuse_without_mutating_co
         Err(ScheduleStorageError::Layout)
     );
 }
+
+#[test]
+fn admitted_exact_copy_preserves_all_authority_and_refuses_allocation_without_mutation() {
+    let plan = fixture::plan(StealingPolicy::None, 2);
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    for pairs in [0, 1, 32] {
+        let input = events(&plan, &mut issuer, pairs);
+        let original = AdmittedExactCompiledStream::admit(&plan, &issuer, &input).unwrap();
+        let mut copy = None;
+        let allocations = crate::render_allocation::count_allocs(|| {
+            copy = Some(original.try_copy().unwrap());
+        });
+        assert_eq!(allocations, u64::from(pairs != 0));
+        let copy = copy.unwrap();
+        assert_eq!(copy, original);
+        assert_eq!(copy.plan(), plan.id());
+        assert_eq!(copy.issuer(), issuer.id());
+        assert_eq!(
+            copy.retained_backing_bytes(),
+            original.retained_backing_bytes()
+        );
+        if pairs != 0 {
+            assert_eq!(
+                crate::render_allocation::count_allocs(|| {
+                    assert!(matches!(
+                        arrays::faults::after(0, || original.try_copy()),
+                        Err(ScheduleStorageError::Allocation("exact stream copy"))
+                    ));
+                }),
+                0
+            );
+            assert_eq!(original.events(), input);
+            assert_eq!(original.issuer(), issuer.id());
+        }
+    }
+}

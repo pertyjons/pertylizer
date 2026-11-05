@@ -26,14 +26,17 @@ fn public_fresh_identity_owners_fit_readonly_quotes_and_report_exact_retention()
             table = Some(IdentityTable::from_admitted_ranges(&ranges).unwrap());
         });
         let table = table.unwrap();
-        assert_eq!(info.bytes_max, quote.table_backing_bound().get());
+        assert_eq!(
+            info.bytes_max,
+            quote.table_construction_backing_bound().get()
+        );
         assert_eq!(
             u64::try_from(info.bytes_current).unwrap(),
             table.retained_backing_bytes().unwrap().get()
         );
         assert_eq!(
             table.retained_backing_bytes().unwrap(),
-            quote.table_backing_bound()
+            quote.table_retained_backing_bound()
         );
         assert_eq!(
             table.storage_bytes(),

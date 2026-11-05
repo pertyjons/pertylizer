@@ -40,6 +40,12 @@ pub enum PreparationStage {
     LoweringInputs,
     Warnings,
     Renderer,
+    MixedTargetBinding,
+    MixedStream,
+    Ingress,
+    MixedOccurrence,
+    MixedArm,
+    PlanView,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PreparationStorageError {

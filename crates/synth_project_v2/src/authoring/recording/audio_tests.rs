@@ -85,6 +85,33 @@ fn projection_capacity_refuses_before_metadata_copy_and_accepts_exact_peak() {
     AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).unwrap();
 }
 #[test]
+fn omitting_exactly_the_confirmation_view_fails_the_common_evidence_floor() {
+    let core = crate::authoring::operations::tests::core();
+    let mut evidence = evidence(core.snapshot(), selection(), 11, 20);
+    let full =
+        OwnedAudioProjection::<Evidence>::minimum_retained_bytes(&evidence.source, &evidence.pcm)
+            .unwrap();
+    let view = crate::authoring::compilation::ConfirmationView::backing_bytes().unwrap();
+    evidence.declared = Some(RecordingBytes::new(full.as_u64() - view.as_u64()));
+    let refused = OwnedAudioProjection::from_evidence(evidence);
+    let measured = allocation_counter::measure(|| {
+        assert!(matches!(
+            refused.retained_bytes(),
+            Err(RecordingError::Capacity("audio evidence minimum retention"))
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+    let accepted = OwnedAudioProjection::from_evidence(evidence_with_pcm(
+        core.snapshot(),
+        selection(),
+        11,
+        20,
+        refused.pcm().clone(),
+    ));
+    assert_eq!(accepted.retained_bytes().unwrap(), full);
+}
+
+#[test]
 fn evidence_minimum_and_foreign_source_shape_window_and_revision_are_checked() {
     let mut core = crate::authoring::operations::tests::core();
     let context = context(&core, RecordingQuantization::Off);
@@ -165,7 +192,7 @@ fn quantization_ties_down_once_and_refuses_outside_closed_selection() {
 fn attempt_copy_budget_and_successor_settings_are_checked_without_implicit_changes() {
     let core = crate::authoring::operations::tests::core();
     let context = context(&core, RecordingQuantization::Off);
-    let required = super::super::types::pin_bytes(&core.snapshot()).unwrap()
+    let required = super::super::types::retained_pin_bytes(&core.snapshot()).unwrap()
         + u64::try_from(size_of::<ImportRecordedAudio>()).unwrap()
         + context.material.metadata_copy_bytes().unwrap().as_u64();
     let measured = allocation_counter::measure(|| {
@@ -385,7 +412,7 @@ impl super::super::CaptureBackend for AudioBackend {
         Ok(super::super::BackendObservation {
             state: self
                 .state
-                .ok_or_else(|| BackendError("no synthetic audio".into()))?,
+                .ok_or_else(|| BackendError::Message("no synthetic audio".into()))?,
             quality: Some(1),
             sources_quiescent: !self.has_active_capture(),
             saturated: false,
@@ -396,10 +423,12 @@ impl super::super::CaptureBackend for AudioBackend {
         (): (),
         limits: RecordingLimits,
     ) -> Result<OwnedAudioProjection<Evidence>, BackendError> {
-        let required =
-            evidence_bytes(&self.base, &self.pcm).map_err(|e| BackendError(e.to_string()))?;
+        let required = evidence_bytes(&self.base, &self.pcm)
+            .map_err(|e| BackendError::Message(e.to_string()))?;
         if required.as_u64() > limits.projection_bytes.as_u64() {
-            return Err(BackendError("synthetic audio evidence capacity".into()));
+            return Err(BackendError::Message(
+                "synthetic audio evidence capacity".into(),
+            ));
         }
         self.project_calls += 1;
         Ok(OwnedAudioProjection::from_evidence(evidence_with_pcm(

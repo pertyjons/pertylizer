@@ -535,25 +535,29 @@ fn ring<T>(places: usize) -> Option<PreparedBytes> {
     u64::try_from(bytes).ok().map(PreparedBytes::measured)
 }
 
-fn transfer_rings(profile: &HostProfile) -> Option<PreparedBytes> {
-    let depth = transfer_depth(profile)?;
-    add(
-        ring::<MixedTransferCommand>(depth)?,
-        ring::<MixedTransferResult>(depth)?,
-    )
+fn transfer_rings(profile: &HostProfile) -> Result<PreparedBytes, MixedPlaybackError> {
+    let places = MixedTransferPlaces::new(transfer_depth(profile).ok_or_else(overflow)?);
+    let commands = queue::quote::<MixedTransferCommand>(places)?.construction_backing_bound();
+    let results = queue::quote::<MixedTransferResult>(places)?.construction_backing_bound();
+    add(commands, results).ok_or_else(overflow)
 }
 
 impl Budget {
-    fn derive(profile: &HostProfile, slots: MixedOwnerCount) -> Option<Self> {
+    fn derive(profile: &HostProfile, slots: MixedOwnerCount) -> Result<Self, MixedPlaybackError> {
         let memory = profile.limits().memory();
         let sound = add(
             add(
                 memory.prepared_immutable_bytes(),
                 memory.mutable_state_bytes(),
-            )?,
+            )
+            .ok_or_else(overflow)?,
             memory.buffer_scratch_bytes(),
-        )?;
+        )
+        .ok_or_else(overflow)?;
         let rings = transfer_rings(profile)?;
+        Self::finish(sound, rings, slots).ok_or_else(overflow)
+    }
+    fn finish(sound: PreparedBytes, rings: PreparedBytes, slots: MixedOwnerCount) -> Option<Self> {
         let operation = add(
             times(ring::<Box<Request>>(1)?, 2)?,
             PreparedBytes::measured(u64::try_from(size_of::<Request>()).ok()?),
@@ -617,7 +621,7 @@ pub(super) fn assess(
     live: &LiveOwner<'_>,
     held: &MixedHeldOwners,
 ) -> Result<MixedResourceAssessment, MixedPlaybackError> {
-    let budget = Budget::derive(live.profile, held.slots).ok_or_else(overflow)?;
+    let budget = Budget::derive(live.profile, held.slots)?;
     #[cfg(test)]
     let budget = Budget {
         total: TEST_BUDGET

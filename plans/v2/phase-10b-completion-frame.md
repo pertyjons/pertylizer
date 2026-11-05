@@ -1,6 +1,10 @@
 # Phase 10B completion frame
 
-Status: active implementation from `1c4c8557`; no whole-phase acceptance.
+Status: complete. Accepted [REV-P10B](reviews/phase-10b-exit-review.md)
+verifies all 14 master-plan work items, eight gates and the CAP-0251/CAP-0084
+replacement inventory. The original stop before 10C was superseded by the
+maintainer's 2026-11-05 activation recorded in [NOW](NOW.md#phase-10c--active).
+10D and 10E remain not started.
 
 ## Objective and authorities
 
@@ -27,6 +31,38 @@ migration are not silently claimed by this phase.
 A false claim, contradiction or contract hole blocks acceptance; optional
 implementation detail does not. A narrow component verification does not close
 an unrelated stream or phase checkbox.
+
+## Replacement inventory closure
+
+CAP-0084 uses `ReplaceInstrumentPatch` for an existing instrument and the
+existing `CreateInstrument` factory for a new one. Replacement preserves the
+instrument, patch, graph, channel and performance identities; fresh child
+nodes/edges are minted. Dangling musical, automation or editor references refuse
+the entire edit unless explicit companion operations repair them. No example
+name registry, GUI workflow or MCP wire adapter is introduced here.
+
+CAP-0251 uses `ResetSong` as the first operation of one `AtomicEdit`, followed
+by pattern, track and placement factories. It resets name, authored transport,
+arrangement, automation, return buses and master effects; instrument definitions,
+channels, sampling, tuning and reusable Note/Mod Grids remain project-owned.
+Reset semantics explicitly remove editor references owned by removed song
+content. Preserved content with unresolved references refuses final validation.
+Project credit fields, including the legacy `metadata.song_author`, remain
+unchanged; this operation does not replace all project metadata. This is
+replacement of a song within its project, not ADR-0035 opening of a new project
+lifetime or a 10D file codec.
+
+Falsifiers: an invalid final placement changes the old song, refusal consumes
+allocation state or history, committed replacement reuses removed child IDs,
+old bus effects survive the new canonical song, or runtime telemetry calls the
+new revision audible before actual owning-session installation and collection.
+The existing same-instance compilation contract remains: editing may advance
+while the previous valid revision is audible; compile failures remain explicit.
+Replacement does not invent a synchronous authored/audio commit. The final
+witness must render the owning-session replacement and collect the old runtime
+before confirming its activation token. The song case checks installed-session
+successor PCM; patch graph PCM is independently replayed and compared under the
+explicit amplifier pan law.
 
 ## Safety and authorization boundaries
 

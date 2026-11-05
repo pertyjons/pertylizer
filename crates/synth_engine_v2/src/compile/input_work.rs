@@ -52,7 +52,7 @@ impl InputWorkShape {
         for node in ir.nodes() {
             if ir.descriptor(node.kind()).is_some() {
                 instances = instances.max(instance_count(node.scope(), voices));
-                if node.scope() == ExecutionScope::Voice {
+                if node.scope().is_voice() {
                     voice_nodes = add(voice_nodes, 1)?;
                 }
             }
@@ -115,11 +115,7 @@ fn voices(ir: &GraphIr) -> Result<usize, PreparationStorageError> {
     usize::try_from(ir.voice_instances().get()).map_err(|_| layout())
 }
 const fn instance_count(scope: ExecutionScope, voices: usize) -> usize {
-    if matches!(scope, ExecutionScope::Voice) {
-        voices
-    } else {
-        1
-    }
+    if scope.is_voice() { voices } else { 1 }
 }
 fn compensated(paths: &PathLatencies, edge: EdgeId) -> bool {
     paths
@@ -460,7 +456,7 @@ impl Work {
         let voices = voices(ir)?;
         let mut at = 0;
         for node in ir.nodes() {
-            if node.scope() == ExecutionScope::Voice && ir.descriptor(node.kind()).is_some() {
+            if node.scope().is_voice() && ir.descriptor(node.kind()).is_some() {
                 let capacity = Span::from_len(at, voices)?;
                 let _ = capacity.slice(&work.voice_slots.payload)?;
                 at = capacity.end.get();

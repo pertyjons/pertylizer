@@ -47,7 +47,7 @@ pub(super) fn setup() -> (SessionControl, SessionAudio) {
         .into_plan()
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-    SessionControl::prepare(plan, stream, profile(), limits()).unwrap()
+    SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap()
 }
 pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
     use crate::ir::{NoteProducerDeclaration, PlanDeclarations};
@@ -124,7 +124,7 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
 
 pub(super) fn setup_notes() -> (SessionControl, SessionAudio) {
     let (plan, stream) = notes_plan();
-    SessionControl::prepare(plan, stream, profile(), limits()).unwrap()
+    SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap()
 }
 
 fn render(audio: &mut SessionAudio, samples: &mut [f32], partition: usize) {
@@ -421,7 +421,7 @@ fn control_byte_budget_profile_mismatch_and_identity_exhaustion_refuse() {
     let mut small = limits();
     small.control_bytes = PreparedBytes::limit(1).unwrap();
     assert!(matches!(
-        SessionControl::prepare(plan, stream, profile(), small),
+        SessionControl::prepare(plan.into(), stream, profile(), small),
         Err(HostError::Session(SessionError::ByteBudget { .. }))
     ));
     let plan = compile(&graph(), &RenderConfig::new(profile()))
@@ -435,7 +435,7 @@ fn control_byte_budget_profile_mismatch_and_identity_exhaustion_refuse() {
     )
     .unwrap();
     assert!(matches!(
-        SessionControl::prepare(plan, stream, other, limits()),
+        SessionControl::prepare(plan.into(), stream, other, limits()),
         Err(HostError::Session(SessionError::TransferProfile))
     ));
     let (mut control, _) = setup();
@@ -661,9 +661,9 @@ fn table_identity_rejects_a_packet_even_when_generation_epoch_and_plan_match() {
     let first_stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let second_stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let (first, mut audio) =
-        SessionControl::prepare(plan.clone(), first_stream, profile(), limits()).unwrap();
+        SessionControl::prepare(plan.clone().into(), first_stream, profile(), limits()).unwrap();
     let (mut second, _other_audio) =
-        SessionControl::prepare(plan, second_stream, profile(), limits()).unwrap();
+        SessionControl::prepare(plan.into(), second_stream, profile(), limits()).unwrap();
     // Private seam models a repeated plan in the same connection and device epoch.
     // Its activation still belongs to second.control, which must reclaim it.
     second.origin.generation = first.origin.generation;

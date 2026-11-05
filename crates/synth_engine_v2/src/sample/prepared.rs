@@ -240,3 +240,29 @@ pub(crate) enum SamplerContextKind {
     Miss,
     Cut,
 }
+
+impl PreparedSamplerMap {
+    /// Resolved zones and complete shared selector view, excluding this inline map.
+    pub fn storage_backing_bytes(
+        &self,
+    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
+        use crate::compile::storage::{PreparationStage, StorageContext};
+        let store = StorageContext::new(PreparationStage::PlanView);
+        let mut bytes = store.bytes::<PreparedSamplerZone>(self.zones.len())?;
+        bytes = store.add(bytes, self.selector_view_backing_bytes()?)?;
+        Ok(bytes)
+    }
+    pub(crate) fn selector_view_backing_bytes(
+        &self,
+    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
+        self.selector
+            .as_ref()
+            .map_or(Ok(PreparedBytes::NONE), |selector| {
+                selector.retained_view_backing_bytes().map_err(|_| {
+                    crate::compile::storage::PreparationStorageError::Layout {
+                        stage: crate::compile::storage::PreparationStage::PlanView,
+                    }
+                })
+            })
+    }
+}

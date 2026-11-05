@@ -14,7 +14,7 @@ use super::engine::{
     time::{FrameCount, SampleTime},
 };
 const ENVELOPE: NodeId = NodeId::new(2);
-pub(super) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
+pub(crate) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
     let graph = GraphIr::builder()
         .node(
             NodeId::new(1),
@@ -73,7 +73,7 @@ pub(super) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
         .into_plan()
         .unwrap()
 }
-pub(super) fn event(plan: &CompiledPlan, time: u64, on: bool, raw_key: u8) -> CompiledEvent {
+pub(crate) fn event(plan: &CompiledPlan, time: u64, on: bool, raw_key: u8) -> CompiledEvent {
     let slot = plan.resolve_note(ENVELOPE).unwrap();
     let key = KeyIdentity::new(raw_key).unwrap();
     CompiledEvent::new(

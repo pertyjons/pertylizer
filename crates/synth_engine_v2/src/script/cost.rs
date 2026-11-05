@@ -42,7 +42,7 @@ impl ScriptProgram {
         if !matches!(self.domain, ScriptDomain::Audio(_)) {
             return None;
         }
-        let voices = if scope == ExecutionScope::Voice {
+        let voices = if scope.is_voice() {
             profile.limits().voices().maximum_voices_per_instrument()
         } else {
             VoiceCount::measured(1)

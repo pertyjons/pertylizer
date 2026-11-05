@@ -43,6 +43,7 @@ fn fixture() -> PitchFixture {
     )];
     let map = SamplerMapSlot::new(owner, 0);
     let prepared = PreparedNode::Sampler {
+        direction: crate::sample::PlayDirection::Forward,
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map,
         level: Amplitude::UNITY,

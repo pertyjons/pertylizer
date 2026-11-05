@@ -373,6 +373,7 @@ impl<'a> Index<'a> {
 /// Check structural graph rules with bounded cold storage, without admitting a plan.
 /// The surrounding compiler separately returns its resource report.
 pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, CompileError> {
+    crate::ir::voice_groups::validate(ir)?;
     // The two per-producer declaration rules, before anything is summed. An aggregate built
     // from a declaration that contradicts itself would be checked against the profile and
     // could pass, so the contradiction has to be caught first — and the caller told which
@@ -529,6 +530,19 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
             });
         }
 
+        if let (Some(source_scope), Some(target_scope)) =
+            (ir.scope_of(source_node), ir.scope_of(target_node))
+            && distinct_voice_scopes(source_scope, target_scope)
+        {
+            return Err(CompileError::VoiceScopeCableCrossing {
+                edge: edge.id(),
+                source_node,
+                source_scope,
+                target_node,
+                target_scope,
+            });
+        }
+
         match (source.layout(), target.layout()) {
             (a, b) if a == b => {}
             (ChannelLayout::Mono, ChannelLayout::Stereo) => storage::push(
@@ -555,7 +569,7 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
 
     for node in ir.nodes() {
         if matches!(node.kind(), crate::ir::IrNodeKind::NoteSource { .. })
-            && node.scope() != crate::ir::ExecutionScope::Voice
+            && !node.scope().is_voice()
         {
             return Err(CompileError::NoteSourceOutsideVoice {
                 node: node.id(),
@@ -566,7 +580,7 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
         // seeds its region with a mono copy, so a stereo per-instance output would not be
         // summed as written. An independent read built a two-voice channel and found the
         // second voice's controls landing on inserted steps; both kinds are refused here.
-        if node.scope() == crate::ir::ExecutionScope::Voice
+        if node.scope().is_voice()
             && matches!(
                 node.kind(),
                 crate::ir::IrNodeKind::Channel { .. }
@@ -600,8 +614,18 @@ pub(crate) const fn scope_depth(scope: ExecutionScope) -> u8 {
         ExecutionScope::Bus(_) => 1,
         ExecutionScope::Channel(_) => 2,
         ExecutionScope::InstrumentInstance => 3,
-        ExecutionScope::Voice => 4,
+        ExecutionScope::Voice | ExecutionScope::InstrumentVoice(_) => 4,
     }
+}
+
+fn distinct_voice_scopes(source: ExecutionScope, target: ExecutionScope) -> bool {
+    source.is_voice() && target.is_voice() && source != target
+}
+
+/// Values may broadcast inward, but cannot cross from one instrument's voice
+/// scope into another merely because both have the same hierarchy depth.
+pub(crate) fn scope_read_allowed(source: ExecutionScope, target: ExecutionScope) -> bool {
+    scope_depth(source) <= scope_depth(target) && !distinct_voice_scopes(source, target)
 }
 
 /// `SOUND-INV-027`'s rules over every modulation edge, in edge order.
@@ -661,10 +685,14 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
         }
         // A voice-scope source read outside its scope by a cable would be summed there, and
         // the sum's steps would land in the pre-pass beyond a steal's fade. Refused by name.
-        if ir.scope_of(source_node) == Some(ExecutionScope::Voice)
+        if ir
+            .scope_of(source_node)
+            .is_some_and(ExecutionScope::is_voice)
             && ir.edges().iter().any(|edge| {
                 edge.from().0 == source_node
-                    && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
+                    && !ir
+                        .scope_of(edge.to().0)
+                        .is_some_and(ExecutionScope::is_voice)
             })
         {
             return Err(CompileError::ModulationSourceReadOutsideScope {
@@ -710,7 +738,7 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
         else {
             continue;
         };
-        if scope_depth(source_scope) > scope_depth(target_scope) {
+        if !scope_read_allowed(source_scope, target_scope) {
             return Err(CompileError::ModulationScopeCrossing {
                 modulation: modulation.id(),
                 source_node,
@@ -733,10 +761,12 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                 .iter()
                 .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
         });
-        let outside = node.scope() == ExecutionScope::Voice
+        let outside = node.scope().is_voice()
             && ir.edges().iter().any(|edge| {
                 edge.from().0 == node.id()
-                    && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
+                    && !ir
+                        .scope_of(edge.to().0)
+                        .is_some_and(ExecutionScope::is_voice)
             });
         if let Some(modulation) = ir.prepass_modulation(node.id()) {
             if !ahead {
@@ -1123,7 +1153,7 @@ fn outputs(ir: &GraphIr) -> Result<Vec<CompileWarning>, CompileError> {
     let in_voice_scope = ir
         .nodes()
         .iter()
-        .any(|node| node.id() == output && node.scope() == crate::ir::ExecutionScope::Voice);
+        .any(|node| node.id() == output && node.scope().is_voice());
     if in_voice_scope {
         return Err(CompileError::OutputInVoiceScope { output });
     }
@@ -1158,7 +1188,7 @@ fn feedback_boundaries(ir: &GraphIr) -> Result<(), CompileError> {
             node: node.id(),
             reason,
         };
-        if node.scope() == ExecutionScope::Voice {
+        if node.scope().is_voice() {
             return Err(refusal("voice scope is not supported"));
         }
         if ir.declarations().compensation != crate::latency::CompensationPolicy::Decline {
@@ -1172,7 +1202,7 @@ fn feedback_boundaries(ir: &GraphIr) -> Result<(), CompileError> {
         };
         if ir
             .node(edge.from().0)
-            .is_some_and(|source| source.scope() == ExecutionScope::Voice)
+            .is_some_and(|source| source.scope().is_voice())
         {
             return Err(refusal(
                 "requires a shared input source; sum voices before the boundary",

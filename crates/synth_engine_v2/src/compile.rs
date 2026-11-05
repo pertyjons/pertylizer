@@ -356,17 +356,41 @@ fn compile_with_preparation(
         return CompileOutcome::new(preflight, warnings, Err(cause.into()));
     }
 
+    let grouped = !ir.declarations().voice_groups.is_empty()
+        || !ir.declarations().voice_group_grants.is_empty();
+    // Whole-project Native playback has one explicit compiled source. Its
+    // admission, identity policy and session copies carry the complete group
+    // fees. Other source populations remain unavailable until qualified.
+    let exclusive_compiled = matches!(
+        ir.declarations().note_producers.as_slice(),
+        [producer] if producer.compiled
+    );
+    if grouped && !exclusive_compiled {
+        warnings.extend_from_slice(validated.warnings());
+        return CompileOutcome::new(
+            preflight,
+            warnings,
+            Err(CompileError::VoiceGroupExecutionUnavailable),
+        );
+    }
+
     let mut sampler_maps = Vec::new();
     let sampler_count = ir
         .nodes()
         .iter()
-        .filter(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
+        .filter(|node| {
+            matches!(
+                node.kind(),
+                IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+            )
+        })
         .count();
-    if let Some(node) = ir
-        .nodes()
-        .iter()
-        .find(|node| matches!(node.kind(), IrNodeKind::Sampler { .. }))
-    {
+    if let Some(node) = ir.nodes().iter().find(|node| {
+        matches!(
+            node.kind(),
+            IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+        )
+    }) {
         let failure = if reservation
             .reserve(&mut sampler_maps, sampler_count)
             .is_err()
@@ -769,7 +793,7 @@ fn build_rows(
         u32::try_from(ir.nodes().iter().fold(0_usize, |total, node| {
             let per_instance =
                 crate::node::declaration(node.kind()).map_or(0, |declared| declared.taps.len());
-            let instances = if node.scope() == crate::ir::ExecutionScope::Voice {
+            let instances = if node.scope().is_voice() {
                 usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX)
             } else {
                 1
@@ -845,14 +869,19 @@ fn build_rows(
         IrObject::Plan,
     );
 
+    let (requested_voices, voice_contributor) = crate::ir::voice_groups::report(
+        ir,
+        limits.voices().minimum_voices_per_instrument(),
+        limits.voices().maximum_voices_per_instrument(),
+    );
     let row_voices_per_instrument = ResourceRow::new(
         ResourceField::VoicesPerInstrument,
-        ResourceAmount::Voices(declarations.voices_per_instrument),
+        ResourceAmount::Voices(requested_voices),
         ResourceAmount::VoiceRange(
             limits.voices().minimum_voices_per_instrument(),
             limits.voices().maximum_voices_per_instrument(),
         ),
-        IrObject::Plan,
+        voice_contributor,
     );
     // `P06-S001`: the voices a plan renders are derived from its producers' identity ranges
     // — one instance per index — and admitted here as that count, not as a declaration that
@@ -1644,6 +1673,10 @@ impl Lowered {
             )?;
         }
         let authored_sources = storage.copy(&declarations.authored_sources, "authored sources")?;
+        let voice_group_grants = storage.copy(
+            &declarations.voice_group_grants,
+            "instrument producer grants",
+        )?;
         // Validation has already refused a second one, so the first is the only one.
         let compiled_note_producer = declarations
             .note_producers
@@ -1679,6 +1712,8 @@ impl Lowered {
             profile.limits().events().shares().compiled_event_share(),
             note_producer_ranges,
             note_producer_holds,
+            voice_group_grants,
+            !declarations.voice_groups.is_empty(),
             authored_sources,
             compiled_note_producer,
             profile.limits().events().forward_event_horizon(),
@@ -1794,7 +1829,9 @@ fn lower(
             lower_output(ir, profile, validated, warnings, &mut state, &slots, *id)?;
             continue;
         };
-        let in_voice = ir.scope_of(*id) == Some(crate::ir::ExecutionScope::Voice);
+        let in_voice = ir
+            .scope_of(*id)
+            .is_some_and(crate::ir::ExecutionScope::is_voice);
         let instances = if in_voice { voices } else { 1 };
 
         let mut context = node::PrepareContext {
@@ -2136,8 +2173,16 @@ fn lower(
                 lowering_tables::push(
                     &mut parameter_targets,
                     ParameterTarget {
+                        sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
+                            && ir.sampler_in_direct_note_island(*id)
+                        {
+                            crate::plan::SamplerTransportCut::DirectIsland
+                        } else {
+                            crate::plan::SamplerTransportCut::Legacy
+                        },
                         sampler_map: match prepared {
                             crate::node::kernels::PreparedNode::Sampler { map, .. }
+                            | crate::node::kernels::PreparedNode::NoteSampler { map, .. }
                                 if spec.control == crate::node::kernels::SAMPLER_TRIGGER =>
                             {
                                 Some(map)
@@ -2298,6 +2343,26 @@ fn lower(
             lowering_tables::push(
                 &mut note_targets,
                 NoteTarget {
+                    delivery: if descriptor.controls.iter().any(|spec| {
+                        spec.control == control
+                            && spec.magnitude == Some(crate::node::NoteMagnitude::Trigger)
+                    }) {
+                        crate::plan::NoteGateDelivery::TriggerMagnitude
+                    } else {
+                        crate::plan::NoteGateDelivery::ScalarGate
+                    },
+                    voice_group: if ir.declarations().voice_groups.is_empty() {
+                        None
+                    } else if let Some(crate::ir::ExecutionScope::InstrumentVoice(instrument)) =
+                        ir.scope_of(*id)
+                    {
+                        Some(instrument)
+                    } else {
+                        return Err(storage::PreparationStorageError::Capacity {
+                            stage: storage::PreparationStage::LoweringTables,
+                            role: "instrument note target scope",
+                        });
+                    },
                     node: node_slot,
                     control,
                     parameter,
@@ -2529,3 +2594,38 @@ mod report_tests;
 
 #[cfg(test)]
 pub(crate) mod resource_original;
+
+/// Unit-only fixture for source populations not admitted by the public compiler.
+/// Integration/application code cannot reach this helper.
+#[cfg(test)]
+pub(crate) fn lower_group_source_fixture(
+    ir: &GraphIr,
+    profile: &HostProfile,
+) -> Result<CompiledPlan, CompileError> {
+    let validated = validate(ir, profile.capabilities().channel_layout())?;
+    let paths = crate::latency::analyze(
+        ir,
+        validated.order(),
+        profile.capabilities().sample_rate(),
+        ir.declarations().compensation,
+    )?;
+    let mut warnings = Vec::new();
+    let mut sampler_preparation = crate::sample::preparation::NativeSamplerPreparation;
+    let id = issue_plan_id().ok_or(CompileError::PlanIdentityExhausted)?;
+    let lowered = lower(
+        ir,
+        profile,
+        &validated,
+        &mut warnings,
+        ArenaPolicy::Reuse,
+        &paths,
+        PlanPreparation {
+            id,
+            sampler_maps: Vec::new(),
+            sampler_preparation: &mut sampler_preparation,
+        },
+    )?;
+    lowered
+        .into_plan(profile, ir.declarations(), paths)
+        .map_err(CompileError::from)
+}

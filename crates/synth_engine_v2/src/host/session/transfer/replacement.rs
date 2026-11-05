@@ -9,9 +9,12 @@ mod continuation;
 pub(crate) use continuation::same_program as same_continuation_program;
 mod hot;
 mod observation;
-pub use observation::{ObservationAdmission, ObservationReplacementOutcome};
+pub use observation::{
+    ObservationAdmission, ObservationAttachmentError, ObservationAttachmentRefusal,
+    ObservationReplacementOutcome,
+};
 mod running;
-pub use running::{RunningEditMode, RunningReplacementRequest};
+pub use running::{RunningEditMode, RunningExactResetStorageQuote, RunningReplacementRequest};
 #[cfg(test)]
 mod stopped_observation_tests;
 #[cfg(test)]
@@ -72,6 +75,12 @@ pub enum PlanReplacementRefusal {
 /// Owning packet misuse and off-thread preparation errors.
 #[derive(Debug, Error)]
 pub enum PlanReplacementError {
+    #[error(transparent)]
+    Storage(#[from] crate::schedule::ScheduleStorageError),
+    #[error(transparent)]
+    IdentityStorage(#[from] crate::identity::IdentityStorageError),
+    #[error("running reset backing layout is not representable")]
+    RunningLayout,
     #[error("replacement requires acknowledged stopped transport with no command credits")]
     Transport,
     #[error("outgoing control still owns note obligations")]
@@ -106,10 +115,23 @@ pub enum PlanReplacementError {
     State,
     #[error("collect the outgoing plan's earlier retirement first")]
     OutgoingTable,
-    #[error("observation handoff binding refused: {0}")]
-    Observation(crate::observe::ObservationHandoffError),
     #[error("compatible migration preparation failed: {0}")]
     Migration(#[from] crate::render::GlobalMigrationError),
+}
+
+impl From<super::SessionPreparationStorageError> for PlanReplacementError {
+    fn from(error: super::SessionPreparationStorageError) -> Self {
+        use super::SessionPreparationStorageError;
+        // Preserve each actual cause without nesting the large SessionError in
+        // another wrapper. These causes originate during cold preparation.
+        match error {
+            SessionPreparationStorageError::Session(error) => HostError::from(error).into(),
+            SessionPreparationStorageError::Layout(error) => Self::Storage(error),
+            SessionPreparationStorageError::Identity(error) => Self::IdentityStorage(error),
+            SessionPreparationStorageError::Renderer(error) => HostError::from(error).into(),
+            SessionPreparationStorageError::Publication(error) => HostError::from(error).into(),
+        }
+    }
 }
 
 /// A scalar receipt survives off-thread destruction of all retired resources.
@@ -187,6 +209,12 @@ impl PreparedPlanReplacement {
     pub const fn plan_id(&self) -> PlanId {
         self.plan
     }
+    /// Prepared controller's epoch, before this packet is consumed by collection.
+    /// A fresh-owner reset installs this exact epoch. This scalar observation is
+    /// not an adoption acknowledgement or native-continuation certificate.
+    pub const fn prepared_epoch(&self) -> StreamEpoch {
+        self.control.origin.epoch
+    }
     pub const fn outcome(&self) -> Option<PlanReplacementOutcome> {
         self.outcome
     }
@@ -215,7 +243,7 @@ impl SessionControl {
     /// preparation may borrow this control; the selected credit bounds that transient.
     pub fn prepare_replacement(
         &mut self,
-        plan: CompiledPlan,
+        plan: std::sync::Arc<CompiledPlan>,
         stream: AdmittedCompiledStream,
         profile: HostProfile,
         limits: SessionTransferLimits,
@@ -234,7 +262,7 @@ impl SessionControl {
     /// The existing reset replacement remains available for unsupported graphs.
     pub fn prepare_compatible_replacement(
         &mut self,
-        plan: CompiledPlan,
+        plan: std::sync::Arc<CompiledPlan>,
         stream: AdmittedCompiledStream,
         profile: HostProfile,
         limits: SessionTransferLimits,
@@ -252,7 +280,7 @@ impl SessionControl {
     /// The same replacement credits, acknowledgement and cold collection apply.
     pub fn prepare_exact_replacement(
         &mut self,
-        plan: CompiledPlan,
+        plan: std::sync::Arc<CompiledPlan>,
         stream: crate::schedule::exact::AdmittedExactCompiledStream,
         profile: HostProfile,
         limits: SessionTransferLimits,
@@ -268,7 +296,7 @@ impl SessionControl {
 
     fn prepare_replacement_with_state(
         &mut self,
-        plan: CompiledPlan,
+        plan: std::sync::Arc<CompiledPlan>,
         stream: super::SessionTimeline,
         profile: HostProfile,
         limits: SessionTransferLimits,

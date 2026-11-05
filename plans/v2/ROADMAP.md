@@ -36,8 +36,8 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [9](master-plan.md#phase-9-live-integration-and-immutable-plan-swapping) | Live integration and immutable plan swapping | Active | 8 |
 | [9A](master-plan.md#phase-9a-engine-gate) | Simulated live-engine gate inside Phase 9; not a Phase 9 exit | Complete | 8 |
 | [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
-| [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Active | 10A |
-| [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Not started | 10B |
+| [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Complete | 10A |
+| [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Active | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
 | [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |
 | [11](master-plan.md#phase-11-gui-and-workflow-migration) | GUI and workflow migration | Not started | 9A, 10E |
@@ -238,8 +238,10 @@ V1 conversion is a separate best-effort import in 10D under ADR-0102.
 Outcome: every mutation flows through typed, revisioned transactions with one
 effect/diagnostic vocabulary and optimistic-concurrency behavior.
 
-Exit requires shared conformance behavior for direct, GUI-independent, and
-remote adapters, including partial and failed operations.
+Accepted [REV-P10B](reviews/phase-10b-exit-review.md) records all 14 work items,
+eight gates and CAP-0251/CAP-0084 replacement-operation closure. The complete
+repository gate and independent reviews pass. Phase 10C was subsequently
+activated on 2026-11-05; 10D and 10E remain not started.
 
 ### Phase 10C — history, save, and recovery
 

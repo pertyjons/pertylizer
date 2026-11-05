@@ -33,7 +33,7 @@ pub enum Input {
     Finish,
 }
 fn checked<T, E: std::fmt::Display>(result: Result<T, E>) -> Result<T, BackendError> {
-    result.map_err(|e| BackendError(e.to_string()))
+    result.map_err(|e| BackendError::Message(e.to_string()))
 }
 impl Backend {
     pub fn new() -> Self {
@@ -97,7 +97,9 @@ impl CaptureBackend for Backend {
         (): (),
     ) -> Result<NoteArmContext, BackendError> {
         if self.end.is_some() {
-            return Err(BackendError("this witness admits one exact capture".into()));
+            return Err(BackendError::Message(
+                "this witness admits one exact capture".into(),
+            ));
         }
         let transport = &context.base.document().data().transport;
         let changes = transport
@@ -167,13 +169,15 @@ impl CaptureBackend for Backend {
                     receipt.capture,
                     CaptureDisposition::Late | CaptureDisposition::Stopped(_)
                 ) {
-                    return Err(BackendError("exact source publication refused".into()));
+                    return Err(BackendError::Message(
+                        "exact source publication refused".into(),
+                    ));
                 }
             }
             Input::Finish => {
                 let end = self
                     .end
-                    .ok_or_else(|| BackendError("no arm window".into()))?;
+                    .ok_or_else(|| BackendError::Message("no arm window".into()))?;
                 let sequence = checked(self.recorder.source_sequence(self.source))?;
                 checked(self.recorder.fence(self.source, self.epoch, end, sequence))?;
                 checked(self.recorder.quiesce(self.source, self.epoch, end))?;
@@ -218,7 +222,7 @@ impl CaptureBackend for Backend {
         if count > notes.get()
             || u64::try_from(count * size_of::<ProjectedRecordedNote>()).unwrap() > bytes.as_u64()
         {
-            return Err(BackendError("owned projection entitlement".into()));
+            return Err(BackendError::Message("owned projection entitlement".into()));
         }
         let notes = native
             .notes()
@@ -254,7 +258,9 @@ impl CaptureBackend for Backend {
         // Delivery is serial and Finish consumed its complete finite source
         // fence. Quiescence prevents another record crossing this borrowed cut.
         if self.has_active_capture() || !self.quiescent || self.observe(take)? != expected {
-            return Err(BackendError("exact source reservation changed".into()));
+            return Err(BackendError::Message(
+                "exact source reservation changed".into(),
+            ));
         }
         Ok(self)
     }
@@ -264,14 +270,14 @@ impl CaptureBackend for Backend {
         expected: BackendObservation<CaptureQuality>,
     ) -> Result<(), BackendError> {
         if self.has_active_capture() || !self.quiescent || self.observe(take)? != expected {
-            return Err(BackendError("unresolved exact source".into()));
+            return Err(BackendError::Message("unresolved exact source".into()));
         }
         checked(
             self.recorder.discard(
                 take,
                 expected
                     .quality
-                    .ok_or_else(|| BackendError("quality missing".into()))?,
+                    .ok_or_else(|| BackendError::Message("quality missing".into()))?,
             ),
         )
     }

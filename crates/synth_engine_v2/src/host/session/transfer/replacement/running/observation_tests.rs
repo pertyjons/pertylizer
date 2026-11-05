@@ -87,7 +87,7 @@ fn plan(profile: HostProfile, source: f32, trim: f32, extra: bool) -> CompiledPl
 fn start(plan: CompiledPlan, profile: HostProfile) -> (SessionControl, SessionAudio) {
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
+        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
     let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
     play.prepare_continuation_witness(witness()).unwrap();
     audio.enqueue(play).unwrap();
@@ -189,7 +189,7 @@ fn run(
         },
     };
     let mut candidate = control
-        .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
+        .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
         .unwrap();
     assert_eq!(
         candidate.kind(),
@@ -218,6 +218,16 @@ fn run(
         0
     );
     let mut candidate = returned.unwrap();
+    if continued || !matches!(subscriber, Subscriber::None) {
+        let before = candidate.observation_outcome();
+        assert!(
+            audio
+                .interrupt_running_reset_after_quiescence(&mut candidate)
+                .is_err()
+        );
+        assert_eq!(candidate.observation_outcome(), before);
+        assert!(candidate.outcome().is_none());
+    }
     let handed = matches!(subscriber, Subscriber::Draining | Subscriber::Stalled);
     if handed {
         assert!(matches!(
@@ -240,7 +250,7 @@ fn run(
     // An ordinary successor is the tap oracle. Its signal excludes the reset fade.
     let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
     let (_reference_control, mut reference) = prepare_initial(
-        new.clone(),
+        new.clone().into(),
         stream,
         profile,
         limits(),
@@ -409,7 +419,7 @@ fn a_refused_sound_install_never_changes_the_observation_store() {
         mode: RunningEditMode::Reset,
     };
     let mut candidate = control
-        .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
+        .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
         .unwrap();
     candidate
         .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())
@@ -489,7 +499,7 @@ fn interrupted_reset_and_continuation_end_the_installed_observation_generation()
             },
         };
         let mut candidate = control
-            .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
+            .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
             .unwrap();
         candidate
             .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())
@@ -576,7 +586,7 @@ fn a_lost_paired_store_or_bypassed_observed_render_reports_detachment() {
                 },
             };
             let mut candidate = control
-                .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
+                .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
                 .unwrap();
             candidate
                 .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())

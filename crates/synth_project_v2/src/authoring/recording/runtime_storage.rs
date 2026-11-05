@@ -54,8 +54,40 @@ pub enum RuntimeStorageHealth {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
+pub struct RuntimeDiagnosticLoanCount(usize);
+impl RuntimeDiagnosticLoanCount {
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+/// Number of immutable confirmation bodies whose byte loans remain live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RuntimeConfirmationLoanCount(usize);
+impl RuntimeConfirmationLoanCount {
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+/// Independently retained runtime owners, without a program-slot lifetime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RuntimeBackingLoanCount(usize);
+impl RuntimeBackingLoanCount {
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
 pub struct RuntimeStorageSnapshot {
     pub charged: RuntimeBytes,
+    pub diagnostics: RuntimeBytes,
+    pub diagnostic_loans: RuntimeDiagnosticLoanCount,
+    pub confirmations: RuntimeBytes,
+    pub confirmation_loans: RuntimeConfirmationLoanCount,
+    pub backing: RuntimeBytes,
+    pub backing_loans: RuntimeBackingLoanCount,
     pub pending: bool,
     pub live: bool,
     pub retiring: bool,
@@ -67,6 +99,26 @@ impl RuntimeStorageSnapshot {
             && !self.live
             && !self.retiring
             && self.charged.0 == 0
+            && self.diagnostic_loans.0 == 0
+            && self.confirmation_loans.0 == 0
+            && self.backing.0 == 0
+            && self.backing_loans.0 == 0
+            && matches!(self.health, RuntimeStorageHealth::Healthy)
+    }
+    /// Program and independent runtime backing ownership is gone. Diagnostic
+    /// payloads and immutable confirmation observations may remain in readers
+    /// and stay charged. This observes the entire ledger; a host sharing it with
+    /// unrelated runtime owners must observe its own custody for local closure.
+    pub const fn programs_released(self) -> bool {
+        !self.pending
+            && !self.live
+            && !self.retiring
+            && self.backing.0 == 0
+            && self.backing_loans.0 == 0
+            && match self.diagnostics.0.checked_add(self.confirmations.0) {
+                Some(read_bytes) => self.charged.0 == read_bytes,
+                None => false,
+            }
             && matches!(self.health, RuntimeStorageHealth::Healthy)
     }
 }
@@ -116,6 +168,12 @@ impl Slot {
 struct State {
     slots: [Slot; 3],
     bytes: u64,
+    diagnostic_bytes: u64,
+    diagnostic_members: RuntimeDiagnosticLoanCount,
+    confirmation_bytes: u64,
+    confirmation_members: RuntimeConfirmationLoanCount,
+    backing_bytes: u64,
+    backing_members: RuntimeBackingLoanCount,
     inconsistent: bool,
 }
 struct Shared {
@@ -128,7 +186,11 @@ impl Shared {
             .state
             .lock()
             .map_err(|_| RuntimeStorageError::Poisoned)?;
-        if state.inconsistent {
+        if state.inconsistent
+            || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0))
+            || ((state.confirmation_members.0 == 0) != (state.confirmation_bytes == 0))
+            || ((state.backing_members.0 == 0) != (state.backing_bytes == 0))
+        {
             Err(RuntimeStorageError::Inconsistent)
         } else {
             Ok(state)
@@ -202,6 +264,12 @@ impl RuntimeStorage {
                 state: Mutex::new(State {
                     slots: [Slot::EMPTY; 3],
                     bytes: 0,
+                    diagnostic_bytes: 0,
+                    diagnostic_members: RuntimeDiagnosticLoanCount(0),
+                    confirmation_bytes: 0,
+                    confirmation_members: RuntimeConfirmationLoanCount(0),
+                    backing_bytes: 0,
+                    backing_members: RuntimeBackingLoanCount(0),
                     inconsistent: false,
                 }),
             }),
@@ -258,10 +326,20 @@ impl RuntimeStorage {
         let has = |stage| state.slots.iter().any(|s| s.stage == Some(stage));
         RuntimeStorageSnapshot {
             charged: RuntimeBytes(state.bytes),
+            diagnostics: RuntimeBytes(state.diagnostic_bytes),
+            diagnostic_loans: state.diagnostic_members,
+            confirmations: RuntimeBytes(state.confirmation_bytes),
+            confirmation_loans: state.confirmation_members,
+            backing: RuntimeBytes(state.backing_bytes),
+            backing_loans: state.backing_members,
             pending: has(RuntimeProgramStage::Pending),
             live: has(RuntimeProgramStage::Live),
             retiring: has(RuntimeProgramStage::Retiring),
-            health: if state.inconsistent {
+            health: if state.inconsistent
+                || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0))
+                || ((state.confirmation_members.0 == 0) != (state.confirmation_bytes == 0))
+                || ((state.backing_members.0 == 0) != (state.backing_bytes == 0))
+            {
                 RuntimeStorageHealth::Inconsistent
             } else if poisoned {
                 RuntimeStorageHealth::Poisoned
@@ -269,6 +347,103 @@ impl RuntimeStorage {
                 RuntimeStorageHealth::Healthy
             },
         }
+    }
+    /// Cold diagnostic storage uses the same total byte limit without retaining
+    /// a program role. This low-level loan alone certifies no payload or source;
+    /// a trusted constructor must establish the complete backing before use.
+    pub fn reserve_diagnostic(
+        &self,
+        payload: RuntimeBytes,
+    ) -> Result<RuntimeDiagnosticReservation, RuntimeStorageError> {
+        let bytes = payload
+            .0
+            .checked_add(header::<RuntimeDiagnosticReservation>()?)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let mut state = self.shared.lock()?;
+        let members = state
+            .diagnostic_members
+            .0
+            .checked_add(1)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let diagnostic_bytes = state
+            .diagnostic_bytes
+            .checked_add(bytes)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let total = self.shared.add_bytes(&state, bytes)?;
+        state.diagnostic_members = RuntimeDiagnosticLoanCount(members);
+        state.diagnostic_bytes = diagnostic_bytes;
+        state.bytes = total;
+        drop(state);
+        Ok(RuntimeDiagnosticReservation {
+            shared: Arc::clone(&self.shared),
+            bytes,
+        })
+    }
+    /// Cold byte-only loan for one immutable confirmation observation. This
+    /// establishes accounting only; it never certifies a native acknowledgement.
+    pub fn reserve_confirmation(
+        &self,
+        payload: RuntimeBytes,
+    ) -> Result<RuntimeConfirmationReservation, RuntimeStorageError> {
+        let bytes = payload
+            .0
+            .checked_add(header::<RuntimeConfirmationReservation>()?)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let mut state = self.shared.lock()?;
+        let members = state
+            .confirmation_members
+            .0
+            .checked_add(1)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let confirmation_bytes = state
+            .confirmation_bytes
+            .checked_add(bytes)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let total = self.shared.add_bytes(&state, bytes)?;
+        state.confirmation_members = RuntimeConfirmationLoanCount(members);
+        state.confirmation_bytes = confirmation_bytes;
+        state.bytes = total;
+        drop(state);
+        Ok(RuntimeConfirmationReservation {
+            shared: Arc::clone(&self.shared),
+            bytes,
+        })
+    }
+    pub fn owns_confirmation(&self, reservation: &RuntimeConfirmationReservation) -> bool {
+        Arc::ptr_eq(&self.shared, &reservation.shared)
+    }
+    /// Reserve cold backing independently of program roles, before creating or
+    /// taking its actual owners. The trusted host must keep those owners within
+    /// the payload bound and destroy them before this loan. This is accounting,
+    /// not an owner, admission proof, or permission to allocate on audio.
+    pub fn reserve_backing(
+        &self,
+        payload: RuntimeBytes,
+    ) -> Result<RuntimeBackingReservation, RuntimeStorageError> {
+        let bytes = RuntimeBackingReservation::required_bytes(payload)?.0;
+        let mut state = self.shared.lock()?;
+        let members = state
+            .backing_members
+            .0
+            .checked_add(1)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let backing = state
+            .backing_bytes
+            .checked_add(bytes)
+            .ok_or(RuntimeStorageError::Overflow)?;
+        let total = self.shared.add_bytes(&state, bytes)?;
+        state.backing_members = RuntimeBackingLoanCount(members);
+        state.backing_bytes = backing;
+        state.bytes = total;
+        drop(state);
+        Ok(RuntimeBackingReservation {
+            shared: Arc::clone(&self.shared),
+            bytes,
+            payload,
+        })
+    }
+    pub fn owns_backing(&self, reservation: &RuntimeBackingReservation) -> bool {
+        Arc::ptr_eq(&self.shared, &reservation.shared)
     }
     /// Reserve the full inline wrapper header plus an independently justified
     /// heap quote BEFORE constructing T's heap storage. Allocator bookkeeping is
@@ -489,6 +664,161 @@ impl RuntimeMemoryReservation {
     }
     pub fn reserve_more(&mut self, bytes: RuntimeBytes) -> Result<(), RuntimeStorageError> {
         self.lease.grow(bytes)
+    }
+}
+
+/// Cold byte-only entitlement for one diagnostic payload. It never owns or
+/// promotes a program slot. Owners must destroy their data before this value.
+#[must_use]
+pub struct RuntimeDiagnosticReservation {
+    shared: Arc<Shared>,
+    bytes: u64,
+}
+impl RuntimeDiagnosticReservation {
+    pub const fn charged_bytes(&self) -> RuntimeBytes {
+        RuntimeBytes(self.bytes)
+    }
+}
+impl std::fmt::Debug for RuntimeDiagnosticReservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeDiagnosticReservation")
+            .field("bytes", &self.charged_bytes())
+            .finish()
+    }
+}
+impl Drop for RuntimeDiagnosticReservation {
+    fn drop(&mut self) {
+        let mut state = match self.shared.state.lock() {
+            Ok(state) => state,
+            Err(error) => error.into_inner(),
+        };
+        let Some(members) = state.diagnostic_members.0.checked_sub(1) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(diagnostic_bytes) = state.diagnostic_bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(total) = state.bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        if (members == 0) != (diagnostic_bytes == 0) {
+            state.inconsistent = true;
+            return;
+        }
+        state.diagnostic_members = RuntimeDiagnosticLoanCount(members);
+        state.diagnostic_bytes = diagnostic_bytes;
+        state.bytes = total;
+    }
+}
+
+/// A non-duplicable byte loan, held inside one shared immutable read body.
+/// It retains no program role; the data must be destroyed before this loan.
+#[must_use]
+pub struct RuntimeConfirmationReservation {
+    shared: Arc<Shared>,
+    bytes: u64,
+}
+impl RuntimeConfirmationReservation {
+    pub const fn charged_bytes(&self) -> RuntimeBytes {
+        RuntimeBytes(self.bytes)
+    }
+}
+impl std::fmt::Debug for RuntimeConfirmationReservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeConfirmationReservation")
+            .field("bytes", &self.charged_bytes())
+            .finish()
+    }
+}
+impl Drop for RuntimeConfirmationReservation {
+    fn drop(&mut self) {
+        let mut state = match self.shared.state.lock() {
+            Ok(state) => state,
+            Err(error) => error.into_inner(),
+        };
+        let Some(members) = state.confirmation_members.0.checked_sub(1) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(bytes) = state.confirmation_bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(total) = state.bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        if (members == 0) != (bytes == 0) {
+            state.inconsistent = true;
+            return;
+        }
+        state.confirmation_members = RuntimeConfirmationLoanCount(members);
+        state.confirmation_bytes = bytes;
+        state.bytes = total;
+    }
+}
+
+/// A non-duplicable cold loan for a retained runtime owner or returned report.
+/// It keeps no program slot alive. It must live inside the trusted host's
+/// ownership wrapper, after its data fields, and must never be dropped on audio.
+#[must_use]
+pub struct RuntimeBackingReservation {
+    shared: Arc<Shared>,
+    bytes: u64,
+    payload: RuntimeBytes,
+}
+impl RuntimeBackingReservation {
+    /// The payload bound plus this inline reservation header, before allocation.
+    pub fn required_bytes(payload: RuntimeBytes) -> Result<RuntimeBytes, RuntimeStorageError> {
+        payload
+            .0
+            .checked_add(header::<Self>()?)
+            .map(RuntimeBytes)
+            .ok_or(RuntimeStorageError::Overflow)
+    }
+    pub const fn charged_bytes(&self) -> RuntimeBytes {
+        RuntimeBytes(self.bytes)
+    }
+    /// The caller's backing allowance, excluding this reservation's own header.
+    pub const fn payload_bytes(&self) -> RuntimeBytes {
+        self.payload
+    }
+}
+impl std::fmt::Debug for RuntimeBackingReservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeBackingReservation")
+            .field("bytes", &self.charged_bytes())
+            .finish()
+    }
+}
+impl Drop for RuntimeBackingReservation {
+    fn drop(&mut self) {
+        let mut state = match self.shared.state.lock() {
+            Ok(state) => state,
+            Err(error) => error.into_inner(),
+        };
+        let Some(members) = state.backing_members.0.checked_sub(1) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(backing) = state.backing_bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        let Some(total) = state.bytes.checked_sub(self.bytes) else {
+            state.inconsistent = true;
+            return;
+        };
+        if (members == 0) != (backing == 0) {
+            state.inconsistent = true;
+            return;
+        }
+        state.backing_members = RuntimeBackingLoanCount(members);
+        state.backing_bytes = backing;
+        state.bytes = total;
     }
 }
 

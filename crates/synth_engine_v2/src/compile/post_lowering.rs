@@ -53,6 +53,7 @@ impl PostLoweringStorageQuote {
         let mut retained = Self::declaration_backing(
             storage::PreparationEntries::new(d.note_producers.len()),
             storage::PreparationEntries::new(d.authored_sources.len()),
+            storage::PreparationEntries::new(d.voice_group_grants.len()),
         )?;
         retained = s.add(
             retained,
@@ -70,22 +71,28 @@ impl PostLoweringStorageQuote {
     fn declaration_backing(
         producers: storage::PreparationEntries,
         authored: storage::PreparationEntries,
+        voice_grants: storage::PreparationEntries,
     ) -> Result<PreparedBytes, storage::PreparationStorageError> {
         let s = StorageContext::new(PreparationStage::Finalization);
-        s.add(
+        let ordinary = s.add(
             s.add(
                 s.bytes::<HeldNoteCount>(producers.get())?,
                 s.bytes::<EventCount>(producers.get())?,
             )?,
             s.bytes::<crate::ir::AuthoredSourceDeclaration>(authored.get())?,
+        )?;
+        s.add(
+            ordinary,
+            s.bytes::<crate::ir::VoiceGroupGrant>(voice_grants.get())?,
         )
     }
     // Only static copied declarations. Callers must reject Scripts and runtime/internal programs.
     pub(super) fn for_native_counts(
         producers: storage::PreparationEntries,
         authored: storage::PreparationEntries,
+        voice_grants: storage::PreparationEntries,
     ) -> Result<Self, storage::PreparationStorageError> {
-        let retained = Self::declaration_backing(producers, authored)?;
+        let retained = Self::declaration_backing(producers, authored, voice_grants)?;
         Ok(Self {
             construction: retained,
             retained,

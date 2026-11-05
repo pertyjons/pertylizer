@@ -1,9 +1,18 @@
 //! Complete compiler product reservation. Native preparation needs its own
 //! additional grant from this same ledger before taking an activation request.
 use super::*;
+#[cfg(feature = "mixed-source-rehearsal")]
+use synth_project_v2::authoring::compilation::{
+    ActivationToken, CompilationSequence, CompilationTicket, ConfirmedActivation,
+    RuntimeCompilationInput, RuntimeObservation, RuntimeOwnerIdentity, RuntimePreparedInput,
+    RuntimeSessionId,
+};
+use synth_project_v2::authoring::compilation::{
+    RuntimeDiagnosticBuffer, RuntimeDiagnosticCode, RuntimeDiagnostics,
+};
 use synth_project_v2::authoring::recording::{
-    RetainedRuntimeProgram, RuntimeBytes, RuntimeMemoryReservation, RuntimeStorage,
-    RuntimeStorageError,
+    ProgramStorageReservation, RetainedRuntimeProgram, RuntimeBytes, RuntimeMemoryReservation,
+    RuntimeStorage, RuntimeStorageError,
 };
 
 #[derive(Debug, Error)]
@@ -30,6 +39,18 @@ fn bytes<T>(count: SourceStorageEntries, name: &'static str) -> StorageResult<Ru
         .map(RuntimeBytes::new)
         .map_err(|_| source_storage::SourceStorageError::Layout(name).into())
 }
+// Same supported-build Arc layout model as captured source storage. The inline
+// CompiledPlan moves to this body; its nested arrays/PCM are already composed.
+fn plan_header() -> StorageResult<RuntimeBytes> {
+    let layout = std::alloc::Layout::new::<[std::sync::atomic::AtomicUsize; 2]>()
+        .extend(std::alloc::Layout::new::<CompiledPlan>())
+        .map_err(|_| source_storage::SourceStorageError::Layout("shared plan header"))?
+        .0
+        .pad_to_align();
+    u64::try_from(layout.size())
+        .map(RuntimeBytes::new)
+        .map_err(|_| source_storage::SourceStorageError::Layout("shared plan header").into())
+}
 type StorageResult<T> = std::result::Result<T, ProgramStorageError>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +58,8 @@ type StorageResult<T> = std::result::Result<T, ProgramStorageError>;
 pub struct NativeProgramStorageQuote {
     construction: RuntimeBytes,
     retained: RuntimeBytes,
+    plan_view: RuntimeBytes,
+    input_view: RuntimeBytes,
 }
 impl NativeProgramStorageQuote {
     /// Borrowed, allocation-free price of the same exclusive compiler input.
@@ -62,6 +85,23 @@ impl NativeProgramStorageQuote {
     pub const fn retained_backing_bound(self) -> RuntimeBytes {
         self.retained
     }
+    fn check_views(self, program: &NativeProgram) -> Result<()> {
+        let required = RuntimeBytes::new(program.plan().retained_view_backing_bytes()?.get());
+        if required.as_u64() > self.plan_view.as_u64() {
+            return Err(Fault::PlanViewUnderquoted {
+                required,
+                reserved: self.plan_view,
+            });
+        }
+        let required = RuntimeBytes::new(program.notes().stream().retained_backing_bytes()?.get());
+        if required.as_u64() > self.input_view.as_u64() {
+            return Err(Fault::InputViewUnderquoted {
+                required,
+                reserved: self.input_view,
+            });
+        }
+        Ok(())
+    }
     /// Includes the actual inline Result, metadata, reservation and wrapper.
     pub fn reservation_bytes(self) -> StorageResult<RuntimeBytes> {
         add(
@@ -78,21 +118,37 @@ struct Priced {
     refused: Option<Fault>,
 }
 
-// Keep the compiler's allocation-free prefix in its original order. In
-// particular, do not run source preparation or settings validation here.
+enum CompilerStorage {
+    Single(
+        SourceAssemblyStorageQuote,
+        NativeGraphArrayStorageQuote,
+        NativeCoreStorageQuote,
+    ),
+    Project(SourceAssemblyStorageQuote, project_graph::ProjectGraphQuote),
+}
+
+// Preserve the single-instrument allocation-free prefix order. The project
+// branch adds borrowed aggregate pricing, never source preparation or settings
+// execution. Both pricing and compilation use the same typed binding selection.
 fn prefix(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
     limits: &NativeLimits,
     policy: MixPolicy,
     ownership: VoiceOwnership,
-) -> Result<(
-    SourceAssemblyStorageQuote,
-    NativeGraphArrayStorageQuote,
-    NativeCoreStorageQuote,
-)> {
-    let binding = binding(snapshot, requests, limits)?;
+) -> Result<CompilerStorage> {
+    let bindings = compiler_bindings(snapshot, requests, limits)?;
     let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, limits)?;
+    let binding = match bindings {
+        CompilerBindings::Single(binding) => binding,
+        CompilerBindings::Project(input) => {
+            let graph =
+                project_graph::ProjectGraphQuote::for_compiler(input, limits, policy, ownership)?;
+            let sources =
+                SourceAssemblyStorageQuote::for_project(snapshot, requests, limits, timing, graph)?;
+            return Ok(CompilerStorage::Project(sources, graph));
+        }
+    };
     let sources = SourceAssemblyStorageQuote::for_binding(
         snapshot, &binding, requests, limits, timing, ownership,
     )?;
@@ -100,7 +156,7 @@ fn prefix(
     let _ = GraphAuxiliaryStorageQuote::for_binding(snapshot, &binding)?;
     let graph = NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy, ownership)?;
     let core = NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, ownership)?;
-    Ok((sources, graph, core))
+    Ok(CompilerStorage::Single(sources, graph, core))
 }
 fn price(
     snapshot: &ProjectSnapshot,
@@ -122,13 +178,64 @@ fn price(
     // Two permanent pins: compiler output and management capture. The bank
     // temporarily adds a third. Per-request context pins are in the source quote.
     let retained = add(add(pin, pin)?, request_bytes)?;
-    let construction = add(retained, pin)?;
+    let construction = add(
+        add(retained, pin)?,
+        bytes::<NativeCompilerGrant>(SourceStorageEntries::new(1), "compiler grant header")?,
+    )?;
     let mut quote = NativeProgramStorageQuote {
         construction,
         retained,
+        plan_view: RuntimeBytes::new(0),
+        input_view: RuntimeBytes::new(0),
     };
     let (sources, graph, core) = match prefix(snapshot, requests, &limits, policy, ownership) {
-        Ok(quotes) => quotes,
+        Ok(CompilerStorage::Single(sources, graph, core)) => (sources, graph, core),
+        Ok(CompilerStorage::Project(sources, graph)) => {
+            let edges = sources
+                .input_entries()
+                .get()
+                .min(limits.projection.inputs.get())
+                .checked_mul(2)
+                .ok_or(source_storage::SourceStorageError::Layout(
+                    "native exact input edges",
+                ))?;
+            quote.input_view = bytes::<synth_engine_v2::schedule::exact::ExactPlanEvent>(
+                SourceStorageEntries::new(edges),
+                "native exact input view",
+            )?;
+            quote.plan_view = add(
+                add(
+                    RuntimeBytes::new(graph.core.retained_backing_bound().get()),
+                    graph.pcm,
+                )?,
+                plan_header()?,
+            )?;
+            // The legacy base already includes a temporary bank pin. The complete
+            // project quote includes its own full pin too; retaining both is a
+            // conservative sum, with no sharing discount or late credit.
+            for term in [
+                sources.construction_backing_bound(),
+                graph.construction,
+                plan_header()?,
+                bytes::<GraphProduct<sources::InstrumentTargets>>(
+                    SourceStorageEntries::new(1),
+                    "project source graph header",
+                )?,
+            ] {
+                quote.construction = add(quote.construction, term)?;
+            }
+            for term in [
+                sources.retained_backing_bound(),
+                graph.retained,
+                plan_header()?,
+            ] {
+                quote.retained = add(quote.retained, term)?;
+            }
+            return Ok(Priced {
+                quote,
+                refused: None,
+            });
+        }
         Err(refused) => {
             return Ok(Priced {
                 quote,
@@ -145,11 +252,31 @@ fn price(
         &binding.instance.patch.graph.nodes,
     )?;
     let pcm = RuntimeBytes::new(bank.pcm_backing_bound().get());
+    // The projected-note builder emits at most two exact edges per input,
+    // using this same min(material, projection inputs) pre-plan capacity.
+    let edges = sources
+        .input_entries()
+        .get()
+        .min(limits.projection.inputs.get())
+        .checked_mul(2)
+        .ok_or(source_storage::SourceStorageError::Layout(
+            "native exact input edges",
+        ))?;
+    quote.input_view = bytes::<synth_engine_v2::schedule::exact::ExactPlanEvent>(
+        SourceStorageEntries::new(edges),
+        "native exact input view",
+    )?;
+
+    quote.plan_view = add(
+        add(RuntimeBytes::new(core.retained_backing_bound().get()), pcm)?,
+        plan_header()?,
+    )?;
     for term in [
         sources.construction_backing_bound(),
         graph.construction_backing_bound(),
         RuntimeBytes::new(core.construction_backing_bound().get()),
         RuntimeBytes::new(bank.construction_backing_bound().get()),
+        plan_header()?,
         pcm,
         pcm, // IR and compiled plan handles, independently charged.
     ] {
@@ -159,6 +286,7 @@ fn price(
         sources.retained_backing_bound(),
         graph.returned_backing_bound(),
         RuntimeBytes::new(core.retained_backing_bound().get()),
+        plan_header()?,
         pcm,
     ] {
         quote.retained = add(quote.retained, term)?;
@@ -174,6 +302,199 @@ struct NativeCompilePayload {
     outcome: Result<NativeProgram>,
     capture: ProjectSnapshot,
     requests: Vec<PlacementSourceRequest>,
+    quote: NativeProgramStorageQuote,
+    #[cfg(feature = "mixed-source-rehearsal")]
+    seal: Option<NativeCompilationSeal>,
+}
+
+#[cfg(feature = "mixed-source-rehearsal")]
+struct NativeCompilationSeal {
+    owner: RuntimeOwnerIdentity,
+    session: RuntimeSessionId,
+    sequence: CompilationSequence,
+}
+
+#[derive(Clone, Copy)]
+struct CompilerConfiguration {
+    host: HostProfile,
+    limits: NativeLimits,
+    policy: MixPolicy,
+    ownership: VoiceOwnership,
+}
+
+/// Cold input captured under the pending grant before a coordinator ticket.
+/// Every owned field is destroyed before the last field returns its credit.
+#[must_use]
+pub(super) struct NativeCompilerGrant {
+    capture: ProjectSnapshot,
+    requests: Vec<PlacementSourceRequest>,
+    failure: Option<Fault>,
+    configuration: CompilerConfiguration,
+    quote: NativeProgramStorageQuote,
+    #[cfg(feature = "mixed-source-rehearsal")]
+    seal: Option<NativeCompilationSeal>,
+    reservation: ProgramStorageReservation<NativeCompilePayload>,
+}
+impl NativeCompilerGrant {
+    pub(super) fn reserve(
+        storage: &RuntimeStorage,
+        snapshot: &ProjectSnapshot,
+        requests: &[PlacementSourceRequest],
+        host: HostProfile,
+        limits: NativeLimits,
+        policy: MixPolicy,
+        ownership: VoiceOwnership,
+    ) -> StorageResult<Self> {
+        let priced = price(snapshot, requests, limits, policy, ownership)?;
+        let reservation = storage.reserve_program(priced.quote.construction)?;
+        // This is the first owned input copy. A failed copy is still a bounded
+        // compiler result, retained through the eventual managed result's Drop.
+        let mut selected = Vec::new();
+        let copied = (|| {
+            selected = source_storage::reserve(
+                SourceStorageEntries::new(requests.len()),
+                "managed requests",
+            )?;
+            for request in requests {
+                source_storage::push(&mut selected, *request, "managed requests")?;
+            }
+            Ok(())
+        })();
+        Ok(Self {
+            capture: snapshot.clone(),
+            requests: selected,
+            failure: copied.err().or(priced.refused),
+            configuration: CompilerConfiguration {
+                host,
+                limits,
+                policy,
+                ownership,
+            },
+            quote: priced.quote,
+            #[cfg(feature = "mixed-source-rehearsal")]
+            seal: None,
+            reservation,
+        })
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn reserve_runtime(
+        storage: &RuntimeStorage,
+        input: RuntimeCompilationInput<'_>,
+        requests: &[PlacementSourceRequest],
+        host: HostProfile,
+        limits: NativeLimits,
+        policy: MixPolicy,
+        ownership: VoiceOwnership,
+    ) -> StorageResult<Self> {
+        let mut grant = Self::reserve(
+            storage,
+            input.snapshot(),
+            requests,
+            host,
+            limits,
+            policy,
+            ownership,
+        )?;
+        // Both inline seal headers are already included in the real grant and
+        // retained-payload layouts. Charge its shared identity body before clone.
+        grant
+            .reservation
+            .reserve_more_heap(RuntimeOwnerIdentity::backing_bytes()?)?;
+        grant.seal = Some(NativeCompilationSeal {
+            owner: input.owner_identity(),
+            session: input.session(),
+            sequence: input.sequence(),
+        });
+        Ok(grant)
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn reserve_wrapper(
+        &mut self,
+        bytes: RuntimeBytes,
+    ) -> std::result::Result<(), RuntimeStorageError> {
+        self.reservation.reserve_more_heap(bytes)
+    }
+    fn run(&mut self) -> Result<NativeProgram> {
+        // Keep the grant intact across every fallible compiler call. In
+        // particular, do not destructure it into locals with reversed Drop order.
+        if let Some(failure) = self.failure.take() {
+            Err(failure)
+        } else {
+            let config = self.configuration;
+            let program = sources::compile(
+                &self.capture,
+                &self.requests,
+                config.host,
+                config.limits,
+                config.policy,
+                config.ownership,
+            )?;
+            // The original Pending grant remains alive through inspection and
+            // through dropping any underpriced artifact. Never acquire late credit.
+            self.quote.check_views(&program)?;
+            Ok(program)
+        }
+    }
+    fn retain(self, outcome: Result<NativeProgram>) -> ManagedNativeProgram {
+        let payload = NativeCompilePayload {
+            outcome,
+            capture: self.capture,
+            requests: self.requests,
+            quote: self.quote,
+            #[cfg(feature = "mixed-source-rehearsal")]
+            seal: self.seal,
+        };
+        ManagedNativeProgram(self.reservation.retain(payload))
+    }
+    pub(super) fn compile(mut self) -> ManagedNativeProgram {
+        let outcome = self.run();
+        self.retain(outcome)
+    }
+    /// The selected managed host reserves diagnostics before taking its ticket.
+    /// An actual Fault is formatted while the original compiler grant still
+    /// owns it; failed compilation never becomes a prepared program payload.
+    pub(super) fn compile_runtime(
+        mut self,
+        diagnostics: RuntimeDiagnosticBuffer,
+    ) -> std::result::Result<ManagedNativeProgram, RuntimeDiagnostics> {
+        match self.run() {
+            Ok(program) => {
+                drop(diagnostics);
+                Ok(self.retain(Ok(program)))
+            }
+            Err(failure) => {
+                let diagnostics =
+                    diagnostics.finish(RuntimeDiagnosticCode::CompilationFailed, &failure);
+                drop(failure);
+                // All captured/request/input owners precede the reservation in
+                // self, so the Pending credit is returned only after cold Drop.
+                drop(self);
+                Err(diagnostics)
+            }
+        }
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn compile_checked(
+        self,
+        ticket: &CompilationTicket,
+        diagnostics: RuntimeDiagnosticBuffer,
+    ) -> std::result::Result<ManagedNativeProgram, RuntimeDiagnostics> {
+        let valid = self.seal.as_ref().is_some_and(|seal| {
+            ticket.is_owned_by(&seal.owner)
+                && seal.session == ticket.session()
+                && seal.sequence == ticket.sequence()
+                && self.capture.revision() == ticket.snapshot().revision()
+        });
+        if !valid {
+            let diagnostics = diagnostics.finish(
+                RuntimeDiagnosticCode::AdmissionRefused,
+                &"Native compiler grant does not match the actual compilation ticket",
+            );
+            drop(self);
+            return Err(diagnostics);
+        }
+        self.compile_runtime(diagnostics)
+    }
 }
 /// Non-cloneable cold compiler owner. It is not an adoption or PCM certificate.
 #[repr(transparent)]
@@ -207,29 +528,10 @@ impl ManagedNativeProgram {
         policy: MixPolicy,
         ownership: VoiceOwnership,
     ) -> StorageResult<Self> {
-        let priced = price(snapshot, requests, limits, policy, ownership)?;
-        let retained = storage.build_program(priced.quote.construction, |_| {
-            let mut selected = Vec::new();
-            let outcome = (|| {
-                selected = source_storage::reserve(
-                    SourceStorageEntries::new(requests.len()),
-                    "managed requests",
-                )?;
-                for request in requests {
-                    source_storage::push(&mut selected, *request, "managed requests")?;
-                }
-                if let Some(refused) = priced.refused {
-                    return Err(refused);
-                }
-                sources::compile(snapshot, &selected, host, limits, policy, ownership)
-            })();
-            NativeCompilePayload {
-                outcome,
-                capture: snapshot.clone(),
-                requests: selected,
-            }
-        })?;
-        Ok(Self(retained))
+        Ok(NativeCompilerGrant::reserve(
+            storage, snapshot, requests, host, limits, policy, ownership,
+        )?
+        .compile())
     }
     pub fn charged_bytes(&self) -> RuntimeBytes {
         self.0.charged_bytes()
@@ -243,6 +545,9 @@ impl ManagedNativeProgram {
     pub(super) fn requests(&self) -> &[PlacementSourceRequest] {
         &self.0.payload().requests
     }
+    pub(super) fn plan_view_backing_bound(&self) -> RuntimeBytes {
+        self.0.payload().quote.plan_view
+    }
     pub(super) fn reserve_native(
         &self,
         bytes: RuntimeBytes,
@@ -254,6 +559,45 @@ impl ManagedNativeProgram {
     }
     pub(super) fn promote_live(&mut self) -> std::result::Result<(), RuntimeStorageError> {
         self.0.promote_live()
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn matches_runtime(
+        &self,
+        token: &ActivationToken,
+        current: &RuntimeObservation,
+    ) -> bool {
+        self.0.payload().seal.as_ref().is_some_and(|seal| {
+            &seal.owner == current.owner_identity()
+                && seal.session == current.session()
+                && seal.session == token.session()
+                && seal.sequence == token.sequence()
+                && self.capture().revision() == token.revision()
+                && self.outcome().is_ok()
+        })
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn matches_prepared(
+        input: &RuntimePreparedInput<'_, Self>,
+        current: &RuntimeObservation,
+    ) -> bool {
+        let program = input.program();
+        program.0.payload().seal.as_ref().is_some_and(|seal| {
+            &seal.owner == current.owner_identity()
+                && seal.session == current.session()
+                && seal.sequence == input.sequence()
+                && program.capture().revision() == input.revision()
+                && program.outcome().is_ok()
+        })
+    }
+    #[cfg(feature = "mixed-source-rehearsal")]
+    pub(super) fn matches_confirmation(&self, notice: &ConfirmedActivation) -> bool {
+        self.0.payload().seal.as_ref().is_some_and(|seal| {
+            &seal.owner == notice.owner_identity()
+                && seal.session == notice.session()
+                && seal.sequence == notice.sequence()
+                && self.capture().revision() == notice.revision()
+                && self.outcome().is_ok()
+        })
     }
 }
 

@@ -31,6 +31,9 @@ impl CompiledPlan {
         allowance: PreparedBytes,
         records: crate::quantities::RecordCount,
     ) -> Result<PlanContinuation, ContinuationError> {
+        if self.has_voice_group_policy() || other.has_voice_group_policy() {
+            return Err(ContinuationError::VoiceGroupPolicy);
+        }
         if self.channel_layout != other.channel_layout
             || self.sample_rate != other.sample_rate
             || self.maximum_block_size != other.maximum_block_size
@@ -123,7 +126,7 @@ impl CompiledPlan {
             else {
                 continue;
             };
-            if *scope == crate::ir::ExecutionScope::Voice {
+            if scope.is_voice() {
                 continue;
             }
             let old_step = self

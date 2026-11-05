@@ -1204,7 +1204,8 @@ impl std::fmt::Display for ParameterValue {
 /// as its own type rather than as a `u32` interchangeable with an event count.
 ///
 /// **Zero is unrepresentable rather than refused.** There is no fallible constructor to
-/// unwrap on a derivation path: every note writes at least its gate, so the type is built from
+/// unwrap on a derivation path: the conservative reservation includes one scalar gate cell
+/// even for a trigger-addressed note that does not spend it. The type is built from
 /// [`Self::GATE_ONLY`] upward and a count of zero cannot be spelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]

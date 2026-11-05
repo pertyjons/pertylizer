@@ -2616,3 +2616,6 @@ mod continuation;
 
 #[path = "bridge/controller_tests.rs"]
 mod controller_tests;
+
+#[path = "bridge_tests/group_tests.rs"]
+mod group_tests;

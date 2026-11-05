@@ -25,14 +25,26 @@ impl ExactAdmissionStorageQuote {
         events: ScheduleEventCount,
     ) -> Result<Self, ScheduleStorageError> {
         let (_, capacity) = super::super::compiled_capacity(plan);
-        Self::for_producers(
+        let mut quote = Self::for_producers(
             events,
             plan.note_producer_ranges(),
             crate::quantities::HeldNoteCount::measured(capacity),
             plan.stealing(),
-        )
+        )?;
+        let policy = crate::identity::IdentityGroupStorageQuote::for_plan(plan).map_err(
+            |error| match error {
+                IdentityStorageError::Layout => ScheduleStorageError::Layout,
+                IdentityStorageError::Allocation(name) => ScheduleStorageError::Allocation(name),
+                IdentityStorageError::Capacity(name) => ScheduleStorageError::Capacity(name),
+            },
+        )?;
+        quote.construction = arrays::add(quote.construction, policy.construction_backing_bound())?;
+        Ok(quote)
     }
-    /// Layout only: caller supplies the actual ranges, selected compiled capacity and policy.
+    /// Layout only: producer ranges, compiled capacity and stealing policy.
+    /// Instrument-group policy backing is excluded; this pre-plan shape has no
+    /// note targets or group grants. Grouped callers must add a plan-aware policy
+    /// construction quote, including on the admitted exclusive compiled path.
     pub fn for_producers(
         events: ScheduleEventCount,
         ranges: &[crate::quantities::HeldNoteCount],
@@ -55,7 +67,7 @@ impl ExactAdmissionStorageQuote {
                 IdentityStorageError::Allocation(name) => ScheduleStorageError::Allocation(name),
                 IdentityStorageError::Capacity(name) => ScheduleStorageError::Capacity(name),
             })?;
-        construction = arrays::add(construction, identity.table_backing_bound())?;
+        construction = arrays::add(construction, identity.table_construction_backing_bound())?;
         construction = arrays::add(
             construction,
             ScheduleStorageQuote::for_producer(events, compiled, policy)?.commit_backing_bound(),

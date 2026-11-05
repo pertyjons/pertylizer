@@ -2087,22 +2087,29 @@ Whole-project V1 sound/timing/seed parity is not a 10A acceptance criterion.
 
 #### Exit gate
 
-- [ ] GUI-independent tests can perform representative edits using only
+- [x] GUI-independent tests can perform representative edits using only
       application operations and inspect the resulting document revision.
-- [ ] The same operation produces the same document and diagnostics through
+- [x] The same operation produces the same document and diagnostics through
       direct, MCP, CLI/import, and test adapters.
-- [ ] A failed compile leaves the committed authoring revision inspectable and
+- [x] A failed compile leaves the committed authoring revision inspectable and
       the previous valid render revision audible.
-- [ ] No operation reports complete effect when a requested object, field, or
+- [x] No operation reports complete effect when a requested object, field, or
       asset was dropped.
-- [ ] No public application operation exposes V1 or V2 engine command types.
-- [ ] Note/audio recording results commit through the same transaction,
+- [x] No public application operation exposes V1 or V2 engine command types.
+- [x] Note/audio recording results commit through the same transaction,
       history, diagnostics, and optimistic-concurrency rules as hand edits.
-- [ ] A long-running job remains pinned to its named revision while later edits
+- [x] A long-running job remains pinned to its named revision while later edits
       continue, can be cancelled, and never reports output as belonging to a
       newer project revision.
-- [ ] Symbolic analysis/composition domain code imports no MCP, GUI, or audio-
+- [x] Symbolic analysis/composition domain code imports no MCP, GUI, or audio-
       engine state types.
+
+The eight gate witnesses are verified in [REV-P10B](reviews/phase-10b-exit-review.md)
+and the [complete quality receipt](reviews/phase-10b-exit-quality-results.json).
+Accepted phase review also closes the existing CAP-0251/CAP-0084 replacement
+inventory with atomic domain operations and actual runtime/PCM witnesses.
+Phase 10B is complete. The maintainer activated 10C on 2026-11-05; 10D and
+10E remain not started.
 
 ### Phase 10C: History, dirty state, save, and recovery
 

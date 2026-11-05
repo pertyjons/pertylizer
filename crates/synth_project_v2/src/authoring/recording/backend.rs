@@ -146,9 +146,15 @@ pub trait CaptureBackend {
 /// Implementations must return true from CaptureBackend::managed_runtime.
 /// Programs/grants must retain their shared runtime-ledger entitlement through
 /// actual cold destruction, including coordinator and caller-held ownership.
+/// Native storage qualification also requires delivered diagnostics to retain
+/// their own same-ledger byte entitlement. Ordinary unbooked diagnostic values
+/// and these generic signatures alone do not certify a concrete host.
 pub trait CaptureRuntimeBackend<P>: CaptureBackend {
     type CompilationGrant;
     type ActivationGrant;
+    /// Resources returned with adoption and retained through confirmation or
+    /// its refusal. Native hosts use their pre-reserved fatal diagnostic buffer.
+    type ConfirmationGrant;
     type RenderInput<'a>
     where
         Self: 'a;
@@ -185,16 +191,18 @@ pub trait CaptureRuntimeBackend<P>: CaptureBackend {
     /// Real-time path: no allocation, owner destruction, collection, canonical
     /// reads, lifecycle transition or proof minting. Input only borrows output.
     fn render_runtime(&mut self, input: Self::RenderInput<'_>) -> Self::RenderReceipt;
-    fn collect_runtime(&mut self) -> RuntimeCollection;
+    fn collect_runtime(&mut self) -> RuntimeCollection<Self::ConfirmationGrant>;
     /// Total binding to the actual retained native receipt/program. A mismatch
     /// retains the physical installation Unqualified and a readable diagnostic.
     fn runtime_confirmed(
         &mut self,
         notice: crate::authoring::compilation::ConfirmedActivation,
-    ) -> RuntimeQualification;
+        grant: Self::ConfirmationGrant,
+    ) -> RuntimeConfirmation;
     fn runtime_confirmation_failed(
         &mut self,
         error: &crate::authoring::compilation::CoordinatorError,
+        grant: Option<Self::ConfirmationGrant>,
     );
     fn request_runtime_end(&mut self) -> Result<(), BackendError>;
     fn runtime_status(&self) -> &Self::RuntimeStatus;
@@ -205,15 +213,31 @@ pub struct RuntimePreparationRefusal<P> {
     pub diagnostics: crate::authoring::compilation::RuntimeDiagnostics,
 }
 #[must_use]
-pub enum RuntimeCollection {
+pub enum RuntimeCollection<G = ()> {
     Pending,
-    Applied(crate::authoring::compilation::ActivationToken),
+    /// A later fault of the exact work previously confirmed by this owner.
+    /// Move its original opaque notice and independently charged diagnostics.
+    Unavailable(
+        crate::authoring::compilation::ConfirmedActivation,
+        crate::authoring::compilation::RuntimeDiagnostics,
+    ),
+    Applied(crate::authoring::compilation::ActivationToken, G),
     RefusedBeforeAdoption(
         crate::authoring::compilation::ActivationToken,
         crate::authoring::compilation::RuntimeDiagnostics,
     ),
     RefusedAfterAdoption(
         crate::authoring::compilation::ActivationToken,
+        crate::authoring::compilation::RuntimeDiagnostics,
+    ),
+}
+/// A refused qualification returns the exact opaque notice so its audible claim
+/// can be cleared before the serial collection call becomes observable.
+#[must_use]
+pub enum RuntimeConfirmation {
+    Qualified,
+    Unqualified(
+        crate::authoring::compilation::ConfirmedActivation,
         crate::authoring::compilation::RuntimeDiagnostics,
     ),
 }
@@ -225,6 +249,7 @@ pub enum RuntimeQualification {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeCollectionStatus {
     Pending,
+    Unavailable(crate::authoring::compilation::RuntimeUnavailabilityDisposition),
     Applied(RuntimeQualification),
     Refused,
 }

@@ -5,9 +5,11 @@ mod custody;
 mod hot;
 mod projection;
 mod source;
+mod storage;
 pub(crate) use custody::PcmCustody;
 pub use custody::PcmCustodyUsage;
 pub use projection::{PcmEndpoint, PcmProjectionInput, PcmProjectionView};
+pub use storage::{PcmCaptureStorageQuote, PcmProjectionStorageInput};
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::{
@@ -23,6 +25,13 @@ use crate::{
 };
 use source::SoftwareSource;
 use thiserror::Error;
+
+/// Supported-build backing for one shared custody body, without any take's PCM,
+/// projection or descriptor buffers. Price each independently retained logical
+/// view explicitly; cloning its Arc need not allocate another physical body.
+pub fn custody_backing_bound() -> Result<PreparedBytes, PcmCaptureError> {
+    PcmCustody::body_backing_bound()
+}
 
 /// A non-reused opened session's seal; authorized successor preparation retains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,46 +201,13 @@ impl PcmStorage {
         available: PreparedBytes,
     ) -> Result<Self, PcmCaptureError> {
         let capture = limits.capture().ok_or(CaptureError::MissingConfiguration)?;
-        if request.start >= request.end || request.source_at > request.start {
-            return Err(PcmCaptureError::Range);
-        }
-        for at in [request.start, request.end] {
-            let frames = at
-                .as_u64()
-                .checked_sub(request.anchor.time().as_u64())
-                .ok_or(PcmCaptureError::Range)?;
-            let position = request
-                .anchor
-                .position()
-                .checked_add(FrameCount::new(frames))
-                .map_err(|_| PcmCaptureError::Range)?;
-            if request.anchor.time_of(position) != Some(at) {
-                return Err(PcmCaptureError::Range);
-            }
-        }
+        let layout = storage::PcmRequestLayout::for_request(request, limits)?;
         let window = CaptureWindow::new(binding.epoch, request.start, request.end)?;
-        let selected = request.end.as_u64() - request.start.as_u64();
-        if selected > capture.max_audio_capture_frames().as_u64() {
-            return Err(PcmCaptureError::FrameBudget);
-        }
-        let count =
-            usize::try_from(request.descriptors.get()).map_err(|_| CaptureError::LayoutOverflow)?;
-        let quanta = (request.end.as_u64() - 1) / u64::from(QUANTUM_FRAMES)
-            - request.start.as_u64() / u64::from(QUANTUM_FRAMES)
-            + 1;
-        if u64::from(request.descriptors.get()) < quanta {
-            return Err(PcmCaptureError::DescriptorBudget);
-        }
-        let length = usize::try_from(selected)
-            .ok()
-            .and_then(|n| n.checked_mul(request.format.layout.channels()))
-            .ok_or(CaptureError::LayoutOverflow)?;
+        let length = layout.samples;
+        let count = layout.descriptors;
         let fixed = u64::try_from(size_of::<Self>()).map_err(|_| CaptureError::LayoutOverflow)?;
-        let descriptor_bytes = array_bytes::<Option<PcmDescriptor>>(count)?;
-        let raw_without_source = add_bytes(
-            fixed,
-            add_bytes(descriptor_bytes, array_bytes::<f32>(length)?)?,
-        )?;
+        let descriptor_bytes = layout.descriptor_bytes.get();
+        let raw_without_source = layout.raw_without_source.get();
         let limit = available;
         let projection = projection
             .map(|input| {
@@ -451,6 +427,12 @@ impl PreparedPcmCapture {
     }
     pub fn plan_id(&self) -> PlanId {
         self.storage.plan_id()
+    }
+    /// Identity of the actual finite software source, available before its first
+    /// published descriptor. This is distinct from a session, plan or host row.
+    /// It survives interruption and cold removal with the original raw owner.
+    pub fn source_generation(&self) -> crate::host::ConnectionGeneration {
+        self.storage.source.generation()
     }
     pub fn qualified_samples(&self) -> &[f32] {
         self.storage.qualified_samples()

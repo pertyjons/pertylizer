@@ -92,6 +92,9 @@ pub(in crate::authoring::operations) fn changed(
     new: &ProjectCandidate,
 ) -> bool {
     match entity {
+        EditedEntity::Song => {
+            old.metadata.name != new.metadata.name || old.transport != new.transport
+        }
         EditedEntity::ProjectEditor => {
             old.editor.focused_instrument != new.editor.focused_instrument
                 || old.editor.row_grid != new.editor.row_grid
@@ -247,7 +250,7 @@ pub(in crate::authoring::operations) fn present(
     data: &ProjectCandidate,
 ) -> bool {
     match entity {
-        EditedEntity::ProjectEditor => true,
+        EditedEntity::ProjectEditor | EditedEntity::Song => true,
         EditedEntity::Group(id) => group(data, id).is_some(),
         EditedEntity::Layout(id) => data.editor.layouts.iter().any(|l| l.id == id),
         EditedEntity::Sample(id) => data.sampling.samples().iter().any(|s| s.id() == id),
@@ -392,7 +395,8 @@ pub(in crate::authoring::operations) fn compile_impact(
                 }
             }
         }
-        EditedEntity::Placement(_)
+        EditedEntity::Song
+        | EditedEntity::Placement(_)
         | EditedEntity::Graph(_)
         | EditedEntity::Edge(_)
         | EditedEntity::Note(_)

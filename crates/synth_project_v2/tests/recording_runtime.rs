@@ -155,7 +155,7 @@ impl CaptureBackend for Backend {
             || !self.empty()
             || (self.ever_opened && !self.status.ended)
         {
-            return Err(BackendError("not retired for binding".into()));
+            return Err(BackendError::Message("not retired for binding".into()));
         }
         let _ = current;
         Ok(())
@@ -170,14 +170,14 @@ impl CaptureBackend for Backend {
     }
     fn runtime_admission_ready(&self) -> Result<(), BackendError> {
         if self.status.ending || self.status.ended {
-            Err(BackendError("ending or ended".into()))
+            Err(BackendError::Message("ending or ended".into()))
         } else {
             Ok(())
         }
     }
     fn runtime_end_ready(&self) -> Result<bool, BackendError> {
         if self.controls.fail_end_read.get() {
-            return Err(BackendError("end observation unavailable".into()));
+            return Err(BackendError::Message("end observation unavailable".into()));
         }
         Ok(self.empty())
     }
@@ -204,6 +204,7 @@ fn diagnostic() -> RuntimeDiagnostics {
 impl CaptureRuntimeBackend<Program> for Backend {
     type CompilationGrant = Grant;
     type ActivationGrant = ();
+    type ConfirmationGrant = ();
     type RenderInput<'a> = &'a mut [bool];
     type RenderReceipt = ();
     type RuntimeStatus = Status;
@@ -213,7 +214,7 @@ impl CaptureRuntimeBackend<Program> for Backend {
     ) -> Result<Grant, BackendError> {
         self.status.quoted_revision = Some(input.snapshot().revision());
         if self.controls.deny_compile.get() {
-            return Err(BackendError("grant unavailable".into()));
+            return Err(BackendError::Message("grant unavailable".into()));
         }
         self.controls
             .grants
@@ -258,12 +259,12 @@ impl CaptureRuntimeBackend<Program> for Backend {
             || p.program().session != current.runtime().session()
             || &p.program().owner != current.runtime().owner_identity()
         {
-            return Err(BackendError(
+            return Err(BackendError::Message(
                 "private compiler seal does not match prepared work".into(),
             ));
         }
         if self.controls.deny_activation.get() {
-            Err(BackendError("slot busy".into()))
+            Err(BackendError::Message("slot busy".into()))
         } else {
             Ok(())
         }
@@ -299,7 +300,7 @@ impl CaptureRuntimeBackend<Program> for Backend {
     }
     fn collect_runtime(&mut self) -> RuntimeCollection {
         if let Some(t) = self.retry_token.take() {
-            return RuntimeCollection::Applied(t);
+            return RuntimeCollection::Applied(t, ());
         }
         if self.controls.refuse_collected_before.get()
             && let Some((p, t)) = self.pending.take()
@@ -318,20 +319,20 @@ impl CaptureRuntimeBackend<Program> for Backend {
             self.ever_opened = true;
             if let Some(foreign) = self.controls.foreign_token.borrow_mut().take() {
                 self.retry_token = Some(t);
-                return RuntimeCollection::Applied(foreign);
+                return RuntimeCollection::Applied(foreign, ());
             }
             if self.controls.refuse_adopted.get() {
                 self.status.qualified = false;
                 return RuntimeCollection::RefusedAfterAdoption(t, diagnostic());
             }
-            return RuntimeCollection::Applied(t);
+            return RuntimeCollection::Applied(t, ());
         }
         if self.status.ending && self.pending.is_none() {
             self.live = None;
         }
         RuntimeCollection::Pending
     }
-    fn runtime_confirmed(&mut self, n: ConfirmedActivation) -> RuntimeQualification {
+    fn runtime_confirmed(&mut self, n: ConfirmedActivation, (): ()) -> RuntimeConfirmation {
         self.status.qualified = self.live.as_ref().is_some_and(|p| {
             &p.owner == n.owner_identity()
                 && Some(&p.owner) == self.status.owner.as_ref()
@@ -339,19 +340,20 @@ impl CaptureRuntimeBackend<Program> for Backend {
                 && p.sequence == n.sequence()
                 && p.snapshot.revision() == n.revision()
         }) && !self.controls.deny_qualification.get();
-        self.status.notice = Some(n);
         self.status.diagnostic = if self.status.qualified {
             None
         } else {
             Some("retained native receipt/program does not qualify")
         };
         if self.status.qualified {
-            RuntimeQualification::Qualified
+            self.status.notice = Some(n);
+            RuntimeConfirmation::Qualified
         } else {
-            RuntimeQualification::Unqualified
+            self.status.notice = None;
+            RuntimeConfirmation::Unqualified(n, diagnostic())
         }
     }
-    fn runtime_confirmation_failed(&mut self, _: &CoordinatorError) {
+    fn runtime_confirmation_failed(&mut self, _: &CoordinatorError, _: Option<()>) {
         self.status.confirmation_failed = true;
         self.status.diagnostic = Some("coordinator rejected collected activation token");
         self.status.qualified = false;
@@ -613,20 +615,27 @@ fn preparation_refusal_returns_original_token_and_destroys_only_uninstalled_prog
 }
 
 #[test]
-fn externally_held_activation_token_blocks_end_and_close_even_after_program_drop() {
+fn managed_activation_cannot_escape_its_backend_or_disappear_through_close() {
     let (mut o, _) = owner();
     assert!(matches!(
         o.compile_runtime().unwrap(),
         Some(CompilationCompletion::Prepared)
     ));
-    let (program, token) = o.take_activation().unwrap().unwrap().into_parts();
-    drop(program);
+    assert!(matches!(
+        o.take_activation(),
+        Err(RecordingError::Intent(_))
+    ));
+    assert!(o.read().runtime().prepared().is_some());
+    assert!(o.read().runtime().installing().is_none());
     assert!(o.observe_session_ended().is_err());
     let RecordingClose::Retained(mut o) = o.close() else {
-        panic!("lost installing token")
+        panic!("lost prepared managed program")
     };
-    o.refuse_activation(token, diagnostic()).unwrap();
-    o.observe_session_ended().unwrap();
+    o.request_runtime_end().unwrap();
+    assert!(matches!(
+        o.collect_runtime().unwrap().end,
+        RuntimeEndProgress::Ended
+    ));
     o.can_close().unwrap();
 }
 
@@ -694,15 +703,10 @@ fn qualification_checks_retained_program_and_retains_unqualified_installation() 
         o.collect_runtime().unwrap().activation,
         RuntimeCollectionStatus::Applied(RuntimeQualification::Unqualified)
     );
-    assert!(o.read().runtime().audible_sequence().is_some());
+    assert!(o.read().runtime().audible_sequence().is_none());
     assert!(!o.runtime_backend_status().qualified);
-    assert!(
-        o.runtime_backend_status()
-            .notice
-            .as_ref()
-            .unwrap()
-            .matches(o.read().runtime())
-    );
+    assert!(o.runtime_backend_status().notice.is_none());
+    assert!(o.read().runtime().last_failure().is_some());
     assert_eq!(c.grants.get().get(), 1);
     assert!(o.can_close().is_err());
 }
@@ -789,19 +793,14 @@ fn end_failure_does_not_erase_applied_outcome_and_ended_request_does_not_relatch
     assert!(!o.runtime_backend_status().ending);
 }
 #[test]
-fn ending_with_manual_token_polls_pending_until_explicit_refusal() {
-    let (mut o, _) = owner();
-    assert!(matches!(
-        o.compile_runtime().unwrap(),
-        Some(CompilationCompletion::Prepared)
-    ));
-    let (program, token) = o.take_activation().unwrap().unwrap().into_parts();
-    drop(program);
+fn ending_with_backend_owned_token_polls_pending_until_collected_refusal() {
+    let (mut o, c) = owner();
+    compile_and_prepare(&mut o);
     o.request_runtime_end().unwrap();
     let reply = o.collect_runtime().unwrap();
     assert_eq!(reply.activation, RuntimeCollectionStatus::Pending);
     assert!(matches!(reply.end, RuntimeEndProgress::Pending));
-    o.refuse_activation(token, diagnostic()).unwrap();
+    c.refuse_collected_before.set(true);
     assert!(matches!(
         o.collect_runtime().unwrap().end,
         RuntimeEndProgress::Ended
@@ -893,21 +892,18 @@ fn managed_host_cannot_start_an_unreserved_manual_compilation() {
 }
 
 #[test]
-fn managed_host_rejects_manual_finish_with_an_old_managed_program() {
+fn managed_host_rejects_manual_finish_without_consuming_queued_work() {
     let (mut o, c) = owner();
-    assert!(matches!(
-        o.compile_runtime().unwrap(),
-        Some(CompilationCompletion::Prepared)
-    ));
-    let (program, token) = o.take_activation().unwrap().unwrap().into_parts();
     let mut foreign = CompilationCoordinator::<()>::new(o.read().snapshot().clone());
     let ticket = foreign.begin_compilation().unwrap().unwrap();
     assert!(matches!(
-        o.finish_compilation(ticket, Ok(program)),
+        o.finish_compilation(ticket, Err(diagnostic())),
         Err(RecordingError::Intent(_))
     ));
     assert_eq!(c.grants.get().get(), 0);
-    o.refuse_activation(token, diagnostic()).unwrap();
+    assert_eq!(c.compilations.get(), 0);
+    assert!(o.read().runtime().queued().is_some());
+    assert!(o.read().runtime().last_failure().is_none());
 }
 
 #[test]
@@ -959,13 +955,9 @@ fn qualification_rejects_a_foreign_installed_owner_with_all_other_seal_fields_un
     );
     assert!(!o.runtime_backend_status().qualified);
     assert!(o.runtime_backend_status().diagnostic.is_some());
-    assert!(
-        o.runtime_backend_status()
-            .notice
-            .as_ref()
-            .unwrap()
-            .matches(o.read().runtime())
-    );
+    assert!(o.runtime_backend_status().notice.is_none());
+    assert!(o.read().runtime().audible().is_none());
+    assert!(o.read().runtime().last_failure().is_some());
     assert_eq!(c.grants.get().get(), 1);
 }
 #[test]
@@ -1013,12 +1005,13 @@ fn managed_construction_rejects_foreign_compiling_prepared_installing_or_audible
 }
 
 #[test]
-fn manual_confirmation_or_adopted_rejection_cannot_qualify_backend_and_plan_request_recovers() {
+fn managed_manual_confirmation_and_refusal_are_closed_without_consuming_prepared_work() {
     enum Bypass {
         Confirm,
+        Refuse,
         RejectAdopted,
     }
-    for bypass in [Bypass::Confirm, Bypass::RejectAdopted] {
+    for bypass in [Bypass::Confirm, Bypass::Refuse, Bypass::RejectAdopted] {
         let (mut o, _) = owner();
         compile_and_prepare(&mut o);
         o.render_runtime(&mut [false; 4]);
@@ -1032,21 +1025,33 @@ fn manual_confirmation_or_adopted_rejection_cannot_qualify_backend_and_plan_requ
             o.compile_runtime().unwrap(),
             Some(CompilationCompletion::Prepared)
         ));
-        let (program, token) = o.take_activation().unwrap().unwrap().into_parts();
-        drop(program);
-        match bypass {
-            Bypass::Confirm => o.confirm_activation(token).unwrap(),
-            Bypass::RejectAdopted => o.reject_adopted_activation(token, diagnostic()).unwrap(),
-        }
+        assert!(matches!(
+            o.take_activation(),
+            Err(RecordingError::Intent(_))
+        ));
+        let mut foreign = CompilationCoordinator::new(o.read().snapshot().clone());
+        let ticket = foreign.begin_compilation().unwrap().unwrap();
+        assert!(matches!(
+            foreign.finish_compilation(ticket, Ok(())).unwrap(),
+            CompilationCompletion::Prepared
+        ));
+        let ((), token) = foreign.take_activation().unwrap().unwrap().into_parts();
+        let refusal = match bypass {
+            Bypass::Confirm => o.confirm_activation(token),
+            Bypass::Refuse => o.refuse_activation(token, diagnostic()),
+            Bypass::RejectAdopted => o.reject_adopted_activation(token, diagnostic()),
+        };
+        assert!(matches!(refusal, Err(RecordingError::Intent(_))));
+        assert!(o.read().runtime().prepared().is_some());
+        assert!(o.read().runtime().installing().is_none());
         assert!(
-            !o.runtime_backend_status()
+            o.runtime_backend_status()
                 .notice
                 .as_ref()
                 .unwrap()
                 .matches(o.read().runtime())
         );
-        o.request_runtime_plan().unwrap();
-        compile_and_prepare(&mut o);
+        assert!(o.prepare_runtime_activation().unwrap());
         o.render_runtime(&mut [false; 4]);
         assert_eq!(
             o.collect_runtime().unwrap().activation,
@@ -1064,19 +1069,22 @@ fn manual_confirmation_or_adopted_rejection_cannot_qualify_backend_and_plan_requ
     }
 }
 #[test]
-fn managed_close_requires_retirement_of_a_manual_audible_claim_before_rebuild() {
+fn managed_close_requires_actual_backend_retirement_before_rebuild() {
     let (mut o, _) = owner();
+    compile_and_prepare(&mut o);
+    o.render_runtime(&mut [false; 4]);
     assert!(matches!(
-        o.compile_runtime().unwrap(),
-        Some(CompilationCompletion::Prepared)
+        o.collect_runtime().unwrap().activation,
+        RuntimeCollectionStatus::Applied(_)
     ));
-    let (program, token) = o.take_activation().unwrap().unwrap().into_parts();
-    drop(program);
-    o.confirm_activation(token).unwrap();
     let RecordingClose::Retained(mut o) = o.close() else {
         panic!("returned incompatible runtime claims")
     };
-    o.observe_session_ended().unwrap();
+    o.request_runtime_end().unwrap();
+    assert!(matches!(
+        o.collect_runtime().unwrap().end,
+        RuntimeEndProgress::Ended
+    ));
     let RecordingClose::Closed {
         application,
         backend,

@@ -154,7 +154,8 @@ fn run(hz: f32, policy: Option<bool>, partition: &[usize]) -> Vec<u32> {
         .unwrap()
         .2;
     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
-    let (mut control, mut audio) = SessionControl::prepare(old, stream, profile, limits()).unwrap();
+    let (mut control, mut audio) =
+        SessionControl::prepare(old.into(), stream, profile, limits()).unwrap();
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -180,14 +181,14 @@ fn run(hz: f32, policy: Option<bool>, partition: &[usize]) -> Vec<u32> {
         let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
         if compatible {
             let packet = control
-                .prepare_compatible_replacement(new, stream, profile, limits())
+                .prepare_compatible_replacement(new.into(), stream, profile, limits())
                 .unwrap();
             assert_eq!(packet.compatible_records(), RecordCount::measured(3));
             assert!(packet.migration_bytes().get() > 0);
             packet
         } else {
             control
-                .prepare_replacement(new, stream, profile, limits())
+                .prepare_replacement(new.into(), stream, profile, limits())
                 .unwrap()
         }
     });
@@ -358,11 +359,11 @@ fn an_intervening_same_plan_publication_invalidates_a_migration_by_table_identit
     let old = plan(false, 1_000.0, profile);
     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(old.clone(), stream, profile, limits()).unwrap();
+        SessionControl::prepare(old.clone().into(), stream, profile, limits()).unwrap();
     render(&mut audio, 64, &[64]);
     let reset = control
         .prepare_replacement(
-            old.clone(),
+            old.clone().into(),
             AdmittedCompiledStream::admit(&old, &[]).unwrap(),
             profile,
             limits(),
@@ -370,7 +371,7 @@ fn an_intervening_same_plan_publication_invalidates_a_migration_by_table_identit
         .unwrap();
     let compatible = control
         .prepare_compatible_replacement(
-            old.clone(),
+            old.clone().into(),
             AdmittedCompiledStream::admit(&old, &[]).unwrap(),
             profile,
             limits(),
@@ -502,12 +503,12 @@ fn migration_budget_failure_spends_no_replacement_credit() {
     let plan = plan(false, 1_000.0, profile);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let (mut control, _audio) =
-        SessionControl::prepare(plan.clone(), stream, profile, limits()).unwrap();
+        SessionControl::prepare(plan.clone().into(), stream, profile, limits()).unwrap();
     let mut tight = limits();
     tight.control_bytes = control.control_bytes();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_compatible_replacement(plan, stream, profile, tight),
+        control.prepare_compatible_replacement(plan.into(), stream, profile, tight),
         Err(
             crate::host::session::transfer::replacement::PlanReplacementError::Migration(
                 GlobalMigrationError::Bytes

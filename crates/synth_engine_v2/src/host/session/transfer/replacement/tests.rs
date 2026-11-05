@@ -13,7 +13,7 @@ fn candidate(control: &mut SessionControl) -> Box<PreparedPlanReplacement> {
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     control
-        .prepare_replacement(plan, stream, profile(), limits())
+        .prepare_replacement(plan.into(), stream, profile(), limits())
         .unwrap()
 }
 fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
@@ -104,7 +104,7 @@ fn credits_cover_unpublished_candidates_and_survive_multiple_uncollected_install
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_replacement(plan, stream, profile(), limits()),
+        control.prepare_replacement(plan.into(), stream, profile(), limits()),
         Err(PlanReplacementError::Full)
     ));
     assert!(matches!(
@@ -144,10 +144,10 @@ fn same_plan_clones_get_distinct_tables_and_publications_and_older_values_refuse
     let a = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let b = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     let older = control
-        .prepare_replacement(plan.clone(), a, profile(), limits())
+        .prepare_replacement(plan.clone().into(), a, profile(), limits())
         .unwrap();
     let newer = control
-        .prepare_replacement(plan, b, profile(), limits())
+        .prepare_replacement(plan.into(), b, profile(), limits())
         .unwrap();
     assert_eq!(older.plan_id(), newer.plan_id());
     assert_ne!(older.id(), newer.id());
@@ -180,7 +180,7 @@ fn failed_preparation_preserves_the_last_valid_candidate_and_available_credits()
     let wrong_stream = AdmittedCompiledStream::admit(&unrelated, &[]).unwrap();
     assert!(
         control
-            .prepare_replacement(plan, wrong_stream, profile(), limits())
+            .prepare_replacement(plan.into(), wrong_stream, profile(), limits())
             .is_err()
     );
     assert_eq!(audio.plan_id(), old_plan);
@@ -232,7 +232,7 @@ fn a_new_notes_plan_can_resume_after_a_long_stopped_clock() {
     render(&mut audio, 512);
     let (plan, stream) = notes_plan();
     let packet = control
-        .prepare_replacement(plan, stream, profile(), limits())
+        .prepare_replacement(plan.into(), stream, profile(), limits())
         .unwrap();
     let returned = install(&mut audio, packet);
     collect_replacement(&mut control, returned);
@@ -438,7 +438,7 @@ fn saturated_reclamation_across_threads_never_moves_destruction_onto_the_callbac
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_replacement(plan, stream, profile(), limits()),
+        control.prepare_replacement(plan.into(), stream, profile(), limits()),
         Err(PlanReplacementError::Full)
     ));
     for packet in returned {
@@ -570,7 +570,7 @@ fn geometry_exhaustion_closed_audio_and_changed_position_keep_identified_ownersh
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_replacement(plan, stream, other_profile, limits()),
+        control.prepare_replacement(plan.into(), stream, other_profile, limits()),
         Err(PlanReplacementError::Geometry)
     ));
     assert!(!control.has_replacements());
@@ -580,7 +580,7 @@ fn geometry_exhaustion_closed_audio_and_changed_position_keep_identified_ownersh
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_replacement(plan, stream, profile(), limits()),
+        control.prepare_replacement(plan.into(), stream, profile(), limits()),
         Err(PlanReplacementError::IdentityExhausted)
     ));
     control.publication_serial = 0;
@@ -657,7 +657,7 @@ fn an_uncollected_incoming_minter_cannot_be_skipped_by_a_later_candidate() {
         )
         .unwrap();
         let mut first = control
-            .prepare_replacement(plan, stream, profile(), limits())
+            .prepare_replacement(plan.into(), stream, profile(), limits())
             .unwrap();
         assert!(first.control.control.minter_mut().live() != 0);
         let second = candidate(&mut control); // Original minter is still authoritative here.
@@ -726,13 +726,14 @@ fn declared_external_producer_prevents_readmission_before_its_first_note() {
         .into_plan()
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-    let (mut control, _) = SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
+    let (mut control, _) =
+        SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
     let incoming = compile(&super::super::tests::graph(), &RenderConfig::new(profile()))
         .into_plan()
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&incoming, &[]).unwrap();
     assert!(matches!(
-        control.prepare_replacement(incoming, stream, profile(), limits()),
+        control.prepare_replacement(incoming.into(), stream, profile(), limits()),
         Err(PlanReplacementError::NoteObligations)
     ));
     assert!(!control.has_replacements());
@@ -781,7 +782,7 @@ fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
     )
     .unwrap();
     let (mut control, mut audio) =
-        SessionControl::prepare(old, stream, profile(), limits()).unwrap();
+        SessionControl::prepare(old.into(), stream, profile(), limits()).unwrap();
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -799,7 +800,7 @@ fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
         .unwrap();
     let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
     let packet = control
-        .prepare_compatible_replacement(new, stream, profile(), limits())
+        .prepare_compatible_replacement(new.into(), stream, profile(), limits())
         .unwrap();
     assert!(packet.compatible_records().get() > 0);
     let returned = install(&mut audio, packet);
@@ -921,7 +922,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
         "exercise the pitch/velocity destinations too"
     );
     let (mut control, mut audio) =
-        SessionControl::prepare(old, stream, profile(), limits()).unwrap();
+        SessionControl::prepare(old.into(), stream, profile(), limits()).unwrap();
     audio
         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
         .unwrap();
@@ -934,7 +935,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
     collect_commands(&mut control, &mut audio);
     let (new, stream) = make();
     let packet = control
-        .prepare_compatible_replacement(new, stream, profile(), limits())
+        .prepare_compatible_replacement(new.into(), stream, profile(), limits())
         .unwrap();
     assert_eq!(
         packet.compatible_records().get(),

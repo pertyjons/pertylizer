@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-10-30
+Last updated: 2026-11-05
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -18,263 +18,38 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
-## Phase 10B — active
+## Phase 10C — active
 
-[10B-1 transaction core](phase-10b-work.md) is complete under the
-[verified receipt](reviews/phase-10b-1-quality-results.json).
-Active session goal: complete Phase 10B and stop, as requested on 2026-10-29.
-Do not begin 10C, 10D or 10E in this session.
-The current implementation checkpoint remains 10B under its
-[completion frame](phase-10b-completion-frame.md). Operations, compilation,
-recording and job streams are in progress. 10C–10E remain unaccepted and have
-not begun implementation. [ADR-0028](decisions/ADR-0028-long-running-job-contract.md)
-is accepted under [EVD-0028](evidence/phase-10b/EVD-0028-external-mcp-client.md);
-the shared job custody protocol is implemented in the restored checkpoint.
-Specific approval remains required for
-any new shipping dependency or wire edge.
+Activated by the maintainer on 2026-11-05. The bounded plan and falsifiers are in
+[the 10C work plan](phase-10c-work.md). The initial transaction-history slice
+is qualified by [the delivery record](reviews/phase-10c-history-delivery.md):
+undo/redo uses the existing Application publication and runtime boundary.
+The [retention experiment](evidence/phase-10c/EVD-0029-history-retention.md)
+records exploratory controls and the [storage proposal](decisions/ADR-0015-history-representation.md).
+Next: qualify retained-byte accounting and admission. Final storage acceptance
+requires committing the qualified admission candidate and rerunning evidence at
+that exact revision; reclamation remains separate.
+Gesture grouping, saved-position tracking, save, autosave and recovery remain
+later slices. 10D and 10E are not activated. No Phase 10C exit
+is claimed.
 
-The recovered note-custody implementation now exercises the existing exact
-recorder through canonical transactions, with replay/acknowledgement and final
-source-reservation tests. This is a note-only software witness. Mapped exact
-PCM recording from capture through insertion, audio replace and concrete
-revision-pinned job consumers remain required 10B work. The
-[restored implementation checkpoint](reviews/phase-10b-restored-review.md)
-records its complete gate, independent findings and bounded qualification;
-its remaining-delivery section retains the full scope of 10B and every 10C–10E
-obligation. No whole-phase exit is claimed.
-PCM follows the [consulted boundary frame](phase-10b-pcm-producer-frame.md).
-Its [engine source/capture component](reviews/phase-10b-pcm-source.md) now drives
-the real owning renderer and retains original PCM across faults and replacement
-collection. Its complete gate passes with the documented fresh-reader waiver.
-The [retained mathematical projection](reviews/phase-10b-pcm-mapping.md) now
-owns the original tempo/table before emission and reports original endpoints
-with signed residuals; its complete gate passes under the fresh-reader waiver.
-The [canonical audio insertion primitive](reviews/phase-10b-audio-insertion.md)
-stages sample/map/sampler/trigger/placement through one ordinary transaction;
-its original complete gate and independent review pass. The
-[shared native material builder](reviews/phase-10b-audio-material.md), verified
-under its complete gate and independent review, replaces its private expansion,
-retains one immutable PCM lease and supplies bounded native-record candidate
-counting. The [mapped canonical audio consumer](reviews/phase-10b-mapped-audio-context.md)
-now supplies sealed intent, pre-edit projection/material admission and candidate/
-receipt bounds under its complete gate and independent reads. Actual native
-source/host qualification, complete shared audio custody and audio replace remain
-outstanding. The
-[shared custody seam](reviews/phase-10b-shared-custody.md) extracts note intent
-from the common protocol; its core gate and independent code review pass.
-The [audio custody method](phase-10b-audio-custody-frame.md) was independently
-read with blocking authority findings M1/M2. The revised runtime-delivery and
-host-evidence contracts passed focused construction consultation; dependent
-implementation can proceed under that method. Its narrower findings were
-repaired afterwards and received a focused read. The actual native backend,
-complete compiler counting/reservation pass, native ledger integration, private
-native evidence and native mixed-source qualification remain open. The
-[mixed-kind canonical context](reviews/phase-10b-mixed-recording-context.md) now
-uses one owner/application for both kinds, including boxed payload grants and
-shared row/aggregate/history/retry rules. Its complete gate and independent code
-read pass with synthetic sources; actual native combined-host qualification
-remains open. The
-[shared context retention](reviews/phase-10b-context-retention.md), verified
-under the recorded complete and affected gates, adds mandatory metadata/pin
-quotes and moves fixed drafts without cloning. Its synthetic retention witness
-supplies no native source authority; the mapped audio policy now consumes these
-same hooks. The
-[typed runtime storage ledger](reviews/phase-10b-runtime-storage.md) passes its
-complete gate under the recorded fresh-reader waiver; it does not establish
-the NativeProgram compiler's heap quote. The
-[compiler binding tables](reviews/phase-10b-compiler-bindings.md) now have a
-verified preconstruction backing-storage quote; the full compiler
-quote and native integration remain required. The
-[compiler timing-site sets](reviews/phase-10b-compiler-timing-sites.md) now use
-bounded global/local storage with an allocation-free backing quote, preserved
-selected-stream semantics and exact cap adversaries. Their complete gate and
-independent reads pass; this covers only the two scratch-set backings, not the
-remaining compiler owners or the native runtime grant. The
-[Note Grid topology-analysis storage](reviews/phase-10b-note-grid-storage.md)
-now quotes and reserves every graph/pattern-analysis backing, with frozen-oracle
-and allocation witnesses. Its complete gate and independent reads pass. Source
-expansion and the complete compiler/native grant remain
-required. The
-[authored source-body storage](reviews/phase-10b-note-source-storage.md) now
-quotes raw/selected ornament records and their nested paths, with stable tie
-ordering and allocation-free prefix validation. Its complete gate passes under
-the recorded fresh-reader waiver after Claude authentication failed. Its body
-scope excludes caller metadata and execution. The
-[note preparation metadata](reviews/phase-10b-note-preparation-storage.md) now
-bounds selection, graph decisions, controls/program caches, copied controls,
-program stages and raw onsets. Its complete gate passes under the fresh-reader
-waiver. The [authored source partition](reviews/phase-10b-source-partition.md)
-now bounds its record/path copies and host transfer; its core gate and fresh
-reader waiver pass. The [transform execution storage](reviews/phase-10b-transform-material.md)
-now bounds output/merge arrays, paths, rejection retention and held/tone scratch;
-its core gate passes after completing the review-requested fan-out witnesses.
-The [note clock storage](reviews/phase-10b-note-clock-storage.md) now bounds
-prepared project/placement arrays and physical observation tables; its core gate
-and fresh-reader waiver pass. The
-[portable Script lexer](reviews/phase-10b-script-lexer.md) now bounds token/message
-storage and propagates distinct resource errors through the native compiler and
-canonical caller; its core gate and fresh-reader waiver pass. The
-[portable Script parser](reviews/phase-10b-script-parser.md) now bounds AST/text/
-diagnostic construction and stops on typed resource failure; its core gate and
-fresh-reader waiver pass. The
-[portable Script compiler](reviews/phase-10b-script-compiler.md) now bounds tables,
-diagnostic formatting, bytecode and compact program retention; its final core
-gate and focused repair read pass under the fresh-reader waiver. The
-[Script cache](reviews/phase-10b-script-cache.md) now bounds fixed entries and
-nested program/diagnostic retention and moves diagnostic output without message
-copies; its core gate and fresh-reader waiver pass. The
-[tempo/projection constructors](reviews/phase-10b-tempo-projection.md) now bound
-their own map and sparse observation/disposition arrays with preserved timing
-and first-error behavior; their core gate and fresh-reader waiver pass. Fresh
-[identity-table/live-registry construction](reviews/phase-10b-identity-storage.md)
-now bounds both slot/span arrays with preserved validation and ID issuance;
-its core gate and fresh-reader waiver pass. The
-[identity working-copy/minter split](reviews/phase-10b-identity-copy.md) now uses
-fallible arrays, preserves original owners on refusal and surfaces typed errors
-through schedule/activation/mixed callers; its core gate and fresh-reader waiver
-pass. The [shared compiled lifecycle](reviews/phase-10b-schedule-storage.md) now
-bounds both stamping passes, stable ordering, deferred releases and outstanding
-identities; its core gate and fresh-reader waiver pass. The shared linear window
-scan borrows positions without an intermediate frame vector. The
-[exact/projected note admission](reviews/phase-10b-exact-storage.md) now bounds its
-reference/borrowed-key tables and record arrays, composes identity/lifecycle
-backing quotes and retains error origins without an error Box; its core gate and
-fresh-reader waiver pass. The
-[native source assembly](reviews/phase-10b-native-source-storage.md) now bounds
-contexts, input/report arrays and tempo-adapter changes, with pre-plan composition
-of the bounded tempo/timing/projection/note stages. Its core gate and focused
-repair read pass under the fresh-reader waiver. The
-[effect and modulation preparation](reviews/phase-10b-native-aux-storage.md) now
-bounds both chains, route output/stable sort and the actual-capacity audible set
-copy, with borrowed order/selector inspection and frozen full-compiler audio
-comparison. Its core gate and fresh-reader waiver pass. The
-[IR and native graph arrays](reviews/phase-10b-ir-storage.md) now use fixed native
-IR assembly, bounded validation and retained dependency indexes, normalized work
-rows and checked graph copies/reports. Its core gate and fresh-reader waiver pass.
-The [sampler-bank and PCM storage](reviews/phase-10b-sampler-bank-storage.md)
-now bounds cache/candidate/staging arrays and PCM conversion overlap, with atomic
-refusal cleanup and unchanged payload-limit/report meanings. Its core gate and
-Claude design read pass; its Terra code read uses the documented same-family
-waiver after Claude reached its usage limit. The
-[borrowed compiler metadata](reviews/phase-10b-descriptor-storage.md) now removes
-native/Script descriptor port/control backing from internal inspection, binding
-validation and logical lookup while preserving owned discovery and installed
-parameter meanings. Its core gate and fresh-reader waiver pass. The
-[structural validation storage](reviews/phase-10b-validation-storage.md) now bounds
-its complete index, mixer, traversal and returned arrays, preserving ordered
-semantics and typed report-bearing compile refusal. Its core gate and fresh-reader
-waiver pass. The [latency and arena backing](reviews/phase-10b-latency-arena-storage.md)
-now bounds both passes, exact plan-region handoff and matching refusal warnings,
-with safe private-component byte measurements. Its core/release gates and
-independent code/repair reads pass; the early design consultation used the
-recorded same-family waiver before Claude's quota reset. The
-[compiler report envelope](reviews/phase-10b-report-envelope.md) now keeps fixed
-rows/contributors inline and copies latency arrays through checked exact grants,
-with explicit initial/analysed fallback reports and semantic-fault precedence.
-Its core/release gates and independent design/code/repair/evidence reads pass.
-The [immutable IR resource analysis](reviews/phase-10b-ir-resource.md) now prepares
-bounded topology indexes, summaries and exact report quantities once at graph
-construction. Borrowed node/island/source queries and iterator accounting remove
-report arithmetic scratch and repeated sampler/binding maps. Its controls and
-independent design/code/repair/evidence reads and core/release gates pass.
-The forbidden-FirstMatch-trigger refusal now retains its matching advisory scan.
-The [post-lowering and producer storage](reviews/phase-10b-post-lowering.md)
-now bounds plan metadata and Script copies, producer materialization/proof scratch
-and the two producer runtime arrays. Exact reservations, conservative quotes,
-capacity inspection, parent parity and typed report-bearing refusals pass the core/release gates and fresh
-design/code/repair/placement/evidence reads.
-The [scheduled input-binding owner](reviews/phase-10b-step-input.md) now uses one
-fallible exact backing per NodeStep, preserves the old thin layout and logical
-Debug, and propagates failure through every lowerer helper. One-shot/sticky
-controls, parent comparisons, core/release/MSRV gates and independent
-design/code/evidence reads pass.
-The [primary lowerer lookup storage](reviews/phase-10b-lowering-lookup.md) now
-bounds compensation/conversion, incoming payload/ranges and three typed scalar
-slot tables. Borrowed kind/scope/output-source queries preserve identity and
-ordering. Parent, allocation/fault and core/release/MSRV controls and qualifying
-Claude design/code reads pass. Fresh Terra evidence review passes under the
-documented same-family waiver after Claude's weekly quota.
-The [sample-reference selection](reviews/phase-10b-sample-selection.md) now bounds
-reach flags, reference slots and shared-PCM record capacity. Core/release/MSRV
-gates and fresh code/evidence reads pass under the documented same-family waiver.
-The [note-magnitude binder](reviews/phase-10b-note-binding.md) now bounds parameter/
-island scratch and magnitude/tuning outputs while preserving ordinary partial
-results and typed storage-failure precedence. Core/release/MSRV and fresh design/
-code/evidence reads pass under the documented same-family waivers.
-The [routing storage](reviews/phase-10b-routing-storage.md) now bounds all eight
-channel/bus/send work, index and output arrays while preserving IDs, source/tap
-selection and partial failures. Core/release/MSRV and fresh design/code/evidence
-reads pass under the documented same-family waivers.
-The [flat lowering tables](reviews/phase-10b-lowering-tables.md) now bound twelve
-binding, group, traversal and state arrays, with explicit borrowed-lookup overlap.
-Core/release/MSRV gates pass with explicit finite-output checks. Fresh design/
-code/evidence reads pass under the documented same-family waivers.
-The [lowerer schedule storage](reviews/phase-10b-lowering-schedule.md) now bounds
-operations, prepared/timing rows and buffer widths, with separately charged step
-inputs. Core/release/MSRV gates and fresh design/code/evidence reads pass under
-the documented same-family waivers.
-The [modulation work storage](reviews/phase-10b-modulation-work.md) now bounds
-landing/deferred scratch and removes the own-modulations work Vec. Core/release/
-MSRV gates and fresh design/code/evidence reads pass under the documented
-same-family waivers.
-The [flat lowerer input/output work](reviews/phase-10b-input-work.md) now bounds
-all remaining voice/aligned/source/buffer/bound/summed/resolved/output work.
-Core/release/MSRV gates and fresh design/code/evidence reads pass under the
-documented same-family waivers.
-The [compiler warning storage](reviews/phase-10b-warning-storage.md) now bounds
-its outcome array and exposes sticky inline collection failure, preserving
-established errors and refusing otherwise successful incomplete outcomes.
-Core/release/MSRV gates and fresh initial/focused design, code and evidence reads
-pass under the documented same-family waivers. Other compiler/renderer/shared/nested owners, later copies
-and the complete native grant still need coverage.
-The [renderer construction storage](reviews/phase-10b-renderer-storage.md) now
-bounds all local arrays/history and composes registry/producer backing quotes.
-Core/release/MSRV gates and fresh design/code/focused/evidence reads pass under
-the documented same-family waivers. The passed plan, later bindings and copies,
-and the complete native grant remain separate.
-The [whole Core compilation quote](reviews/phase-10b-compiler-storage.md) now
-composes all compiler-created backing before validation and separately charges
-PCM leases. Core/release/MSRV gates and fresh design/focused/code/evidence reads
-pass under the documented same-family waivers. Native pre-IR counting and the
-managed ledger consumer remain required before a whole native grant is claimed.
-The [native Core price before IR](reviews/phase-10b-native-core-storage.md) now
-prices the Core portion from captured snapshot counts before native buffers,
-and the actual lowerer guards its built IR before Core compilation. Core gates,
-release/MSRV/native controls and fresh design/code/focused/evidence reads pass
-under documented same-family waivers. Physical canonical/source/IR/program pins,
-headers, later host owners and the complete managed native grant remain open.
+## Phase 10B — complete
 
-The [canonical snapshot retained backing](reviews/phase-10b-snapshot-storage.md)
-now traverses actual document, selected asset, encoded and shared-header owners
-with checked retained capacities and isolated supported-build Arc witnesses.
-Core/release/MSRV controls and fresh design/focused/code/evidence reads pass
-under documented same-family waivers. This quote does not yet
-supply the whole native construction/host grant or its sealed ledger consumer.
+Accepted [REV-P10B](reviews/phase-10b-exit-review.md) closes all 14 master-plan
+work items, eight gates and the CAP-0251/CAP-0084 replacement inventory.
+The [complete gate receipt](reviews/phase-10b-exit-quality-results.json) records
+all 33 checks passing. Independent exit and replacement reviews are retained
+with the exit record. Atomic replacement tests cover rollback, fresh identity,
+reference refusal, actual runtime retirement and successor PCM.
 
-The [complete placement source backing](reviews/phase-10b-placement-storage.md)
-now composes the captured source pipeline before native graph construction,
-including checked shaping/interval/duplicate/error owners and per-request pins.
-Capacity-only pricing preserves ordinary validation order. Core/release/MSRV
-controls and fresh design/focused/code/evidence reads pass under documented
-same-family waivers. Its remaining whole-program and host work is tracked below.
+The Native runtime and concrete render/export/analysis/conversion workers remain
+development hosts under `tests/support`; no product runtime/job API is claimed.
+The exit record preserves existing first-consumer gates for legacy capture,
+CLI companions, frontend job migration and optional abandonment. Prior component
+coordination is [archived](archive/phase-10b/coordination-history.md).
 
-The [managed native compiler product](reviews/phase-10b-native-program-storage.md)
-now composes sources, graph/IR, Core, sampler work, PCM views and complete capture
-pins before construction, and retains the actual compiler result under one cold
-RuntimeStorage reservation. Native preparation still needs an additional grant
-from the same ledger. Coordinator/backend integration, actual native PCM/adoption,
-production consumers and the remaining 10B streams stay open.
-
-The
-[managed runtime seam](reviews/phase-10b-managed-runtime.md) adds generic owner
-compile/prepare/render/collect and lifecycle paths with checked confirmation.
-Its synthetic control tests do not qualify a native backend or runtime ledger.
-The [readonly runtime identity component](reviews/phase-10b-runtime-identity.md)
-adds actual project-lifetime comparison and owner/confirmed-compilation identity;
-it supplies no native-source authority.
-The PCM mapping's prerequisite [shared finite projection](reviews/phase-10b-shared-projection.md)
-now uses one table for linear and loop note consumers, with the core Rust gate
-and independent repair review complete. This supplies no PCM source provenance.
+All 10B work is complete. Its former stop before 10C is superseded by the
+maintainer's activation above; 10D and 10E remain not started.
 
 ## Phase 10A — complete
 
@@ -302,7 +77,7 @@ discharged rather than carried.
 | ID | Residual | Pull-forward rule |
 |---|---|---|
 | P04-R001 | V1 applies one saved velocity twice, under two independent sensitivities; V2 applied it once as one scale on the envelope | **Closed** by `P06-S004` under [ADR-0059](decisions/ADR-0059-velocity-composition.md): a voice has two velocity destinations, each with its own sensitivity and V1's formula, the lowerer carries `vel_sens` and `velocity_amp_sensitivity` to them, and a placed note no longer names velocity as unrepresented. `LOWER-INV-003`'s general rule stands: nothing may issue a parity verdict over a **lowered** outcome that is not `Faithful`, and any remaining timing or lifetime marker still yields `UnsupportedScope`; S007's fully represented single-note control admits comparison |
-| P04-R004 | [ADR-0028](decisions/ADR-0028-long-running-job-contract.md) is Accepted with retained EVD-0028 and independent review | The contract prerequisite is discharged; Phase 10B still must implement and qualify the shared service before any job outcome or phase exit is claimed |
+| P04-R004 | [ADR-0028](decisions/ADR-0028-long-running-job-contract.md) is Accepted with retained EVD-0028 and independent review | [REV-P10B](reviews/phase-10b-exit-review.md) qualifies the shared service and concrete development-host workers; legacy closure capture and product callers retain the named first-consumer gates |
 
 ## Phase 5 — closed
 
@@ -451,10 +226,12 @@ capture needs a separate independently reviewed collection method.
   The actual Q-frame fade also has a known rate-dependent duration; production
   enablement or an earlier ADR-0009 successor must settle its product duration
   policy before changing or qualifying that behavior.
-- Project dependencies: canonical ProjectRevision is accepted in 10A; durable
-  take assets and atomic insertion remain Phase 10B/10D implementation work. GUI/MCP expose the same
-  callback-confirmed session token and lowering-input digest; neither is a
-  canonical project revision. The Application service remains 10B work.
+- Project dependencies: canonical ProjectRevision is accepted in 10A; software
+  take assets, atomic insertion and the experimental Application service are
+  qualified by [REV-P10B](reviews/phase-10b-exit-review.md). Hardware-input and
+  product integration retain their own host/10D/10E gates. Existing GUI/MCP
+  callback-confirmed session tokens and lowering-input digests do not become
+  canonical project revisions through that qualification.
 
 ### Other known defects and owners
 
@@ -462,9 +239,12 @@ The V1 Song return-bus allocator can reissue its saturated `u16` maximum ID; V2 
 or above 256 before migration. The native 10A allocator refuses exhaustion and remaps scoped source
 IDs. The remaining V1 allocator repair belongs to its next consumer; the 10D product importer must
 reject ambiguous source identities before mapping them. MCP `set_song` retains old engine-side
-return-effect chains, which a reused bus ID can expose. Atomic Song/engine replacement and stale-
-chain removal remain Phase 10B's transaction work before claiming atomic mutation fidelity. V2's
-lineage fence prevents DSP state inheritance; it does not repair either V1 stored-state defect.
+return-effect chains, which a reused bus ID can expose. These legacy route defects remain
+unfixed. REV-P10B qualifies canonical transactions and a narrow V1 projection, not atomicity
+of the existing V1 `set_song` handler. Expanding that projection to full Song replacement or
+migrating that route must establish atomic Song/engine replacement and stale-chain removal
+before claiming mutation fidelity. V2's lineage fence prevents DSP state inheritance; it does
+not repair either V1 stored-state defect.
 
 The [historical working checkpoint](reviews/phase-9-working-checkpoint-2026-10-20.md)
 preserves old slice narratives and transfer drafts. Its completed or superseded
@@ -502,7 +282,10 @@ representative production-live endurance and width selection remain open.
   law before accepting the expansion.
 - Accepted 10A supplies the canonical revision and qualified native note model
   for `P04-R004`/`P07-R001`; accepted ADR-0028 supplies the job contract, and
-  Phase 10B still owns its revision-pinned service implementation/qualification. Product conversion is 10D work.
+  [REV-P10B](reviews/phase-10b-exit-review.md) qualifies the experimental
+  revision-pinned service and concrete development-host workers. Legacy host
+  capture and product adapters still block their first real consumer under
+  P04-R004/JOB. Product project conversion is 10D work.
 - Phase 10E owns any successor client-delivery policy; accepted ADR-0039 omits
   the V1 hub and classifies LIMIT-0017 as removed under the approved API scope.
 - Accepted REV-P10A satisfies the canonical-model prerequisite; later phases

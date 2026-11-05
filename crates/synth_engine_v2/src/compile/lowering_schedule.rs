@@ -164,11 +164,7 @@ fn mul(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
     a.checked_mul(b).ok_or_else(layout)
 }
 const fn instances(scope: ExecutionScope, voices: usize) -> usize {
-    if matches!(scope, ExecutionScope::Voice) {
-        voices
-    } else {
-        1
-    }
+    if scope.is_voice() { voices } else { 1 }
 }
 fn latency_eligible(domain: SignalDomain, kind: IrNodeKind) -> bool {
     domain != SignalDomain::Event && !matches!(kind, IrNodeKind::FeedbackDelay)

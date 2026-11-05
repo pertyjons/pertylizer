@@ -11,6 +11,114 @@ use serde::Deserialize;
 use std::sync::Arc;
 use synth_core::{SampleId, params::SamplerParam};
 
+/// Potentially audible V1 execution differences, separate from faithfully
+/// storing the sampler's authored fields. No runtime admission is implied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum SamplerPlaybackDifference {
+    HalfOpenCropEnd,
+    BoundedLoopAdvance,
+}
+impl SamplerPlaybackDifference {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::HalfOpenCropEnd => {
+                "Reverse native playback never reads the exclusive crop end: offset one ends finite playback, and a loop normalizes its phase before reading."
+            }
+            Self::BoundedLoopAdvance => {
+                "Native loop advance has bounded work and a full half-open span. An initial in-crop head or tail is read before advancing, and zero rate holds it; V1 can normalize it before its first read. Reverse wrap and large-step rounding can also differ from V1."
+            }
+        }
+    }
+}
+
+/// A bounded, allocation-free part of the V1 conversion report. It reports the
+/// relevant native execution policy even when another runtime feature refuses.
+pub fn playback_differences(
+    definition: &NodeDefinition,
+) -> impl Iterator<Item = SamplerPlaybackDifference> {
+    let NodeDefinition::Sampler(sampler) = definition else {
+        return [None, None].into_iter().flatten();
+    };
+    [
+        (sampler.start_offset == crate::sampling::UnitValue::MAX
+            && sampler.direction == synth_core::params::PlayDirection::Reverse)
+            .then_some(SamplerPlaybackDifference::HalfOpenCropEnd),
+        (sampler.play_mode == synth_core::params::SamplerPlayMode::Loop
+            && sampler.direction != synth_core::params::PlayDirection::PingPong)
+            .then_some(SamplerPlaybackDifference::BoundedLoopAdvance),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+#[cfg(test)]
+mod playback_report_tests {
+    use super::*;
+    use synth_core::params::{PlayDirection, SamplerPlayMode};
+    #[test]
+    fn converted_sampler_reports_boundary_and_loop_differences_without_rewriting_fields() {
+        for (direction, mode, offset, expected) in [
+            (
+                PlayDirection::Forward,
+                SamplerPlayMode::Sustain,
+                0.25,
+                vec![],
+            ),
+            (
+                PlayDirection::Reverse,
+                SamplerPlayMode::Sustain,
+                0.25,
+                vec![],
+            ),
+            (
+                PlayDirection::Forward,
+                SamplerPlayMode::Sustain,
+                1.0,
+                vec![],
+            ),
+            (
+                PlayDirection::Reverse,
+                SamplerPlayMode::Sustain,
+                1.0,
+                vec![SamplerPlaybackDifference::HalfOpenCropEnd],
+            ),
+            (
+                PlayDirection::Reverse,
+                SamplerPlayMode::Loop,
+                0.25,
+                vec![SamplerPlaybackDifference::BoundedLoopAdvance],
+            ),
+            (
+                PlayDirection::Reverse,
+                SamplerPlayMode::Loop,
+                1.0,
+                vec![
+                    SamplerPlaybackDifference::HalfOpenCropEnd,
+                    SamplerPlaybackDifference::BoundedLoopAdvance,
+                ],
+            ),
+        ] {
+            let definition: NodeDefinition = serde_json::from_value(serde_json::json!({"sampler": {
+                "map":"1","pitch_tracking":false,"level":0.75,"play_mode":mode,
+                "direction":direction,"velocity_sensitivity":0.6,"fine_tune":-3.0,"start_offset":offset
+            }})).unwrap();
+            let before = serde_json::to_value(&definition).unwrap();
+            let mut count = 0;
+            let observed = allocation_counter::measure(|| {
+                count = playback_differences(&definition).count();
+            });
+            assert_eq!(observed.count_total, 0);
+            assert_eq!(count, expected.len());
+            let mut found = Vec::new();
+            found.extend(playback_differences(&definition));
+            assert_eq!(found, expected);
+            assert!(found.iter().all(|row| !row.message().is_empty()));
+            assert_eq!(serde_json::to_value(&definition).unwrap(), before);
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum SavedSamplerError {
     #[error(transparent)]

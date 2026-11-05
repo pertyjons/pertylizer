@@ -50,6 +50,7 @@ pub(super) fn table(
     let ranges = producer_spans(producer_ranges);
 
     Ok(IdentityTable {
+        group_policy: None,
         id,
         slots: vec![Slot::Free { next_generation: 0 }; total],
         ranges,

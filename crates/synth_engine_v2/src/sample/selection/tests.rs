@@ -425,3 +425,36 @@ fn constructor_checks_actual_returned_capacity_for_every_storage_stage() {
         assert_eq!(choose(&retry, 64, 1.0), Some(SampleRef::new(1)));
     }
 }
+
+#[test]
+fn shared_selector_storage_getter_matches_actual_body_and_array_capacities() {
+    for zones in [
+        vec![zone(0, 0, 127, 0.0, 1.0)],
+        vec![
+            zone(0, 0, 70, 0.0, 0.5),
+            zone(1, 40, 127, 0.25, 1.0),
+            zone(2, 0, 127, 0.0, 1.0),
+        ],
+    ] {
+        let map = SampleMap::first_match(zones);
+        let limits = limits(&map);
+        let mut held = None;
+        let measured = crate::render_allocation::measure_allocations(|| {
+            held = Some(std::sync::Arc::new(
+                FirstMatchSelector::prepare(&map, limits).unwrap(),
+            ));
+        });
+        let held = held.unwrap();
+        let mut bytes = None;
+        assert_eq!(
+            crate::render_allocation::count_allocs(
+                || bytes = Some(held.retained_view_backing_bytes().unwrap())
+            ),
+            0
+        );
+        assert_eq!(
+            i128::from(measured.bytes_current),
+            i128::from(bytes.unwrap().get())
+        );
+    }
+}

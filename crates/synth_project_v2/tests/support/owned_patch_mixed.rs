@@ -44,7 +44,7 @@ fn actual_fresh_source_keeps_its_graph_and_exact_edges_under_an_explicit_host_sp
     let binding = MixedTargetAdmission::admit_exact(
         input.plan().clone(),
         input.notes().stream().clone(),
-        input.target(),
+        input.target().unwrap(),
     )
     .unwrap();
     let prepared = MixedJoinedStream::open(
@@ -107,7 +107,7 @@ fn arm(input: &owned_patch::NativeProgram) -> Rig {
     let binding = MixedTargetAdmission::admit_exact(
         input.plan().clone(),
         input.notes().stream().clone(),
-        input.target(),
+        input.target().unwrap(),
     )
     .unwrap();
     let prepared = MixedJoinedStream::open(

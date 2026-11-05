@@ -321,6 +321,22 @@ impl Inputs<'_> {
                     start,
                     note_magnitudes.len().saturating_sub(start),
                 );
+                if target.delivery == crate::plan::NoteGateDelivery::TriggerMagnitude
+                    && note_magnitudes
+                        .get(start..)
+                        .ok_or(CompileError::NoteTriggerBinding { node: address.node })?
+                        .iter()
+                        .filter(|magnitude| {
+                            magnitude.magnitude == NoteMagnitude::Trigger
+                                && magnitude.node == target.node
+                                && magnitude.control == target.control
+                                && magnitude.parameter == target.parameter
+                        })
+                        .count()
+                        != 1
+                {
+                    return Err(CompileError::NoteTriggerBinding { node: address.node });
+                }
             }
         }
         Ok(())

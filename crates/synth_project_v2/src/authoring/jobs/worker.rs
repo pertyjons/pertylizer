@@ -156,6 +156,7 @@ impl<L, O, R> WorkerContext<L, O, R> {
                 outcome: PublicationOutcome::Prepared,
                 prepared_digest: None,
                 prepared_bytes: None,
+                durability: None,
             })
             .collect();
         Ok(())
@@ -205,6 +206,55 @@ impl<L, O, R> WorkerContext<L, O, R> {
     /// Call immediately before the corresponding irreversible OS operation.
     pub fn publication_started(&self, path: &Path) -> Result<(), JobError> {
         self.observe_publication(path, PublicationOutcome::InFlight)
+    }
+    /// Journal the directory sync before the OS call, after observed replacement.
+    pub fn publication_durability_started(&self, path: &Path) -> Result<(), JobError> {
+        self.observe_durability(path, PublicationDurability::InFlight)
+    }
+    /// Supply only the outcome of the actual directory durability operation.
+    pub fn publication_durability_observed(
+        &self,
+        path: &Path,
+        outcome: PublicationDurability,
+    ) -> Result<(), JobError> {
+        if outcome == PublicationDurability::InFlight {
+            return Err(JobError::State);
+        }
+        self.observe_durability(path, outcome)
+    }
+    fn observe_durability(
+        &self,
+        path: &Path,
+        outcome: PublicationDurability,
+    ) -> Result<(), JobError> {
+        let mut record = self.record.lock().map_err(|_| JobError::Poisoned)?;
+        if record.observation.state != JobState::Publishing {
+            return Err(JobError::State);
+        }
+        let fact = record
+            .observation
+            .publications
+            .iter_mut()
+            .find(|fact| fact.path == path)
+            .ok_or(JobError::State)?;
+        if fact.outcome != PublicationOutcome::Published {
+            return Err(JobError::State);
+        }
+        match (&fact.durability, &outcome) {
+            (None, PublicationDurability::InFlight)
+            | (
+                Some(PublicationDurability::InFlight),
+                PublicationDurability::Synced | PublicationDurability::Failed(_),
+            ) => {}
+            _ => return Err(JobError::State),
+        }
+        fact.durability = Some(match outcome {
+            PublicationDurability::Failed(message) => {
+                PublicationDurability::Failed(bounded_message(&message))
+            }
+            other => other,
+        });
+        Ok(())
     }
     /// Report only actual sink observations. Publishing includes replacement and
     /// any later durability/companion steps; an error never implies no replacement.
@@ -328,16 +378,16 @@ pub(super) fn run<L: JobMaterial, O: JobMaterial, R: JobMaterial>(
     let mut success = payload.is_some();
     match failure {
         Some(JobError::Cancelled) if r.observation.cancel_requested && !publishing => {}
-        Some(error) => push_diagnostic(&mut r, error_code(&error), &error.to_string()),
+        Some(error) => push_worker_error(&mut r, &error),
         None => {}
     }
     if success
         && !r.outputs.is_empty()
         && !(publishing
-            && r.observation
-                .publications
-                .iter()
-                .all(|p| p.outcome == PublicationOutcome::Published))
+            && r.observation.publications.iter().all(|p| {
+                p.outcome == PublicationOutcome::Published
+                    && matches!(p.durability, None | Some(PublicationDurability::Synced))
+            }))
     {
         push_diagnostic(
             &mut r,

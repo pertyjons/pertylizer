@@ -76,7 +76,9 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::FeedbackDelay => declared.map(NodeDeclaration::descriptor_original),
-        IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. } => {
+            declared.map(NodeDeclaration::descriptor_original)
+        }
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
             declared.map(NodeDeclaration::descriptor_original)
         }
