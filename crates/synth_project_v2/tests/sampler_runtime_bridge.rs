@@ -1,6 +1,8 @@
 //! Captured canonical one/two-zone maps rendered by the common Core player.
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
+#[path = "support/history_owner_conformance.rs"]
+mod history_owner_conformance;
 #[path = "support/sample_map_fixture.rs"]
 mod sample_map_fixture;
 #[path = "support/sampler_core_bridge.rs"]

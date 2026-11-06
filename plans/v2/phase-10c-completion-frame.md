@@ -48,8 +48,33 @@ checked off from Application conformance alone.
 
 The proposed exact owners are MCP save/rollback and external bypass removal in
 10E; GUI save/autosave/recovery, GUI bypass and V1 fingerprint/untracked-mutation
-removal in Phase 11 (and 10E for external surfaces). Durable recovery capture/order
-metadata needs an explicitly owned versioned codec prerequisite before the Phase
+removal in Phase 11 (and 10E for external surfaces). The pending bypass proposal
+covers **all public raw-owner preparation/publication paths**, not an exhaustive
+three-method list: every `DocumentRevisionOwner::plan_legacy_*` path, generic
+`prepare`/`commit`, `prepare_copy` and `prepare_pattern_note_rack` are included.
+Examples of the legacy class are module, library graph/set, instrument, mixer,
+song, timeline, note-pool and sampler-binding plans. Existing
+`plan_legacy_project_import` also belongs to this class: it plans an in-document
+import retaining the selected owner's namespace/allocation history. It is not
+ADR-0102's fresh unsaved project-open entry merely because its name says project.
+
+These raw-owner transformations are not qualified as Application history edits.
+10E owns their external/public mutation surface before any supported consumer;
+Phase 11 owns GUI import/converter/copy/note-rack calls before those workflows
+migrate. Every in-document mutation must enter common Application history; an
+adapter cannot retain a raw-owner bypass. A deliberately new-lifetime open or
+conversion must instead declare its non-undoable lifecycle intent before execution.
+Using raw-owner builders to construct that fresh document does not qualify an
+edit against an existing Application. No wrapped ApplicationCore exposes its
+owner for mutation. This explicit class coverage clarifies the still-pending
+bypass handoff; it adopts no migration or original-exit change.
+
+Standalone best-effort V1 project conversion remains 10D under ADR-0102. That
+fresh-lifetime policy does not qualify existing in-document raw-owner imports.
+Every supported V1 project import still creates a new untitled, unsaved document;
+this handoff does not authorize a project-merge workflow. Existing strict
+standalone patch/group-template policy remains in force until separately changed.
+Durable recovery capture/order metadata needs an explicitly owned versioned codec prerequisite before the Phase
 11 consumer; the proposed 10D handoff is not adopted. Until approval, these remain
 10C obligations under the existing master-plan exit. Every other 10C requirement
 remains due regardless of that decision.

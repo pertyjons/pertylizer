@@ -122,6 +122,68 @@ fn assert_unchanged(core: &ApplicationCore, before: &ProjectSnapshot, result: &O
     assert_eq!(result.compile_impact(), CompileImpact::None);
 }
 
+// Compare the whole restored document, including references and editor intent.
+// Allocation metadata deliberately retains the newest high-water mark.
+fn assert_compound_history_round_trip(
+    core: &mut ApplicationCore,
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+) {
+    let history = core.history().len();
+    let position = core.history_position();
+    assert!(position.get() > 0);
+    let operation = core.history()[position.get() - 1].operation();
+    let current_floor = after.document().data().allocation.clone();
+    for (direction, expected, target_position) in [
+        (HistoryDirection::Undo, before, position.get() - 1),
+        (HistoryDirection::Redo, after, position.get()),
+    ] {
+        let previous_revision = core.snapshot().revision();
+        let prepared = core
+            .prepare_history(previous_revision.expected(), direction)
+            .unwrap();
+        let OperationReservation::Ready(reserved) = core.reserve(prepared) else {
+            panic!("whole compound restoration admitted")
+        };
+        let restored = reserved.publish();
+        assert_eq!(
+            restored.effect(),
+            OperationEffect::Complete,
+            "{:?}",
+            restored.diagnostics()
+        );
+        assert!(restored.diagnostics().is_empty());
+        assert!(
+            restored.created().is_empty(),
+            "restoration never remints identities"
+        );
+        let snapshot = core.snapshot();
+        assert!(snapshot.revision().ordinal() > previous_revision.ordinal());
+        let mut expected_document = expected.document().candidate();
+        expected_document.allocation = current_floor.clone();
+        assert_eq!(snapshot.document().candidate(), expected_document);
+        assert_eq!(core.history_position().get(), target_position);
+        assert_eq!(core.history().len(), history);
+        assert_eq!(core.history()[position.get() - 1].operation(), operation);
+        assert_eq!(
+            snapshot
+                .assets()
+                .iter()
+                .map(|asset| asset.id())
+                .collect::<Vec<_>>(),
+            expected
+                .assets()
+                .iter()
+                .map(|asset| asset.id())
+                .collect::<Vec<_>>()
+        );
+        for asset in snapshot.assets().iter() {
+            let original = expected.assets().get(asset.id(), asset.encoding()).unwrap();
+            assert_eq!(asset.bytes().as_ptr(), original.bytes().as_ptr());
+        }
+    }
+}
+
 #[test]
 fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
     let (mut core, node, _) = core(limits());
@@ -194,6 +256,7 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
         panic!()
     };
     assert_eq!(config.level.as_gain(), Gain::from(0.5));
+    assert_compound_history_round_trip(&mut core, &before, &after);
 }
 
 #[test]

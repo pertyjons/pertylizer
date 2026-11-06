@@ -264,6 +264,7 @@ fn node_deletion_refuses_retained_references_and_explicit_compound_cleanup_is_at
             .collect::<Vec<_>>()
     );
     assert_eq!(core.history().len(), 2);
+    assert_compound_history_round_trip(&mut core, &before, &after);
 }
 #[test]
 fn ordinary_node_deletion_never_silently_discards_editor_memberships_or_exposed_ports() {
@@ -354,6 +355,7 @@ fn ordinary_node_deletion_never_silently_discards_editor_memberships_or_exposed_
             .affected()
             .contains(&AffectedReference::ProjectEditor)
     );
+    assert_compound_history_round_trip(&mut core, &before, &after);
 }
 #[test]
 fn track_deletion_requires_explicit_placement_removal_and_never_lowers_the_id_floor() {
@@ -1352,6 +1354,7 @@ fn instrument_fork_copies_owned_nodes_and_layouts_and_rebinds_selected_track_in_
             .iter()
             .all(|id| result.affected().contains(&AffectedReference::Entity(*id)))
     );
+    assert_compound_history_round_trip(&mut core, &before, &after);
 }
 #[test]
 fn standalone_fork_repeated_empty_selection_duplicates_and_mixed_compounds_refuse_atomically() {
@@ -2760,6 +2763,7 @@ fn song_replacement_publishes_new_arrangement_and_clears_old_bus_chains_as_one_r
         )
         .unwrap();
     assert_unchanged(&f.core, &after, &stale);
+    assert_compound_history_round_trip(&mut f.core, &before, &after);
 }
 
 #[test]

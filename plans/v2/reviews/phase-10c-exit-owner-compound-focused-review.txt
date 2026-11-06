@@ -1,0 +1,43 @@
+I found one blocking defect and one minor wording defect. Repairs 2 through 6 hold as written. I didn't edit anything, run any gates or delegate, and I left `.codex/` alone.
+
+## Defects
+
+**1. Blocking: the converter repair (finding 1) lists three raw-owner converter paths, but there are ten.**
+
+`phase-10c-completion-frame.md:51-54` says the bypass proposal "explicitly includes existing raw-owner converter paths" and names only these three:
+- `plan_legacy_module_identities`
+- `plan_legacy_library_graph`
+- `plan_legacy_library_graph_set`
+
+Census row 3 repeats that list as "these raw-owner converter paths". The crate has seven more public `impl DocumentRevisionOwner` methods of the same kind. Each plans against an open owner, outside `AtomicEdit` and history:
+- `plan_legacy_project_import` (`saved_legacy_project.rs:290`)
+- `plan_legacy_instrument_import` (`copy/legacy_modules/library/instruments.rs:344`)
+- `plan_legacy_mixer_import` (`…/instruments/mixer.rs:283`)
+- `plan_legacy_song_import` (`…/mixer/song.rs:173`)
+- `plan_legacy_timeline_import` (`…/song/timeline.rs:163`)
+- `plan_legacy_note_pool_import` (`…/timeline/note_pool.rs:165`)
+- `plan_legacy_sampler_bindings` (`copy/legacy_sampler.rs:63`)
+
+The project-import path is the important gap. Its doc comment (`saved_legacy_project.rs:288-289`) says it adds the V1 source "to the selected owner, retaining its namespace and allocation history". That makes it an in-document V1 project import. It is not the new-untitled-document entry that ADR-0102:100-101 assigns to 10D. So the frame's split ("Standalone best-effort V1 project conversion remains 10D … it does not cover patch/template imports") leaves it with no owner: it is not one of the three named paths, and it is not covered by the 10D standalone entry.
+
+This is a gap an implementer can't fill from the text alone. Either list every raw-owner converter, or describe the class (all public raw-owner `plan_legacy_*` paths) and name the three as examples.
+
+Related, but outside the converter question: `prepare_copy` (`copy/composite.rs:45`) and `prepare_pattern_note_rack` (`note_rack.rs:69`) are also public raw-owner preparations. Neither document mentions them.
+
+**2. Minor: census line 55 contradicts the new pending-verification wording.**
+- It still says the "required owner/compound witnesses and converter wording are being repaired".
+- The status line (`:3`) and rows 3, 5 and 8 say those controls exist and pass targeted runs, with full verification and review pending.
+- It also links only the census initial review, not `phase-10c-exit-owner-compound-initial-review.txt`.
+
+Row 5 (`:32`) itself is now repaired correctly.
+
+## Checked and found sound
+
+- **1(a), attribution:** census lines 36-38 now match the frame. The frame labels the converter addition as a clarification of the pending bypass handoff, "not an adopted migration". It remains unapproved, and no converter migration or exit clause is checked off.
+- **ADR-0102 distinction:** the frame (`:60-61`) and census row 3 both keep ADR-0102 to project import, matching ADR-0102:127-129 on patch and group-template imports. The census claim that no wrapped `ApplicationCore` exposes the owner for mutation holds: the owner is a private field at `operations.rs:497`, and no public accessor returns it.
+- **Finding 3, runtime release timing:** `owned_patch_application.rs:784-791` drops the runtime, asserts `audible` is unchanged, collects (`Candidate`, then `Reclaimed`) and only then calls `observe_session_ended`. Release is now attributed to cold retirement before session-end telemetry.
+- **Finding 4, independent registry check:** the helper (`history_owner_conformance.rs:134-169`) builds a separate follow-up plan. It asserts the asset is absent after reclamation and that a `PinnedOrphan` survives. It credits released bytes and count against IDs actually missing from the registry, not against the report. Neither plan holds a pin.
+- **Finding 5, asset-set source:** `operations.rs:166-183` compares against `expected`, which is `before` on undo and `after` on redo. The ID check is whole-`Vec` equality, so it catches both missing and extra assets, and the pointer check uses the same source.
+- **Finding 6, editor deletion round trip:** `operation_edit_cases.rs:358` is added. `before` is taken while history is empty, the refused edit adds no history, and `after` is taken right after the repaired compound. That compound is therefore the newest unit, and the full candidate, including editor layout, groups and exposed inputs, is compared in both directions.
+- **Job test:** `captured` is dropped at `owned_patch_jobs.rs:909` before the join. The status stays `PinnedOrphan` until `forget` and becomes `Candidate` after it.
+- **Scope:** I found no claim of new production code, native format, product handoff or phase exit.

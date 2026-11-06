@@ -1,0 +1,44 @@
+I found four defects in the census and two pieces of required evidence that are still missing. The census is right that the original exit cannot close, but it overstates compound-history coverage and two of its forward-looking rows are inaccurate. I made no edits, ran no gates and delegated nothing, and I left `.codex/` alone. I reused the SaveHost final and outcome reads, both of which pass, and only opened that code where a census claim needed checking.
+
+## Blocking: required evidence is missing
+
+**1. Work bullet 8: no job or runtime test actually runs collection. The current proof is only compositional.**
+- `prepare_asset_collection` and `collect_assets` are called only in `asset_collection/tests.rs` and `save/tests.rs`. No job, native-job or runtime test calls them.
+- The job registry holds a whole `ProjectSnapshot` (`authoring/jobs.rs:421-426`). Its pin therefore follows only by combining two other tests: the generic snapshot/lease pin test (`asset_collection/tests.rs:174`) and the compile-ticket test (`:483`).
+- The census says "Concrete runtime/job tests retain source assets across edits". That overstates them:
+  - `jobs.rs:277` only creates tracks.
+  - `silence()` in `owned_patch_jobs.rs:717` only deletes notes.
+  - The PCM therefore stays referenced by the current document. It never becomes an orphan, history is never trimmed, and nothing is dry-run or collected.
+- The runtime case is weaker still. Application records the audible plan only as a revision (`compilation.rs:474`), and the plan type `P` belongs to the caller. Nothing shows that a runtime consumer holds a strong owner for its whole lifetime.
+- This witness is not optional. `phase-10c-asset-reclamation-work.md:56-58` and `:85-87` require job consumer controls "when those consumers exist, before full 10C exit", and those consumers now exist.
+
+The save side is genuinely covered. `recovery_queue_and_closed_failed_cleanup_keep_large_pcm_pinned_until_actual_retirement` (`save/tests.rs:768-874`) takes the PCM from pinned to candidate to collected, across the queue, the recovery head and failed-cleanup custody. Its in-memory backend stores only serialized bytes (`:111-113`, `:153-156`), so the pins come from the host itself.
+
+**2. Work bullet 3: the compound-history row overstates its coverage.**
+- `round_trip_restores_whole_transactions_as_fresh_revisions` (`history/tests.rs:42-68`) builds its "compound" from two `SetNotePitch` writes to the same note (`patterns[0].note_order[0]`). The second write just overwrites the first. The same pattern appears in `origin_tests.rs:84-85`.
+- The allocation-floor test (`:243`) is a single `CreateTrack`. The asset history test is a single import.
+- No test undoes or redoes create-and-place, delete-with-references, copy/fork or song reset. That holds for the history, origin, gesture, capture and `history_retention` tests, and `tests/operations.rs` never uses `HistoryDirection` at all. The 10B tests the census cites only check the forward edit.
+- Restoring the whole document is a sound argument by construction, but it is not the execution the census implies with "exercises". The master-plan bullet names these compounds. Neither the census's own falsifier ("a restored compound loses references/identity") nor the completion frame's "partial compound restoration" stopping rule has a test that executes it.
+
+## Census defects
+
+**3. The converter clause has no owner.** Row 3 says "Actual V1/frontend converters are not migrated". However, the proposed residual owners cover only GUI, MCP/external and the codec. There is also no V2 in-document converter operation: `saved_mod_import*` and `saved_legacy_project*` use neither `AtomicEdit` nor `ApplicationCore`. So the converter part of bullet 3 has neither 10C evidence nor a proposed owner.
+
+**4. The residual-owner section misstates the pending proposal.**
+- The census proposes moving the durable recovery-order codec prerequisite "to 10D".
+- `phase-10c-completion-frame.md:50-52` instead puts it "before the Phase 11 consumer" and says "the proposed 10D handoff is not adopted".
+- `phase-10c-completion-design-focused-review.txt:25` found that 10D's text contains no recovery-metadata obligation.
+
+**5. (Minor) Exit row 5 defers to the final review instead of naming tests.** Concrete witnesses exist, and the row should list them:
+- `history/tests.rs:185` (compile failure does not block undo)
+- `history/tests.rs:106` (stale preparations)
+- `history/tests.rs:351` (assets pinned through history)
+- the failed-compile, Dirty→Clean and autosave sequence in `canonical_save.rs:428-485`
+- `save/tests.rs:1213` (stale capture request)
+- `save/tests.rs:768` (large PCM)
+
+As written ("final review must reject any missing … owner or partial restoration"), the row cannot be falsified, and findings 1 and 2 already fall inside it.
+
+**6. The SaveHost complete-gate receipt is still missing.** There is no `phase-10c-save-coordinator-quality-results.json`, and the work record's status is still "under final verification". Rows 4, 5, 6 and 10 and exits 2 to 5 depend on it. The census acknowledges this, so it is outstanding evidence rather than a misstatement.
+
+I found no other defects in the census.

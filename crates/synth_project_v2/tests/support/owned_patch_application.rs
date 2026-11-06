@@ -147,6 +147,12 @@ fn service() -> ApplicationService<NativeProgram> {
     // Keep the actual 4096-frame sample voice alive throughout all witness
     // blocks, including compilation/refusal observations between callbacks.
     data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
+    service_from_candidate(data, assets)
+}
+fn service_from_candidate(
+    data: synth_project_v2::document::ProjectCandidate,
+    assets: synth_project_v2::assets::CanonicalAssets,
+) -> ApplicationService<NativeProgram> {
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(data, assets)
         .unwrap();
@@ -732,4 +738,55 @@ fn patch_and_song_replacement_use_real_running_session_retirement_and_successor_
             );
         }
     }
+}
+
+#[test]
+fn actual_exact_runtime_pins_orphan_pcm_until_cold_retirement_after_history_trim() {
+    use crate::history_owner_conformance::{collect, large_pcm, remove_sample_references};
+    use synth_project_v2::authoring::operations::AssetCollectionStatus;
+    let (mut data, mut assets) = fixture();
+    let id = large_pcm(&mut data, &mut assets);
+    data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
+    let mut service = service_from_candidate(data, assets);
+    let ticket = service.begin_compilation().unwrap().unwrap();
+    let mut native_limits = limits();
+    native_limits.pcm = synth_engine_v2::quantities::PreparedBytes::measured(1_000_000);
+    let program = owned_patch::compile(
+        ticket.snapshot(),
+        &requests(ticket.snapshot()),
+        profile(),
+        native_limits,
+        MixPolicy::FloatHeadroom,
+    )
+    .unwrap();
+    assert!(matches!(
+        service.finish_compilation(ticket, Ok(program)).unwrap(),
+        CompilationCompletion::Prepared
+    ));
+    let (program, token) = service.take_activation().unwrap().unwrap().into_parts();
+    let mut runtime = ExactDevelopmentHost::prepare(program);
+    assert!(runtime.render().iter().any(|v| v.abs() > 0.1));
+    service.confirm_activation(token).unwrap();
+    let audible = service.read().runtime().audible();
+    remove_sample_references(&mut service);
+    assert!(
+        service
+            .read()
+            .snapshot()
+            .document()
+            .data()
+            .sampling
+            .samples()
+            .is_empty()
+    );
+    assert_eq!(service.read().runtime().audible(), audible);
+    collect(&mut service, id, AssetCollectionStatus::PinnedOrphan);
+    // Actual native DSP still reads the old prepared sampler after canonical
+    // references and all retained history have gone.
+    assert!(runtime.render().iter().any(|v| v.abs() > 0.1));
+    drop(runtime); // Cold destruction of source program, renderer and controls.
+    // Release is attributable to the real owner, before telemetry is updated.
+    assert_eq!(service.read().runtime().audible(), audible);
+    collect(&mut service, id, AssetCollectionStatus::Candidate);
+    service.observe_session_ended().unwrap();
 }

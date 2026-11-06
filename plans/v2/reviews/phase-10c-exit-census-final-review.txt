@@ -1,0 +1,15 @@
+I found no defects in the two documents I was asked to check. Both issues from the focused review are fixed. I checked only `phase-10c-completion-frame.md` and `phase-10c-exit-census.md`, made no edits, ran no gates, delegated nothing and left `.codex/` alone.
+
+**Defect 1 (the bypass proposal must cover the whole class): fixed.**
+- **The class is complete.** `DocumentRevisionOwner` has 10 public `plan_legacy_*` methods. All 10 are covered by the frame's wording "every `DocumentRevisionOwner::plan_legacy_*` path" (`completion-frame.md:52-56`), and its example list covers each one.
+- **Nothing publishes outside the listed paths.** The owner's only public ways to prepare a document are `prepare`, `prepare_copy` and `prepare_pattern_note_rack`, plus the `plan_legacy_*` results. Everything is published through the public `commit` (`revision.rs:489`). The restore, reserve and capture methods are all `pub(super)`. `plan_copy_identities` and `plan_instrument_copy` only produce plans that `prepare_copy` and `commit` consume, so the class wording covers them too.
+- **Project import is separated from ADR-0102.** The frame (`:56-59`) says `plan_legacy_project_import` is an in-document import that keeps the owner's namespace and allocation history. That matches the method's doc comment (`saved_legacy_project.rs:288-289`). The frame keeps it apart from ADR-0102's fresh, untitled, unsaved open (ADR-0102:100-101).
+- **Strict patch and template policy is kept.** The frame (`:72-75`) and census row 3 both say that policy stays in force, which matches ADR-0102:127-129.
+- **The proposal is still pending.** The frame (`:44-47`, `:69-70`), census row 3 ("pending class-wide proposal") and census lines 34-47 all say it is unapproved. None of them claims a migration or ticks off an exit clause.
+
+**Defect 2 (census review and status wording): fixed.**
+- The old "being repaired" wording is gone.
+- Lines 55-65 now link the census initial review, the owner/compound initial review and the focused reread.
+- The status line (`:3`), rows 3, 5 and 8, and the closing paragraph all say the same thing: the controls pass targeted runs, while full verification and this reread are still pending.
+
+**One reading risk, not blocking:** frame line 73 says ADR-0102's fresh-lifetime policy "does not cover" in-document raw-owner import. A careless reader could take that to mean an in-document V1 project import is allowed as a product feature. ADR-0102:100 says every V1 project import creates a new untitled document. The frame doesn't actually authorize such a workflow, and the census's wording ("does not qualify existing in-document imports") is the safer of the two.

@@ -1,0 +1,49 @@
+I found two census defects that should be fixed before this repair is accepted, plus four minor issues. The two missing witnesses (compound undo/redo and owner collection) are now actually exercised, and the helper adds no hidden pins. I made no edits, ran no gates, delegated nothing and left `.codex/` alone. I relied on the SaveHost scope and reviews as already accepted.
+
+## Repaired correctly
+
+**Compound undo/redo (initial finding 2).** `assert_compound_history_round_trip` (`tests/operations.rs:127`) now runs at the end of all four named tests:
+- create-and-place: `operations.rs:247`
+- delete with explicit reference cleanup: `operation_edit_cases.rs:267`
+- instrument fork with track rebind: `:1356`
+- song reset plus factories: `:2765`
+
+In each test, `before` and `after` are taken immediately around that compound. The compound is the newest history unit, and the refused or stale edits in between add no history. Undo and redo each compare the whole `candidate()`, which includes editor state; only the allocation field is replaced, by the post-compound high-water mark. Each direction also checks that no identity is reminted, that the revision increases, that the history position moves while its length and operation ID stay the same, and that asset pointers are shared.
+
+**Owner collection (initial finding 1).**
+- **The helper adds no hidden pins.** `remove_sample_references` drops its snapshot before trimming, and `_trimmed` (a `HistoryTrimReport`) holds no snapshot. `collect` reads only through `ApplicationRead`, whose snapshot is the current one and no longer contains the PCM. The collection plan itself holds no pins (`asset_collection.rs:48`).
+- **The runtime test checks the right holder.** With nothing compiling, the coordinator's queued snapshot is the edited one. So the `PinnedOrphan` result comes from the development host's retained `NativeProgram` capture, in both the default and the `mixed-source-rehearsal` configurations; `sampler_runtime_bridge` has no `required-features`.
+- **The job test checks the right holder.** The edit clears the coordinator's initial queued snapshot (`compilation.rs:540-547`), and `captured` is explicitly dropped before the join. The second `PinnedOrphan` therefore comes from the joined, still-retained job record, and only `forget` turns it into `Candidate` and then `Reclaimed`.
+
+**Codec proposal (initial finding 4)** now matches `phase-10c-completion-frame.md:51-53`: it is a 10D proposal, not adopted, and the 10D text has no such obligation yet.
+
+**Exit row 5 (initial finding 5)** now names concrete tests.
+
+## Defects
+
+**1. Converter ownership is still only partly stated (initial finding 3 not fully repaired).**
+- **(a) The census attributes content to the pending proposal that the proposal does not contain.**
+  - Row 3 and lines 36-38 say converter edits are "included in" the proposed Phase 11 and 10E obligations.
+  - The proposal the maintainer was actually asked about (`phase-10c-completion-frame.md:49-53`) names MCP save/rollback, GUI save/autosave/recovery, bypass removal and fingerprint removal. It names no converter edits.
+  - The census should either say it is adding converters to the pending question, or record that addition in the frame.
+- **(b) In-document conversion already exists, but the census calls it "future" and gives it no owner.**
+  - `DocumentRevisionOwner::plan_legacy_module_identities` (`copy/legacy_modules.rs:166`) and `plan_legacy_library_graph` (`library.rs:202`) / `_set` (`library/batch.rs:71`, `:244`) plan against the open destination revision. They produce a candidate or `PreparedDocumentSnapshot` that is published through raw `owner.prepare`/`commit` (for example `owned_patch_cases.rs:1389-1404`), not through `AtomicEdit` or history.
+  - ADR-0102:127-129 explicitly leaves standalone patch and group-template imports outside the project-import policy. Placing "the standalone best-effort converter" in 10D therefore does not cover these paths.
+  - These paths only work on an owner that has not been wrapped in `ApplicationCore`; `ApplicationCore::new` takes ownership of it. That makes them less severe, but the census's description of converter coverage is still incomplete.
+
+**2. Exit row 5 contradicts rows 3 and 8.** Its last sentence says the owner and complex-restoration evidence is "missing". Rows 3 and 8 now say the controls exist and pass targeted runs, with complete verification and independent review still due. Row 5 should say "pending verification/review", not "missing".
+
+## Minor issues (non-blocking)
+
+**3. The runtime test cannot tell which step released the pin.** `drop(runtime)` and `service.observe_session_ended()` both happen before the final collection (`owned_patch_application.rs:787-789`). From the code, the coordinator holds nothing that pins the PCM, so the attribution is correct. But the test would also pass if the pin were released by the session-end notification, so it does not demonstrate the census's "only cold runtime retirement" claim. A collection between the two steps would.
+
+**4. The helper's "only actual release receives credit" check compares the report with itself** (`history_owner_conformance.rs:127-137`).
+- The check sums the `Reclaimed` entries, which the same `collect_assets` closure set at the same moment as it counted `released`.
+- Nothing independently confirms the asset is gone afterwards; a follow-up plan without the ID would. Nothing confirms a `PinnedOrphan` survives either.
+- The underlying `release_exclusive_where` (`assets.rs:474`) is sound, so the claim is not false. The comment simply overstates what the assertion proves.
+
+**5. The round-trip asset check is one-way and always uses `after`** (`operations.rs:167-170`). On undo it should compare with `before`, and it never detects missing or extra assets. None of the four compounds changes assets, so the claims stand. The helper just does not prove asset-set restoration, and it would panic on an undo that restores an asset absent from `after`.
+
+**6. The delete witness covers graph references only.** The extended test cleans up edges, output and effect order. The test about editor membership and exposed ports (`operation_edit_cases.rs:270`) was not extended. Row 3 says "delete-with-explicit-reference-cleanup" without naming the kind, which is acceptable, but it should not be read as covering editor references.
+
+No product handoff or phase exit is claimed or implied by the code reviewed.

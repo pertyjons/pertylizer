@@ -863,18 +863,17 @@ mod tests {
     }
     #[test]
     fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm() {
-        let mut service = service();
-        let original = service.read().snapshot().clone();
+        use crate::history_owner_conformance::{collect, large_pcm, remove_sample_references};
+        use synth_project_v2::authoring::operations::AssetCollectionStatus;
+        let (mut data, mut assets) = fixture();
+        let pcm = large_pcm(&mut data, &mut assets);
+        let mut service = service_from_candidate(data, assets);
+        let original = service.read().snapshot().revision();
         let mut jobs = registry();
         let mut settings = options(AudioJobKind::Render);
         settings.probe = NativeJobProbe::PauseAfterFirstBlock;
-        let id = admit(
-            &mut jobs,
-            &service,
-            original.revision().expected(),
-            settings,
-        )
-        .unwrap();
+        settings.limits.pcm = PreparedBytes::measured(1_000_000);
+        let id = admit(&mut jobs, &service, original.expected(), settings).unwrap();
         // Declare release after the registry so unwinding releases the actual
         // worker before registry Drop joins it. This fence is outside DSP.
         let release = ReleaseRenderProbe;
@@ -889,14 +888,15 @@ mod tests {
         let running = jobs.status(id).unwrap();
         assert_eq!(running.state, JobState::Running);
         assert_eq!(running.progress.unwrap().completed, WorkCount::new(256));
-        silence(&mut service);
+        remove_sample_references(&mut service);
+        collect(&mut service, pcm, AssetCollectionStatus::PinnedOrphan);
         let edited = service.read().snapshot().revision();
-        assert_ne!(edited, original.revision());
+        assert_ne!(edited, original);
         let captured = jobs.captured(id).unwrap();
         let JobCapture::Canonical(source) = captured.input.as_ref() else {
             panic!()
         };
-        assert_eq!(source.revision(), original.revision());
+        assert_eq!(source.revision(), original);
         assert!(
             source
                 .document()
@@ -910,13 +910,12 @@ mod tests {
         drop(release);
         let observation = finish(&mut jobs, id);
         assert_eq!(observation.state, JobState::Cancelled);
-        assert_eq!(
-            observation.input,
-            InputIdentity::Canonical(original.revision())
-        );
+        assert_eq!(observation.input, InputIdentity::Canonical(original));
         assert!(jobs.result(id).unwrap().payload.is_none());
         assert_eq!(service.read().snapshot().revision(), edited);
+        collect(&mut service, pcm, AssetCollectionStatus::PinnedOrphan);
         jobs.forget(observation.token.unwrap()).unwrap();
+        collect(&mut service, pcm, AssetCollectionStatus::Candidate);
     }
     #[test]
     fn occupied_repeat_passes_match_explicit_requests_and_limit_refuses() {

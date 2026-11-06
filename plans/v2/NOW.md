@@ -35,8 +35,11 @@ protected lifecycle controls use the same canonical capture. Real atomic-writer,
 PCM and V1-engine witnesses pass with the complete gate and independent reviews.
 No native codec or product frontend migration is claimed.
 
-Selected next: audit the original full 10C work/exit, including actual active
-runtime/job collection witnesses and compound restoration coverage. The
+[The original-exit census](phase-10c-exit-census.md#owner-and-compound-qualification)
+now qualifies actual native runtime/job collection and five complex compound
+undo/redo controls, with full/affected gates and independent reads. Selected
+next: finalize original-exit acceptance against the explicit product-owner choice;
+no original product obligation is silently waived. The
 maintainer-approved [PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
 adds no ID log or close checkpoint. [The remaining frame](phase-10c-completion-frame.md)
 tracks the still-unapproved product phase-owner handoff. 10D and 10E are not
