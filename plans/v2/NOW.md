@@ -38,8 +38,9 @@ No native codec or product frontend migration is claimed.
 [The original-exit census](phase-10c-exit-census.md#owner-and-compound-qualification)
 now qualifies actual native runtime/job collection and five complex compound
 undo/redo controls, with full/affected gates and independent reads. Selected
-next: finalize original-exit acceptance against the explicit product-owner choice;
-no original product obligation is silently waived. The
+next: obtain the explicit product-owner choice against the
+[independently reviewed exit proposal](reviews/phase-10c-exit-proposal.md), then
+reconcile and accept the actual gates. No original obligation is silently waived. The
 maintainer-approved [PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
 adds no ID log or close checkpoint. [The remaining frame](phase-10c-completion-frame.md)
 tracks the still-unapproved product phase-owner handoff. 10D and 10E are not

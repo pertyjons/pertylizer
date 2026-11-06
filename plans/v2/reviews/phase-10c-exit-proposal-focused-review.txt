@@ -1,0 +1,21 @@
+I found no blocking defects. All five findings are adequately repaired. Two minor wording points remain, and neither should stop the maintainer decision.
+
+## What I checked
+- **Finding 1 (fail-closed argument): repaired.** The proposal (lines 37–76) now relies only on the experimental boundary. It openly concedes that the public `SaveBackend` trait does not prevent anyone from writing an unqualified codec. The supporting facts check out:
+  - `synth_project_v2/src/lib.rs:3` declares the crate experimental with no shipping consumer.
+  - The only workspace manifest that mentions `synth_project_v2` is `pertylizer`, and only as a dev-dependency, so there is no indirect shipping path.
+  - The boundary test `crate_boundary.rs:1347` exists and enforces both the dev-only dependency and the exact list of test files that use the crate.
+  - `ApplicationCore` (`operations.rs:496`) keeps its owner private and has no way to hand out a mutable owner.
+  - The only real `SaveBackend` implementations are the private test fixture `FileBackend` (`canonical_save.rs:183`) and a unit-test `MemoryBackend`.
+  - `Archive::core` rejects any format other than `canonical-save-test-only-1`, and corrupted asset bytes are refused by digest check (`canonical_save.rs:805-815`).
+- **Finding 2 (R003 delivery): repaired.** The R003 row and the 10D downstream edit now agree: 10D must deliver and qualify the recovery codec before it can exit. 10E/Phase 11 must inherit R003 before turning on any native recovery consumer, so the obligation can't vanish when 10D exits.
+- **Finding 3 (dry-run): repaired.** Lines 117–120 restore the dry-run/reference report and the rule that deleting a reference can't race an active plan or make undo unrecoverable.
+- **Finding 4 (all-mutations condition): repaired.** Work bullet 4, R002 and the Phase 11 edit now all require every persisted mutation, GUI and external including R001, to pass the boundary before change-tracking is removed. R001 does not authorise removal on its own, so 10E has no route to an early false-clean state.
+- **Finding 5 (new-document constructors): repaired.** R001, the closing paragraph and the 10D edit now carry the explicit non-undoable open intent and the APP-INV-005 obligations, matching `spec-application-operations.md:103-105`.
+- **Master plan unchanged:** the 10C section at `master-plan.md:2114-2164` is the original text with five unchecked boxes. The proposal still says it is unapproved and changes no gate.
+
+## Minor, non-blocking
+1. **The constructor list leaves out the most basic one.** The 10D edit (lines 180–181) names only `open_legacy_project*` and `copy_independent*`. It omits `OpenInstanceRegistry::open` / `open_with` (`revision.rs:303-318`), which return the same kind of bare owner. That is the constructor the fixture's load path uses (`canonical_save.rs:99-102`), and a native 10D loader would likely use it too. R001's "including" and the general sentence at line 165 already cover it, so this is a precision gap, not a missing contract. Naming it would stop someone writing the 10D edit from reading the list as complete.
+2. **"Only qualified file adapter" (line 57) overstates the recovery side.** `FileBackend::offered_recovery` (`canonical_save.rs:185-199`) picks recovery files in sorted-name order. That is exactly the kind of ad hoc ordering rule finding 1 warned about. The proposal correctly says recovery-ordering qualification stops at the in-memory host, and the fixture is private test code, so nothing false is claimed. Still, "qualified" should be limited to save, export and single-slot reopen, so the fixture isn't read as qualified for recovery-offer selection.
+
+I had no shell, so I did not compare receipt hashes against `85cf7aad` and ran no gates.

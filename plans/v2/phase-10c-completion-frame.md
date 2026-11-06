@@ -45,6 +45,9 @@ The maintainer has been asked whether to carry named product path/no-bypass
 clauses to their migration gates. That decision remains pending and is not
 inferred from the separate approval of PID-INV-002's scope. No original exit is
 checked off from Application conformance alone.
+The [reviewed conditional exit proposal](reviews/phase-10c-exit-proposal.md)
+contains the exact proposed gate and mandatory downstream edits. It passes
+independent review for a maintainer decision, not phase acceptance.
 
 The proposed exact owners are MCP save/rollback and external bypass removal in
 10E; GUI save/autosave/recovery, GUI bypass and V1 fingerprint/untracked-mutation

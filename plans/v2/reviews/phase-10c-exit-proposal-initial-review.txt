@@ -1,0 +1,49 @@
+I found four defects and one minor issue. None means the proposal falsely claims the product is delivered, but defects 1 and 2 should be fixed before it goes to the maintainer as ready for a decision.
+
+## Defects
+
+**1. The proposal never shows how its deferred items fail closed, and R003 actually doesn't.**
+PROCESS.md (lines 117–124) lists four conditions for exiting with residual obligations. One is that "the implemented behavior fails closed rather than accepting and silently ignoring the unsupported case." The proposal's acceptance conditions and stopping rule never mention this condition, and nothing in the proposal shows it is met for R001, R002 or R003.
+- For R003 there is a concrete gap. `SaveBackend` (`crates/synth_project_v2/src/authoring/save/types.rs:297-349`) is a public trait in the public `authoring::save` module.
+- Its docs already describe durable behaviour: "durable asset leases for ALL persisted recovery data", and successful persistence "transfers durable asset ownership to that backend".
+- The trait also has `offered_recovery` / `load_recovery` / `write_recovery`. So a 10E or GUI development host could write a durable native recovery reader/writer today, choosing the newest copy by its own ad hoc rule.
+- R003's "must be done before first use" rule is only written down, not enforced in code. The proposal should either show the fail-closed behaviour or explicitly rely on the experimental-boundary argument. As written, a maintainer can't see that this PROCESS condition holds.
+
+**2. It is unclear whether 10D must deliver R003 or only block its consumers.**
+- The table names 10D as R003's owner, with "Required before use".
+- The required 10D downstream edit only says to "name" R003 in 10D's work and exit, and that "its gate must block the first native recovery reader/writer".
+- A phase exit gate can't block a later consumer at runtime. The edit leaves open whether 10D's exit requires a delivered, qualified recovery codec and ordering metadata, or whether 10D may exit with R003 still open.
+- If it's the second, the named owner disappears once 10D exits, and only the general "later phases inherit it" rule remains. Whoever writes the 10D edit can't resolve this from the proposal. That is a contract gap of the kind PROCESS's stopping rule treats as blocking.
+
+**3. The replacement text drops "dry-run" from orphan collection.**
+- The original work bullet 8 requires "an explicit off-thread operation with a dry-run/reference report".
+- The replacement says only "explicit off-thread collection reports references and credits only actual release".
+- The dry-run was delivered (`phase-10c-asset-reclamation-work.md:8,71`), but the adopted gate would no longer require it. That conflicts with the claim that every original obligation is accounted for.
+
+**4. R002's wording is weaker than the rest of the proposal about when change-tracking can be removed.**
+- The original work bullet 4 and the replacement work bullet 4 both make removing the old change-detection fingerprints and untracked-mutation hooks conditional on **every** persisted mutation going through the operation boundary.
+- R002 says "only after all **affected** persisted mutations pass that boundary".
+- "Affected" could be read as GUI-scoped, allowing GUI fingerprint removal while external (R001) mutations still bypass. That could report the project as unchanged (clean) when it isn't. The proposal disagrees with itself here, on exactly the false-clean failure its stopping rule blocks.
+
+## Minor
+
+**5. The new-document open functions sit outside the listed raw-owner class.**
+- R001's list covers `DocumentRevisionOwner` methods that prepare and publish edits.
+- `OpenInstanceRegistry::open_legacy_project*` and `copy_independent*` also return a bare `DocumentRevisionOwner` for a new lifetime. They don't record any non-undoable intent, and `ApplicationCore::new` accepts any owner as the start of its history.
+- R001 tells adapters to "use an explicitly non-undoable fresh-lifetime open" but doesn't say which function that is.
+- Census row 3 says the 10D converter must open "with explicit non-undoable open intent". Neither the replacement text nor the 10D downstream edit carries that over.
+- APP-INV-005 (`spec-application-operations.md:103-105`) already makes 10D/10E declare how opening works, so this isn't a gap in ownership. But the adoptable text depends on that spec without citing it.
+
+## Checked, no contradiction found
+- **Original clauses:** all 10 work and 5 exit clauses map to either qualified evidence or R001–R003, apart from items 3 and 4.
+- **Raw-owner class:** the `plan_legacy_*` paths, `prepare`/`commit`, `prepare_copy` and `prepare_pattern_note_rack` are covered. `plan_copy_identities` and `plan_instrument_copy` only produce plans that `prepare_copy` or `commit` consume. `ApplicationCore` doesn't expose its owner.
+- **ADR-0102:** the fresh untitled, unsaved import rule, the "no merge" statement and the strict patch/template policy all match ADR-0102 lines 100–101 and 127–129.
+- **Counts:**
+  - The save record states 25 unit tests and six real file/audio tests.
+  - The owner/compound receipt has 32 complete and 10 affected checks, 5 compound cases and 60 operation tests.
+  - The exit gate has five unchecked boxes.
+  - The master plan's 10C section is unchanged.
+  - ADR-0015, ADR-0019 and ADR-0039 are Accepted.
+  - 10D and 10E are not activated.
+  - Nothing claims an exit or activation.
+- **Not verified:** I had no shell, so I couldn't confirm that the receipt's source hashes match commit `85cf7aad`.
