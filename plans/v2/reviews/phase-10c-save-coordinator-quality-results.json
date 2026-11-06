@@ -1,0 +1,240 @@
+{
+  "baseline_revision": "4cd32ede4ebb9bcdd27c1ba1189bd09a830d0c4a",
+  "scope": "Cold experimental SaveHost, actual atomic-writer and V1 development-projection audio witnesses; no native codec, shipping edge, product migration or phase exit.",
+  "complete_repository_gate": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_status": 0,
+      "seconds": 16.571338415145874,
+      "output_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_status": 0,
+      "seconds": 0.2588648796081543,
+      "output_sha256": "d3dc85e2007665c2ff4ac058916af028cced96365032ae5723a59f7248f2c530"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_status": 0,
+      "seconds": 6.374644756317139,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_status": 0,
+      "seconds": 7.290335655212402,
+      "output_sha256": "7a89a3f688210796c0d3b042479d8ed66eb8448e1d6a265420c25f10dfee5141"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_status": 0,
+      "seconds": 5.299786567687988,
+      "output_sha256": "ba0ab386967aa581ed02a6471adef136b0431e2921fb100114ccf879acd528b5"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_status": 0,
+      "seconds": 5.160454034805298,
+      "output_sha256": "0fc67e9e40d6584bcfac18caa0fd28f4f6cfb1fd476b5c9fa48e3b87054ec1cc"
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_status": 0,
+      "seconds": 98.69906520843506,
+      "output_sha256": "0bf13682fe86a68cd6998d30e759c1469150e87f7603ac579c2b61cd0ae563d0"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_status": 0,
+      "seconds": 2.771517276763916,
+      "output_sha256": "79f8273c4e8d184fcf56e4fffe91b34bedeb850035a7ea762b9b0fce7989eda2"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_status": 0,
+      "seconds": 3.7267720699310303,
+      "output_sha256": "cdc67929bc1936ea27df3ba9825c096a7cb6d0d09ace47031ad447a4c8206d4b"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_status": 0,
+      "seconds": 0.12482428550720215,
+      "output_sha256": "652aaf856132943e3d486005e880990afe2cea710fd21bb065f0c4fb476d1257"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_status": 0,
+      "seconds": 25.608768939971924,
+      "output_sha256": "9208d3607ca1adb6ec0ee8c0d50433c3ddb95e62d9ae1cfa7ea56848dc174513"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_status": 0,
+      "seconds": 7.065531969070435,
+      "output_sha256": "18f6c6e1ab0463eb69e152649422d4a3e06ef20033340b482a72b6a7b2421175"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_status": 0,
+      "seconds": 1.3181109428405762,
+      "output_sha256": "c21d3ec631053a7bd09a0a3a1bb24a6297365e66b1b15740b32b24c1f1f2398b"
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_status": 0,
+      "seconds": 0.1971752643585205,
+      "output_sha256": "620ae4b070d5a601829b34c181477f730fd55326be84fa7e4544d8380efc14db"
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_status": 0,
+      "seconds": 5.107083559036255,
+      "output_sha256": "225d01c6b55c057eff2852c6ea3b7fc1029b50f2d754bf211f511bbeb135e5f3"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_status": 0,
+      "seconds": 14.46091628074646,
+      "output_sha256": "6b41776560390cb465ffd54156107b8a2ab92aab684d4ab7216361ad40158fb6"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_status": 0,
+      "seconds": 0.1304926872253418,
+      "output_sha256": "aea02f5e11b06b544a5930f7853beef6d4c86637f143d75ff0c9c1605c624fb3"
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_status": 0,
+      "seconds": 0.1403956413269043,
+      "output_sha256": "869f207e94c649f288291c43f4b80bebb54db8a0b3c2c91ea644f4e6b220ad4c"
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_status": 0,
+      "seconds": 0.3051586151123047,
+      "output_sha256": "7b8df2b781a035f3625f574978f4a405206172c4c7ee8602af72eeb91c24a284"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_status": 0,
+      "seconds": 0.6798694133758545,
+      "output_sha256": "0469e50d29cab346dd9b201a061fe45a57a381e2787ec28a864eefc3a8a38925"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_status": 0,
+      "seconds": 0.5295236110687256,
+      "output_sha256": "5aa07061ca2a649cef51b81c390289fb6140dcafcf45b7da0f0f0f65f735d065"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_status": 0,
+      "seconds": 0.18866825103759766,
+      "output_sha256": "7c958b867acc0452a58e559b4310ee00280193f2a5a46105e10217dafec5332c"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_status": 0,
+      "seconds": 0.18880391120910645,
+      "output_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_status": 0,
+      "seconds": 0.38338232040405273,
+      "output_sha256": "aa179da453f2230bd1e15aba94758186419c7da32c7b3f7ddab1d233e484c0b8"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_status": 0,
+      "seconds": 28.892159461975098,
+      "output_sha256": "9cf54a1f5bc076edc384db29915dc75dd001dbf19b935523d4fb3e8e976b17c6"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_status": 0,
+      "seconds": 0.28295302391052246,
+      "output_sha256": "b8015bc15496ae1fb45e5fed44dc812d390bd18067957fda4d9720ce12b38f64"
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_status": 0,
+      "seconds": 0.33702754974365234,
+      "output_sha256": "5aa07061ca2a649cef51b81c390289fb6140dcafcf45b7da0f0f0f65f735d065"
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_status": 0,
+      "seconds": 0.20420384407043457,
+      "output_sha256": "dd756d73eac8ebae32dd594b314d24b4fbe7ac4630b91ce602a9c1aad6fe445b"
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_status": 0,
+      "seconds": 0.08621382713317871,
+      "output_sha256": "ee1d3fffa2022e962e63e0dbe4d35c9c198450a20c29fc09030f635dbb38bfcd"
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit_status": 0,
+      "seconds": 0.06754469871520996,
+      "output_sha256": "ee1d3fffa2022e962e63e0dbe4d35c9c198450a20c29fc09030f635dbb38bfcd"
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_status": 0,
+      "seconds": 0.09787464141845703,
+      "output_sha256": "99f71393b9903dca098310bb446022a4bdee195ea9996f351a787195555210a6"
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit_status": 0,
+      "seconds": 0.0908973217010498,
+      "output_sha256": "8c233a54790c4800d3dd585436af679aa838da259bfdb129412e2d51cdb75cdc"
+    }
+  ],
+  "reviewed_rust_source_sha256": {
+    "crates/synth_project_v2/src/authoring.rs": "cf4d8bf5b189b81bebccdd542df33db1424651493a9f1a26e4f1a567cd36fbcd",
+    "crates/synth_project_v2/src/authoring/save.rs": "3468bba02c9a279115152ece1610301ac3012d93ce1d08e7887781a9689bb083",
+    "crates/synth_project_v2/src/authoring/save/types.rs": "972121377e7083fdf274b90d479eb51ad945d235e639f6b6385e29e9bdd8fc7b",
+    "crates/synth_project_v2/src/authoring/save/lifecycle.rs": "bc6f819661ba22c44d4671743e3c46d16c8a1bc5129771b28d0a1b9d42f8fc2a",
+    "crates/synth_project_v2/src/authoring/save/recovery.rs": "c3f596d95761504596d495363e1f6aa107f2f49461c07cee365efd2b7b0d68a9",
+    "crates/synth_project_v2/src/authoring/save/publication.rs": "1da7e7cf800b52ece237869fce415d97e197720040a37cd53edafbb8bb03dff1",
+    "crates/synth_project_v2/src/authoring/save/tests.rs": "6dba6cef3d9f8b96f4f6ce028a59075d8f4e538671cc2cc733f8fac8a90995ba",
+    "crates/pertylizer/tests/support/application_v2_coexistence.rs": "392dc875004918ba55d72c8b9e38d06b35fe8f9c9cd7abd6384c378b334e409f",
+    "crates/pertylizer/tests/support/canonical_save.rs": "bea51a9941a051109ad25bd1aef3c0c2b68e8fbc667bfb3c5c2e95cc061e41d6",
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "f94e37552ac832aed1bf016c7f40b5f4307565a89aa123ae96573f698c157426"
+  },
+  "independent_reviews": [
+    "phase-10c-save-coordinator-initial-review.txt",
+    "phase-10c-save-coordinator-focused-review.txt",
+    "phase-10c-save-coordinator-final-review.txt",
+    "phase-10c-save-coordinator-outcome-review.txt"
+  ],
+  "review_artifacts_sha256": {
+    "phase-10c-save-coordinator-initial-review.txt": "5473fabc0fed80b38001447276828d0ef0d40c19487343207830f920d5cf49b0",
+    "phase-10c-save-coordinator-focused-review.txt": "8f4b98897beb576729d0477e1a7a2fc290bdfa0d6f327d841f4bd5d033dea872",
+    "phase-10c-save-coordinator-final-review.txt": "3d68404b84163a5c57843839bea0ebe0371685e270f87ae3d19c22e15d1005b8",
+    "phase-10c-save-coordinator-outcome-review.txt": "21139d8e52f9bd6eed86dfa2d649fec3fb8d83d074fb0760a4ddf2279cd67904"
+  },
+  "controls": {
+    "save_unit_tests": 25,
+    "actual_file_and_audio_tests": 6,
+    "pcm_payload_bytes": 1048600
+  },
+  "repair_verification": "Initial/focused findings repaired and independently reread. Final read found no blockers; its three minor notes were repaired and the outcome reread found no defects. Complete gate repeated on unchanged final Rust source. Earlier complete pass preceded minor cleanup; an earlier failed dev-consumer inventory was corrected without adding a shipping edge.",
+  "documentation_gate": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py",
+      "exit_status": 0,
+      "output_sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_status": 0,
+      "output_sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20"
+    }
+  ]
+}

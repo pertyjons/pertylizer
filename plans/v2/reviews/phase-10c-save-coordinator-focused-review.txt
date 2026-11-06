@@ -1,0 +1,49 @@
+I found one blocking defect and four minor ones. The repairs for findings 1–5 and 7–11 hold up. Finding 6 is only partly fixed.
+
+**What holds up:** `close` now refuses only on its receipt grant, so recovery bookkeeping no longer blocks a Discard. After the write, every receipt push fits capacity reserved beforehand.
+
+The other ten repairs check out:
+- **1:** A clean close now drops the snapshot, and the row can be pruned.
+- **2:** Offers now come from `offered_recovery`.
+- **3:** Aliased slot keys refuse with `RecoveryAlias`.
+- **4:** The replacement path is checked after the new recovery rows are inserted. The exact and one-byte-under publication test exercises that.
+- **5:** Discard-close discovery failures become a `warning`.
+- **7:** An autosave receipt now reports `Superseded`.
+- **8:** The frontier is documented as a defensive guard and fault-injected in a test.
+- **9:** The trace compares asset IDs, encoding and bytes.
+- **10:** The plan wording is narrowed to match the test.
+- **11:** `open_saved` and `open_recovered` run against the real file backend, and PCM is exported after the actual rollback.
+
+## Defects
+
+**A. Contract hole: the `replace_new` repair removed the runtime guard, and the new order can't be followed.**
+- **What changed:** The repair deleted the `RuntimeAlreadyActive` check (it appears nowhere now except the review file). The doc comment at `lifecycle.rs:293-294` now leaves runtime retirement to the product host. The plan's repair summary (`phase-10c-save-coordinator-work.md:211-216`) mentions only the untitled check moving before the factory, not this removal.
+- **Why it can't be followed:** The plan needs two orderings at once:
+  - Line 141-143: a second live untitled session must be refused before the runtime is retired.
+  - Line 65-66 and `spec-project-state-boundaries.md:100`: the old runtime must be retired before the new document instance is published.
+- **Why the product host can't comply:**
+  - If it retires the runtime first and then calls `replace_new`, an `UntitledSessionOwned`, `PendingWrites`, `Capacity` or factory refusal arrives after the runtime is already gone.
+  - If it calls `replace_new` first, the incumbent's save session is already closed and its recovery retired (`finish_close`) while the old runtime may still be audible.
+  - There is no public preflight to resolve this: `check_close` is private, and nothing public reports pending-queue or other-untitled state.
+- **Result:** `SaveHost` no longer enforces this precondition, and the documented split can't be met.
+
+**B. Minor: a test assertion that can never fail (`canonical_save.rs:445-450`).**
+- `assert!(callbacks.load(..) >= before_release)` always passes because the counter only goes up.
+- Progress is shown only by the audible signal while the writer is parked. Nothing shows a callback ran between release and `writer.join()`, which is the flush/sync/rename window. The plan line 229-232 claim of "continuous render loop runs until the entire atomic writer returns" is true of the loop but not asserted.
+
+**C. Minor: the defensive `Superseded` branches can leave an unprunable pin.**
+- At `lifecycle.rs:244-247`, `recovery.rs:241-245` and `publication.rs:153-161`, the row is set to `retiring = false` but its `capture` is kept.
+- If `owner` is already `None` (a closed session), the row matches nothing that `prune_recovery_metadata` (`recovery.rs:118-123`) removes. That is finding 1's pinned-RAM leak again.
+- These branches are reachable only through the fault-injected frontier case, so the impact is limited. The fault-injection test covers only an owned row.
+
+**D. Minor: `open_recovered` silently cancels a deferred retirement.**
+- A manual save during an unanswered offer returns `Deferred(id)` for the offered row. `open_recovered` (`recovery.rs:230-231`) then clears `retiring` on that same incarnation.
+- The token holder later gets `Err(ExpiredRecovery)` from `retry_cleanup`, and no receipt reports the change. This is the unreported resolution of finding 7 through a different path.
+- Keeping the recovered head is correct; only the missing report is a defect.
+
+**E. Minor: the corrupt-asset control bypasses the host (`canonical_save.rs:798-801`).**
+- The comment says validation rejects corrupt bytes "before binding a clean marker". But the test calls `Archive::core()` directly, not `open_saved` or `open_recovered` on a corrupt file.
+- No test shows that a failed protected load leaves no session, no reservation and no clean marker (plan line 43-44).
+- `core()` also maps every failure to `WriteError::Capacity`, so the assertion can't tell an asset-digest refusal from any other error.
+
+Nothing here is fixed. Defect A blocks acceptance under the stopping rule (a contract hole an implementer cannot fill). B–E don't block, but B and E mean the test shows less than its comments claim.

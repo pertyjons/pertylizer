@@ -1,12 +1,12 @@
 # Phase 10C ordered canonical save coordinator
 
-Status: Design consultation passes after repairs; implementation and consumer qualification pending.
+Status: Qualified experimental save coordinator and development consumers; no phase exit.
 
 ## Boundary and falsifiers
 
 Implement the remaining Application save/dirty/recovery authority using the
-qualified history identities and the canonical capture capability now under
-review. PID-INV-002 uses the maintainer-approved persisted-file scope; no ID log,
+qualified history identities and canonical capture capability. PID-INV-002 uses
+the maintainer-approved persisted-file scope; no ID log,
 checkpoint on discard or saved-baseline payload pin is introduced. Native codecs
 remain 10D; product migration clauses remain unchanged pending their separate
 maintainer decision. This design adds no shipping dependency or native/wire field.
@@ -138,9 +138,12 @@ or successful replacement; stale deletion tokens never authorize deleting a new
 head. Allocation/grant failure is handled before the preceding save publication or
 lifecycle transition, preserving the old owner if tracking cannot be retained.
 
-Preserve V1's one-live-untitled-project premise: registration of a second live
-untitled session refuses before creating/replacing an Application or retiring its
-runtime. The current session being replaced in the same controlled transition is
+Preserve V1's one-live-untitled-project premise: a second live untitled binding
+refuses without changing any session, offer or runtime. New-document replacement
+checks this before invoking its factory or retiring the incumbent runtime.
+Recovery decode must first establish the original path before its untitled
+binding can be checked; a refused decoded Application is never installed. The
+current session being replaced in the same controlled transition is
 excluded from that live-owner count; File > New from an untitled document remains
 possible. A logically retired obsolete slot from a successful save/discard is not
 a second live project and does not block File > New. Its lease can transfer to the
@@ -196,4 +199,100 @@ Readers were fresh Claude Code sessions restricted to Read/Grep/Glob, with MCP
 and slash commands disabled and no delegation. They did not author this frame.
 This permits implementation of the reviewed in-process method; it accepts no
 native metadata codec, shipping dependency or pending product phase handoff.
-Implementation still requires the complete gate and independent uncommitted read.
+The implementation gate and independent uncommitted read required by this
+consultation are discharged in the delivery record below.
+
+## Implementation and review repairs
+
+The cold `authoring::save::SaveHost` is implemented in `synth_project_v2`;
+its host-wide exclusive borrow covers backend reads and complete atomic writes.
+Private lifetime capabilities fence sessions; canonical captures and history-state
+markers drive every queued consumer. Recovery offers come from the trusted backend,
+slot aliases refuse, and exact incarnations fence cleanup retries. Per-session FIFO
+ensures sequence order; the frontier check is a defensive consistency guard, not
+an additional independently exercised concurrency fence.
+
+The [initial implementation read](reviews/phase-10c-save-coordinator-initial-review.txt)
+reported eleven defects. Repairs release clean-close snapshot RAM after durable
+backend ownership, query offers through the backend, refuse aliased slot keys,
+check publication grants cumulatively and report discard cleanup-discovery warnings
+without blocking close. Replacement checks the untitled premise before its fresh
+Core factory; newer autosaves report superseded retirement IDs explicitly.
+
+Unit controls cover those repairs, exact/one-under publication storage, clean-close
+metadata pruning and the frontier's fault-injected future-head refusal. The real
+file fixture in `canonical_save.rs` uses the existing `io::atomic::write_with` and
+a self-contained, strictly test-only archive. It compares exact PCM payload bytes,
+encoding, IDs, semantic document, revision and history identity at the backend for
+Save, Save As, Export Copy and autosave. PCM survives queued consumers, actual
+rollback export and later protected saved/recovery reopen with original path.
+Corrupt claimed asset bytes refuse. Real Unix alias and symlink-replacement
+controls retain the existing atomic path semantics.
+
+The render witness uses the actual V1 engine through the limited development
+projection adapter. Its continuous render loop runs until the entire atomic writer
+returns; a canonical edit and failed compilation occur while the payload closure
+is parked. It proves owner independence and callback progress with a real writer,
+not native V2 DSP coverage, instruction-level overlap at rename or a real-time
+deadline/power-loss guarantee. The writer's existing permission behavior remains.
+
+The [focused implementation reread](reviews/phase-10c-save-coordinator-focused-review.txt)
+confirmed ten original repairs but found a blocking runtime-retirement ordering
+hole and four minor findings. Public `prepare_close` and `prepare_replace_new`
+now finish all ordinary refusals before retirement, retain exclusive root authority
+in an opaque guard and refuse commit if canonical state changed or runtime claims
+remain. One-call close/replace refuses active runtime claims. The host retires
+actual audio, confirms that retirement on ApplicationService and commits while
+holding the guard. Dropping a guard preserves file-session/recovery custody; it
+never implies retirement or restart. An actual V1-engine witness renders after
+preflight, drops the engine cold, confirms retirement and only then replaces the
+file session. Native/product host retirement remains its separate integration gate.
+
+The render test now asserts that its audio loop remains live through full writer
+completion; it makes no instruction-level overlap claim. Defensive supersession
+of a closed head releases its RAM pin. Recovery reopen explicitly reports cancelled
+retirement and advances its incarnation, so the old cleanup capability cannot
+revive at a later manual save. Corrupt PCM is loaded through the protected host
+path: digest refusal leaves it unbound, then repairing the bytes allows a clean
+open at the same path. Unit controls cover dropped/active/stale lifecycle guards,
+factory/queue refusal before retirement, cleanup supersession on reopen and
+fault-injected closed-head reclamation.
+
+No native codec, product frontend or shipping edge is delivered here. The final
+focused reread below covers these boundary repairs, specification reconciliation
+and the explicit dev-only consumer inventory.
+
+The [final focused read](reviews/phase-10c-save-coordinator-final-review.txt)
+found no blockers and confirmed all five boundary repairs, the experimental
+specification and the dev-only inventory. Three minor notes receive explicit
+cleanup: discard of an offered head returns Removed for that exact capability,
+the redundant callback counter/assertion is removed, and the untitled wording
+distinguishes fresh replacement from recovery decode. New private ID wrappers
+also receive the repository-required must-use annotation. The discard-outcome
+repair receives a focused semantic reread; other cleanup uses author self-audit.
+
+## Delivery record
+
+The SaveHost implementation is qualified at its experimental cold Application
+boundary. All 25 save unit tests and six real file/audio tests pass, including
+exact/one-under grants, canonical-source/PCM equivalence, protected reopens,
+failed/stale/private-lifetime refusals, saved markers, offers, cleanup custody,
+alias/permission/path behavior and preflighted actual runtime retirement.
+The self-contained archive is test-only and carries no native format promise.
+The audio witness is the actual V1 engine through the development projection,
+with the explicit coverage limits above.
+
+All 32 complete repository gate commands pass without compiler warnings or errors
+on unchanged final Rust source. The [quality receipt](reviews/phase-10c-save-coordinator-quality-results.json)
+retains commands, statuses, output hashes and reviewed source hashes. Final status
+reconciliation receives the fast documentation gate and all 52 checker tests.
+Initial and focused findings are repaired; the final focused read finds no
+blockers, and the [outcome reread](reviews/phase-10c-save-coordinator-outcome-review.txt)
+finds no defects after its three minor-note repairs. Readers were fresh Claude
+Code sessions restricted to Read/Grep/Glob, with slash commands and MCP disabled,
+without delegation. They did not author the changes.
+
+This qualifies APP-INV-006's experimental save authority and its actual development
+consumers. It does not migrate GUI/MCP, define a native recovery envelope or close
+Phase 10C. The remaining original-exit audit and explicit product-owner decision
+remain in [the completion frame](phase-10c-completion-frame.md).

@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-11-05
+Last updated: 2026-11-06
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -28,15 +28,19 @@ Activated by the maintainer on 2026-11-05 under [the 10C work plan](phase-10c-wo
 [canonical capture/rollback](phase-10c-canonical-capture-work.md#delivery-record)
 are qualified at the Application boundary.
 
-Selected next: implement [the reviewed save coordinator](phase-10c-save-coordinator-work.md),
-including saved-marker/dirty state, ordered publication and recovery ownership.
-The maintainer-approved
-[PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
-passes semantic review: no extra ID log or close checkpoint is introduced.
-[The remaining frame](phase-10c-completion-frame.md) tracks the original full exit
-and the still-unapproved product phase-owner handoff. Save/recovery consumers,
-actual render/atomic-writer witnesses and their asset-owner controls remain due.
-10D and 10E are not activated. No Phase 10C exit is claimed.
+[The ordered save coordinator](phase-10c-save-coordinator-work.md#delivery-record)
+is also qualified at the experimental Application/development-host boundary:
+saved markers, dirty state, manual/export/autosave queues, recovery ownership and
+protected lifecycle controls use the same canonical capture. Real atomic-writer,
+PCM and V1-engine witnesses pass with the complete gate and independent reviews.
+No native codec or product frontend migration is claimed.
+
+Selected next: audit the original full 10C work/exit, including actual active
+runtime/job collection witnesses and compound restoration coverage. The
+maintainer-approved [PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
+adds no ID log or close checkpoint. [The remaining frame](phase-10c-completion-frame.md)
+tracks the still-unapproved product phase-owner handoff. 10D and 10E are not
+activated. No Phase 10C exit is claimed.
 
 ## Phase 10B — complete
 

@@ -20,6 +20,7 @@ use crate::identity::{
 pub mod legacy_sample_assets;
 pub mod native_parameters;
 pub mod sample_map_editor;
+pub mod save;
 pub mod saved_legacy_project;
 pub mod saved_metadata;
 pub mod saved_mod_import;

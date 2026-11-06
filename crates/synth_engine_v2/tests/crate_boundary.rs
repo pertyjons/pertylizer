@@ -1377,11 +1377,23 @@ fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_
             "tests/native_project_parameters.rs",
             "tests/support/application_operation_adapters.rs",
             "tests/support/application_v2_coexistence.rs",
+            "tests/support/canonical_save.rs",
             "tests/support/fresh_legacy_open.rs",
             "tests/support/legacy_editor_groups.rs",
             "tests/support/mod_grid_reference_import.rs",
             "tests/support/mod_grid_sampler_import.rs"
         ]
+    );
+    let save_includes: Vec<_> = rust_sources(&application)
+        .into_iter()
+        .filter(|path| read(path).contains("#[path = \"canonical_save.rs\"]"))
+        .map(|path| path.strip_prefix(&application).unwrap().to_path_buf())
+        .collect();
+    assert_eq!(
+        save_includes,
+        [std::path::PathBuf::from(
+            "tests/support/application_v2_coexistence.rs"
+        )]
     );
     for support in [
         "application_operation_adapters.rs",

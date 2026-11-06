@@ -1,0 +1,24 @@
+I found no defects in the three minor-note repairs. I only read code and docs: I ran no gates or tests, delegated nothing, and left `.codex/` alone.
+
+**1. `discard_offer` now reports the exact removal** (`recovery.rs:166-187`)
+- It now returns `Ok(RecoveryCleanup::Removed(id.clone()))` using the offer's own ID.
+- That ID is the same one a manual save reports as `Deferred` for the offered row. Both are built from the same row's incarnation (`publication.rs:146-162`), and `RecoveryId` equality compares the root pointer and the incarnation (`types.rs:135-138`). So the earlier `Deferred(id)` now gets a matching `Removed(id)`, which closes the reporting gap.
+- **On failure:** if `retire_recovery` fails, the error is returned before the row is removed or `self.offer` is cleared. The offer, the row and the file all stay in place.
+- **Protection:** an offered row cannot gain an owner or capture while the offer is pending. `publish_autosave` refuses while an offer exists, and `open_recovered` clears the offer when it takes ownership. So removing the row cannot drop a live pin.
+- **Test coverage:** `discard_offer_reports_exact_removal_and_failed_discard_keeps_protection` (`tests.rs:1391-1431`) checks the full sequence:
+  - a save returns `Deferred(offer)`;
+  - an injected discard failure leaves the file present and `recovery_blocked_by_offer` set;
+  - a retry returns `Removed(id)` with `id == offer`, and the file and the block are then gone;
+  - a later `retry_cleanup` returns `ExpiredRecovery`.
+- `discard_offer` has no other callers to update.
+
+**2. Redundant callback counter removed** (`canonical_save.rs:407-452`)
+- The counter and its always-true assertion are gone, and nothing references them any more (no `Atomic*`/`callbacks` left).
+- Callback progress is still shown by `audio_rx`, which is sent only once audible output has been produced. Liveness through the end of the writer is still asserted after `writer.join()`.
+- The work record's claim at line 233 ("callback progress with a real writer") is still supported.
+
+**3. Untitled wording** (work record lines 141-145)
+- Fresh replacement checks for another untitled session (`UntitledSessionOwned`, `lifecycle.rs:441-445`) before `create()` and before returning the guard used for retirement. That matches "before invoking its factory or retiring the incumbent runtime".
+- `open_recovered` calls `prepare_registration` only after `load_recovery` and `loaded_application` (`recovery.rs:209-218`). If that check refuses, it returns before the offer, the row or the session table changes, and the decoded Application is dropped without being installed. That matches "a refused decoded Application is never installed" and "without changing any session, offer or runtime".
+
+The new `#[must_use]` annotations on the private ID wrappers are present (`types.rs:84-90, 126-130`).

@@ -561,3 +561,6 @@ fn unsupported_native_intent_and_private_setter_clamps_preserve_incumbent_audio(
     assert_eq!(after, expected);
     assert!(after.iter().any(|v| v.abs() > 0.01));
 }
+
+#[path = "canonical_save.rs"]
+mod canonical_save;

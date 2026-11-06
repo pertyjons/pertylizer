@@ -204,7 +204,7 @@ Bounded operation record retention must precede any future retry deduplication p
 | APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
 | APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
 | APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; specified conformance, not an executed V2 claim |
+| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; experimental SaveHost controls and actual atomic-writer qualification tracked in [the save work record](../phase-10c-save-coordinator-work.md); product GUI/MCP and native codec are not qualified here |
 | APP-INV-007 | bulk_exact_item_effect_and_revision_reporting; required before first non-atomic 10B consumer; specified conformance, not an executed V2 claim |
 
 ## Unresolved questions
@@ -290,7 +290,7 @@ cursor and redo never change. This releases registry ownership, never asset file
 Fully collected entries leave admission; a later reimport is fresh admission,
 with normal digest/byte/encoding checks against all still-retained entries.
 
-Saved markers remain later work. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
+The experimental save authority below owns saved markers. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
 accepts coherent local/external history. OperationOrigin is trusted host
 attribution (Local or External), never authorization or principal identity.
 The origin-aware prepare/execute, begin-gesture and history-preparation entry
@@ -339,3 +339,52 @@ Capture provides the common source capability for later save/recovery consumers;
 it does not itself persist anything, update a saved marker, qualify a cross-reload
 identity rule or migrate a frontend. Those consumers must actually use it before
 snapshot equivalence is claimed for their paths.
+
+## Experimental ordered save authority (10C)
+
+The cold SaveHost owns one bounded registry of private-lifetime sessions, FIFO
+request queues and recovery heads. Its exclusive mutable borrow covers protected
+saved/recovered loading and the backend's complete atomic write. Request admission
+captures the actual expected Application revision and history identity; callers
+cannot substitute a payload or complete a write with a different marker. Save
+resolves the active destination at its publication turn, after earlier Save As
+outcomes. Every admitted request is published, explicitly cancelled or returned
+with its failure identity. Closing refuses outstanding writes.
+
+Only successful manual publication updates the path and saved history marker.
+Edits after capture remain dirty; undo to saved is clean despite fresh revisions
+and raised allocation floors. Export Copy and autosave never mark a document
+saved. Export Copy refuses every active destination, including its own; Save As
+refuses another live owner. Backend normalization and fresh filesystem alias
+checks precede publication. External filesystem mutation outside this authority
+is not fenced. The backend must preserve the previous file on write failure.
+
+Recovery offers come only from the trusted backend. A slot has one tracked head
+incarnation; distinct paths aliasing a tracked slot refuse. New successful
+captures supersede old retirement capabilities explicitly, and stale cleanup IDs
+cannot authorize deletion. FIFO provides sequence order; a defensive frontier
+consistency guard does not replace exact incarnation checks. Successful manual
+save may separately report failed/deferred cleanup. Discard close also reports
+cleanup-discovery warnings without reversing close. Pending cleanup stays under
+bounded root custody after close; clean-close cache snapshots release their RAM
+pins because successful persistence already transferred durable asset ownership
+to the backend. Unanswered offers protect overwrite/deletion. Recovered sessions
+have no saved marker and preserve their original path when supplied by the codec.
+Reopen advances the head incarnation and reports any superseded retirement.
+
+The backend owns separate bounded buffers, errors and durable asset storage.
+Host grants cover actual retained registry/queue backing, paths and conservative
+capture quotes; returned receipts and caller/worker clones have separate grants.
+Preflight failures precede file publication. Private-lifetime provenance refuses
+foreign or expired sessions independently of public namespace/revision fields.
+Opaque close/replacement preflight guards retain exclusive file authority through
+host retirement, after queue, factory, storage and cleanup preflight. Commit
+requires unchanged canonical state and no incumbent runtime claims. One-call
+close/replace refuses active claims. The trusted host retires actual audio and
+confirms that retirement on ApplicationService before commit; no mutable root
+access is available while the guard exists. Dropping a guard preserves the file
+session, never restarting already retired audio. Product retirement integration
+and native decode/packaging remain separate prerequisites. No native
+format, protocol or product frontend is introduced by this experimental API.
+The [save work record](../phase-10c-save-coordinator-work.md) owns implementation
+verification and its bounded consumer claims.

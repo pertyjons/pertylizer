@@ -1,0 +1,32 @@
+I found no blocking defects. All five findings (A–E) are resolved in the code, and the spec, the work record and the consumer inventory change match the implementation. I only read code; I ran no gate commands or tests.
+
+## Findings A–E
+
+- **A (blocker before), resolved.**
+  - `prepare_replace_new` (`lifecycle.rs:432-463`) runs every ordinary refusal before the caller retires audio, in this order:
+    - the pending-queue and dirty checks;
+    - the check against another untitled session;
+    - the cleanup and receipt preflight;
+    - the factory;
+    - registration, which checks storage and the counter.
+  - The returned guard holds `&mut SaveHost`, so nothing else can reach the host until commit. The incumbent is only borrowed while the guard is built, so the host can still call `observe_session_ended`.
+  - `commit` (`lifecycle.rs:104-120`) refuses if the revision or history state changed, or if runtime claims remain. Only then does `finish_close` run, and it cannot fail.
+  - The one-call `close` and `replace_new` refuse while runtime claims are active. Dropping a guard changes nothing.
+  - Covered by `tests.rs:1256-1389` and by the real V1-engine witness at `canonical_save.rs:897-940`.
+- **B, resolved.** The test now asserts `!audio.is_finished()` after `writer.join()`. The work record now claims only that the loop stays live and no longer claims overlap.
+- **C, resolved.** All three defensive `Superseded` branches call `cancel_retirement()`. For an unowned row, that drops the capture. The fault-injected test (`tests.rs:1192-1210`) covers a closed head and checks that `prune_recovery_metadata` now removes it.
+- **D, resolved.** `open_recovered` (`recovery.rs:228-242`) reports `Superseded(offer)`, moves the row to a new incarnation and cancels the retirement. The old token gets `ExpiredRecovery` and can no longer act after a later save (`tests.rs:617-660`).
+- **E, resolved.** A corrupt file now goes through `open_saved` and fails with the exact `AssetError::DigestMismatch` variant. Byte 24 is the first PCM sample byte, after the 24-byte header. After the bytes are repaired, the same path opens clean, which shows no session or reservation was left behind.
+
+## Spec, work record and inventory
+
+- The 10C section of `spec-application-operations.md` matches the code for every point I checked. That covers queue order, which destination Save writes to, when the saved marker advances, alias refusals and recovery incarnations. It also covers supersession reports, clean-close RAM release, guard behaviour and the one-call refusals.
+- The APP-INV-006 row in that spec is worded narrowly and makes no product, GUI, MCP or codec claim.
+- `crate_boundary.rs`: adding `tests/support/canonical_save.rs` to the dev-only source list is correct. The new check confirms that only `application_v2_coexistence.rs` pulls the file in. The existing loop that checks which file includes each support module is unaffected, since `canonical_save.rs` includes no other support file.
+- `pertylizer::io::{atomic::write_with, AtomicWriteError}` are already public, so no new shipping edge appears.
+
+## Minor issues (none block)
+
+1. **The D fix has a sibling path that still reports nothing.** Suppose a manual save made while an offer is unanswered returns `Deferred(id)` for the offered row. If the user then calls `discard_offer` (`recovery.rs:167-187`), the file is deleted and the row removed, but the call returns `()`. A later `retry_cleanup(id)` gets `ExpiredRecovery`, not `Removed`. The deletion did happen, so this is only a reporting gap, like D.
+2. **One assertion can never fail.** `canonical_save.rs:454` asserts `callbacks.load(..) > 0`, but the main thread only reaches that line after receiving `audio_rx`. That message is sent after `fetch_add`, so the count is already at least 1. Callback progress while the writer is parked is shown by `audio_rx` itself, so the work record's claim still holds.
+3. **Work record wording, lines 141-143.** They say a second untitled session is refused "before creating … an Application." For `open_recovered`, the original path is only known after the codec decodes the file, so the untitled check (`prepare_registration`) necessarily runs after the Application is built. The refusal still changes no session, offer or runtime, so only the wording is too broad for this path.

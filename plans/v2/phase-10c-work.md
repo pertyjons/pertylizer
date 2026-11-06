@@ -101,6 +101,8 @@ is qualified, and ADR-0019 accepts coherent local/external history policy.
 is qualified, including compound/gesture attribution and delayed recording attempts.
 [Canonical capture/rollback](phase-10c-canonical-capture-work.md#delivery-record)
 is qualified. The maintainer-approved PID scope and [save coordinator design](phase-10c-save-coordinator-work.md)
-pass independent consultation; implementation of saved markers/dirty state and
-save/recovery remains due. No product exit clause is amended without the maintainer's explicit decision. Every original
-work item and exit remains required.
+pass independent consultation. [The save coordinator delivery](phase-10c-save-coordinator-work.md#delivery-record)
+now qualifies saved markers/dirty state and ordered save/recovery at the
+experimental development-host boundary. The original full-exit audit remains
+due. No product exit clause is amended without the maintainer's explicit decision.
+Every original work item and exit remains required.

@@ -1,0 +1,65 @@
+I found 11 defects; none of them has been fixed. The storage bookkeeping, `close`/`replace_new` behaviour and recovery-slot provenance don't meet the design. The conformance test is narrower than its claims. These checks held up: per-session first-in-first-out order with explicit outcomes, no fallible step after a successful write, a failed save leaving file/path/marker unchanged, and fencing of foreign-host and expired IDs.
+
+## Defects in the SaveHost
+
+**1. A clean close leaves a recovery head pinned in memory with no way to release it.**
+- `finish_close` (`lifecycle.rs:212-218`) clears `owner` on a `Clean` close but keeps `row.capture` and leaves `retiring == false`.
+- A clean close after an undo can leave such a row: the autosave came later than the saved state.
+- `prune_recovery_metadata` (`recovery.rs:107-112`) never removes a row whose `capture` is still set.
+- The closed Application's capture, including any large PCM, therefore stays in host memory and keeps using a recovery slot and storage. Only a later save or autosave that lands on that exact slot frees it.
+- Repeated clean closes can fill `recovery_slots` or `storage`, after which unrelated sessions' autosaves fail with `Capacity`. The plan only gives retirement records the right to keep pins after a session is gone.
+
+**2. A recovery slot carries no proof that the backend issued it, so the host can delete or load any non-active file.**
+- `RecoverySlot::new` is public and takes any `SavePath` (`types.rs:68-71`).
+- `offer_recovery(RecoverySlot::new(x))` accepts any existing path that isn't a live active destination. `discard_offer` then calls `retire_recovery` on it, and `open_recovered` loads it.
+- The `SaveBackend` contract never requires `retire_recovery` or `load_recovery` to check that the slot lies inside the backend's recovery cache.
+
+**3. Slot identity is a plain path-string comparison, which can break the incarnation fence.**
+- `ensure_recovery` and `discover_recovery` match rows with `r.slot == slot`, a lexical `PathBuf` comparison (`recovery.rs:43-46, 82-85`). Slots are never compared to each other with `same_destination`.
+- The trait does not require `recovery_slot` to return canonical paths. An offered or listed slot written differently from `recovery_slot(original)` gives one physical file two rows with different incarnations.
+- Example: a manual save marks the duplicate row as retiring, deletion is deferred by the offer, the offer is then accepted through `open_recovered`, and a later `retry_cleanup` of the duplicate deletes the head the recovered session now owns.
+
+**4. Storage checks during a manual save are not cumulative.**
+- In `publish_request`, the replacement path is checked by `check_extra` (`publication.rs:77-79`) before `discover_recovery`/`ensure_recovery` insert rows. Each row is checked separately (`recovery.rs:55`) against a total that doesn't yet include the uninstalled replacement path.
+- On a first Save As (old active path `None`), the bytes retained after the write can exceed `limits.storage` by the replacement path's size.
+- The test that checks the exact limit and one byte under it only covers `request`, not publication.
+
+**5. A Discard close can be refused because of recovery bookkeeping, which the plan says must not block close.**
+- `prepare_close_cleanup` (`lifecycle.rs:169-189`) returns:
+  - `RecoverySlotOwned` when the closing document's slot is owned by another live session and isn't retiring (a slot-name collision);
+  - `Capacity` when the recovery table is full;
+  - a backend error when `recovery_exists` I/O fails.
+- In each case the document cannot close at all. The plan says "failed/deferred cleanup does not block close." The fix would be to skip inheriting that row, not to refuse the close.
+
+**6. `replace_new` builds the replacement before checking the one-untitled rule and the runtime precondition.**
+- `create(&mut self.backend)` runs at `lifecycle.rs:284`. The `RuntimeAlreadyActive` check and `prepare_registration`'s `UntitledSessionOwned` check come after it.
+- The plan says registration of a second live untitled session "refuses before creating/replacing an Application." A File > New from a titled document while another untitled session is live creates the Application first and refuses afterwards.
+
+**7. Superseded retirements are never reported.**
+- A newer autosave resets `retiring` and changes the incarnation (`publication.rs:237-245`), but its receipt's `cleanup` list stays empty.
+- The holder of the earlier `Failed` token gets `Err(ExpiredRecovery)` from `retry_cleanup`, not `RecoveryCleanup::Superseded`. The test asserts that error.
+- The plan says a newer autosave "resolves older retirements as superseded," so the outcome is lost rather than reported.
+
+**8. The sequence-frontier fence has no effect and is untested.**
+- `retirement_current` (`save.rs:47-55`) can only return false when the same producer's sequence is above the frontier.
+- Publication is first-in-first-out, and every autosave clears `retiring`, so that case can't happen. The `Superseded` branches in `finish_close`, `publish_request` and `retry_cleanup` are therefore unreachable.
+- Only the incarnation lookup actually fences stale cleanup. The design names the "exact incarnation and sequence frontier" as the fence, and the frontier half has no effect and no test.
+
+## Conformance claims that overstate what the test shows (`canonical_save.rs`)
+
+**9. Assets and the captures each consumer receives are never compared.**
+- The test codec encodes only `capture.snapshot().document()`, and `load_project` rebuilds with `CanonicalAssets::default()`.
+- `FileBackend.received` is recorded but never checked; it is used only for the capacity check.
+- So "inspect the actual capture supplied by every consumer and compare semantic content/assets" is not shown. Only document JSON read back from the files is compared, and the profile has no assets.
+
+**10. The concurrency claims are narrower than stated.**
+- The "real render" is the V1 `SynthEngine` driven through the development projection adapter, which documents itself as "not full native V2 rendering."
+- The render runs while the writer is parked inside the payload closure, after `to_writer` but before flush, sync, permission inheritance and the rename. It never overlaps the actual replacement.
+- The compile failure happens after `writer.join()`, so it is not concurrent with the real atomic writer as the plan asks.
+
+**11. Coverage is missing for paths the plan names.**
+- In the second test, the comment says "use its protected load path," but the code calls `register_new`.
+- `open_saved` and `open_recovered` never run against the real file backend, and `FileBackend::load_recovery` always returns `None` for the original path.
+- PCM is not held through the rollback path. The rollback check publishes only an Export Copy of the document, and the PCM Export Copy in `save/tests.rs:780-811` is cancelled, never published.
+
+I found no claim that a native codec, a shipping dependency or a product adapter has been migrated. The plan still correctly requires the original phase-exit evidence.

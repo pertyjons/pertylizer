@@ -14,12 +14,13 @@ state IDs, explicit history trim, orphan collection and immutable operation
 origin have their linked deliveries in [the active work plan](phase-10c-work.md).
 [Canonical capture and rollback](phase-10c-canonical-capture-work.md#delivery-record) is qualified; it does not qualify the later save/recovery consumers.
 
-Next implement the save coordinator's shared capture, saved marker, ordered file
-publication, recovery ownership and lifecycle controls. Its protected open/read/
-bind and slot-incarnation deletion rules now pass semantic consultation; the
-implementation and consumer witnesses remain due. Native codec/packaging stays 10D; current product migration gates
-remain unchanged. No shipping dependency, wire/native contract or unsafe-code
-change is authorized by this index.
+[The save coordinator delivery](phase-10c-save-coordinator-work.md#delivery-record)
+now qualifies shared capture, saved markers, ordered atomic file publication,
+recovery ownership and lifecycle preflight at the experimental development-host
+boundary. The remaining work is the original full-exit audit and any missing
+actual owner/compound controls, plus the pending product-owner decision below.
+Native codec/packaging stays 10D; current product migration gates remain unchanged.
+No shipping dependency, native/wire change or phase exit is claimed.
 
 ## Identity scope and rejected alternatives
 
