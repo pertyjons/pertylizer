@@ -3,7 +3,7 @@
 Status: complete. Accepted [REV-P10B](reviews/phase-10b-exit-review.md)
 verifies all 14 master-plan work items, eight gates and the CAP-0251/CAP-0084
 replacement inventory. The original stop before 10C was superseded by the
-maintainer's 2026-11-05 activation recorded in [NOW](NOW.md#phase-10c--active).
+maintainer's 2026-11-05 activation recorded in [the 10C work record](phase-10c-work.md).
 10D and 10E remain not started.
 
 ## Objective and authorities

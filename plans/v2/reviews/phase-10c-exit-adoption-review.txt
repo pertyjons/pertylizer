@@ -1,0 +1,29 @@
+I found four defects, all in status and cross-reference prose. The master-plan 10C replacement and every mandatory downstream 10D, 10E and Phase 11 work and exit edit match the approved proposal. Nothing contradicts the gates themselves.
+
+**Checked and found consistent:**
+- **Master-plan 10C section** (`master-plan.md:2114-2195`): matches the proposal's replacement block word for word, including the Scope paragraph, the 10 work bullets, the 5 exit bullets (still unchecked), the R001–R003 table and the closing paragraph on ADR-0102 and APP-INV-005.
+- **10D** (`:2201-2214`, `:2289-2295`): requires R003 to be delivered and qualified before 10D exits. The required tests (crash/reopen, failed cleanup, repeated states, stale-head refusal) are named, along with the in-memory/test-archive exclusion, the bare-constructor exclusion, APP-INV-005 and ADR-0102's fresh-document rule.
+- **10E** (`:2330-2342`, `:2391-2395`): R001 covers the whole raw-owner class, canonical save/rollback and immutable origin. 10E inherits R003 before any recovery consumer. The ADR-0039 prerequisite (`:2322`) is unchanged.
+- **Phase 11** (`:2421-2430`, `:2492-2497`): R002 is there. Fingerprint and bypass removal waits until every GUI and external mutation, including R001, crosses the boundary. Native autosave/recovery needs R003 completed first. No GUI overlay may complete a save.
+- **Raw-owner and new-lifetime class:** the named entry points exist in `synth_project_v2`, and R001 is worded class-wide ("including…").
+- **APP-INV-005** (`spec-application-operations.md:82-105`) supports what the text cites it for. ADR-0102's fresh untitled, unsaved import rule is kept.
+- **Activation and status:** REV-P10C is a Candidate with acceptance pending. No later phase is activated anywhere; ROADMAP's table still shows 10C Active and 10D Not started.
+
+## Defects
+
+1. **Broken reference in `phase-10b-completion-frame.md:6`.** The link labelled "NOW", which cites where the 2026-11-05 activation is recorded, now points to `reviews/phase-10c-exit-review.md`. REV-P10C does not record that activation; `phase-10c-work.md:3` does. The label and the target also disagree. This is a false claim introduced by fixing the anchor that became stale when NOW's heading was renamed.
+
+2. **NOW.md is missing the pull-forward rules.** The proposal's mandatory edit list (`phase-10c-exit-proposal.md:194-196`) and PROCESS.md (`:126-128`) require the exit record and the active status to carry the residuals and their pull-forward rule. NOW.md (`:21-34`) assigns R001, R002 and R003 to owners but never states either rule:
+   - a later expansion inherits the obligation before its first consumer;
+   - no native recovery consumer, including an earlier 10E one, may claim or activate support before R003 is qualified.
+   REV-P10C and ROADMAP do carry these rules, so only the active-status document is incomplete.
+
+3. **Premature claims that final verification is recorded.** Two documents state in the present tense that final verification is already in REV-P10C:
+   - `ROADMAP.md:250-251`: "final verification is recorded in REV-P10C";
+   - `phase-10c-exit-census.md:43-44`: "Final acceptance and verification are recorded in REV-P10C".
+
+   REV-P10C itself (`:6`, `:103-105`) says verification is pending and results "will be retained here". This is only acceptable if REV-P10C gets its gate results and source hashes before this text is committed. Otherwise it should say "tracked in", as `phase-10c-work.md:6` and `phase-10c-completion-frame.md:3-4` do.
+
+4. **Stale "proposal above" reference in `phase-10c-exit-census.md:59-60`.** The census still says the converter gap is repaired "by the explicit whole-class proposal above and in the completion frame". The section that held that proposal was replaced by "Adopted residual owners" (`:34-44`), which does not list the class. The completion frame now states an adopted handoff, not a proposal. The class list survives only in the Work-coverage row 3, so this sentence describes something that no longer exists in the text it points to.
+
+None of these changes a gate, an owner or a safety, data or protocol guarantee. Items 1, 2 and 4 are documentation corrections, and item 3 depends on the order of commit steps.

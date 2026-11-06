@@ -2113,59 +2113,108 @@ Phase 10B is complete. The maintainer activated 10C on 2026-11-05; 10D and
 
 ### Phase 10C: History, dirty state, save, and recovery
 
+Scope: experimental Project/Application Core and concrete development consumers.
+Product migration and native durable recovery remain the named first-consumer
+obligations P10C-R001 through P10C-R003 below. This phase does not claim those
+paths migrated or weaken their existing safety/data/protocol guarantees.
+
 #### Work
 
-- Derive undo and redo from committed application changes, not from view-owned
-  inverse logic. Choose and document one of:
-  - invertible typed operations;
-  - before/after domain fragments in a `ChangeSet`;
-  - persistent document snapshots with structural sharing;
-  - a measured hybrid for large immutable assets.
-- Preserve gesture coalescing, but move its semantic boundary to application
-  transactions. A knob drag, note drag, or automation gesture commits one
-  history entry regardless of frontend.
-- Represent compound edits as one transaction with one inverse. Create-and-place,
-  delete-with-references, patch fork, and converter changes must not leave a
-  half-undoable project.
-- Derive dirty state from document identity/history position relative to the
-  last successful save. Remove subsystem fingerprints and untracked-mutation
-  escape hatches only after every persisted mutation is forced through the
-  operation boundary.
-- Save an immutable `ProjectDocument` snapshot at a named revision. Never rebuild
-  the save payload from audio-thread mirrors, GUI overlays, or asynchronously
-  published control snapshots.
-- Feed autosave and crash recovery the same canonical snapshot and revision as
-  manual save.
-- Keep large sample/audio edits memory-bounded by sharing immutable asset blobs
-  and measuring retained history cost. History eviction must not invalidate the
-  current document or its asset references.
-- Keep blobs referenced by the current document, retained history, active save,
-  recovery snapshot, compile, or runtime job alive. Orphan collection is an
-  explicit off-thread operation with a dry-run/reference report; deleting a
-  project reference never races an active plan or makes undo unrecoverable.
-- Define whether remote operations enter the user's undo history. The default
-  should be one coherent project history; a remote transaction may be marked as
-  externally authored but must not become an invisible mutation.
-- Keep current atomic replacement, destination file-permission preservation,
-  and recovery lifecycle behavior. This phase changes the data source, not the
-  safety guarantees; remote authorization is a separate Phase 10E host concern.
+- Use ADR-0015's accepted measured hybrid: bounded whole-document history
+  snapshots with shared immutable asset blobs, conservative retained backing
+  admission and explicit trim. No automatic eviction or product history depth
+  is promised.
+- Preserve gesture coalescing at Application transaction boundaries, including
+  immutable local/external origin and one history entry per completed gesture.
+- Restore compound edits as one whole transaction: create/place, reference
+  cleanup/deletion, fork/rebind and song reset/factories must never restore a
+  partial document. Product converter/import/copy paths retain P10C-R001/R002;
+  current privileged raw-owner preparations are not Application history edits.
+- Derive saved/dirty state from stable history identity relative to successful
+  manual publication, independent of revision ordinal or subsystem fingerprints.
+  Product fingerprint/untracked-mutation removal is P10C-R001/R002 and remains
+  conditional on every persisted mutation entering the operation boundary.
+- Save immutable canonical captures at named revisions, never engine mirrors,
+  GUI overlays or asynchronously reconstructed state. Preserve ordered atomic
+  publication, path ownership, permission behavior and failure semantics.
+- Feed manual save, Save As, Export Copy, autosave, recovery and same-lifetime
+  rollback the common canonical capture. Qualify in-process recovery ownership
+  and ordering; native crash/reopen supersession requires P10C-R003.
+- Keep large immutable assets memory-bounded through shared blobs, measured
+  history backing and explicit retention grants. Trim must not invalidate the
+  current document or its references.
+- Keep current/history/capture/save/recovery/compile/runtime/job owners alive.
+  Orphan collection is an explicit off-thread operation with a dry-run/reference
+  report and credits only actual release. Deleting a project reference cannot
+  race an active plan or make undo unrecoverable. Exercise actual native runtime
+  and job consumers, not generic pins substituted for those owners.
+- Use ADR-0019's coherent local/external history with immutable attribution.
+  Origin is not authorization; external adapter/auth migration remains 10E.
+- Preserve existing atomic replacement, destination permissions and recovery
+  lifecycle guarantees in the qualified hosts. Product consumers remain
+  P10C-R001/R002, and native durable recovery metadata remains P10C-R003.
 
 #### Exit gate
 
-- [ ] Every persisted application operation is undoable or explicitly declared
-      non-undoable before execution; no frontend can bypass that declaration.
-- [ ] Undoing to the saved history position reports clean without consulting
-      engine, GUI, sample-library, or mixer fingerprints.
-- [ ] GUI save, MCP save, autosave, recovery, and rollback capture semantically
-      equivalent canonical document snapshots for the same revision.
-- [ ] Save can proceed while audio renders because it snapshots canonical data,
-      not a synchronized reconstruction of runtime state.
-- [ ] Undo/redo, dirty state, and recovery remain correct under failed compile,
-      stale frontend revision, and large immutable asset tests.
+Accepted in [REV-P10C](reviews/phase-10c-exit-review.md) on 2026-11-06 under
+the maintainer-approved scope and residuals below. No later phase is activated.
+
+- [x] Every persisted operation within the qualified Application-owned lifetime
+      is undoable, or its non-undoable lifecycle/reclamation intent is explicit
+      before execution. Frontend/raw-owner bypass removal remains P10C-R001/R002.
+- [x] Undo to the saved history identity reports clean without engine, GUI,
+      sample-library or mixer fingerprints, including raised allocation floors,
+      branch replacement, redo and trimmed markers.
+- [x] The actual development-host save/export/autosave/recovery consumers use
+      semantically equivalent canonical document/assets for the same named
+      revision. Same-lifetime rollback uses that capture and restores content
+      at a fresh revision. GUI/MCP equivalence remains P10C-R001/R002; native
+      recovery encoding/order remains P10C-R003.
+- [x] Save proceeds while real audio renders because its immutable source is
+      canonical data, not synchronized runtime reconstruction. The actual V1
+      development-projection witness establishes this owner independence;
+      it does not certify native V2 DSP, rename-instruction overlap or deadlines.
+- [x] Undo/redo, dirty state and in-process recovery remain correct under failed
+      compilation, stale expected revisions and large immutable assets. Actual
+      native runtime/job pins survive reference removal, history trim and
+      collection until cold retirement or exact terminal release.
+
+#### Named first-consumer obligations
+
+| ID | Owner | Required before use |
+|---|---|---|
+| P10C-R001 | 10E external/service/facade migration | MCP/CLI/importer saves and rollback use common captures/markers and coherent history; no supported external persisted mutation may use raw-owner or engine/session/SharedSong bypasses. This covers the whole public raw-owner preparation/publication class, including every plan_legacy_* path, prepare/commit, prepare_copy and prepare_pattern_note_rack. Wrap eligible in-document transformations in Application transactions, use an explicitly non-undoable fresh-lifetime open where policy requires it, or remove the unsupported surface before exposure. Bare new-lifetime constructors, including OpenInstanceRegistry::open/open_with, open_legacy_project* and copy_independent*, are not product open handlers: their adapters must declare non-undoable open intent and obey APP-INV-005/protected lifetime replacement before publication. |
+| P10C-R002 | Phase 11 GUI/workflow migration | GUI undo/gestures, saved/dirty state, save/export/autosave/recovery and import/converter/copy/note-rack workflows use the same Application authority. Remove view-owned persistence, fingerprints and untracked mutation escape hatches only after every persisted mutation across GUI and external frontends, including P10C-R001, passes that boundary. No view is queried to complete a capture. |
+| P10C-R003 | Mandatory 10D delivery before its exit | Implement and qualify a concrete versioned native recovery codec with durable capture/head/order metadata and asset ownership; 10D cannot exit with this obligation merely named or still open. No native recovery consumer, including an earlier 10E consumer, may claim or activate support before that qualification. Crash/reopen, failed cleanup and repeated semantic states cannot make stale cleanup delete or an old head supersede a newer eligible capture. Do not infer order from timestamps or serialize ephemeral in-memory capabilities as durable authority. Preserve existing atomic/permission/recovery policy and PID-INV-002's persisted-file scope; no extra ID log or hidden close/discard checkpoint is introduced. |
+
+The class-wide bypass obligation does not authorize an in-document V1 project
+merge. ADR-0102 still requires a fresh untitled, unsaved document for every
+supported V1 project import. Strict standalone patch/group-template policy stays
+unchanged until separately approved. Native-format and supported protocol breaks
+retain their separate approval/versioning requirements. Every later expansion
+inherits these obligations before its first consumer, even if a phase label
+would otherwise put the work later. APP-INV-005 still governs product open and
+runtime retirement. A bare owner constructor is not a substitute for an explicit
+non-undoable lifecycle intent and protected Application replacement.
 
 ### Phase 10D: Project Format V2, assets, and conversion
 
 #### Work
+
+- Discharge P10C-R003 before Phase 10D may exit: implement and qualify a concrete
+  versioned native recovery codec with durable capture/head/order metadata and
+  asset ownership. Exercise crash/reopen, failed cleanup and repeated semantic
+  states; stale cleanup cannot delete a newer eligible head. No timestamp or
+  ephemeral in-memory capability is durable ordering authority. Preserve atomic
+  replacement, permission/recovery policy and PID-INV-002's persisted-file scope;
+  do not add an ID log or hidden close/discard checkpoint. This obligation may
+  not exit 10D still open or merely reassigned to consumers.
+- Native load/import handlers declare non-undoable open intent and satisfy
+  APP-INV-005/protected lifetime replacement before publication. Bare
+  OpenInstanceRegistry::open/open_with, open_legacy_project* and copy_independent*
+  constructors are not product handlers. ADR-0102 still requires a new untitled,
+  unsaved document for every supported V1 project import; strict standalone
+  patch/group-template policy remains unchanged until separately approved.
 
 - Define a typed format envelope with an exact discriminator and format version.
   Parsing must reject unsupported versions before deserializing them as the
@@ -2240,6 +2289,14 @@ Phase 10B is complete. The maintainer activated 10C on 2026-11-05; 10D and
 
 #### Exit gate
 
+- [ ] P10C-R003 is delivered and qualified by actual native recovery codec tests:
+      version/discriminator and asset validation, crash/reopen, failed cleanup,
+      repeated semantic states and stale-head/deletion refusal. No native recovery
+      consumer, including an earlier 10E consumer, claims or activates support
+      before this qualification. The in-memory coordinator/test archive is not
+      evidence of native durable ordering. Explicit non-undoable opens obey
+      APP-INV-005 and ADR-0102's fresh-document policy.
+
 - [ ] Every bundled example converts to a valid native document with an empty
       unexplained-loss set; explicit reported loss is permitted under ADR-0102.
       The source-field/capability corpus exercises every prescribed report/refusal
@@ -2272,6 +2329,20 @@ lifecycle, diagnostics, ordering, and transport backpressure; it may not inherit
 implicitly.
 
 #### Work
+
+- Discharge P10C-R001 before exposing supported external mutations: MCP/CLI/
+  importer saves and rollback use common canonical captures, saved markers and
+  coherent history with immutable external attribution. Cover all public
+  raw-owner preparation/publication paths, including every plan_legacy_* path,
+  prepare/commit, prepare_copy and prepare_pattern_note_rack. Eligible in-document
+  transformations enter Application transactions; policy-required fresh-lifetime
+  opens declare non-undoability and satisfy APP-INV-005 before publication;
+  unsupported surfaces are removed before exposure. Bare owner constructors do
+  not satisfy that host contract. No project-merge feature is authorized by this
+  handoff; ADR-0102 and strict patch/template policy remain binding.
+- Inherit P10C-R003 before enabling any native recovery consumer. Its concrete
+  codec/order/asset qualification is a mandatory 10D delivery, not a later GUI
+  implementation detail. No recovery support is inferred from test fixtures.
 
 - Move MCP mutating tools onto Application Core operations. MCP input/output
   schemas adapt the domain API but do not duplicate its validation or mutation
@@ -2320,6 +2391,12 @@ implicitly.
 
 #### Exit gate
 
+- [ ] P10C-R001's shared corpus proves canonical save/rollback equivalence,
+      coherent immutable-origin history and no supported external raw-owner,
+      engine/session or SharedSong mutation bypass. New-lifetime handlers satisfy
+      explicit non-undoable intent and APP-INV-005, not merely owner construction.
+      Any native recovery consumer first verifies completed P10C-R003.
+
 - [ ] GUI-independent MCP, CLI, importer, and direct-operation tests produce the
       same canonical document for the shared conformance corpus.
 - [ ] MCP save and rollback cannot flatten or omit editor metadata because they
@@ -2343,6 +2420,17 @@ implicitly.
 ## Phase 11: GUI and workflow migration
 
 ### Work
+
+- Discharge P10C-R002 across GUI undo/gestures, saved/dirty state, save/export/
+  autosave/recovery and import/converter/copy/note-rack workflows using common
+  Application authority. No GUI frame supplies or overlays canonical save data.
+  Remove fingerprints, view-owned persistence and untracked mutation escape
+  hatches only after every persisted mutation across GUI and external frontends,
+  including P10C-R001, passes the operation boundary. The whole raw-owner class
+  remains covered; product opens declare non-undoability and satisfy APP-INV-005.
+- Require completed P10C-R003 before native autosave/recovery activation. Native
+  recovery codec/order and durable asset ownership must already be qualified
+  in 10D; a private test archive or in-memory lease is insufficient.
 
 - Migrate one view at a time behind an application-facing presenter/controller
   boundary. Each migrated view reads an immutable project snapshot and emits
@@ -2403,6 +2491,13 @@ implicitly.
   gone.
 
 ### Exit gate
+
+- [ ] P10C-R002 is discharged: GUI history/dirty/save/export/autosave/recovery
+      and import/converter/copy/note-rack workflows use the common Application
+      authority and canonical captures. Fingerprint/bypass removal follows
+      coverage of every persisted mutation across GUI and external frontends,
+      including P10C-R001. Native autosave/recovery requires completed P10C-R003;
+      product opens obey explicit non-undoable intent and APP-INV-005.
 
 - [ ] All structural audio edits compile off-thread and publish a complete plan.
 - [ ] No view writes persisted state that the canonical project snapshot cannot

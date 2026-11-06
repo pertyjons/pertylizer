@@ -4,9 +4,9 @@
 
 Implement the independently confirmed gesture and preparation-fencing clauses
 from the remaining delivery design: the [focused design read](reviews/phase-10c-completion-design-focused-review.txt)
-confirms G1–G3 and repair 1. The complete save/lifecycle frame remains unaccepted;
-its unresolved findings and the pending product-clause decision are not discharged
-by this work. No persisted, protocol, shipping-dependency or unsafe-code change.
+confirms G1–G3 and repair 1. This component record does not itself accept save/lifecycle or product migration.
+The later maintainer-approved exit scope and final adoption are recorded in
+[REV-P10C](reviews/phase-10c-exit-review.md). No persisted, protocol, shipping-dependency or unsafe-code change.
 
 ## Gesture boundary
 

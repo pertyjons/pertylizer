@@ -1,7 +1,9 @@
 # Phase 10C operation origin implementation
 
 Status: Qualified Application implementation of accepted ADR-0019.
-Full Phase 10C exit and product consumer migration remain outstanding.
+Product migration remains a named downstream obligation. The later approved
+phase-exit scope and final adoption are recorded in
+[REV-P10C](reviews/phase-10c-exit-review.md).
 
 ## Frame and falsifier
 

@@ -1,6 +1,11 @@
-# Phase 10C work plan
+# Phase 10C work and delivery record
 
 Activated: 2026-11-05, by maintainer instruction following accepted REV-P10B.
+
+Status: Complete under the maintainer-approved scope on 2026-11-06; accepted
+exit and final verification are recorded in [REV-P10C](reviews/phase-10c-exit-review.md).
+The historical slice text below records its original delivery scope. The
+amended master gate and named downstream obligations govern current acceptance.
 
 ## Scope and stopping rule
 
@@ -103,6 +108,8 @@ is qualified, including compound/gesture attribution and delayed recording attem
 is qualified. The maintainer-approved PID scope and [save coordinator design](phase-10c-save-coordinator-work.md)
 pass independent consultation. [The save coordinator delivery](phase-10c-save-coordinator-work.md#delivery-record)
 now qualifies saved markers/dirty state and ordered save/recovery at the
-experimental development-host boundary. The original full-exit audit remains
-due. No product exit clause is amended without the maintainer's explicit decision.
-Every original work item and exit remains required.
+experimental development-host boundary. The original full-exit audit and missing owner/compound controls are qualified
+in [the census](phase-10c-exit-census.md). The maintainer approved the reviewed
+handoff on 2026-11-06. [REV-P10C](reviews/phase-10c-exit-review.md) owns final
+acceptance and P10C-R001/R002/R003; no product migration is claimed by these
+component deliveries.

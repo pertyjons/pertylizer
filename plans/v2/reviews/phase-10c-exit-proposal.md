@@ -1,12 +1,11 @@
 # Phase 10C conditional exit proposal
 
-Status: Independent exit-proposal review passes; maintainer decision pending.
-Not an accepted exit, not a changed master-plan gate, and not activation of
-10D/10E/11.
-
-Source candidate: `85cf7aad`, including the qualified save delivery `350217bb`.
-The maintainer approved only PID-INV-002's persisted-file clarification so far;
-that decision does not approve this separate product-owner handoff.
+Status: Maintainer approved the reviewed proposal on 2026-11-06. This document
+preserves the proposal and its pre-approval review history. Adoption and final
+acceptance are recorded in [REV-P10C](phase-10c-exit-review.md); this proposal
+alone never activates 10D/10E/11. The earlier PID clarification was a separate
+decision. The approved source candidate is `85cf7aad`, including save delivery
+`350217bb`.
 
 ## Evidence and retained scope
 

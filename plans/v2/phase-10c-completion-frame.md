@@ -1,26 +1,35 @@
-# Phase 10C remaining delivery frame
+# Phase 10C completion frame
 
-Status: Working index; no phase acceptance. The original master-plan work and
-exit clauses remain in force. This index supersedes the rejected checkpoint and
-floor-authority proposals formerly drafted here; those are not implementation
-requirements. Current save-method detail belongs to the separately reviewed
-[save coordinator work](phase-10c-save-coordinator-work.md).
+Status: Complete under the maintainer-approved scope on 2026-11-06. Final
+verification and accepted exit are recorded in [REV-P10C](reviews/phase-10c-exit-review.md).
+The [reviewed proposal](reviews/phase-10c-exit-proposal.md) is adopted in the
+master plan, including every required downstream work/exit edit. It does not
+activate a later phase or claim the product paths delivered.
 
-## Existing deliveries and selected work
+## Delivered scope and carried owners
 
-[ADR-0015](decisions/ADR-0015-history-representation.md) accepts bounded snapshot
-history storage with its committed-source evidence. Gesture grouping, stable
-state IDs, explicit history trim, orphan collection and immutable operation
-origin have their linked deliveries in [the active work plan](phase-10c-work.md).
-[Canonical capture and rollback](phase-10c-canonical-capture-work.md#delivery-record) is qualified; it does not qualify the later save/recovery consumers.
+The [work record](phase-10c-work.md), [original-exit census](phase-10c-exit-census.md)
+and [save delivery](phase-10c-save-coordinator-work.md#delivery-record) retain
+component evidence and independent reads. The authoritative amended gate is
+[the master plan](master-plan.md#phase-10c-history-dirty-state-save-and-recovery).
 
-[The save coordinator delivery](phase-10c-save-coordinator-work.md#delivery-record)
-now qualifies shared capture, saved markers, ordered atomic file publication,
-recovery ownership and lifecycle preflight at the experimental development-host
-boundary. The remaining work is the original full-exit audit and any missing
-actual owner/compound controls, plus the pending product-owner decision below.
-Native codec/packaging stays 10D; current product migration gates remain unchanged.
-No shipping dependency, native/wire change or phase exit is claimed.
+- P10C-R001: 10E owns external/service/facade migration, canonical save/rollback,
+  immutable external origin and the entire public raw-owner preparation/publication
+  class before supported use. Bare new-lifetime constructors are not product
+  open handlers; explicit non-undoable intent and APP-INV-005 remain required.
+- P10C-R002: Phase 11 owns GUI history/dirty/save/export/autosave/recovery and
+  import/converter/copy/note-rack workflows. Tracking/bypass removal requires
+  every persisted GUI and external mutation, including R001, to pass the boundary.
+- P10C-R003: 10D must deliver and qualify the concrete versioned native recovery
+  codec, durable capture/head/order metadata and asset ownership before it exits.
+  No native recovery consumer, including an earlier 10E consumer, activates first.
+
+Every later expansion inherits the obligation before its first consumer. All
+public raw-owner plan_legacy_* and prepare/commit/copy/note-rack paths are covered;
+their model/constructor use is not qualified as Application history. ADR-0102
+still requires fresh untitled, unsaved V1 project imports and does not authorize
+project merge; strict patch/template policy is unchanged. No persisted/wire,
+shipping dependency, supported external contract or unsafe-code break is granted.
 
 ## Identity scope and rejected alternatives
 
@@ -39,50 +48,8 @@ records why the broader proposed authority was rejected. Earlier
 [final](reviews/phase-10c-completion-design-final-review.txt) design reads are
 historical feedback on the replaced draft, not acceptance of its method.
 
-## Original exit and pending product-owner decision
+## Acceptance stopping rule
 
-The maintainer has been asked whether to carry named product path/no-bypass
-clauses to their migration gates. That decision remains pending and is not
-inferred from the separate approval of PID-INV-002's scope. No original exit is
-checked off from Application conformance alone.
-The [reviewed conditional exit proposal](reviews/phase-10c-exit-proposal.md)
-contains the exact proposed gate and mandatory downstream edits. It passes
-independent review for a maintainer decision, not phase acceptance.
-
-The proposed exact owners are MCP save/rollback and external bypass removal in
-10E; GUI save/autosave/recovery, GUI bypass and V1 fingerprint/untracked-mutation
-removal in Phase 11 (and 10E for external surfaces). The pending bypass proposal
-covers **all public raw-owner preparation/publication paths**, not an exhaustive
-three-method list: every `DocumentRevisionOwner::plan_legacy_*` path, generic
-`prepare`/`commit`, `prepare_copy` and `prepare_pattern_note_rack` are included.
-Examples of the legacy class are module, library graph/set, instrument, mixer,
-song, timeline, note-pool and sampler-binding plans. Existing
-`plan_legacy_project_import` also belongs to this class: it plans an in-document
-import retaining the selected owner's namespace/allocation history. It is not
-ADR-0102's fresh unsaved project-open entry merely because its name says project.
-
-These raw-owner transformations are not qualified as Application history edits.
-10E owns their external/public mutation surface before any supported consumer;
-Phase 11 owns GUI import/converter/copy/note-rack calls before those workflows
-migrate. Every in-document mutation must enter common Application history; an
-adapter cannot retain a raw-owner bypass. A deliberately new-lifetime open or
-conversion must instead declare its non-undoable lifecycle intent before execution.
-Using raw-owner builders to construct that fresh document does not qualify an
-edit against an existing Application. No wrapped ApplicationCore exposes its
-owner for mutation. This explicit class coverage clarifies the still-pending
-bypass handoff; it adopts no migration or original-exit change.
-
-Standalone best-effort V1 project conversion remains 10D under ADR-0102. That
-fresh-lifetime policy does not qualify existing in-document raw-owner imports.
-Every supported V1 project import still creates a new untitled, unsaved document;
-this handoff does not authorize a project-merge workflow. Existing strict
-standalone patch/group-template policy remains in force until separately changed.
-Durable recovery capture/order metadata needs an explicitly owned versioned codec prerequisite before the Phase
-11 consumer; the proposed 10D handoff is not adopted. Until approval, these remain
-10C obligations under the existing master-plan exit. Every other 10C requirement
-remains due regardless of that decision.
-
-Stopping rule: a false clean state, reordered file publication, failed write
-changing file/path/marker, lost required owner, partial compound restoration or
-unfillable contract hole blocks acceptance. The final audit must prove every
-original or explicitly amended work/exit bullet; optional detail does not block it.
+A false clean state, partial compound restoration, lost required owner, unreported
+failure or unowned first consumer blocks acceptance. The experimental boundary
+and test-only codec are not native durable recovery qualification. The complete gate and independent adoption review pass as recorded in REV-P10C.

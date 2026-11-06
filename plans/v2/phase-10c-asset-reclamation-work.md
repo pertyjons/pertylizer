@@ -1,7 +1,8 @@
 # Phase 10C orphan asset collection work
 
-Status: Qualified Application ownership slice. Save/lifecycle findings and the product exit-clause
-decision remain separate and unresolved. Full Phase 10C exit is not claimed.
+Status: Qualified Application ownership slice. This component record does not
+itself close the phase. The later approved handoff and final adoption are recorded
+in [REV-P10C](reviews/phase-10c-exit-review.md).
 
 ## Boundary
 

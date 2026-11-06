@@ -18,33 +18,29 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
-## Phase 10C — active
+## Phase 10C — complete
 
-Activated by the maintainer on 2026-11-05 under [the 10C work plan](phase-10c-work.md).
-[History storage](decisions/ADR-0015-history-representation.md),
-[gestures/history trim](phase-10c-gesture-history-work.md#delivery-record),
-[orphan collection](phase-10c-asset-reclamation-work.md#delivery-record),
-[operation origin](phase-10c-operation-origin-work.md#delivery-record) and
-[canonical capture/rollback](phase-10c-canonical-capture-work.md#delivery-record)
-are qualified at the Application boundary.
+Accepted [REV-P10C](reviews/phase-10c-exit-review.md) closes the maintainer-approved
+experimental Application/development-host scope on 2026-11-06. History/gestures,
+stable saved-state markers, canonical ordered save/recovery, whole-transaction
+restoration and actual native runtime/job asset owners are qualified. The
+[complete gate receipt](reviews/phase-10c-exit-quality-results.json) records all
+32 checks passing; independent proposal/adoption reviews and final documentation
+checks pass. No product GUI/MCP or native durable recovery delivery is claimed.
 
-[The ordered save coordinator](phase-10c-save-coordinator-work.md#delivery-record)
-is also qualified at the experimental Application/development-host boundary:
-saved markers, dirty state, manual/export/autosave queues, recovery ownership and
-protected lifecycle controls use the same canonical capture. Real atomic-writer,
-PCM and V1-engine witnesses pass with the complete gate and independent reviews.
-No native codec or product frontend migration is claimed.
+### Phase 10C residual obligations
 
-[The original-exit census](phase-10c-exit-census.md#owner-and-compound-qualification)
-now qualifies actual native runtime/job collection and five complex compound
-undo/redo controls, with full/affected gates and independent reads. Selected
-next: obtain the explicit product-owner choice against the
-[independently reviewed exit proposal](reviews/phase-10c-exit-proposal.md), then
-reconcile and accept the actual gates. No original obligation is silently waived. The
-maintainer-approved [PID clarification](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
-adds no ID log or close checkpoint. [The remaining frame](phase-10c-completion-frame.md)
-tracks the still-unapproved product phase-owner handoff. 10D and 10E are not
-activated. No Phase 10C exit is claimed.
+| ID | Owner and pull-forward rule |
+|---|---|
+| P10C-R001 | 10E external/service/facade migration before supported use: common canonical captures/history and the entire raw-owner mutation class, including explicit APP-INV-005 new-lifetime handlers. |
+| P10C-R002 | Phase 11 GUI workflows before migration. Fingerprint/tracking/bypass removal requires every persisted GUI and external mutation, including R001, to cross Application authority. |
+| P10C-R003 | Mandatory concrete native recovery codec/order/asset delivery and qualification before 10D may exit. No native recovery consumer, including an earlier 10E one, claims or activates support first. |
+
+Every later expansion inherits its obligation before the first consumer, even if
+the phase label puts it later. The actual master/downstream work and exit gates
+carry these obligations. [PID-INV-002](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
+retains persisted-file scope with no ID log or hidden checkpoint. 10D is the next
+planned phase and remains not started; this exit does not activate 10D/10E/11.
 
 ## Phase 10B — complete
 

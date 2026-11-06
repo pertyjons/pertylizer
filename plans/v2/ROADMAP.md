@@ -37,7 +37,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [9A](master-plan.md#phase-9a-engine-gate) | Simulated live-engine gate inside Phase 9; not a Phase 9 exit | Complete | 8 |
 | [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Complete | 10A |
-| [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Active | 10B |
+| [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Complete | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
 | [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |
 | [11](master-plan.md#phase-11-gui-and-workflow-migration) | GUI and workflow migration | Not started | 9A, 10E |
@@ -245,11 +245,17 @@ activated on 2026-11-05; 10D and 10E remain not started.
 
 ### Phase 10C — history, save, and recovery
 
-Outcome: undo/redo, dirty state, save, autosave, and recovery derive from
-canonical revisions rather than engine or GUI reconstruction.
+Outcome: experimental Application/development-host undo/redo, dirty state,
+ordered save, autosave and in-process recovery derive from canonical captures.
+Accepted [REV-P10C](reviews/phase-10c-exit-review.md) closes the maintainer-approved
+experimental scope on 2026-11-06, with the complete gate and independent review.
 
-Exit requires equivalent snapshots from every save path and correct behavior
-under failed compilation, stale revisions, and immutable assets.
+P10C-R001 binds 10E external/service/raw-owner migration; P10C-R002 binds Phase 11
+GUI workflows and global all-mutations coverage before tracking removal;
+P10C-R003 requires concrete qualified native recovery codec/order and asset
+ownership before 10D may exit. Each obligation blocks its first consumer,
+including an earlier 10E native recovery consumer. No product path or native
+durable recovery is claimed delivered. Later phases remain unactivated.
 
 ### Phase 10D — format and assets
 
@@ -258,6 +264,8 @@ conversion, validation, opening, canonical source assets, and prepared caches.
 
 Exit requires deterministic semantic round trips, explicit rejection of wrong
 versions, asset integrity diagnostics, and a one-shot current-format converter.
+P10C-R003 additionally requires a concrete qualified versioned native recovery codec, durable capture/head/order
+metadata and asset ownership before 10D may exit; it cannot remain open.
 
 ### Phase 10E — services and external surfaces
 
@@ -265,7 +273,9 @@ Outcome: MCP, CLI, importers, jobs, OSC, configuration, authorization, and the
 public facade adapt the same Project/Application/telemetry contracts.
 
 Exit requires a classified and tested disposition for every reachable external
-surface and no service bypass around Application Core.
+surface and no service bypass around Application Core. P10C-R001 includes the
+whole public raw-owner preparation/publication class and explicit non-undoable
+product opens under APP-INV-005. Native recovery first requires completed R003.
 
 ### Phase 11 — GUI migration
 
@@ -275,6 +285,11 @@ consume runtime telemetry separately from project state.
 Exit requires all persisted GUI state to have a canonical owner, no save-time
 view overlays, shared operation conformance, and actionable compile/session
 status.
+
+P10C-R002 requires common GUI history/dirty/save/export/autosave/recovery and
+import/converter/copy/note-rack authority. Tracking/bypass removal requires every
+persisted GUI and external mutation, including R001, to cross the boundary;
+native autosave/recovery requires completed R003.
 
 ### Phase 12 — cutover and V1 retirement
 

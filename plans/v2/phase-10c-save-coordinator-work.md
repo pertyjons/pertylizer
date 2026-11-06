@@ -8,8 +8,8 @@ Implement the remaining Application save/dirty/recovery authority using the
 qualified history identities and canonical capture capability. PID-INV-002 uses
 the maintainer-approved persisted-file scope; no ID log,
 checkpoint on discard or saved-baseline payload pin is introduced. Native codecs
-remain 10D; product migration clauses remain unchanged pending their separate
-maintainer decision. This design adds no shipping dependency or native/wire field.
+remain 10D; the maintainer approved the later product handoff on 2026-11-06,
+with final adoption recorded in [REV-P10C](reviews/phase-10c-exit-review.md). This design adds no shipping dependency or native/wire field.
 
 Falsifiers: a marker advances before successful atomic replacement; later edits
 become clean after an older capture is saved; a queue reorders accepted requests;
@@ -165,7 +165,7 @@ Recovery reopen validates the native document/assets, creates a fresh Applicatio
 lifetime and starts dirty. Same-open rollback uses only Application-issued
 captures and ordinary transaction publication. Durable crash supersession cannot
 be inferred from V1 timestamps; its new metadata prerequisite is part of the
-pending product phase-owner decision, not an adopted format change here.
+approved P10C-R003 mandatory 10D prerequisite, not a format change delivered here.
 
 ## Required qualification and stopping rule
 
@@ -197,8 +197,9 @@ Export Copy retires nothing and remains subject to its own queue/capture grants.
 
 Readers were fresh Claude Code sessions restricted to Read/Grep/Glob, with MCP
 and slash commands disabled and no delegation. They did not author this frame.
-This permits implementation of the reviewed in-process method; it accepts no
-native metadata codec, shipping dependency or pending product phase handoff.
+That consultation permitted implementation of the in-process method; it did not
+authorize a native metadata codec, shipping dependency or product handoff. The
+later maintainer-approved handoff and final adoption are recorded in REV-P10C.
 The implementation gate and independent uncommitted read required by this
 consultation are discharged in the delivery record below.
 
@@ -294,5 +295,6 @@ without delegation. They did not author the changes.
 
 This qualifies APP-INV-006's experimental save authority and its actual development
 consumers. It does not migrate GUI/MCP, define a native recovery envelope or close
-Phase 10C. The remaining original-exit audit and explicit product-owner decision
-remain in [the completion frame](phase-10c-completion-frame.md).
+Phase 10C by itself. The later approved handoff and final adoption are recorded
+in [REV-P10C](reviews/phase-10c-exit-review.md) and
+[the completion frame](phase-10c-completion-frame.md).
